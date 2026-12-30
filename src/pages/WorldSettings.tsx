@@ -5,6 +5,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
 import { DeviceLook, WorldsLookSetting } from '../lookPicker'
+import { LecternKeysTick, NotesStayTick, TextSizePicker } from '../easierToUse'
 import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { aiHidden } from '../ai/hidden'
@@ -310,10 +311,17 @@ export default function WorldSettings() {
           </div>
           <section id="settings-theme">
             <h2>
-              Look and help tips <Help topic="theme" />
+              Look, text size and help tips <Help topic="theme" />
             </h2>
             <DeviceLook world={world} />
+            <TextSizePicker />
             <HelpTipsToggle />
+          </section>
+          <section id="settings-notes-keys">
+            <h2>{building ? 'Notes' : 'Notes and keys'}</h2>
+            <NotesStayTick />
+            {/* (the Lectern is for a game) */}
+            {!building && <LecternKeysTick />}
           </section>
           <DiscordSettings worldId={worldId} />
           <AiSettingsSection />

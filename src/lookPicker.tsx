@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useBuilding } from './building'
 import type { World } from './db'
+import { NotesStayTick, TextSizePicker } from './easierToUse'
 import { Help } from './help'
 import { lookName, LOOKS, WORLD_LOOKS, wornLook, type Look } from './looks'
 import { worldPath } from './paths'
@@ -140,6 +141,8 @@ export function OwnLook({ world }: { world: World }) {
         The look on this device <Help topic="ownLook" />
       </h2>
       <DeviceLook world={world} folded />
+      <TextSizePicker />
+      <NotesStayTick />
     </section>
   )
 }

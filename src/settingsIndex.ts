@@ -30,7 +30,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'sheets', label: 'Sheets and pages', blurb: 'What a sheet holds, conditions in a fight, your own kinds of page and templates.', group: 'world', buildBlurb: 'What a sheet holds, your own kinds of page and templates.' },
   { id: 'players', label: 'Players and sharing', blurb: 'Cloud sync, invites, the wiki link and who plays whom.', group: 'world', buildLabel: 'Readers and sharing', buildBlurb: 'Cloud sync, invites and the wiki link.' },
   { id: 'account', label: 'Account', blurb: 'Who is signed in, your cloud space, signing out.', group: 'you' },
-  { id: 'device', label: 'This device', blurb: 'Dark or light look, help tips, Discord, AI keys and voice.', group: 'you' },
+  { id: 'device', label: 'This device', blurb: 'Dark or light look, text size, help tips, Discord, AI keys and voice.', group: 'you' },
   { id: 'data', label: 'Data and backups', blurb: 'Download the whole world, save it as one web page, import pages and sheets, Recently deleted.', group: 'safe' },
   { id: 'advanced', label: 'Advanced', blurb: 'One-shot reset and your own map pieces.', group: 'safe', buildBlurb: 'Your own map pieces.' },
   { id: 'about', label: 'About', blurb: 'The app’s version, reporting a problem, support, accessibility, privacy, terms and licences.', group: 'about' },
@@ -108,6 +108,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // This device
   entry('theme', 'Dark or light look', 'theme dark light look candlelit parchment moonlit greenwood illuminated high contrast match this device colours appearance dark mode light mode night mode day mode', 'device', 'theme'),
   entry('own-look', 'Use each world’s own look', 'world look own keep my look theme everywhere', 'device', 'theme'),
+  entry('text-size', 'Text size', 'text size font size bigger larger large letters words small print zoom read eyes accessibility accessible', 'device', 'theme'),
+  entry('notes-stay', 'Keep notes until I close them', 'notes stay keep undo note time longer slow close dismiss accessibility accessible', 'device', 'notes-keys'),
+  entry('lectern-keys', 'Single-letter keys at the Lectern', 'keyboard shortcuts keys single letter next turn n d voice typing switch off lectern accessibility accessible', 'device', 'notes-keys', true),
   entry('help-tips', 'Help tips', 'help tips ? question marks hints', 'device', 'theme'),
   entry('space-here', 'Room on this device', 'storage space device room persistent', 'device', 'device-space'),
   entry('discord', 'Discord posts', 'discord webhook channel post recaps session dates', 'device', 'discord', true),

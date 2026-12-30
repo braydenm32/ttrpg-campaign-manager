@@ -55,3 +55,4 @@ What a block may also set (each has a usual value just under the head of the fil
 - **One icon for a tool** (PAINT-16): a tool's icon in `src/nav.ts` is the one on its own button or panel, and no two tools share one unless they do the same thing. The hourglass is the timeline; the television is showing something to players.
 - On a phone, a page's More menu is a sheet from the foot (`.page-more`), and an Undo note with many words puts its button under them.
 - Paper is the book face; a map wider than it is tall prints on its side (`src/print.tsx`).
+- Words grow with Text size (Large, Larger: `src/deviceChoices.ts`), so a size is rem or em and a box takes a second line; the room for it is in `src/textSize.css` (rules in `keyboard-and-labels.md`). `tests/text-size.spec.ts` reads the main screens at Larger in High contrast, Parchment and Illuminated.

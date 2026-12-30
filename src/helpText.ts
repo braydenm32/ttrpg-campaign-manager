@@ -678,7 +678,7 @@ export const HELP = {
     'Hit several: tick the combatants an area spell or a trap hits, type the number once and press Damage, ½ (half, for those who saved) or Heal. Foes at 0 go Down as usual, and one Undo puts everyone back. Each combatant’s own details also have ½ and ×2 for half or double damage, and Temp for temporary hit points, which damage takes first.',
   fightBar: 'This bar stays at the top while a fight is on, so Next is always in the same place. Click the name to bring them into view in the initiative list. With a keyboard, N is Next too.',
   lecternKeys:
-    'With a keyboard: N or → for the next turn, B or ← to go back, D to roll a d20, and ? for this list. They don’t work while you’re typing in a box.',
+    'With a keyboard: N or → for the next turn, B or ← to go back, D to roll a d20, and ? for this list. They don’t work while you’re typing in a box. Untick “Single-letter keys at the Lectern” to switch them all off on this device: useful if you talk to your computer, because a stray word can then never move the turn. The buttons on the screen do the same things.',
   pinNames:
     'Names shows each pin’s name beside it (regions and drawn places get theirs once you zoom in). Each map remembers the setting and where you were looking on this device. When the party is somewhere on the map, its pin is ringed in blue and a button takes you to it. Players only get names for the pins they can see. On a phone, All tools holds the rest of the toolbar.',
   fogRoom:
@@ -842,6 +842,8 @@ export type HelpTopic = keyof typeof HELP
  * here; a topic not listed reads as it does in a game.
  */
 export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
+  notesStay:
+    'The notes along the bottom (“Page deleted”, with Undo) go away after a few seconds. With this ticked they stay until you close them, or until the next one takes their place. A page you have just made Public goes out to readers after half a minute even while its note is up; Undo still makes it Private again. With a keyboard, Alt+U goes to the note, except while you’re typing. This is kept on this device only.',
   search:
     'Finds pages by name, nickname, summary, details, tags and the words in them, plus maps. It answers as you type too: a roll (“2d6+3”), “today”, how far between two places on a map with a scale, one of your tables by name, or a beast from Beast lore. Type “>” first to move the date (“>+1 day”); a lone “>” lists what it can do. Each line says what Enter will do, and a change leaves an Undo. Several words find pages that have all of them, in any order. Press Ctrl+K (⌘K on a Mac) anywhere to open it.',
   mergePages:
@@ -1058,6 +1060,8 @@ export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
  * previewing as one) gets these; a topic not listed here reads the same for both.
  */
 export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
+  notesStay:
+    'The notes along the bottom (“Removed”, with Undo) go away after a few seconds. With this ticked they stay until you close them, or until the next one takes their place. Something sent to your GM that can’t be taken back goes after half a minute, and its Undo goes with it. With a keyboard, Alt+U goes to the note, except while you’re typing. This is kept on this device only.',
   campaignSummary: 'The whole campaign so far, as your GM has shared it: the story so far, the campaign at a glance, every session in a line, the leads still open, who you met most and the best bits. Tick the parts you want; Print and Copy take just those.',
   openQuests: 'The leads still open in this world, whichever campaign they belong to. Open one to see its steps and rewards.',
   allSessions: 'Every session of this campaign your GM has shared, newest first. Open one to read its recap.',
