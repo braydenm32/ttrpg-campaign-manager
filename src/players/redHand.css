@@ -1,0 +1,17 @@
+/* The X-card as a small red hand in a phone's top bar while a game is being played (src/players/redHand.tsx). */
+.red-hand-wrap { position: relative; display: inline-flex; flex: none; }
+.red-hand { width: 44px; height: 44px; min-height: 44px; padding: 0; display: inline-grid; place-items: center; border: 0; background: none; color: var(--danger); font-size: 1.5rem; }
+/* (these bars stay dark in Parchment, where the page's own red is too dark to see on them) */
+:is(.topbar, .live-map-layer-bar) .red-hand { color: #ec7368; }
+.red-hand-box { position: absolute; top: calc(100% + .4em); right: 0; z-index: 2450; width: min(20rem, calc(100vw - 2em)); margin: 0; padding: .9em 1em; display: flex; flex-direction: column; gap: .6em; box-shadow: var(--shadow); font-size: 1rem; text-align: left; }
+.red-hand-box p { margin: 0; }
+.red-hand-box .xcard { margin: 0; }
+.red-hand-box .xcard-button { min-height: 48px; flex: 1; justify-content: center; }
+.red-hand-box > .ghost { min-height: 44px; align-self: flex-start; }
+.bring-back-hand { margin: 0; font-size: .9rem; }
+.bring-back-hand .link { min-height: 44px; }
+
+/* “Session 2 is being played. Go to the table”, over every screen but the table (src/players/liveNow.tsx). */
+.live-now-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1em; margin-bottom: 1em; padding: .2em .9em; border: 1px solid color-mix(in srgb, var(--good) 55%, var(--border)); border-radius: var(--radius); background: color-mix(in srgb, var(--good) 10%, var(--panel)); color: var(--text); }
+.live-now-bar > span { display: inline-flex; align-items: center; gap: .5em; }
+.live-now-bar a { display: inline-flex; align-items: center; gap: .35em; min-height: 44px; font-weight: 600; }

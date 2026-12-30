@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ClaimNameClash, MyNewCharacters } from './NewCharacters'
+import { onNowTab } from './liveNow'
 import { cloudErrorMessage } from '../cloud/client'
 import { Help } from '../help'
 import { lazy, Suspense, useState } from 'react'
@@ -292,17 +293,17 @@ const choseLater = (worldId: string) => {
 /**
  * In a world you've joined: a one-line nudge along the top to pick your character until you have
  * one. “Later” is remembered on this device, and it stays away from a character's own page (its
- * Player box has the same button) and from the Me tab (which has the full list).
+ * Player box has the same button) and from the Now and Me tabs (which have the full list).
  */
 export function ChooseCharacterBanner({ world }: { world: World }) {
   const [hidden, setHidden] = useState(() => choseLater(world.id))
   const { search, pathname } = useLocation()
-  // The Common Room's Me tab has the same choice in the page itself.
-  const onMe = pathname === worldPath(world.id) && new URLSearchParams(search).get('tab') === 'me'
+  // The Common Room's Now and Me tabs have the same choice in the page itself, so it is said once there (JOURNEYS-30, PLAYERS-14).
+  const inPage = onNowTab(world.id, pathname, search) || (pathname === worldPath(world.id) && new URLSearchParams(search).get('tab') === 'me')
   const slug = pathname.match(/\/p\/([^/]+)/)?.[1]
   const pageId = slug ? resolvePage(world.id, decodeURIComponent(slug)) : undefined
   const onCharacterPage = useLiveQuery(async () => (pageId ? (await db.entities.get(pageId))?.type === 'pc' : false), [pageId])
-  if (hidden || onMe || onCharacterPage) return null
+  if (hidden || inPage || onCharacterPage) return null
   return (
     <ChooseCharacter
       world={world}

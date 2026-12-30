@@ -39,6 +39,8 @@ const LiveMapView = lazy(() => import('./liveMapView'))
  */
 
 /** Whether something shown is a live map (from a map's own "Show this map (live)"). */
+/** Heard by a player's ShowingPopup: open the map that is up, full screen (“See the map” on “Your turn!”). */
+export const SEE_THE_MAP = 'atlas-see-the-map'
 export const isLiveMap = (showing: Showing | null | undefined) => !!showing && showing.kind === 'image' && (!!showing.mapId || !!showing.live)
 
 /**

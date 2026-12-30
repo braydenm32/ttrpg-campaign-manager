@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../cloud/client'
 import { joinRoom, sendOnce } from '../cloud/live'
@@ -223,11 +223,20 @@ export function XCardButton({ cloudId, small }: { cloudId: string; small?: boole
 }
 
 const seenKey = (worldId: string) => `codex.xcard.seen.${worldId}`
+/** A tap older than this isn't raised as an alert: it is listed quietly, since the scene it was about has gone by (LIVE-11). */
+const OLD_TAP = 5 * 60_000
+const tapTime = (at: number) => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
-/** For the GM: listens for X-card taps in a synced world, and shows any made while the app was closed. */
+/**
+ * For the GM: listens for X-card taps in a synced world, and shows any made while the app was closed: one
+ * from the last few minutes as the alert, older ones as a quiet line that says when.
+ */
 export function XCardAlert({ world }: { world: World }) {
   // When the tap was made, and whether it arrived live (then no time is needed).
   const [tap, setTap] = useState<{ at: number; live: boolean }>()
+  const [older, setOlder] = useState<number[]>([])
+  // Taps that rang here as they were made: the server's copy of one isn't a second tap.
+  const rang = useRef<number[]>([])
   const listening = !!world.cloud?.enabled && !world.shared && !!world.safety?.xcard
   useEffect(() => {
     if (!listening) return
@@ -245,13 +254,21 @@ export function XCardAlert({ world }: { world: World }) {
         .eq('world_id', world.id)
         .gt('at', new Date(Math.max(seen, Date.now() - 86_400_000)).toISOString())
         .order('at', { ascending: false })
-        .limit(1)
-      const t = data?.[0] && Date.parse(data[0].at as string)
-      if (t) setTap({ at: t, live: false })
+        .limit(20)
+      const now = Date.now()
+      const taps = (data ?? [])
+        .map((r) => Date.parse(r.at as string))
+        .filter((t) => Number.isFinite(t) && !rang.current.some((r) => Math.abs(r - t) < 60_000))
+      const fresh = taps.find((t) => now - t < OLD_TAP)
+      if (fresh) setTap((was) => was ?? { at: fresh, live: false })
+      setOlder(taps.filter((t) => now - t >= OLD_TAP))
     }
     check()
     const room = joinRoom(channelName(world.id))
-    room.on('xcard', () => setTap({ at: 0, live: true }))
+    room.on('xcard', () => {
+      rang.current = [...rang.current.slice(-19), Date.now()]
+      setTap({ at: 0, live: true })
+    })
     const onVisible = () => !document.hidden && check()
     document.addEventListener('visibilitychange', onVisible)
     return () => {
@@ -259,23 +276,35 @@ export function XCardAlert({ world }: { world: World }) {
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [listening, world.id])
-  if (!tap) return null
+  const seen = () => {
+    try {
+      localStorage.setItem(seenKey(world.id), String(Date.now()))
+    } catch {
+      // Storage blocked: it may show again next time.
+    }
+  }
+  return (
+    <>
+      {tap && <TapAlert tap={tap} onOk={() => (seen(), setTap(undefined))} />}
+      {older.length > 0 && (
+        <div className="player-banner xcard-earlier" role="status">
+          <span>
+            <Ico as={HandPalm} /> The X-card was tapped while this app wasn’t open: {older.slice(0, 5).map(tapTime).join(', ')}
+            {older.length > 5 ? ` and ${older.length - 5} more` : ''}.
+          </span>
+          <button onClick={() => (seen(), setOlder([]))}>OK</button>
+        </div>
+      )}
+    </>
+  )
+}
+
+function TapAlert({ tap, onOk }: { tap: { at: number; live: boolean }; onOk: () => void }) {
   return (
     <div className="xcard-alert" role="alert">
-      <strong><Ico as={HandPalm} /> Someone tapped the X-card{tap.live ? '' : ` at ${new Date(tap.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`}.</strong>{' '}
+      <strong><Ico as={HandPalm} /> Someone tapped the X-card{tap.live ? '' : ` at ${tapTime(tap.at)}`}.</strong>{' '}
       Change course or skip ahead; no need to ask who or why.
-      <button
-        onClick={() => {
-          try {
-            localStorage.setItem(seenKey(world.id), String(Date.now()))
-          } catch {
-            // Storage blocked: it may show again next time.
-          }
-          setTap(undefined)
-        }}
-      >
-        OK
-      </button>
+      <button onClick={onOk}>OK</button>
     </div>
   )
 }
