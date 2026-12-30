@@ -13,8 +13,8 @@ import { useBuilding } from '../building'
 import { MODELS, type ClaudeModel } from './claude'
 import { errorText } from '../errorWords'
 import { ReportButton } from '../report'
-import { agree, takeBack } from './agreed'
-import { useAiSettings } from './settings'
+import { takeBack } from './agreed'
+import { ArchivistQuestions, mayAsk, useArchivistAnswer } from './archivistAsk'
 
 /**
  * Players ask the Archivist (supabase/functions/ask-archivist, 20261214000000_players_archivist.sql).
@@ -128,7 +128,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
       ) : (
         <>
           <p className="muted small">
-            Your players can ask the Archivist about the world in their Common Room. It answers only from what each player can already see (never your secrets), on the Claude key saved to your account, so you pay, up to the limit you set here.
+            Players who are 18 or over can ask the Archivist about the world in their Common Room. It answers only from what each player can already see (never your secrets), on the Claude key saved to your account, so you pay, up to the limit you set here.
           </p>
           {hasKey === false && (
             <p className="note small">
@@ -205,11 +205,83 @@ export function AskArchivistCard({ world, memberOf, entities }: { world: World; 
         <Ico as={Archive} /> Ask the Archivist <Help topic="playersAsk" />
       </h3>
       {memberOf ? (
-        <AskBox world={world} memberOf={memberOf} entities={entities} />
+        <AskedFirst world={world} memberOf={memberOf} entities={entities} />
       ) : (
-        <p className="muted small">Players ask the Archivist about the world here. It answers from what each of them can see, on your Claude key.</p>
+        <p className="muted small">Players who are 18 or over ask the Archivist about the world here. It answers from what each of them can see, on your Claude key.</p>
       )}
     </section>
+  )
+}
+
+/** Down to the box for a question to the GM, on the same part of the Journal, ready to type in. */
+function toQuestions() {
+  const box = document.getElementById('questions')
+  box?.scrollIntoView({ block: 'center' })
+  box?.querySelector('textarea')?.focus({ preventScroll: true })
+}
+
+/** The box to ask in, once this player has said they are 18 or over and that sending is OK (archivistAsk.tsx); until then, the way to answer. */
+function AskedFirst({ world, memberOf, entities }: { world: World; memberOf: string; entities: Entity[] }) {
+  const { user, loading } = useAuthSession()
+  const who = user?.id ?? 'nobody'
+  const answer = useArchivistAnswer(who)
+  const [asking, setAsking] = useState(false)
+  /** The box was closed, or sending wasn't OK: said until the player leaves, never kept. */
+  const [closed, setClosed] = useState(false)
+  if (loading) return <p className="muted small">Loading…</p>
+  if (!user) return <p className="muted small">Sign in to ask the Archivist.</p>
+  if (answer === 'yes') return <AskBox world={world} memberOf={memberOf} entities={entities} />
+  const askGm = (
+    <button type="button" onClick={toQuestions}>
+      Ask your GM
+    </button>
+  )
+  return (
+    <div className="players-ask">
+      {answer === 'under18' ? (
+        <>
+          <p className="small" role="status">
+            The Archivist stays off for you on this device. It’s an AI, and it’s only for people 18 and over. Your GM can still answer your questions, and knows this world better than any AI does.
+          </p>
+          <div className="row wrap">
+            {askGm}
+            <button type="button" className="ghost small" onClick={() => setAsking(true)}>
+              Answer that question again
+            </button>
+          </div>
+        </>
+      ) : closed ? (
+        <>
+          <p className="small" role="status">
+            The Archivist stays off on this device, and nothing was sent. It opens once you’ve said that you’re 18 or over and that sending your questions is OK. Your GM can still answer your questions.
+          </p>
+          <div className="row wrap">
+            {askGm}
+            <button type="button" className="ghost small" onClick={() => setAsking(true)}>
+              Open the Archivist
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="muted small">Ask an AI about anything your group has been shown: people, places, what happened last time. It’s for people 18 and over, and it asks two questions before it opens.</p>
+          <div className="row">
+            <button type="button" onClick={() => setAsking(true)}>
+              <Ico as={Archive} /> Open the Archivist
+            </button>
+          </div>
+        </>
+      )}
+      {asking && (
+        <ArchivistQuestions
+          who={who}
+          onDone={(how) => {
+            setAsking(false)
+            setClosed(how === 'closed')
+          }}
+        />
+      )}
+    </div>
   )
 }
 
@@ -221,19 +293,18 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
   const [question, setQuestion] = useKept(`${key}:draft`, '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const agreed = !!useAiSettings().agreed?.archivist
 
   const ask = async () => {
     const q = question.trim()
     if (!q || busy) return
-    // The first time on this device: what goes, and to whom. Cancel sends nothing and keeps the question.
-    if (!(await agree('archivist'))) return
     setBusy(true)
     setError('')
     try {
       const { data } = await supabase.auth.getSession()
       const access = data.session?.access_token
       if (!access) throw new Error('Sign in to ask the Archivist.')
+      // The box only shows after both answers; asked again here, for whoever is signed in at this moment.
+      if (!mayAsk(data.session!.user.id)) throw new Error('Nothing was sent: the Archivist has to be opened on this device first.')
       const res = await fetch(`${SUPABASE_URL}/functions/v1/ask-archivist`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' },
@@ -297,14 +368,12 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
       <p className="muted small">
         When you press Ask, your question and what you can read of this world go through the Warded Atlas’s server to Anthropic, the company in the United States that makes Claude, on your GM’s account. Claude writes the answer, and it can be wrong: your GM has the last word.
       </p>
-      {agreed && (
-        <p className="muted small ask-agreed">
-          You said OK to this on this device.{' '}
-          <button type="button" className="ghost small" onClick={() => takeBack('archivist', 'The Archivist')}>
-            Take it back
-          </button>
-        </p>
-      )}
+      <p className="muted small ask-agreed">
+        You said you’re 18 or over, and that this is OK, on this device.{' '}
+        <button type="button" className="ghost small" onClick={() => takeBack('archivist', 'The Archivist')}>
+          Take it back
+        </button>
+      </p>
     </div>
   )
 }

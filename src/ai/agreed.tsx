@@ -10,15 +10,16 @@ import { getAiSettings, setAiSettings, useAiSettings } from './settings'
  * takes them back (a player, who has no World settings, takes theirs back on the Archivist's own card).
  *
  * Every way out to a service asks here: `startJob` (every one-press Claude job), “Open in Claude” and
- * “Open in ChatGPT” (OpenInChat.tsx) and the players' Archivist (playersAsk.tsx). The recording sent to
+ * “Open in ChatGPT” (OpenInChat.tsx). The players' Archivist asks in a box of its own, with the player's
+ * age (archivistAsk.tsx), and its yes is kept, listed and taken back here with the rest. The recording sent to
  * AssemblyAI keeps its own question (TranscriptPanel.tsx: did everyone at the table agree?) and is
  * listed here with the rest. `askClaude` and `recapWithClaude` refuse to send without the yes, so a new
  * button that forgets to ask sends nothing.
  */
-export type AiService = 'claude' | 'chatgpt' | 'archivist'
+export type AiService = 'claude' | 'chatgpt'
 
 // (a part of its own, so the address is only asked for when it is drawn: the tests read this file with no page)
-const PrivacyLink = () => (
+export const PrivacyLink = () => (
   <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">
     Privacy policy
   </a>
@@ -43,15 +44,6 @@ const QUESTIONS: Record<AiService, { title: string; note: ReactNode; confirm: st
       </>
     ),
     confirm: 'OK, open it',
-  },
-  archivist: {
-    title: 'Send your question to Claude?',
-    note: (
-      <>
-        Your question, the last few you asked here with their answers, and everything you can read in this world go through the Warded Atlas’s server to Anthropic, the company in the United States that makes Claude, which writes the answer. It runs on your GM’s account there. This is asked once on this device, and you can take your OK back here. <PrivacyLink />
-      </>
-    ),
-    confirm: 'OK, ask it',
   },
 }
 
@@ -78,13 +70,16 @@ export function agree(service: AiService): Promise<boolean> {
   return answer
 }
 
-/** Takes a yes back, with an Undo; the next press asks again. */
-export function takeBack(service: AiService, name: string) {
+/** Takes a yes back, with an Undo; the next press asks again. The Archivist's takes the answers about age with it. */
+export function takeBack(service: AiService | 'archivist', name: string) {
   const was = getAiSettings().agreed?.[service]
+  const ages = getAiSettings().over18
   const without = { ...getAiSettings().agreed }
   delete without[service]
-  setAiSettings({ agreed: without })
-  toast(`Taken back. ${name} asks again before anything is sent from this device.`, () => setAiSettings({ agreed: { ...getAiSettings().agreed, [service]: was } }))
+  setAiSettings({ agreed: without, ...(service === 'archivist' && { over18: undefined }) })
+  toast(`Taken back. ${name} asks again before anything is sent from this device.`, () =>
+    setAiSettings({ agreed: { ...getAiSettings().agreed, [service]: was }, ...(service === 'archivist' && { over18: { ...ages, ...getAiSettings().over18 } }) }),
+  )
 }
 
 /** Said when something tried to send without the yes (a tab where it was taken back meanwhile, say). */
