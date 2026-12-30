@@ -1,6 +1,6 @@
 import { ArmsSettings } from '../arms/ArmsSettings'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
@@ -48,7 +48,7 @@ import { exampleOf, exampleUpdated, resetExampleWorld } from '../example/load'
 import { DraftText, Skeleton } from '../components'
 import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
-import { WorldPacks } from '../packs/WorldPacks'
+import { ErrorBoundary } from '../ErrorBoundary'
 import { OneShotSettings } from '../oneShotPanel'
 import { OneFilePanel } from '../export/OneFilePanel'
 import { MakeKitSection } from '../kit/MakeKit'
@@ -63,6 +63,10 @@ import { sure } from '../review'
 import { errorText } from '../errorWords'
 import { NotForPlayers } from '../NotForPlayers'
 import { CoarseWordsSetting } from '../softWordsUi'
+
+// Map pieces brings the map builder's art (680 KB) with it, which isn't kept for offline until it is first used:
+// loaded only when Advanced is opened, so the rest of World settings opens with no internet.
+const WorldPacks = lazy(() => import('../packs/WorldPacks').then((m) => ({ default: m.WorldPacks })))
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
@@ -280,7 +284,11 @@ export default function WorldSettings() {
           {/* A one-shot is a game run again for another table: not offered in a world with no game (the owner's 6a),
               but one made a one-shot already keeps its reset here. */}
           {(!building || !!oneShotOf(world)) && <OneShotSettings world={world} />}
-          <WorldPacks world={world} />
+          <ErrorBoundary quiet fallback={<p className="muted small">Map pieces couldn’t be loaded. They need the internet the first time you open them on this device.</p>}>
+            <Suspense fallback={null}>
+              <WorldPacks world={world} />
+            </Suspense>
+          </ErrorBoundary>
         </>
       )}
 

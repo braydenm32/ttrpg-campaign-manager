@@ -43,8 +43,8 @@ test('the curtain: the TV shows the title card, a picture waits behind it, phone
   await open(page, w)
   const session = (await getRecord(page, 'sessions', s1.id))!
   const was = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true }, showing: null, spread: null })
-  // A fight under way, with one foe.
-  await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), combat: { round: 1, activeId: 'foe-1', combatants: [{ id: 'foe-1', name: 'Glass spider', init: 12, side: 'foe', conditions: [] }] } } })
+  // A fight under way, with one foe (a name no token in the world has: a “Glass-spider” waits hidden on a map, which would keep it from players).
+  await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), combat: { round: 1, activeId: 'foe-1', combatants: [{ id: 'foe-1', name: 'Marsh eel', init: 12, side: 'foe', conditions: [] }] } } })
   const person = world.dump.entities.find((e) => (e as { imageId?: string }).imageId && e.type === 'npc' && e.visibility === 'players' && !e.template)!
   try {
     await page.evaluate(([id, sid]) => sessionStorage.setItem(`codex.liveSession.${id}`, sid), [world.id, s1.id])

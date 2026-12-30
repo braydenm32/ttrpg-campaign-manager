@@ -1908,7 +1908,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   }
                   L.DomEvent.stopPropagation(ev)
                   const at = pinSpot(p)
-                  if (at) setTrip((t) => [...t, { at, name: p.label || entity?.name || undefined, entityId: entity && isPlace(entity) ? entity.id : undefined }])
+                  const stop = (e?: Entity) => at && setTrip((t) => [...t, { at, name: p.label || e?.name || undefined, entityId: e && isPlace(e) ? e.id : undefined }])
+                  // (clicked in the moment before the world's pages are read: its page is asked for, or the trip would end nowhere)
+                  if (entity || !p.entityId) stop(entity)
+                  else void db.entities.get(p.entityId).then(stop)
                   return
                 }
                 // Drawing a line: a click on a pin puts a bend there (on the pin itself, with "Join to pins" on).
