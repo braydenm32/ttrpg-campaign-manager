@@ -13,7 +13,7 @@
 .story-line { margin: 0; font-family: var(--font-book); font-size: 1.1rem; }
 .story-tools { justify-content: flex-end; }
 
-.story-writer { display: grid; grid-template-columns: 230px minmax(0, 1fr) 320px; gap: 1em; align-items: start; }
+.story-writer { display: grid; grid-template-columns: 240px minmax(0, 1fr) 320px; gap: 1em; align-items: start; }
 .story-writer > .card { min-width: 0; }
 
 /* Chapters */
@@ -21,7 +21,8 @@
 .story-chapters { padding: .8em; gap: .3em; position: sticky; top: calc(var(--topbar-h) + .75em); max-height: calc(100vh - var(--topbar-h) - 1.5em); overflow: auto; }
 .story-chapters-fold { display: flex; justify-content: space-between; align-items: baseline; gap: .5em; padding: .2em .3em; border: none; width: 100%; text-align: left; }
 .story-chapters-fold { flex-wrap: wrap; white-space: normal; }
-.story-chapters-fold h2 { margin: 0; font-size: 1.2rem; letter-spacing: .06em; text-transform: uppercase; color: var(--heading); }
+/* (small enough for “12 · 941 words” to stand beside it) */
+.story-chapters-fold h2 { margin: 0; font-size: 1.05rem; letter-spacing: .03em; text-transform: uppercase; color: var(--heading); }
 .chapter-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .chapter-link { display: flex; justify-content: space-between; align-items: baseline; gap: .6em; width: 100%; padding: .45em .5em; border: none; border-radius: 6px; background: transparent; color: var(--text); text-align: left; text-decoration: none; white-space: normal; font: inherit; }
 .chapter-link:hover { background: var(--panel-2); }
@@ -130,7 +131,7 @@ button.margin-quote:hover { color: var(--text); }
 .write-chapter textarea { font-family: var(--font-book); font-size: 1.1rem; line-height: 1.5; }
 
 @media (max-width: 1250px) {
-  .story-writer { grid-template-columns: 210px minmax(0, 1fr); }
+  .story-writer { grid-template-columns: 230px minmax(0, 1fr); }
   .story-panel { grid-column: 1 / -1; position: static; max-height: none; }
 }
 @media (max-width: 1000px) {

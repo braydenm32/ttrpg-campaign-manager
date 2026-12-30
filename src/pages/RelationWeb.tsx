@@ -465,13 +465,16 @@ function viewBoxOf(pos: Pos): Box {
   return { x: minX, y: minY, w, h }
 }
 
+/** A family tree's name is 13 units tall: drawn no smaller than this it is never under 12 px. */
+const TREE_LEAST = 12 / 13
+
 const boxText = (b: Box) => `${b.x} ${b.y} ${b.w} ${b.h}`
 
-function NodeBox({ e, x, y, focus, ui = 1, onPointerDown }: { e: Entity; x: number; y: number; focus: boolean; ui?: number; onPointerDown: (ev: ReactPointerEvent) => void }) {
+function NodeBox({ e, x, y, focus, ui = 1, onPointerDown, onClick }: { e: Entity; x: number; y: number; focus: boolean; ui?: number; onPointerDown?: (ev: ReactPointerEvent) => void; onClick?: () => void }) {
   const name = shortName(e)
   const w = nodeWidth(e)
   return (
-    <g className={`web-node ${focus ? 'focus' : ''}`} transform={`translate(${x} ${y}) scale(${ui}) translate(${-w / 2} ${-NODE_H / 2})`} onPointerDown={onPointerDown}>
+    <g className={`web-node ${focus ? 'focus' : ''}`} transform={`translate(${x} ${y}) scale(${ui}) translate(${-w / 2} ${-NODE_H / 2})`} onPointerDown={onPointerDown} onClick={onClick}>
       <rect width={w} height={NODE_H} rx={8} />
       <text x={w / 2} y={NODE_H / 2 + 5} textAnchor="middle">
         {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {name}
@@ -645,6 +648,20 @@ function zoomBox(b: Box, k: number, at?: { x: number; y: number }): Box {
 
 /** Family tree: generations in rows, partners side by side, children under their parents. */
 function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]; edges: Edge[]; byId: Map<string, Entity>; focus: string; onPick: (id: string) => void }) {
+  // Drawn for the frame it stands in: at full size where it fits, a little smaller where that is enough, and
+  // never smaller than can be read. A family wider than that slides sideways, opening with whoever is in the middle in view.
+  const wrap = useRef<HTMLDivElement>(null)
+  const [frameW, setFrameW] = useState(0)
+  useLayoutEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const measure = () => setFrameW(el.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
   const { pos, parentLinks, partnerLinks, siblingLinks } = useMemo(() => {
     const parentsOf = new Map<string, Set<string>>()
     const partners: [string, string][] = []
@@ -728,7 +745,7 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     }
 
     // Each family stands by itself (HISTORY-9): people of two families in one row looked like one. They go
-    // side by side, and on to a new line when they have filled a shape like the frame's (wide, or upright on a phone).
+    // side by side, and on to a new line when they have filled the frame's width.
     const kin = new Map<string, string[]>()
     for (const e of edges) {
       kin.set(e.from, [...(kin.get(e.from) ?? []), e.to])
@@ -757,7 +774,7 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
       const ys = at.map((p) => p.y)
       return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) + NODE_W + 80, h: Math.max(...ys) - Math.min(...ys) + NODE_H + 70 }
     })
-    const across = Math.max(...sizes.map((z) => z.w), Math.sqrt(sizes.reduce((n, z) => n + z.w * z.h, 0) * (matchMedia('(max-width: 800px)').matches ? 0.8 : 2.4)))
+    const across = Math.max(...sizes.map((z) => z.w), frameW)
     const pos: Pos = {}
     let [left, top, tall] = [0, 0, 0]
     families.forEach((f, i) => {
@@ -806,35 +823,52 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     }
     const lineOf = (parents: string[]) => runs.get([...parents].sort().join(':'))?.mid ?? 0
     return { pos, parentLinks: parentLinks.map((l) => ({ ...l, shift: lineOf(l.parents) })), partnerLinks, siblingLinks }
-  }, [nodeIds, edges])
+  }, [nodeIds, edges, frameW])
+
+  const box = useMemo((): Box => {
+    // (a long name's box is wider than most)
+    const at = Object.entries(pos).map(([id, p]) => ({ y: p.y, left: p.x - nodeWidth(byId.get(id)) / 2, right: p.x + nodeWidth(byId.get(id)) / 2 }))
+    const x = Math.min(...at.map((p) => p.left)) - 16
+    const y = Math.min(...at.map((p) => p.y)) - NODE_H / 2 - 30
+    return { x, y, w: Math.max(...at.map((p) => p.right)) + 16 - x, h: Math.max(...at.map((p) => p.y)) + NODE_H / 2 + 30 - y }
+  }, [pos, byId])
+  const scale = Math.min(1, Math.max(TREE_LEAST, frameW / box.w))
+  const wide = frameW > 0 && Math.ceil(box.w * scale) > frameW
+  useLayoutEffect(() => {
+    const el = wrap.current
+    const p = pos[focus]
+    if (el && wide) el.scrollLeft = p ? (p.x - box.x) * scale - el.clientWidth / 2 : 0
+  }, [wide, focus, pos, box, scale])
 
   return (
-    <svg className="web-graph family" viewBox={boxText(viewBoxOf(pos))}>
-      {siblingLinks.map(([a, b]) => {
-        const top = pos[a].y - NODE_H / 2
-        return <path key={`s-${a}-${b}`} className="family-sibling" d={`M${pos[a].x},${top} V${top - 14} H${pos[b].x} V${top}`} />
-      })}
-      {partnerLinks.map(([a, b]) => (
-        <line key={`${a}-${b}`} className="family-partner" x1={pos[a].x} y1={pos[a].y} x2={pos[b].x} y2={pos[b].y} />
-      ))}
-      {parentLinks.map(({ child, parents, shift }) => {
-        const top = { x: parents.reduce((n, p) => n + pos[p].x, 0) / parents.length, y: pos[parents[0]].y + NODE_H / 2 }
-        const c = pos[child]
-        const midY = (top.y + c.y - NODE_H / 2) / 2 + shift
-        return (
-          <path
-            key={child}
-            className="family-line"
-            d={`M${top.x},${parents.length > 1 ? pos[parents[0]].y : top.y} V${midY} H${c.x} V${c.y - NODE_H / 2}`}
-          />
-        )
-      })}
-      {nodeIds.map((id) => {
-        const e = byId.get(id)
-        const p = pos[id]
-        if (!e || !p) return null
-        return <NodeBox key={id} e={e} x={p.x} y={p.y} focus={id === focus} onPointerDown={() => onPick(id)} />
-      })}
-    </svg>
+    <div className="web-wrap family-wrap" ref={wrap} tabIndex={wide ? 0 : undefined} role={wide ? 'group' : undefined} aria-label={wide ? 'The family tree' : undefined}>
+      <svg className="web-graph family" viewBox={boxText(box)} style={{ width: wide ? Math.ceil(box.w * scale) : '100%', height: Math.ceil(box.h * scale) }}>
+        {siblingLinks.map(([a, b]) => {
+          const top = pos[a].y - NODE_H / 2
+          return <path key={`s-${a}-${b}`} className="family-sibling" d={`M${pos[a].x},${top} V${top - 14} H${pos[b].x} V${top}`} />
+        })}
+        {partnerLinks.map(([a, b]) => (
+          <line key={`${a}-${b}`} className="family-partner" x1={pos[a].x} y1={pos[a].y} x2={pos[b].x} y2={pos[b].y} />
+        ))}
+        {parentLinks.map(({ child, parents, shift }) => {
+          const top = { x: parents.reduce((n, p) => n + pos[p].x, 0) / parents.length, y: pos[parents[0]].y + NODE_H / 2 }
+          const c = pos[child]
+          const midY = (top.y + c.y - NODE_H / 2) / 2 + shift
+          return (
+            <path
+              key={child}
+              className="family-line"
+              d={`M${top.x},${parents.length > 1 ? pos[parents[0]].y : top.y} V${midY} H${c.x} V${c.y - NODE_H / 2}`}
+            />
+          )
+        })}
+        {nodeIds.map((id) => {
+          const e = byId.get(id)
+          const p = pos[id]
+          if (!e || !p) return null
+          return <NodeBox key={id} e={e} x={p.x} y={p.y} focus={id === focus} onClick={() => onPick(id)} />
+        })}
+      </svg>
+    </div>
   )
 }

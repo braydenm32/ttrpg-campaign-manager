@@ -97,6 +97,8 @@ body { margin: 0; background: var(--bg); min-height: 100vh; }
 body { accent-color: var(--accent); }
 /* The example words in an empty box: the look's quiet text colour, not the browser's fainter grey (PAINT-3). */
 ::placeholder { color: var(--muted); opacity: 1; }
+/* A hint or a choice longer than its box ends in “…”, never through a letter. */
+input:placeholder-shown, select { text-overflow: ellipsis; }
 #root { min-height: 100vh; }
 h1, h2, h3 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; margin: 0 0 .5em; text-wrap: balance; }
 h1 { font-size: 1.9rem; }
@@ -375,6 +377,8 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .section-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3em .8em; margin: 1.95rem 0 .4em; }
 .card > .section-header:first-child { margin-top: 0; }
 .section-header h2 { margin: 0; }
+/* Words beside a button give way and wrap, so the button keeps its place at their side (it dropped under every age of the Timeline on a phone). */
+.section-header > div:first-child { flex: 1 1 12em; min-width: 0; }
 .age-span { font: 400 .8em var(--font-body); }
 .age-summary { margin: 0 0 .6em; max-width: 65ch; }
 .ages-list { list-style: none; padding: 0; display: grid; gap: .6em; }
@@ -1325,11 +1329,15 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .cal-input { flex-wrap: wrap; }
 /* The month has the longest words: each box keeps room for what it holds, and the year drops to a second line where there isn't room for all three. */
 .cal-input > select { flex: 1 1 4.6em; min-width: 4.6em; }
+.cal-input > select:first-child { padding-inline: .55em .3em; }
 .cal-input > select + select { flex: 3 1 8.5em; min-width: 8.5em; }
-.cal-input > input.year-input { flex: 0 1 6.5em; min-width: 6em; }
+/* (the year and its ending, “3011 AW”, go to that line together, never the ending alone) */
+.cal-year { display: inline-flex; align-items: center; gap: .5em; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.cal-input .cal-year > input.year-input { flex: 1 1 auto; width: 5.2em; min-width: 5.2em; max-width: 6.5em; }
 .year-input, .calendar-editor input.year-input { width: 6.5em; flex: none; }
 .calendar-editor details { margin: .25em 0; }
-.calendar-editor details > .inline-check { flex-wrap: wrap; }
+.calendar-editor details > .inline-check { flex-wrap: wrap; margin: .5em 1em .5em 0; }
+.calendar-editor details > .inline-check > select { width: auto; max-width: 100%; }
 /* A month, holiday, season or moon: its name always has room, and what doesn't fit beside it goes on the next line. On a phone each is a card, the name and its × on top. */
 .calendar-editor .cal-row > input:first-child { flex: 1 1 11em; min-width: 9em; width: auto; }
 .calendar-editor .cal-row > select { flex: 0 1 auto; width: auto; min-width: 0; }
@@ -1366,6 +1374,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .tone-hostile > .muted:first-child { color: var(--danger); }
 .web-layout { display: flex; gap: 1em; align-items: flex-start; }
 .web-graph { flex: 1; min-width: 0; width: 100%; height: min(72vh, 900px); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); touch-action: none; user-select: none; }
+/* The family tree is as tall as it is, and one wider than its box slides sideways inside it (src/pages/RelationWeb.tsx draws it at a size that can be read). */
+.family-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.web-graph.family { display: block; min-height: min(40vh, 420px); border: none; border-radius: 0; background: none; touch-action: auto; }
 .web-side { width: 280px; flex-shrink: 0; }
 .web-node rect { fill: var(--panel-2); stroke: var(--border); stroke-width: 1.5; }
 .web-node { cursor: pointer; }
@@ -1491,7 +1502,9 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 /* Help marks stay faint until you reach for them. */
 .help-button { background: transparent; border-color: transparent; }
 .sidebar .help-button, .areas-help .help-button { color: var(--chrome-muted, var(--muted)); }
-:is(h1, h2, h3, label, .nav-heading, .card):hover .help-button, .help-button:focus-visible, .help-button[aria-expanded='true'] { opacity: 1; border-color: var(--border); }
+.help-button:focus-visible, .help-button[aria-expanded='true'] { opacity: 1; border-color: var(--border); }
+/* (only where there is a pointer to reach with: on a touch screen the “hover” stays after a tap, and drew a 44 px ring over the words beside every “?” in the card) */
+@media (hover: hover) { :is(h1, h2, h3, label, .nav-heading, .card):hover .help-button { opacity: 1; border-color: var(--border); } }
 
 /* Home */
 .home-page { display: flex; flex-direction: column; gap: 1.1em; }
@@ -2193,7 +2206,7 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .featured-chips .tag button { min-width: 32px; min-height: 30px; justify-content: center; font-size: 1.05em; }
 @media (pointer: coarse) {
   .plan-actions button, .featured-chips .tag button { min-width: 44px; min-height: 44px; }
-  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; }
+  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; gap: .3em; }
 }
 .show-all { align-self: flex-start; }
 .details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1em; }
@@ -2231,6 +2244,9 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 }
 @media (max-width: 800px) {
   .jump-row.phone-only { display: flex; margin: -.5em -1em 1em; padding: .4em 1em; }
+  /* (this row runs to the window's edges, so its fades do too, past its own side room) */
+  .jump-row.phone-only[data-cut~='left']::before { left: -1em; }
+  .jump-row.phone-only[data-cut~='right']::after { right: -1em; }
   .session-strip { padding: .7em .8em; }
   /* (the title's own “?” beside it, not alone on the next line) */
   .session-title { font-size: 1.25rem; flex: 1 1 calc(100% - 4em); }
@@ -2238,7 +2254,7 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
   .plan-item { grid-template-columns: 44px minmax(0, 1fr); }
   .plan-actions { grid-column: 2; justify-self: end; margin-top: -.3em; }
   .plan-actions button { min-width: 44px; min-height: 44px; }
-  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; }
+  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; gap: .3em; }
   .featured-chips .tag button { min-width: 44px; min-height: 44px; }
   .finish-row .primary { flex: 1 1 100%; justify-content: center; }
   .last-recap.folded { max-height: 9em; }
@@ -2288,8 +2304,9 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .show-tabs button { background: none; border: none; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); min-height: 44px; padding: 0 .6em; }
 .show-tabs button:hover { color: var(--text); }
 .show-tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-.show-find { gap: .5em; flex-wrap: nowrap; }
-.show-find .search { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; }
+/* (the room above and below is the row's, not the box's, so + Upload lines up with it) */
+.show-find { gap: .5em; flex-wrap: nowrap; margin: .5em 0 1em; }
+.show-find .search { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; margin-block: 0; }
 .show-find .button { flex: none; min-height: 44px; display: inline-flex; align-items: center; }
 .show-group { font-family: var(--font-body); font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: .9em 0 .45em; }
 .show-thumbs.show-pics, .show-thumbs.show-pics:has(.named) { max-height: none; overflow: visible; }
@@ -2508,6 +2525,8 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .page-facts a.strip-chip { color: var(--text); text-decoration: none; }
 .page-facts a.strip-chip:hover { border-color: var(--accent); }
 .page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; }
+/* Nothing to say but More (a place, as a player reads it): no two lines drawn round one button (LOOK-28). */
+.page-strip:has(> .page-facts:empty) { border: none; padding: 0; margin-bottom: 1em; }
 .page-actions > :is(.button, button):not(.primary) { background: transparent; }
 .page-actions .menu-wrap .menu { right: 0; left: auto; }
 .page-actions { position: relative; }
@@ -2559,6 +2578,10 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .facts dd a { display: inline-flex; align-items: center; min-height: 44px; }
   .relation-list li > a, .relations .section-header a { display: inline-flex; align-items: center; min-height: 44px; }
   .page-strip { flex-direction: column; align-items: stretch; }
+  /* A player's page has only More there: it stands beside the facts, not alone on a row of its own (open, its buttons take the row under them). */
+  .page-strip:has(> .page-actions > .page-more-toggle:first-child) { flex-direction: row; align-items: center; }
+  .page-strip:has(> .page-actions > .page-more-toggle:first-child) > .page-facts { flex: 1 1 8em; }
+  .page-strip > .page-actions:has(> .page-more-toggle:first-child):has(> .page-more.open) { flex: 1 1 100%; justify-content: flex-end; }
   .page-actions { gap: .4em; }
   .page-actions > :is(.button, button, .menu-wrap) { flex: 1 1 auto; justify-content: center; min-height: 44px; }
   .page-actions > .menu-wrap > button { width: 100%; justify-content: center; min-height: 44px; }
@@ -2751,12 +2774,12 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .reveal-on { margin: .4em 0; align-items: center; gap: .4em; }
 .reveal-on label { display: inline-flex; align-items: center; gap: .35em; }
 .reveal-on-chip { font-size: .8rem; }
-/* Party loot: what isn't the party's is folded, and the "who carries it" picker keeps one width. */
+/* Party loot: what isn't the party's is folded, and the "who carries it" picker keeps one width (each lists the same names, so each is as wide as the longest). */
 .loot-else { margin-top: 1em; }
 .loot-else > summary { cursor: pointer; }
 .loot-else > summary h2 { display: inline; font-size: 1.2rem; }
 .loot-else h3 { margin: .8em 0 .3em; font-size: 1rem; }
-.loot-list select { width: 11em; max-width: 45%; flex: none; }
+.loot-list select { width: auto; min-width: 11em; max-width: 45%; flex: none; }
 @media (max-width: 800px) { .loot-list li { flex-wrap: wrap; } .loot-list select { width: 100%; max-width: 100%; } }
 
 /* Players' Now: the HP tile can be changed in place; the live stage has one column; the dice card at the foot. */
@@ -3036,7 +3059,9 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .init-rule { align-items: center; gap: .4em; margin: .3em 0; }
 .init-rule select { max-width: 100%; min-width: 0; }
 /* (its “?” stays beside the box, not alone on the next line) */
-.init-rule > label { max-width: calc(100% - 52px); }
+.init-rule > label { max-width: calc(100% - 52px); flex-wrap: wrap; }
+/* (not enough room beside the words: the box goes under them, whole) */
+.init-rule > label > select { flex: 1 1 auto; }
 .init-rule-note { flex-basis: 100%; }
 .spotlight-button { white-space: nowrap; }
 .add-from-rules-open { margin: .4em 0 0; }

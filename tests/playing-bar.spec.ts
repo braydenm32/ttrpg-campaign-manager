@@ -214,3 +214,29 @@ test('no playing bar when nothing is being played, or in the player view', async
     await done()
   }
 })
+
+test('a long name in the kit’s fight list ends in “…”, and on a tablet the open kit leaves the editor’s Cancel and Save in reach', async ({ page, world, device }) => {
+  test.skip(device !== 'laptop', 'on a phone the kit has no fight list, and the bar steps aside while editing')
+  const { s1, done } = await playing(page, world)
+  try {
+    const long = FIGHT.map((c) => ({ ...c, name: `${c.name} of the ash-drowned, half-made and wholly forgotten` }))
+    const session = (await getRecord(page, 'sessions', s1.id))!
+    await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), combat: { round: 2, activeId: 'pb-1', combatants: long } } })
+    await page.setViewportSize({ width: 820, height: 1180 })
+    await open(page, `/w/${world.slug}/p/${world.pageSlug('Dannic Rook')}?edit=1`)
+    await page.getByRole('button', { name: 'Pop up the table kit' }).click()
+    const kit = page.getByRole('complementary', { name: 'Table kit' })
+    for (const name of await kit.locator('.kit-name').all()) {
+      const drawn = await name.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, display: getComputedStyle(el).display, end: getComputedStyle(el).textOverflow }))
+      // (a flex row never draws the “…”, whatever its style says)
+      expect(drawn).toEqual({ cut: true, display: 'block', end: 'ellipsis' })
+    }
+    const side = (await kit.boundingBox())!.x
+    for (const name of ['Cancel', 'Save']) {
+      const b = (await page.locator('.editor-bar').getByRole('button', { name, exact: true }).boundingBox())!
+      expect(b.x + b.width, name).toBeLessThanOrEqual(side)
+    }
+  } finally {
+    await done()
+  }
+})

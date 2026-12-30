@@ -15,6 +15,7 @@ import { removeWithUndo } from '../undo'
 import { useKeepScroll } from '../jump'
 import { LootGive } from '../lootGive'
 import { useCampaignFilter } from '../campaignPages'
+import { onPhone } from '../onPhone'
 
 /**
  * Party loot: the party's coin, the party stash and what each player character carries. The GM also
@@ -292,7 +293,7 @@ function CoinPurse({ world, coin, editable }: { world: World; coin: { name: stri
             setAdding('')
           }}
         >
-          <input value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add a currency, gem or resource (e.g. credits, rations)" aria-label="New coin or resource" />
+          <input value={adding} onChange={(e) => setAdding(e.target.value)} placeholder={onPhone() ? 'A currency, gem or resource' : 'Add a currency, gem or resource (e.g. credits, rations)'} aria-label="New coin or resource" />
           <button disabled={!adding.trim()}>Add</button>
         </form>
       )}

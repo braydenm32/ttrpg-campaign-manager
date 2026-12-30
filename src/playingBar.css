@@ -53,6 +53,8 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 .kit-fighter.now { border-color: var(--accent); border-left-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); font-weight: 600; }
 .kit-init { flex: none; width: 1.4em; font-size: max(.8rem, .87em); }
 .kit-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (the starter kits have a .kit-name too, laid out as a row, and a row cuts a long name with no “…”) */
+.kit-fighter > .kit-name { display: block; }
 .kit-hp-bar { flex: none; width: 40px; height: 6px; border-radius: 999px; overflow: hidden; background: var(--border); display: flex; }
 .kit-hp-bar span { background: var(--good); }
 .kit-hp-bar span.mid { background: var(--accent); }
@@ -77,6 +79,10 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 /* A wide window keeps the page beside the kit rather than under it. */
 @media (min-width: 1100px) {
   .app-shell:has(.playing-dock.kit-open) .content { margin-right: 320px; }
+}
+/* On a tablet the kit lies over the page: the editor's Cancel and Save move clear of it. */
+@media (min-width: 801px) and (max-width: 1099px) {
+  .app-shell:has(.playing-dock.kit-open) .editor-bar { padding-right: calc(320px - 1em); }
 }
 
 /* A tablet held upright: shorter words so everything fits beside the sidebar. */
