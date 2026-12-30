@@ -8,6 +8,7 @@ import { widthOf } from '../mapLineKinds'
 import { playersLayout, sheetFor, sheetKindOf, usedLayout } from '../sheetSetup'
 import { isStory } from '../story'
 import { revealDue } from '../revealDue'
+import { pagesPlayersRead } from '../sessions'
 import { splitSecrets } from '../secretText'
 
 /**
@@ -280,7 +281,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       notes: '',
       recap: text(s.recap),
       visibility: 'players',
-      entityIds: (s.entityIds ?? []).filter((id) => ids.has(id)),
+      // What came up in play, not the rest of the plan (SESSION-31; a player's own copy came that way already).
+      entityIds: (world.shared ? (s.entityIds ?? []) : pagesPlayersRead({ ...s, entityIds: s.entityIds ?? [] }, day)).filter((id) => ids.has(id)),
       recordings: [],
       highlights: (s.highlights ?? []).map((h) => ({ id: h.id, kind: h.kind, text: text(h.text), ...(h.who ? { who: text(h.who) } : {}) })),
       ...(s.worldDate ? { worldDate: s.worldDate } : {}),

@@ -284,6 +284,14 @@ function madeWorld(): WorldRows {
     session('s2', 'c-open', { number: 2, visibility: 'gm', title: `${S} gm session`, recap: `${S} gm recap` }),
     session('s3', 'c-secret', { title: `${S} session of a hidden campaign`, recap: `${S} hidden campaign recap` }),
     session('s4', 'c-open', { number: 4, title: `${O}-next`, date: '2999-12-31', recap: '' }),
+    // Started: "ship" and "table" were planned and never came up; "friend" was planned and had its scene, "event" was added in play (SESSION-31).
+    session('s5', 'c-open', {
+      number: 5,
+      title: `${O}-started`,
+      entityIds: ['ship', 'table', 'friend', 'hidden', 'event'],
+      startedAt: 5,
+      ...({ playStart: { entityIds: ['ship', 'table', 'friend', 'hidden'] }, lectern: { sceneId: 'friend' } } as object),
+    }),
   ]
   return { world, campaigns, entities, maps, pins, sessions, stories }
 }
@@ -372,12 +380,15 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   // The story: revealed sessions of a campaign players can see, rebuilt from the safe fields.
   expect(rows.campaigns.map((c) => c.id)).toEqual(['c-open'])
   expect(rows.campaigns[0].storySoFar).toBe(`${O}-story`)
-  expect(rows.sessions.map((s) => s.id)).toEqual(['s1', 's4'])
+  expect(rows.sessions.map((s) => s.id)).toEqual(['s1', 's4', 's5'])
   const s1 = rows.sessions[0]
   expect(s1).toMatchObject({ recap: `${O}-recap`, notes: '', date: '2020-01-01', entityIds: ['open'], present: [] })
   expect(s1.highlights).toEqual([{ id: 'h1', kind: 'quote', text: `${O}-quote`, who: `${O}-who` }])
   // When the group meets next is nobody else's business.
   expect(rows.sessions[1].date).toBe('')
+  // Of a session's pages, the ones that came up in play; of one still to come, none (SESSION-31).
+  expect(rows.sessions[1].entityIds).toEqual([])
+  expect(rows.sessions[2].entityIds).toEqual(['friend', 'event'])
 
   // Pins are counted on the maps that are in the copy (the others went with their map).
   // Stories: the Public one, with the chapters marked for readers (one of them kept beside it), rebuilt from what a book shows.

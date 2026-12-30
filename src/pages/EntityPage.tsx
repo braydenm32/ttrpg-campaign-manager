@@ -36,6 +36,7 @@ import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
 import { kindsFor, useNoCampaign, useWords } from '../building'
+import { asPlayersRead } from '../sessions'
 import { lastSeenIn, StatusBadge } from '../status'
 import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
@@ -189,7 +190,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const placeOf = ancestors.length && !isPlace(ancestors.at(-1)!) && isPartOf(ancestors.at(-1)!, e) ? placeAbove(e, byId) : undefined
   const backlinks = findBacklinks(e, entities, isGM)
   const groups = ENTITY_TYPES.map((t) => [t, inside.filter((x) => x.type === t && !kin.includes(x))] as const).filter(([, xs]) => xs.length)
-  const seen = HAS_STATUS.includes(e.type) ? lastSeenIn(e, sessions, isGM) : undefined
+  const seen = HAS_STATUS.includes(e.type) ? lastSeenIn(e, isGM ? sessions : sessions.map((s) => asPlayersRead(s, !!world?.shared)), isGM) : undefined
   // A player's own character: their numbers first, and a word that it's them.
   const owner = e.type === 'pc' ? owners.get(e.id) : undefined
   const isYou = !isGM && e.type === 'pc' && ((!!owner?.mine && !owner.pending) || !!previewAs?.characterNames.some((n) => n.toLowerCase() === e.name.toLowerCase()))
