@@ -23,7 +23,7 @@
   --accent-on-tint: var(--accent-text);
   --good-on-tint: var(--good-text);
 }
-:root, [data-theme] {
+:root, [data-theme], .print-sheet {
   /* How thick the edge of a button or a box is, and how round a card's corners are. */
   --edge-w: 1px;
   --radius: 10px;
@@ -191,7 +191,7 @@
   --chrome-pick-ink: #33241a;
 }
 
-/* ---------- Paper: a printed sheet, whatever look is worn. Every colour a look sets is set here too, or a look's pale greens and names would print on white. ---------- */
+/* ---------- Paper: a printed sheet, whatever look is worn (its faces are the usual ones, above). Every colour a look sets is set here too, or a look's pale greens and names would print on white. ---------- */
 .print-sheet {
   color-scheme: light;
   --bg: #fffdf8;

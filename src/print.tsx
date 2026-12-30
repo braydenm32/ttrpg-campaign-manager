@@ -399,8 +399,10 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   const painted = paintedNames(drawing, isGM)
   // Its name is as secret as its pins (Show this map (live) asks what to call it, for the same reason).
   const title = pictureOnly ? 'A map' : map.name
+  const wide = map.width > map.height
   return (
-    <article className="print-map">
+    <article className="print-map" style={{ '--map-shape': map.width / map.height, '--map-tall': wide ? '155mm' : '215mm' } as React.CSSProperties}>
+      <style>{`@page { size: ${wide ? 'landscape' : 'portrait'}; margin: 12mm; }`}</style>
       <div className="muted">
         Map · {world.name}
         {at && (pins.some(hasTime) || age) ? ` · as it stood on ${dayText(world.calendar, t)}` : ''}

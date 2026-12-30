@@ -64,7 +64,7 @@ export function PrintedNames({
       {realms.map(({ p, name, at }) => {
         const c = safeColour(p.color, '#e0b354')
         return (
-          <text key={p.id} x={at[1]} y={y(at[0])} textAnchor="middle" dominantBaseline="middle" fill={c} stroke={haloOf(c)} strokeWidth={size / 7} strokeOpacity={0.7} paintOrder="stroke" style={{ font: `600 ${17 * unit}px Cinzel, Georgia, serif`, letterSpacing: `${0.28 * 17 * unit}px` }}>
+          <text key={p.id} x={at[1]} y={y(at[0])} textAnchor="middle" dominantBaseline="middle" fill={c} stroke={haloOf(c)} strokeWidth={size / 7} strokeOpacity={0.7} paintOrder="stroke" style={{ font: `600 ${17 * unit}px var(--font-display)`, letterSpacing: `${0.28 * 17 * unit}px` }}>
             {name.toUpperCase()}
           </text>
         )
@@ -72,7 +72,7 @@ export function PrintedNames({
       {places.map(({ p, name, at, point }) => (
         <g key={p.id}>
           {point && <circle cx={at[1]} cy={y(at[0])} r={3.5 * unit} fill="#2b2420" stroke="#fbf7ee" strokeWidth={1.2 * unit} />}
-          <text x={at[1]} y={y(at[0]) - (point ? 7 * unit : 0)} textAnchor="middle" dominantBaseline={point ? 'auto' : 'middle'} fill="#2b2420" stroke="#fbf7ee" strokeWidth={size / 4} paintOrder="stroke" style={{ font: `600 ${size}px Georgia, serif` }}>
+          <text x={at[1]} y={y(at[0]) - (point ? 7 * unit : 0)} textAnchor="middle" dominantBaseline={point ? 'auto' : 'middle'} fill="#2b2420" stroke="#fbf7ee" strokeWidth={size / 4} paintOrder="stroke" style={{ font: `600 ${size}px var(--font-book)` }}>
             {name}
           </text>
         </g>

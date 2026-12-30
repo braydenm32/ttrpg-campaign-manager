@@ -62,6 +62,8 @@
 .print-controls .print-note { flex-basis: 100%; margin: 0; }
 .print-sheet {
   /* Paper is paper, whatever the look: its colours are in src/looks.css. */
+  /* The book's letters, as a page's own words have on screen (a story keeps the letters its writer picked). */
+  font-family: var(--font-book); font-size: 1.12rem; line-height: 1.5;
   background: var(--bg); color: var(--text); padding: 2.2em 2.4em; border-radius: 4px; box-shadow: var(--shadow), 0 0 0 1px rgb(0 0 0 / .06);
 }
 .print-sheet h1 { color: var(--heading); }
@@ -88,12 +90,12 @@
 
 /* ——— The players' screen on a TV: big, quiet, readable from across the room ——— */
 .players-screen { font-size: clamp(1.25rem, 1.15rem + .6cqw, 2rem); padding: clamp(1em, 3cqw, 3em); }
-.players-screen > h1, .screen-show > h1 { font-size: clamp(2rem, 1.4rem + 2.4cqw, 4rem); margin: 0; }
+.players-screen > h1, .screen-show > h1 { font-size: calc(clamp(2rem, 1.4rem + 2.4cqw, 4rem) * var(--heading-scale)); margin: 0; }
 .players-screen .showing-view .markdown { font-size: 1em; line-height: 1.6; max-width: 42em; margin-inline: auto; }
 .players-screen .wikilink { color: inherit; }
 .players-screen-idle { display: flex; flex-direction: column; align-items: center; gap: .6em; }
 .players-screen-idle img { width: clamp(64px, 8cqw, 120px); height: auto; opacity: .85; }
-.players-screen-idle h1 { font-size: clamp(2rem, 1.4rem + 2.4cqw, 4rem); margin: 0; }
+.players-screen-idle h1 { font-size: calc(clamp(2rem, 1.4rem + 2.4cqw, 4rem) * var(--heading-scale)); margin: 0; }
 .players-screen-idle p { margin: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .players-screen-idle img { animation: join-breathe 4s ease-in-out infinite; }
