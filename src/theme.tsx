@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
-import { LOOKS, lookColour, readChoice, wornLook, type LookChoice } from './looks'
+import { LOOKS, lookColour, readChoice, tabIcon, wornLook, type LookChoice } from './looks'
 
 /**
  * The look worn on this device: one of src/looks.ts, or whichever suits the device's own light or dark
@@ -27,7 +27,9 @@ function paintStatusBar() {
 
 /** Writes the look's real name on <html>, also for “match this device”, so the styles hold one block for each look. public/look.js does the same before the app has loaded: change the two together. */
 export function applyTheme(choice = read()) {
-  document.documentElement.dataset.theme = wornLook(choice, deviceLight.matches)
+  const look = wornLook(choice, deviceLight.matches)
+  document.documentElement.dataset.theme = look
+  document.querySelector('link[rel="icon"]')?.setAttribute('href', tabIcon(look))
   paintStatusBar()
 }
 

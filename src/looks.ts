@@ -27,3 +27,6 @@ export const wornLook = (choice: LookChoice, deviceIsLight: boolean): Look => (c
  * itself: a canvas, the phone's status bar. Read it once, before drawing, and hand it on.
  */
 export const lookColour = (name: `--${string}`, from: Element = document.documentElement) => getComputedStyle(from).getPropertyValue(name).trim()
+
+/** The browser tab's icon in a look: the gold star, or the logo's small mark in the look's two inks (public/tab-<look>.svg). public/look.js says the same before the app has loaded. */
+export const tabIcon = (look: Look) => (look === 'candlelit' ? '/tab.svg' : `/tab-${look}.svg`)

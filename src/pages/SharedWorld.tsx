@@ -1,4 +1,4 @@
-import logo from '../assets/logo.svg'
+import { Logo } from '../logo'
 import { cloudErrorMessage } from '../cloud/client'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -28,7 +28,7 @@ export default function SharedWorld() {
   return (
     <div className="home join-page more-screen" role="main">
       <h1 className="brand-title">
-        <img className="brand-mark" src={logo} alt="" />
+        <Logo className="brand-mark" />
         The Warded Atlas
       </h1>
       <div className="card join-card" role="status" aria-live="polite">

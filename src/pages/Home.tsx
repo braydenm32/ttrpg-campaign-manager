@@ -1,4 +1,4 @@
-import logo from '../assets/logo.svg'
+import { Logo } from '../logo'
 import { startWalk } from '../firstGame/walk'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -92,7 +92,7 @@ export default function Home() {
         <button className="account-button" onClick={() => setAccount(true)}>
           <Ico as={Cloud} /> {user ? user.email || user.user_metadata?.full_name || 'Signed in' : 'Sign in to sync'}
         </button>
-        <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
+        <h1 className="brand-title"><Logo className="brand-mark" />The Warded Atlas</h1>
         <p>
           Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `${inApp() ? 'Saved in this app on this device only' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}`}: download a backup, or sign in and turn on sync, to keep it safe.`} <Help topic="home" />
         </p>
@@ -548,7 +548,7 @@ function ExampleBook({ name, blurb, help, open }: { name: string; blurb: string;
         }
       }}
     >
-      <img className="book-sigil" src={logo} alt="" />
+      <Logo className="book-sigil" on="book" />
       <b>{name}</b>
       <small role={loading ? 'status' : undefined}>{loading || blurb}</small>
     </button>
@@ -568,7 +568,7 @@ function WorldBook({ world: w, onOpen, blurb }: { world: World; onOpen: () => vo
   const changed = useLastChanged(w)
   return (
     <button className={`book ${cover ? 'has-picture' : ''}`} title={w.name.length > 30 ? w.name : undefined} style={{ '--world': coverColor(worldColor(w)), '--cover': cover ? `url("${cover}")` : undefined } as CSSProperties} onClick={onOpen}>
-      <img className="book-sigil" src={logo} alt="" />
+      <Logo className="book-sigil" on="book" />
       <b>{w.name}</b>
       <small>
         {w.shared?.memberOf ? 'You’re a player' : w.shared ? 'Shared with you (read only)' : blurb ?? (w.example ? 'Example world' : isSample(w) ? 'Sample world' : w.system)}

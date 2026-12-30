@@ -1,4 +1,3 @@
-import logo from './assets/logo.svg'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowsOutSimple, Check, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
@@ -19,6 +18,7 @@ import { HP_KEY } from './players/sheetGlance'
 import { Help } from './help'
 import { useBuilding } from './building'
 import { Ico } from './icons'
+import { Logo } from './logo'
 import { toast } from './undo'
 import { worldPath } from './paths'
 import './tvScreen.css'
@@ -281,7 +281,7 @@ function TitleCard({ world, info, small, waiting }: { world: World; info: Screen
   const building = useBuilding(world)
   return (
     <div className={`players-screen-idle title-card ${small ? 'small' : ''}`} role="status">
-      {cover ? <img className="title-cover" src={cover} alt="" /> : <img src={logo} alt="" />}
+      {cover ? <img className="title-cover" src={cover} alt="" /> : <Logo />}
       <h1>{world.name}</h1>
       {info.campaign && <p className="title-campaign">{info.campaign}</p>}
       {info.session && <p className="title-session">{sessionLine(info.session)}</p>}

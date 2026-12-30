@@ -61,7 +61,8 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .pm-text .pm-picture-missing { border: 1px dashed var(--border); border-radius: 4px; padding: 0 .3em; color: var(--muted); }
 
 /* A secret passage: a box whose heading says who reads it. */
-.pm-secret { background: var(--secret-bg); border: 1px solid var(--secret-border); border-left: 3px solid var(--ward); border-radius: var(--radius); margin: .7em 0; }
+.pm-secret { background: var(--secret-bg); border: var(--secret-edge); border-left: var(--secret-bar); border-radius: var(--radius); margin: .7em 0; }
+.pm-secret:not(.ProseMirror-selectednode) { outline: var(--secret-stitch); outline-offset: -5px; }
 .pm-secret-head { padding: .3em .7em; border-bottom: 1px dashed var(--secret-border); color: var(--secret-ink); font: 600 .8rem/1.4 var(--font-body); user-select: none; cursor: default; }
 .pm-secret-title { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
 .pm-secret-title strong { letter-spacing: .08em; text-transform: uppercase; }

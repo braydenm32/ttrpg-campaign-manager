@@ -15,7 +15,7 @@
 
 /* The title card: the world's cover and name, the campaign and the session. */
 .title-card { gap: .5em; }
-.title-card .title-cover { width: min(60cqw, 900px); max-height: 52cqh; height: auto; object-fit: cover; border-radius: var(--radius); opacity: 1; box-shadow: 0 10px 40px color-mix(in srgb, var(--cast) 50%, transparent); animation: none; }
+.title-card .title-cover { width: min(60cqw, 900px); max-height: 52cqh; height: auto; aspect-ratio: auto; object-fit: cover; border-radius: var(--radius); opacity: 1; box-shadow: 0 10px 40px color-mix(in srgb, var(--cast) 50%, transparent); animation: none; }
 .title-card .title-campaign { font-size: 1.25em; color: var(--accent-text); letter-spacing: .04em; }
 .title-card .title-session { font-size: 1.1em; }
 .title-card.small { font-size: max(.8rem, .8em); }

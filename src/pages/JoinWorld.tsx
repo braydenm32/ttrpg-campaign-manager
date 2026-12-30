@@ -1,4 +1,4 @@
-import logo from '../assets/logo.svg'
+import { Logo } from '../logo'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AccountModal, useAuthSession } from '../cloud/auth'
@@ -110,7 +110,7 @@ export default function JoinWorld() {
 
   return (
     <div className="home join-page more-screen" role="main">
-      <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
+      <h1 className="brand-title"><Logo className="brand-mark" />The Warded Atlas</h1>
       <div className="card join-card">
         {dead ? (
           <DeadLink asGM={asGM} />
