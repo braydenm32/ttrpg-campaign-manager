@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { aiHidden, withoutAi } from './hidden'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Books, ChatCircleText, Check, ClipboardText, PaperPlaneRight, PenNib, Scales, Sparkle, X } from '@phosphor-icons/react'
+import { Archive, ChatCircleText, Check, ClipboardText, PaperPlaneRight, PenNib, Scales, Sparkle, X } from '@phosphor-icons/react'
 import { db, LIFE_STATUS, saveEntity, type Entity, type Session, type World } from '../db'
 import { Help } from '../help'
 import '../more.css'
@@ -45,7 +45,7 @@ export default function Archivist() {
       <div className="page archivist more-screen">
         <header className="page-header">
           <h1>
-            <Ico as={Books} /> The Archivist <Help topic="archivist" />
+            <Ico as={Archive} /> The Archivist <Help topic="archivist" />
           </h1>
         </header>
         <Empty>
@@ -57,7 +57,7 @@ export default function Archivist() {
     <div className="page archivist more-screen">
       <header className="page-header">
         <h1>
-          <Ico as={Books} /> The Archivist <Help topic="archivist" />
+          <Ico as={Archive} /> The Archivist <Help topic="archivist" />
         </h1>
       </header>
       <p className="muted">Claude, reading your own world. It answers from your pages{words.building ? '' : ' and sessions'} (secrets included), and links what it mentions. Nothing changes in your world unless you change it.</p>

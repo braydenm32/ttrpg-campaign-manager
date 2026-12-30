@@ -32,7 +32,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { ArrowClockwise, ArrowCounterClockwise, Circle as Circle_, Rectangle, Sun, Polygon as PolygonIcon, Television, PencilLine, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowCounterClockwise, Circle as Circle_, ClockCounterClockwise, CloudFog, Crosshair, DoorOpen, DownloadSimple, Eye, EyeClosed, FilmStrip, Flag, FlagPennant, HandPalm, Hexagon, LineSegments, ListNumbers, Lock, MapPin, NavigationArrow, Path, PencilLine, PencilSimple, Play, Polygon as PolygonIcon, Printer, Rectangle, Ruler, Shapes, SlidersHorizontal, Stack, Sun, Tag, Television, UserCircle } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
@@ -980,12 +980,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               { id: 'pin', group: 'mark', label: 'Pin', icon: <Ico as={MapPin} />, on: tool === 'pin', run: alone(() => toggleTool('pin')) },
               { id: 'region', group: 'mark', label: 'Region', icon: <Ico as={PolygonIcon} />, on: tool === 'region', run: alone(() => { setDraft([]); toggleTool('region') }) },
               { id: 'line', group: 'mark', label: 'Line', icon: <Ico as={LineSegments} />, on: tool === 'line', run: alone(() => { setDraft([]); toggleTool('line') }) },
-              ...(building ? [] : [{ id: 'party', group: 'mark', label: 'Party', icon: <Ico as={Flag} />, on: tool === 'party', run: alone(pickParty) }]),
+              ...(building ? [] : [{ id: 'party', group: 'mark', label: 'Party', icon: <Ico as={FlagPennant} />, on: tool === 'party', run: alone(pickParty) }]),
               ...(hx && ownWorld ? [{ id: 'hex', group: 'mark', label: 'Hexes', icon: <Ico as={Hexagon} />, on: tool === 'hex', run: alone(() => toggleTool('hex')) }] : []),
               { id: 'see', group: 'map', label: seeWord, icon: <Ico as={Eye} />, on: seeShown, title: seeTitle, run: () => toggleSee() },
             ] as MapTool[])
           : []),
-        ...(ownWorld ? [{ id: 'time', group: 'map', label: 'Time', icon: <Ico as={ClockCounterClockwise} />, on: showTime, run: () => setTimeBar(!showTime) } as MapTool] : []),
+        ...(ownWorld ? [{ id: 'time', group: 'map', label: 'Time', icon: <Ico as={FilmStrip} />, on: showTime, run: () => setTimeBar(!showTime) } as MapTool] : []),
         ...(ownWorld ? [{ id: 'layers', group: 'map', label: 'Layers', icon: <Ico as={Stack} />, on: layersShown, run: toggleLayers } as MapTool] : []),
         ...(isGM
           ? ([

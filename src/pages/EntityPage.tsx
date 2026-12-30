@@ -52,7 +52,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast, warnUntilClosed } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
+import { Bank, Blueprint, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PencilSimple, PenNib, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
 import { isExampleGuide } from '../firstRun'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheetButton'
@@ -402,7 +402,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
       )}
       {e.template && (
         <p className="notice">
-          <Ico as={Ruler} /> This is a template <Help topic="templates" />: a starting point for new {lowerKind(typeLabel(e, world).many)}. It’s
+          <Ico as={Blueprint} /> This is a template <Help topic="templates" />: a starting point for new {lowerKind(typeLabel(e, world).many)}. It’s
           {' '}{words.hidden} and doesn’t show up in lists.
         </p>
       )}
@@ -1155,7 +1155,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       >
         <div className="editor-top">
           {d.template ? (
-            <span className="muted small"><Ico as={Ruler} /> Template <Help topic="templates" /></span>
+            <span className="muted small"><Ico as={Blueprint} /> Template <Help topic="templates" /></span>
           ) : (
             <div className="segmented vis-choice" role="group" aria-label="Who can read this page">
               <button type="button" className={d.visibility === 'gm' ? 'on' : ''} aria-pressed={d.visibility === 'gm'} onClick={() => set('visibility', 'gm')}>
@@ -1714,7 +1714,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             />
             {!d.template && (
               <button type="button" title="Keep a copy of this page as a starting point for new ones" onClick={saveAsTemplate}>
-                <Ico as={Ruler} /> Save as template
+                <Ico as={Blueprint} /> Save as template
               </button>
             )}
           </div>

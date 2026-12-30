@@ -4,7 +4,7 @@
  * the pack is saved on this device and, when signed in, stored once in their account. Switch a
  * pack on for a world in World settings › Map pieces. Players never see this screen or the pieces.
  */
-import { Stack } from '@phosphor-icons/react'
+import { Package } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -61,7 +61,7 @@ export default function MapPacks() {
     <div className="page more-screen">
       <header className="page-header">
         <h1>
-          <Ico as={Stack} /> Map packs <Help topic="mapPacks" />
+          <Ico as={Package} /> Map packs <Help topic="mapPacks" />
         </h1>
       </header>
       <p className="muted">

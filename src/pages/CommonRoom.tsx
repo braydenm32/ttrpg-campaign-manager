@@ -37,6 +37,7 @@ import { systemOf } from '../gameSystem'
 import { AskArchivistCard } from '../ai/playersAsk'
 import { Ico } from '../icons'
 import {
+  Article,
   Backpack,
   BookOpenText,
   CalendarBlank,
@@ -52,15 +53,16 @@ import {
   Newspaper,
   Notepad,
   NotePencil,
+  ProjectorScreen,
   Question,
   Scroll,
   Shield,
   Sparkle,
   Spiral,
   Sword,
+  Target,
   Television,
   UsersThree,
-  Target,
 } from '@phosphor-icons/react'
 import { pagePath, screenPath, worldPath } from '../paths'
 import { JumpRow, useKeepScroll } from '../jump'
@@ -576,7 +578,7 @@ function TableScreenLink({ worldId }: { worldId: string }) {
   return (
     <span className="row table-screen-link">
       <Link className="button small" to={screenPath(worldId)} target="_blank" title="Opens what your GM shows the table, full size, in a new tab: for a laptop or TV of your own">
-        <Ico as={Television} /> Table screen
+        <Ico as={ProjectorScreen} /> Table screen
       </Link>
       <Help topic="playersScreen" />
     </span>
@@ -755,7 +757,7 @@ function LookItUpLink({ worldId, noGame }: { worldId: string; noGame?: boolean }
   return (
     <p className="room-lookup small">
       <Link to={`${worldPath(worldId)}/lookup`}>
-        <Ico as={BookOpenText} /> Look it up
+        <Ico as={Article} /> Look it up
       </Link>
       <span className="muted">{noGame ? ': search Wikipedia, Beast lore and the other worldbuilding references.' : ': search the rules and wikis for your game (spells, monsters, conditions, lore).'}</span>
     </p>
@@ -776,7 +778,7 @@ function RoomFoot({ ctx }: { ctx: RoomContext }) {
       {/* Live, the table screen is in the session's own card. */}
       {ctx.memberOf && ctx.stage !== 'during' && (
         <Link to={screenPath(worldId)} target="_blank" title="Opens what your GM shows the table, full size, in a new tab: for a laptop or TV of your own">
-          <Ico as={Television} /> Table screen
+          <Ico as={ProjectorScreen} /> Table screen
         </Link>
       )}
       {handouts > 0 && (

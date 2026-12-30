@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
+import { ArrowSquareOut, Article, MagnifyingGlass } from '@phosphor-icons/react'
 import { onPhone } from '../onPhone'
 import { blankEntity, db, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
 import { Empty, Skeleton } from '../components'
@@ -142,7 +142,7 @@ export default function Lookup() {
       <header className="page-header">
         <div>
           <h1>
-            <Ico as={BookOpenText} /> Look it up <Help topic="lookup" />
+            <Ico as={Article} /> Look it up <Help topic="lookup" />
           </h1>
           <p className="lead">
             {refs

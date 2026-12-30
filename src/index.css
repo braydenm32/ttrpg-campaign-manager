@@ -1311,6 +1311,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .web-edge path { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .8; }
 .web-edge path.web-edge-reach { stroke: transparent; stroke-width: 14; }
 .web-edge.tone-hostile path:not(.web-edge-reach) { stroke: var(--danger); }
+.web-node-icon { color: var(--muted); pointer-events: none; }
 .web-edge.tone-friendly path:not(.web-edge-reach) { stroke: var(--good); }
 .web-edge text { fill: var(--muted); font-size: 12px; pointer-events: none; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .web-arrow { fill: var(--muted); }

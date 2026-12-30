@@ -25,6 +25,7 @@ import { DiscordSettings } from '../discord'
 import { ImportPages } from '../ImportPages'
 import { Ico, PageIcon } from '../icons'
 import {
+  Blueprint,
   CalendarBlank,
   DownloadSimple,
   FileArrowUp,
@@ -646,7 +647,7 @@ function Templates({ world, building }: { world: World; building: boolean }) {
   return (
     <div>
       <h3>
-        <Ico as={Ruler} /> Templates <Help topic="templates" />
+        <Ico as={Blueprint} /> Templates <Help topic="templates" />
       </h3>
       {templates.length === 0 ? (
         <>
