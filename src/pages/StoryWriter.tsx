@@ -27,6 +27,8 @@ import { TextEditor } from '../TextEditor'
 import { useCampaigns, useWorldSessions } from '../threads'
 import { markSaved, saveFailed, SavedMark, toast } from '../undo'
 import { useViewMode } from '../viewMode'
+import { canPrint } from '../appKind'
+import { PrintElsewhere } from '../printButton'
 import '../story.css'
 
 /**
@@ -601,7 +603,7 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
       await saveBook(kind, story, chapters)
     } catch (err) {
       console.warn('Export failed', err)
-      toast('That didn’t work. Try Print instead.')
+      toast(canPrint() ? 'That didn’t work. Try Print instead.' : 'That didn’t work. Try again.')
     }
   }
   // Another chapter (the button at the foot, or Contents on a phone) starts at its top, not wherever the last one was left.
@@ -639,15 +641,18 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
               </button>
               {menu.open && (
                 <span className="menu" {...menu.menuProps}>
-                  <Link role="menuitem" className="button" to={`${worldPath(worldId)}/print/b/${story.id}${writer ? '' : '?copy=players'}`}>
-                    Print, or save as a PDF
-                  </Link>
+                  {canPrint() && (
+                    <Link role="menuitem" className="button" to={`${worldPath(worldId)}/print/b/${story.id}${writer ? '' : '?copy=players'}`}>
+                      Print, or save as a PDF
+                    </Link>
+                  )}
                   <button role="menuitem" onClick={() => (menu.setOpen(false), void take('docx'))}>
                     Word (.docx)
                   </button>
                   <button role="menuitem" onClick={() => (menu.setOpen(false), void take('epub'))}>
                     Ebook (.epub)
                   </button>
+                  {!canPrint() && <PrintElsewhere short />}
                 </span>
               )}
             </span>

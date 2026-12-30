@@ -21,6 +21,8 @@ import { saveBook } from './storyFiles'
 import { TextArea } from './stretch'
 import { saveFailed, toast } from './undo'
 import { inApp } from './saveFile'
+import { canPrint } from './appKind'
+import { PrintElsewhere } from './printButton'
 
 /**
  * The story writer's side tools, each a small box of its own: about the story (its name, who reads
@@ -228,7 +230,7 @@ export function ExportMenu({ world, story, chapters }: { world: World; story: En
       toast(kind === 'docx' ? `Saved as a Word file.${look}` : `Saved as an ebook.${look}`)
     } catch (err) {
       console.warn('Export failed', err)
-      toast('That export didn’t work. Try again, or use PDF.')
+      toast(canPrint() ? 'That export didn’t work. Try again, or use PDF.' : 'That export didn’t work. Try again.')
     }
   }
   return (
@@ -244,15 +246,19 @@ export function ExportMenu({ world, story, chapters }: { world: World; story: En
           <button role="menuitem" onClick={() => void save('epub')}>
             Ebook (.epub)
           </button>
-          <button
-            role="menuitem"
-            onClick={() => {
-              menu.setOpen(false)
-              navigate(`${worldPath(world.id)}/print/b/${story.id}`)
-            }}
-          >
-            PDF (print or save)
-          </button>
+          {canPrint() ? (
+            <button
+              role="menuitem"
+              onClick={() => {
+                menu.setOpen(false)
+                navigate(`${worldPath(world.id)}/print/b/${story.id}`)
+              }}
+            >
+              PDF (print or save)
+            </button>
+          ) : (
+            <PrintElsewhere short />
+          )}
         </span>
       )}
     </span>

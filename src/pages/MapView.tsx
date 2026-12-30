@@ -119,6 +119,8 @@ import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 import { fogOff, isSeen, outOfSight, sightWrite, useMapOpenHere } from '../partySight'
 import { sure } from '../review'
 import { forDevice } from '../onPhone'
+import { canPrint } from '../appKind'
+import { PrintElsewhere } from '../printButton'
 
 type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens' | 'draw'
 /** The tools of each side of Build | Play (src/mapToolbar.tsx); Select and What players see's own (the fog's, the light) are on both. */
@@ -992,10 +994,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 ? { id: 'edit', group: 'map', label: 'Edit map', icon: <Ico as={PencilSimple} />, to: `${worldPath(worldId)}/maps/${map.id}/draw`, title: 'Change this map in the map builder' }
                 : { id: 'edit', group: 'map', label: 'Draw on it', icon: <Ico as={PencilSimple} />, run: () => setDrawOn(true) },
               { id: 'export', group: 'map', label: 'Export', icon: <Ico as={DownloadSimple} />, run: () => setExporting(true) },
-              { id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, run: () => setPrinting(true) },
+              ...(canPrint() ? [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, run: () => setPrinting(true) }] : []),
               { id: 'settings', group: 'map', label: 'Map settings', icon: <Ico as={SlidersHorizontal} />, on: showSettings, run: () => setShowSettings((x) => !x) },
             ] as MapTool[])
-          : [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, to: `${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}` } as MapTool]),
+          : !canPrint()
+            ? []
+            : [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, to: `${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}` } as MapTool]),
       ]
     : []
   const phoneBar = useMapBar(isGM ? 'gm' : 'player', phoneTools)
@@ -1643,7 +1647,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )
   )
   const printTool = (
-    isGM ? (
+    !canPrint() ? (
+            !(isGM && sides) && <PrintElsewhere short />
+          ) : isGM ? (
             !sides && (
               <button type="button" onClick={() => setPrinting(true)} title={`Print this map, or save it as a PDF: your copy or the ${building ? 'public one' : 'players’'}`}>
                 <Ico as={Printer} /> Print
@@ -1783,7 +1789,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           {isGM && showBuild && (
             <>
-              {sides && (
+              {sides && !canPrint() && <PrintElsewhere short />}
+              {sides && canPrint() && (
                 <button type="button" onClick={() => setPrinting(true)} title={`Print this map, or save it as a PDF: your copy or the ${building ? 'public one' : 'players’'}`}>
                   <Ico as={Printer} /> Print
                 </button>
@@ -2172,9 +2179,13 @@ function MapKeyPanel({ entries, onPick, onClose, isGM, mapId, H }: { entries: Ke
       </ol>
       {isGM && (
         <div className="row wrap">
-          <Link className="button" to={`${worldPath(worldId)}/print/m/${mapId}`}>
-            Print the map and key
-          </Link>
+          {canPrint() ? (
+            <Link className="button" to={`${worldPath(worldId)}/print/m/${mapId}`}>
+              Print the map and key
+            </Link>
+          ) : (
+            <PrintElsewhere short />
+          )}
           <button
             onClick={async () => {
               // No question: the note's Undo puts every pin's old number back.
