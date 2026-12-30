@@ -1,13 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import { Empty, Modal } from './components'
 import { db, isStoryPage, restoreDeletedPage, saveEntity, typeLabel, type Entity, type PageVersion } from './db'
 import { restoreStoryPage } from './storyActions'
 import { renameLinks } from './links'
 import { Help } from './help'
 import { binSize, deleteFromBin, emptyBin, restoreFromBin, useBin } from './bin'
-import { toast, warnUntilClosed } from './undo'
+import { alsoOnNextNote, toast, warnUntilClosed } from './undo'
+import { pagePath } from './paths'
 import { sure } from './review'
 import { formatBytes, useWorld } from './hooks'
 import { Ico, PageIcon } from './icons'
@@ -92,7 +94,8 @@ export function HistoryButton({ entity }: { entity: Entity }) {
 /**
  * Puts a page back the way an old version had it. Only the GM's writing comes back: who can see it
  * stays as now (an old version must never quietly reveal the page again), and so does what the
- * player wrote and their inspiration. A different name takes the links to the page with it.
+ * player wrote and their inspiration. A different name takes the links to the page with it. Gives back
+ * the page as it was a moment before, for Undo (which goes through here too, so it can't reveal it either).
  */
 async function restoreVersion(entity: Entity, v: PageVersion) {
   const now = (await db.entities.get(entity.id)) ?? entity
@@ -109,6 +112,7 @@ async function restoreVersion(entity: Entity, v: PageVersion) {
     const note = await renameLinks(now.worldId, now, restored)
     if (note) warnUntilClosed(note)
   }
+  return now
 }
 
 export function HistoryModal({ entity, onClose, plain }: { entity: Entity; onClose: () => void; /** Look shows the old text as it is written (a page that would not open). */ plain?: boolean }) {
@@ -149,8 +153,9 @@ export function HistoryModal({ entity, onClose, plain }: { entity: Entity; onClo
                       }))
                     )
                       return
-                    await restoreVersion(entity, v)
+                    const was = await restoreVersion(entity, v)
                     onClose()
+                    toast(`“${v.entity.name || 'Untitled'}” is back as it was on ${when(v.at)}.`, () => restoreVersion(was, { ...v, entity: was }))
                   }}
                 >
                   Restore
@@ -196,6 +201,7 @@ const SHORT_LIST = 30
 /** World settings: things deleted on this device (or on another one), with a way to bring them back. */
 export function RecentlyDeleted() {
   const { worldId, world } = useWorld()
+  const navigate = useNavigate()
   const [all, setAll] = useState(false)
   const deleted =
     useLiveQuery(async () => {
@@ -233,6 +239,7 @@ export function RecentlyDeleted() {
                       const said = await restoreFromBin(b.id)
                       if (said === 'no map') toast('That pin’s map is in Recently deleted too. Restore the map first, then the pin.')
                       if (said === 'map gone') toast('That pin’s map was deleted for good, so the pin can’t go back on it.')
+                      if (!said) toast(b.kind === 'conflict' ? 'The other device’s version is in use now.' : `“${b.label || 'Untitled'}” is back.`)
                     }}
                   >
                     {b.kind === 'conflict' ? 'Use this version' : 'Restore'}
@@ -282,7 +289,16 @@ export function RecentlyDeleted() {
                 <button
                   className="small"
                   // A story comes back with its chapters, and a chapter with its story.
-                  onClick={() => (isStoryPage(v.entity) ? restoreStoryPage(v, deleted) : restoreDeletedPage(v))}
+                  onClick={async () => {
+                    const said = `“${v.entity.name || 'Untitled'}” is back.`
+                    if (isStoryPage(v.entity)) {
+                      await restoreStoryPage(v, deleted)
+                      return void toast(said)
+                    }
+                    await restoreDeletedPage(v)
+                    alsoOnNextNote({ label: 'Open it', run: async () => void navigate(pagePath(worldId, v.entityId)) }, said)
+                    toast(said)
+                  }}
                 >
                   Restore
                 </button>

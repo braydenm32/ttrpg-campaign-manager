@@ -382,6 +382,7 @@ export default function WorldSettings() {
                     return
                   try {
                     navigate(worldPath(await resetExampleWorld(worldId)))
+                    toast('The example world is as it came.')
                   } catch (e) {
                     warnUntilClosed(`The example world couldn’t be reset. Your copy is unchanged. ${errorText('Try again in a moment.', e)}`)
                   }
