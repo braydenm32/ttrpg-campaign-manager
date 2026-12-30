@@ -38,7 +38,7 @@ export const HELP = {
     'A small world built for its own sake, with no game in it: a lake valley, three crowns and four hundred years, in about eighty pages. Because it has no campaign it opens as a worldbuilding world, with the game tools out of the way. Its Start here page tours the worldbuilding tools: Private and Public, Legends, the timeline as a line, details that are links and dates with a table of pages, and a map whose realms, roads and towns change as you drag the time bar. It lives only on this device unless you switch on sync, and World settings can reset it to new.',
   settingStartHere: 'Meridew’s Start here page is a tour in eight stops, each a real page or screen in this world. They are Private and Public, Legends, the timeline, details and sheets, the table of pages, roads, realms and layers on the map, the map through time, and places that open into maps of their own.',
   worldLook: 'Give this world its own cover picture and colour. They show on the Desk and on the world’s book in Your worlds. Players see them too.',
-  theme: 'Candlelit is the dark look, Parchment the light one. “Match this device” follows your phone or computer’s own setting. Help tips are the little “?” beside titles; the Tips switch in the top bar turns them on and off too.',
+  theme: 'Each card shows a look in its own colours. Pick one and it is kept on this device. “Match this device” wears Candlelit or Parchment, as your phone or computer is set to dark or light. Help tips are the little “?” beside titles; the Tips switch in the top bar turns them on and off too.',
   viewingAs:
     'Switch to Player to preview exactly what your players can see. Anything marked 🔒 GM only, GM notes and GM-only passages disappear.',
   previewAs:

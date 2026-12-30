@@ -102,10 +102,11 @@ const linked = (s: string) => esc(s).replace(/https:\/\/[^\s<]+[^\s<.,)]/g, (u) 
 
 function fonts() {
   const dir = join(ROOT, 'public/fonts')
-  return readdirSync(dir)
-    .filter((f) => /^OFL-.*\.txt$/.test(f))
-    .sort()
-    .map((f) => ({ file: f, name: f.replace(/^OFL-|\.txt$/g, '').replaceAll('-', ' ') }))
+  // (the looks' own faces are in a folder of their own)
+  return [...readdirSync(dir), ...readdirSync(join(dir, 'looks')).map((f) => `looks/${f}`)]
+    .filter((f) => /(^|\/)OFL-.*\.txt$/.test(f))
+    .sort((a, b) => a.replace('looks/', '').localeCompare(b.replace('looks/', '')))
+    .map((f) => ({ file: f, name: f.replace(/^(looks\/)?OFL-|\.txt$/g, '').replaceAll('-', ' ') }))
 }
 
 export function licencesPage(names: Iterable<string>): string {

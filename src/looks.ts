@@ -3,11 +3,13 @@
  * colours in src/looks.css plus its line here (and its bar colours in public/look.js, which runs before
  * the app: tests/look-sweep.spec.ts checks the three agree). How to add one: docs/notes/looks.md.
  */
-export type Look = 'candlelit' | 'parchment'
+export type Look = 'candlelit' | 'parchment' | 'moonlit' | 'greenwood'
 
 export const LOOKS: { id: Look; name: string; light: boolean; line: string }[] = [
   { id: 'candlelit', name: 'Candlelit', light: false, line: 'Dark, with candle gold' },
   { id: 'parchment', name: 'Parchment', light: true, line: 'Light: warm paper in a leather frame' },
+  { id: 'moonlit', name: 'Moonlit', light: false, line: 'Dark: a night sky, silver and teal' },
+  { id: 'greenwood', name: 'Greenwood', light: false, line: 'Dark: green leather and brass' },
 ]
 
 /** What is kept on the device: a look by its name, or “match this device”. Before looks had names, Candlelit was kept as 'dark' and Parchment as 'light'. */

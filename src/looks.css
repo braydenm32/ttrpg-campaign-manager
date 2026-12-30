@@ -240,6 +240,169 @@
   --logo-band: #4a2c18; --logo-needle: #4a2c18; --chrome-logo-band: #f7e8cc; --chrome-logo-needle: #f7e8cc;
 }
 
+/* ---------- Moonlit: a night study. Blue-black, silver ink, ward teal for the accent; GM only is amethyst, so teal never means both ---------- */
+[data-theme='moonlit'] {
+  color-scheme: dark;
+  --bg: #0c111c;
+  --panel: #131a28;
+  --panel-2: #1b2435;
+  --border: #2d3950;
+  --control-line: #6c7b99;
+  --text: #dfe5ef;
+  --muted: #a3aec2;
+  --accent: #5ecfc0;
+  --accent-ink: #05211e;
+  --accent-text: #5ecfc0;
+  --danger: #f47a84;
+  --danger-ink: #25060a;
+  --danger-solid: #8f1d17;
+  --danger-solid-ink: #fff;
+  --good: #9bd67c;
+  --good-text: #9bd67c;
+  --accent-on-tint: color-mix(in srgb, var(--accent) 80%, var(--text));
+  --good-on-tint: color-mix(in srgb, var(--good) 75%, var(--text));
+  --warn: #e6c26c;
+  --link: #cdeee9;
+  --link-line: rgb(94 207 192 / .55);
+  --heading: #eef2f8;
+  --secret-bg: #1c1830;
+  --secret-border: #4b3f7d;
+  --secret-ink: #bcaaf5;
+  --ward: #8f7ae0;
+  --map-bg: #070a12;
+  --here: #74b0ff;
+  --side-pc: #86bdf0;
+  --sun: #e6c26c;
+  --moon: #cfd9ea;
+  --shadow: 0 8px 24px rgb(0 4 14 / .5);
+  --cast: #00040e;
+  --shade: rgb(3 6 14 / .66);
+  --speaker-0: #e6b27a; --speaker-1: #86bdf0; --speaker-2: #a6d98f; --speaker-3: #dc9be0; --speaker-4: #e8d67a; --speaker-5: #7fdcd0;
+  --chrome: #0a0e18; --chrome-side: #0a0f1a; --chrome-ink: #dfe5ef; --chrome-muted: #a3aec2; --chrome-danger: #f47a84; --chrome-on: #1c2740; --chrome-search: #182033; --chrome-line: #2d3950; --chrome-accent: #5ecfc0; --chrome-accent-ink: #05211e;
+  --chrome-good: #b4dfa0; --chrome-warn: #ecd49a; --chrome-bad: #f5a9af; --chrome-cool: #9fdfd6;
+  --logo-band: #9fb0cc; --logo-needle: #5ecfc0; --chrome-logo-band: #9fb0cc; --chrome-logo-needle: #5ecfc0;
+  /* Marcellus for headings, an inscription's letters in one weight (its 1 is a Roman I, so the figures are Spectral's); Spectral for long text. */
+  --font-display: 'Marcellus Figures', 'Marcellus', 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-title: var(--font-display);
+  --font-book: 'Spectral', 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --heading-scale: 1.08;
+  --heading-weight: 400;
+  --heading-spacing: .01em;
+  --book-scale: .95;
+  --book-leading: 1.68;
+  --first-letter-ink: #eef2f8;
+  --quote-bar: 3px solid #9fb0cc;
+  --focus-halo: 0 0 0 5px rgb(94 207 192 / .22);
+  /* Light from a window, high on the right, and on the top edge of every card. */
+  --page-wash: radial-gradient(1100px 620px at 82% -100px, rgb(120 160 220 / .13), transparent 62%);
+  --card-sheen: linear-gradient(180deg, rgb(150 185 235 / .05), transparent 3.2em);
+  --card-frame: inset 0 1px 0 rgb(200 220 250 / .1);
+  --window-frame: inset 0 1px 0 rgb(200 220 250 / .12), 0 18px 50px rgb(0 4 14 / .6);
+  --window-edge: 1px solid #3a4866;
+  --primary-frame: inset 0 1px 0 rgb(255 255 255 / .28);
+  /* GM only behind a dotted edge: a veil, not a wall. */
+  --secret-bar: 3px dotted var(--ward);
+  /* The moon's phases and a line that fades; at a page's end a ward ring; in the sidebar's empty room a constellation. */
+  --ornament-title-on: '';
+  --ornament-title-h: 14px;
+  --strip-line: transparent;
+  --ornament-title:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='14' viewBox='0 0 90 14'%3E%3Cg fill='none' stroke='%239fb0cc'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Ccircle cx='25' cy='7' r='4.5'/%3E%3Ccircle cx='61' cy='7' r='4.5'/%3E%3Ccircle cx='79' cy='7' r='4.5'/%3E%3C/g%3E%3Cg fill='%23dfe5ef'%3E%3Cpath d='M25 2.5a4.5 4.5 0 0 1 0 9a7.5 7.5 0 0 0 0-9z'/%3E%3Ccircle cx='43' cy='7' r='5'/%3E%3Cpath d='M61 2.5a4.5 4.5 0 0 0 0 9a7.5 7.5 0 0 1 0-9z'/%3E%3C/g%3E%3C/svg%3E") left center no-repeat,
+    linear-gradient(90deg, rgb(159 176 204 / .6), rgb(159 176 204 / 0) 70%) 98px 50% / calc(100% - 98px) 1px no-repeat;
+  --ornament-end-h: 40px;
+  --ornament-end-letter: 0;
+  --ornament-end:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='-20 -20 40 40'%3E%3Cg fill='none' stroke='%235ecfc0'%3E%3Ccircle r='17.5'/%3E%3Ccircle r='11'/%3E%3Cg stroke-linecap='round'%3E%3Cpath id='a' d='M-1.2-15.8L1.2-14.2L-1.2-12.7'/%3E%3Cpath id='b' d='M0-16V-12.5M0-15L1.6-13.6'/%3E%3Cuse href='%23a' transform='rotate(90)'/%3E%3Cuse href='%23a' transform='rotate(180)'/%3E%3Cuse href='%23a' transform='rotate(270)'/%3E%3Cuse href='%23b' transform='rotate(45)'/%3E%3Cuse href='%23b' transform='rotate(135)'/%3E%3Cuse href='%23b' transform='rotate(225)'/%3E%3Cuse href='%23b' transform='rotate(315)'/%3E%3C/g%3E%3C/g%3E%3Cpath d='M0-8L1.6-1.6L8 0L1.6 1.6L0 8L-1.6 1.6L-8 0L-1.6-1.6z' fill='%23dfe5ef'/%3E%3C/svg%3E") center no-repeat,
+    linear-gradient(90deg, transparent, #9fb0cc) calc(50% - 79px) 50% / 90px 1px no-repeat,
+    linear-gradient(270deg, transparent, #9fb0cc) calc(50% + 79px) 50% / 90px 1px no-repeat;
+  --ornament-side-on: '';
+  --ornament-side: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='150' viewBox='0 0 200 150'%3E%3Cpath d='M22 112L58 84L96 96L128 58L170 40M96 96L112 130' fill='none' stroke='%239fb0cc' stroke-opacity='.22'/%3E%3Cg fill='%23cfd9ea'%3E%3Ccircle cx='22' cy='112' r='1.4'/%3E%3Ccircle cx='58' cy='84' r='1.9'/%3E%3Ccircle cx='96' cy='96' r='1.5'/%3E%3Ccircle cx='128' cy='58' r='2.2'/%3E%3Ccircle cx='170' cy='40' r='1.5'/%3E%3Ccircle cx='112' cy='130' r='1.2'/%3E%3Cg fill-opacity='.45'%3E%3Ccircle cx='40' cy='30' r='.9'/%3E%3Ccircle cx='150' cy='108' r='.9'/%3E%3Ccircle cx='82' cy='48' r='.7'/%3E%3Ccircle cx='182' cy='86' r='.8'/%3E%3Ccircle cx='14' cy='64' r='.7'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ---------- Greenwood: a ranger's journal. Green leather, cream ink, brass; GM only is river blue, a note sewn in ---------- */
+[data-theme='greenwood'] {
+  color-scheme: dark;
+  --bg: #14211a;
+  --panel: #1b2c22;
+  --panel-2: #24382b;
+  --border: #375241;
+  --control-line: #7a9379;
+  --text: #efe7d0;
+  --muted: #b9b49a;
+  --accent: #cfa94e;
+  --accent-ink: #1c1605;
+  --accent-text: #d8b660;
+  --danger: #f38f7c;
+  --danger-ink: #2a0d06;
+  --danger-solid: #8f1d17;
+  --danger-solid-ink: #fff;
+  --good: #a5db80;
+  --good-text: #a5db80;
+  --accent-on-tint: color-mix(in srgb, var(--accent-text) 80%, var(--text));
+  --good-on-tint: color-mix(in srgb, var(--good) 75%, var(--text));
+  --warn: #e4b95c;
+  --link: #f2e3b4;
+  --link-line: rgb(207 169 78 / .55);
+  --heading: #ecd9a4;
+  --secret-bg: #17272f;
+  --secret-border: #3c6072;
+  --secret-ink: #93c7dc;
+  --ward: #5f9db8;
+  --map-bg: #0b130e;
+  /* Lilac, not blue: here blue is what only the GM sees. */
+  --here: #c9acf0;
+  --side-pc: #8cc4ea;
+  --sun: #e8b54a;
+  --moon: #d3dccb;
+  --shadow: 0 8px 22px rgb(2 8 4 / .5);
+  --cast: #020804;
+  --shade: rgb(4 10 6 / .64);
+  --speaker-0: #e8b06f; --speaker-1: #8cc4ea; --speaker-2: #b7e08a; --speaker-3: #e3a0d6; --speaker-4: #ecd873; --speaker-5: #86d8c8;
+  --chrome: #0f1a14; --chrome-side: #101c15; --chrome-ink: #efe7d0; --chrome-muted: #b9b49a; --chrome-danger: #f38f7c; --chrome-on: #263b2d; --chrome-search: #1f3126; --chrome-line: #2f4737; --chrome-accent: #d6b25a; --chrome-accent-ink: #1c1605;
+  --chrome-good: #bfe3a4; --chrome-warn: #ecd49a; --chrome-bad: #f5b0a2; --chrome-cool: #9fd8cf;
+  --logo-band: #cfa94e; --logo-needle: #efe7d0; --chrome-logo-band: #cfa94e; --chrome-logo-needle: #efe7d0;
+  /* Vollkorn for every heading (one weight, dark enough without a bolder one); long text stays the app's. */
+  --font-display: 'Vollkorn', 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --font-title: var(--font-display);
+  --heading-scale: 1.05;
+  --radius: 7px;
+  --control-radius: 5px;
+  --window-radius: 8px;
+  --window-edge: 1px solid #4b6a55;
+  --focus: #d6b25a;
+  --focus-halo: 0 0 0 2px var(--bg);
+  /* Leather: a grain on the ground and the bars, kept out from under long text, and a row of stitches down the sidebar. */
+  --page-wash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .11 -.02'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  --chrome-picture: var(--page-wash);
+  --chrome-side-picture: repeating-linear-gradient(180deg, rgb(207 169 78 / .5) 0 7px, transparent 7px 13px) right 4px top 0 / 1px 100% no-repeat, var(--page-wash);
+  --page-ground: var(--bg);
+  /* A line tooled inside every card, a brass plate for the main button. */
+  --card-frame: inset 0 0 0 3px var(--panel), inset 0 0 0 4px rgb(207 169 78 / .2);
+  --window-frame: 0 18px 44px rgb(2 8 4 / .6);
+  --primary-frame: inset 0 -2px 0 rgb(60 44 8 / .35);
+  --secret-stitch: 1px dashed rgb(147 199 220 / .4);
+  /* A fletched arrow under a title, two leaves at a page's end, a window's edge stitched with a flat rivet at each corner. */
+  --ornament-title-on: '';
+  --ornament-title-h: 12px;
+  --strip-line: transparent;
+  --ornament-title: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='250' height='12' viewBox='0 0 250 12'%3E%3Cg fill='none' stroke='%23cfa94e' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M2 2l5 4l-5 4M9 2l5 4l-5 4M16 2l5 4l-5 4M7 6H236'/%3E%3C/g%3E%3Cpath d='M249 6l-14-4.5l3.5 4.5l-3.5 4.5z' fill='%23cfa94e'/%3E%3C/svg%3E") left center no-repeat;
+  --ornament-end-h: 26px;
+  --ornament-end-letter: 0;
+  --ornament-end:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='76' height='26' viewBox='0 0 76 26'%3E%3Cg fill='%23cfa94e' fill-opacity='.18' stroke='%23cfa94e' stroke-width='1.1' stroke-linejoin='round'%3E%3Cpath d='M33 13C27 4 13 3 3 13C13 23 27 22 33 13z'/%3E%3Cpath d='M43 13C49 4 63 3 73 13C63 23 49 22 43 13z'/%3E%3C/g%3E%3Cpath d='M33 13H9M43 13H67M14 13l4-4M20 13l4-4.5M26 13l3-3.5M14 13l4 4M20 13l4 4.5M26 13l3 3.5M62 13l-4-4M56 13l-4-4.5M50 13l-3-3.5M62 13l-4 4M56 13l-4 4.5M50 13l-3 3.5' fill='none' stroke='%23cfa94e' stroke-width='.8' stroke-linecap='round'/%3E%3Ccircle cx='38' cy='13' r='2.2' fill='%23cfa94e'/%3E%3C/svg%3E") center no-repeat,
+    linear-gradient(#cfa94e, #cfa94e) calc(50% - 92px) 50% / 80px 1px no-repeat,
+    linear-gradient(#cfa94e, #cfa94e) calc(50% + 92px) 50% / 80px 1px no-repeat;
+  --ornament-window:
+    radial-gradient(circle, #cfa94e 0 2.4px, #8a6f2c 2.4px 3.4px, transparent 4px) left 9px top 9px / 10px 10px no-repeat,
+    radial-gradient(circle, #cfa94e 0 2.4px, #8a6f2c 2.4px 3.4px, transparent 4px) right 9px top 9px / 10px 10px no-repeat,
+    radial-gradient(circle, #cfa94e 0 2.4px, #8a6f2c 2.4px 3.4px, transparent 4px) left 9px bottom 9px / 10px 10px no-repeat,
+    radial-gradient(circle, #cfa94e 0 2.4px, #8a6f2c 2.4px 3.4px, transparent 4px) right 9px bottom 9px / 10px 10px no-repeat,
+    repeating-linear-gradient(90deg, rgb(207 169 78 / .45) 0 6px, transparent 6px 10px) 8px 5px / calc(100% - 16px) 1px no-repeat,
+    repeating-linear-gradient(90deg, rgb(207 169 78 / .45) 0 6px, transparent 6px 10px) left 8px bottom 5px / calc(100% - 16px) 1px no-repeat,
+    repeating-linear-gradient(180deg, rgb(207 169 78 / .45) 0 6px, transparent 6px 10px) 5px 8px / 1px calc(100% - 16px) no-repeat,
+    repeating-linear-gradient(180deg, rgb(207 169 78 / .45) 0 6px, transparent 6px 10px) right 5px top 8px / 1px calc(100% - 16px) no-repeat;
+}
+
 /* ---------- Paper: a printed sheet, whatever look is worn (its faces are the usual ones, above). Every colour a look sets is set here too, or a look's pale greens and names would print on white. ---------- */
 .print-sheet {
   color-scheme: light;
