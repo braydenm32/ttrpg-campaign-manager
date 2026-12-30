@@ -87,7 +87,7 @@ export const VALE: ExMap = {
     { page: 'weir-road', at: [606, 650], line: { kind: 'road', points: WEIR_ROAD }, layer: 'Roads and rivers', from: '30 Heather 209', then: [{ from: '2 Clover 263', points: WEIR_ROAD_NOW }] },
     { page: 'great-weir', at: WEIR, label: 'The Great Weir', line: { kind: 'wall', points: WEIR_WALL }, layer: 'Roads and rivers', from: '30 Heather 209', until: '17 Firstwing 262' },
     // ---- towns, each from the day it was founded ----
-    { page: 'combe', at: COMBE, map: 'combe', layer: 'Towns', from: '1 Blossom 1', note: 'Click through to the town’s own map.' },
+    { page: 'combe', at: COMBE, map: 'combe', layer: 'Towns', from: '1 Blossom 1', note: 'Go through to the town’s own map.' },
     { page: 'skepstead', at: SKEPSTEAD, layer: 'Towns', from: '12 Clover 30' },
     { page: 'lindenhall', at: LINDENHALL, layer: 'Towns', from: '5 Linden 88' },
     { page: 'saint-orlas-abbey', at: ABBEY, layer: 'Towns', from: '1 Firstwing 140' },

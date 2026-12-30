@@ -15,6 +15,7 @@ import { ArrowUp, FilmSlate, MagnifyingGlass, PencilSimple, Plus, Sword, X } fro
 import { removeWithUndo, saving, toast } from './undo'
 import { pagePath, worldPath } from './paths'
 import { prepCounts } from './counts'
+import { forDevice } from './onPhone'
 
 /** Changes a session's prep sheet atomically, starting from what's saved. */
 export const editPrep = (sessionId: string, fn: (p: SessionPrep) => void) =>
@@ -165,7 +166,7 @@ function PlanList<T extends CheckItem>({
                   className="plan-tick"
                   aria-pressed={x.done}
                   aria-label={`${doneLabel}: ${shorten(x.text)}`}
-                  title={x.done ? `${doneLabel}. Click to untick` : `Tick when ${kind === 'scene' ? 'played' : 'found'}`}
+                  title={x.done ? `${doneLabel}. ${forDevice('Click')} to untick` : `Tick when ${kind === 'scene' ? 'played' : 'found'}`}
                   onClick={() => change(x.id, (y) => void (y.done = !y.done))}
                 >
                   <span>{x.done ? '✓' : kind === 'scene' ? i + 1 : ''}</span>

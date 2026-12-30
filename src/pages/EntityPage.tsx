@@ -87,6 +87,7 @@ import { TagLink } from '../tagLinks'
 import { FamilyMembers } from '../familyMembers'
 import { MergeButton } from '../mergePage'
 import { HappenedMenuLine, StillSaysLater } from '../happenedLater'
+import { forDevice } from '../onPhone'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
 // “Find a real object” (the museums' finder and its shelf of props) is fetched when it is opened.
@@ -1373,7 +1374,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <>
               <label>
                 <span>
-                  Carried by, or sold at <Help topic="loot" />
+                  {words.building ? 'Who has it' : 'Carried by, or sold at'} <Help topic="loot" />
                 </span>
                 <select
                   value={d.heldBy === 'party' ? 'party' : d.heldBy || holderPick ? 'page' : ''}
@@ -1383,7 +1384,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                     if (v !== 'page') set('heldBy', v || undefined)
                   }}
                 >
-                  <option value="">(nobody: not in the party’s hands)</option>
+                  <option value="">{words.building ? '(nobody)' : '(nobody: not in the party’s hands)'}</option>
                   <option value="party">The party stash</option>
                   <option value="page">A character, shop or place…</option>
                 </select>
@@ -1537,7 +1538,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <button
                   type="button"
                   className={`ghost field-lock ${f.gm ? 'on' : ''}`}
-                  title={words.building ? (f.gm ? 'Private: only you see this detail. Click to make it public with the page.' : 'Public with the page. Click to keep this detail private.') : f.gm ? 'GM only: players never see this. Click so players know it once the page is revealed.' : 'Players know this once the page is revealed. Click to make it GM only.'}
+                  title={forDevice(words.building ? (f.gm ? 'Private: only you see this detail. Click to make it public with the page.' : 'Public with the page. Click to keep this detail private.') : f.gm ? 'GM only: players never see this. Click so players know it once the page is revealed.' : 'Players know this once the page is revealed. Click to make it GM only.')}
                   aria-label={f.gm ? words.hidden : words.building ? 'Public' : 'Players know'}
                   aria-pressed={!!f.gm}
                   onClick={() => set('fields', d.fields.map((x, j) => (j === i ? { ...x, gm: !x.gm || undefined } : x)))}

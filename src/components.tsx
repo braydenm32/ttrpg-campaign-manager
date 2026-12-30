@@ -3,6 +3,7 @@ import type { Visibility } from './db'
 import { Ico } from './icons'
 import { Eye, Lock } from '@phosphor-icons/react'
 import { saving } from './undo'
+import { forDevice } from './onPhone'
 
 export function VisibilityToggle({
   value,
@@ -15,7 +16,7 @@ export function VisibilityToggle({
     <button
       type="button"
       className={`vis-toggle ${value}`}
-      title={value === 'gm' ? 'GM only. Click to reveal it to players.' : 'Players can see this. Click to make it GM only.'}
+      title={forDevice(value === 'gm' ? 'GM only. Click to reveal it to players.' : 'Players can see this. Click to make it GM only.')}
       onClick={() => onChange(value === 'gm' ? 'players' : 'gm')}
     >
       {value === 'gm' ? <><Ico as={Lock} /> GM only</> : <><Ico as={Eye} /> Players can see this</>}

@@ -5,6 +5,7 @@ import { Ico } from './icons'
 import { TextArea } from './stretch'
 import { changeComment } from './storyActions'
 import { saveFailed, toast } from './undo'
+import { onTouch } from './onPhone'
 
 /**
  * Comments in the margin of a chapter: the writer's notes to themself on some words ("check her age
@@ -199,7 +200,7 @@ export function MarginComments({
           </span>
         </form>
       )}
-      {!open.length && !pending && <p className="small muted">No comments on this chapter. Pick some words in it and press Comment (or Ctrl+Alt+M) to leave yourself a note in the margin.</p>}
+      {!open.length && !pending && <p className="small muted">No comments on this chapter. Pick some words in it and press Comment{onTouch() ? '' : ' (or Ctrl+Alt+M)'} to leave yourself a note in the margin.</p>}
       {ordered.length > 0 && (
         <ul className="story-bits margin-list" ref={list}>
           {ordered.map(row)}

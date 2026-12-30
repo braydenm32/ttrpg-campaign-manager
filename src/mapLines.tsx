@@ -4,6 +4,7 @@ import { Marker, Polygon, Polyline, Tooltip } from 'react-leaflet'
 import type { Pin, WorldMap } from './db'
 import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmWeight, safeColour, smooth } from './mapLineKinds'
 import { daysText, distanceText, pathPixels, scaleOf, toDistance, travelDays } from './mapMeasure'
+import { forDevice } from './onPhone'
 
 /**
  * Lines and realms on a map: a road, a river, a trail, a border, a sea route or a wall drawn over
@@ -223,7 +224,7 @@ export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [numbe
           icon={BEND}
           draggable
           zIndexOffset={500}
-          title={pts.length > least ? 'Drag to move this bend; click to take it out' : 'Drag to move this bend'}
+          title={pts.length > least ? forDevice('Drag to move this bend; click to take it out') : 'Drag to move this bend'}
           alt={`Bend ${i + 1}`}
           eventHandlers={{
             drag: (e) => {

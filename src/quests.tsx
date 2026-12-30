@@ -12,6 +12,7 @@ import { secretNamesInPlain } from './links'
 import { pageReveal, useReview } from './reveal'
 import { sureTheyMayKnow } from './SecretNamesWarning'
 import { toast } from './undo'
+import { forDevice } from './onPhone'
 
 /**
  * Quest objectives and rewards. Each step can be known to players or kept back until they find it
@@ -75,7 +76,7 @@ function KnownToggle({ known, onChange }: { known?: boolean; onChange: (v: boole
   return (
     <button
       className={`ghost small known-toggle ${known ? 'on' : ''}`}
-      title={known ? 'Players know this. Click to make it GM only' : 'GM only. Click to reveal it to the players'}
+      title={forDevice(known ? 'Players know this. Click to make it GM only' : 'GM only. Click to reveal it to the players')}
       aria-label={known ? 'Players know' : 'GM only'}
       onClick={() => onChange(!known)}
     >
@@ -143,7 +144,7 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
           }}
         >
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="A step, e.g. Find the missing caravan" aria-label="New objective" />
-          <label className="row small" title="A GM-only step stays yours until you click its eye to reveal it">
+          <label className="row small" title={forDevice('A GM-only step stays yours until you click its eye to reveal it')}>
             <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> GM only
           </label>
           <button disabled={!text.trim()}>Add</button>

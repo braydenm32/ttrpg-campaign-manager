@@ -13,6 +13,7 @@ import { namesRevealed } from './SecretNamesWarning'
 import { useWorldPlayers } from './players/Secrets'
 import { curtainDown, revealAndShow, revealShowNote, stopShowing } from './showing'
 import { toast } from './undo'
+import { forDevice } from './onPhone'
 
 /**
  * Showing things to players, one way everywhere: a control that says what something is now ("GM
@@ -229,15 +230,15 @@ export function PageVisibility({ entity: e, world, entities }: { entity: Entity;
           type="button"
           className={`vis-control ${who.kind}`}
           onClick={who.kind === 'players' ? hide : reveal}
-          title={
+          title={forDevice(
             words.building
               ? who.kind === 'players'
                 ? 'Public: this page goes out when you share or print the world (not its private notes or private passages). Click to make it private.'
                 : 'Private: only you see this page. Click to see what would go out, then make it public.'
               : who.kind === 'players'
                 ? 'Every player can read this page (not its GM notes or GM-only passages). Click to make it GM only.'
-                : 'Click to see what players would get, then reveal it.'
-          }
+                : 'Click to see what players would get, then reveal it.',
+          )}
         >
           <Ico as={who.kind === 'players' ? Eye : who.kind === 'some' ? EyeClosed : Lock} /> {who.label}
           <span className="vis-change">{who.kind === 'players' ? (words.building ? 'Make private' : 'Hide') : words.building ? 'Make public…' : 'Reveal…'}</span>
@@ -296,7 +297,7 @@ export function VisibilityControl({
         type="button"
         className={`vis-control ${value === 'players' ? 'players' : 'gm'} ${compact ? 'compact' : ''}`}
         onClick={flip}
-        title={value === 'gm' ? (words.building ? 'Private. Click to see what would go out, then make it public.' : 'GM only. Click to review and reveal it.') : `${shared}. Click to make it ${words.building ? 'private' : 'GM only'}.`}
+        title={forDevice(value === 'gm' ? (words.building ? 'Private. Click to see what would go out, then make it public.' : 'GM only. Click to review and reveal it.') : `${shared}. Click to make it ${words.building ? 'private' : 'GM only'}.`)}
       >
         <Ico as={value === 'players' ? Eye : Lock} /> {value === 'players' ? shared : words.hidden}
         <span className="vis-change">{value === 'players' ? (words.building ? 'Make private' : 'Hide') : words.building ? 'Make public…' : 'Reveal…'}</span>

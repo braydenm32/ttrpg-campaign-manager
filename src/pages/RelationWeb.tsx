@@ -14,6 +14,7 @@ import { Graph, TreeStructure } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { textWidth } from '../textWidth'
 import { useCharacterOwners } from '../players/owners'
+import { forDevice } from '../onPhone'
 
 interface Edge {
   id: string
@@ -184,7 +185,7 @@ export default function RelationWeb() {
               {mode === 'web' && (
                 <p className="muted small">
                   {!asked && (mine?.id === focused.id ? 'Your character, and ' : 'Starting here, with ')}
-                  {!asked ? 'everyone' : 'Everyone'} {reach === 1 ? 'linked to them directly' : 'within two links'}.{!asked && ' Pick someone else above, or click a name.'}
+                  {!asked ? 'everyone' : 'Everyone'} {reach === 1 ? 'linked to them directly' : 'within two links'}.{!asked && forDevice(' Pick someone else above, or click a name.')}
                 </p>
               )}
             </aside>

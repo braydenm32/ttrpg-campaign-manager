@@ -13,6 +13,7 @@ import { isFull, megabytes, myStorage, type Space } from './storageSpace'
 import { deleteMyAccount, stopSync, syncEverythingNow, syncStore } from './sync'
 import { askFirst, sure } from '../review'
 import { inApp } from '../saveFile'
+import { forDevice } from '../onPhone'
 import { toast } from '../undo'
 
 type Provider = 'google' | 'facebook'
@@ -568,7 +569,7 @@ try {
     const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: invite ? appLink(`/join/${invite}`) : appUrl() } })
     if (error) throw error
     if (data.session) onClose()
-    else setMessage('Check your email and click the confirmation link, then sign in here.')
+    else setMessage(forDevice('Check your email and click the confirmation link, then sign in here.'))
   } else {
     askedForEmail(email)
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() })

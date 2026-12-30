@@ -17,6 +17,7 @@ import { bandAt, buildLine, dateForNew, dayOn, dayWords, deepest, eventDays, ord
 import { textWidth } from './textWidth'
 import { toast } from './undo'
 import { formatDate } from './calendar'
+import { onTouch } from './onPhone'
 import './timelineLine.css'
 
 /**
@@ -765,7 +766,7 @@ export function TimelineLine({
             ),
           )}
         </div>
-        {none && <p className="tl-empty muted">{canAdd ? 'Nothing on the line yet. Double-click it, or press “+ New event”, to add the first event.' : 'No events yet.'}</p>}
+        {none && <p className="tl-empty muted">{canAdd ? `Nothing on the line yet. ${onTouch() ? 'Press “+ New event”' : 'Double-click it, or press “+ New event”,'} to add the first event.` : 'No events yet.'}</p>}
       </div>
       <p className="muted small tl-hint">
         {touch ? 'Pinch to zoom from ages down to days, and drag to move.' : 'Scroll to zoom from ages down to days, and drag to move.'}

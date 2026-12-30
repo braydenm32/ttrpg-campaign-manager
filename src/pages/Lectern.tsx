@@ -1531,7 +1531,7 @@ function Timers({ lectern, edit, shared }: PanelProps & { shared: boolean }) {
               {/* The players' screen (a TV) shows timers with or without cloud sync, so the eye is always there. */}
               <button
                 className="ghost small"
-                title={t.hidden ? 'GM only. Click so players see it too' : 'Players see this one. Click to make it GM only'}
+                title={forDevice(t.hidden ? 'GM only. Click so players see it too' : 'Players see this one. Click to make it GM only')}
                 aria-label={t.hidden ? `Show ${t.label || 'this timer'} to players` : `Hide ${t.label || 'this timer'} from players`}
                 onClick={() => change(t.id, (x) => void (x.hidden = !x.hidden || undefined))}
               >
