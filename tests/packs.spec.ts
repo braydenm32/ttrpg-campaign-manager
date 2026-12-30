@@ -385,3 +385,57 @@ test('walls join up square by square, and floor textures paint the ground', asyn
     await removeBuiltin(page, ['wa-test-wall', 'wa-test-cobbles'])
   }
 })
+
+test('when the map pieces can’t be fetched, the builder says so and Try again brings them', async ({ page, world }) => {
+  const mapName = 'Test camp (no pieces)'
+  // Nothing kept from the tests before: the list has never reached this device.
+  await open(page, `/w/${world.slug}/maps`)
+  await removeBuiltin(page, ['wa-test-tent'])
+  // 'none': its server refuses us (as it does an app it doesn't know); 'list': the list comes and the pictures don't.
+  let answers: 'none' | 'list' | 'all' = 'none'
+  const manifest = {
+    format: 'warded-atlas-pack',
+    id: 'warded-atlas',
+    name: 'Warded Atlas pack',
+    version: 1,
+    pieces: [{ id: 'wa-test-tent', label: 'Test tent', group: 'Camp', scene: 'battle', view: 'top', cols: 2, rows: 2, rev: 7, versions: [{ d: 0, mode: 'colour', biome: 'temperate', w: 64, h: 64, ext: 'webp', bytes: 200 }] }],
+  }
+  await page.route('https://packs.wardedatlas.com/**', (route) => {
+    const list = route.request().url().endsWith('/manifest.json')
+    if (answers === 'none' || (answers === 'list' && !list)) return route.abort('failed')
+    return list ? route.fulfill({ json: manifest }) : route.fulfill({ body: png(64, 64, [150, 110, 70]), contentType: 'image/png' })
+  })
+  try {
+    await page.reload()
+    await page.getByRole('button', { name: /Draw a new map/ }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill(mapName)
+    await dialog.getByRole('radio', { name: /Battle map or dungeon/ }).click()
+    await dialog.getByRole('button', { name: 'Small', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Start drawing' }).click()
+    await page.waitForURL(/\/draw$/)
+    const panel = page.locator('.builder-panel')
+    const trouble = panel.locator('.pack-trouble')
+    await page.locator('.builder-tools button', { hasText: 'Wall pieces' }).click()
+    await expect(trouble).toContainText('The Warded Atlas pack’s map pieces couldn’t be fetched. You’re online, but the place they’re kept didn’t answer.')
+    await expect(trouble).toContainText('Meanwhile the Line tool draws stone walls and fences.')
+    await page.locator('.builder-tools button', { hasText: 'Place' }).click()
+    await panel.getByRole('tab', { name: 'Your packs' }).click()
+    await expect(trouble).toContainText('The Warded Atlas pack’s map pieces couldn’t be fetched.')
+    await expect(panel).not.toContainText('Your own pictures as map pieces')
+
+    answers = 'list'
+    await trouble.getByRole('button', { name: 'Try again' }).click()
+    await expect(trouble).toContainText('The pictures of these map pieces couldn’t be fetched.')
+    await expect(panel.locator('summary', { hasText: 'Camp, farm & village' })).toBeVisible()
+
+    answers = 'all'
+    await trouble.getByRole('button', { name: 'Try again' }).click()
+    await expect(trouble).toHaveCount(0)
+    await panel.locator('summary', { hasText: 'Camp, farm & village' }).click()
+    await expect(panel.locator('.pack-tile img')).toHaveCount(1)
+  } finally {
+    await removeMap(page, mapName)
+    await removeBuiltin(page, ['wa-test-tent'])
+  }
+})
