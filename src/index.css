@@ -1640,8 +1640,9 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 
 /* The shelf of worlds */
 .shelf { display: flex; flex-wrap: wrap; gap: 1.4em; align-items: flex-end; padding: .5em .5em 1.2em; border-bottom: 6px solid var(--panel-2); margin: 1em 0; }
-.book { width: 158px; aspect-ratio: 3 / 4; flex-direction: column; align-items: flex-start; justify-content: flex-start; white-space: normal; text-align: left; padding: .9em .8em .8em 1.4em; border: none; border-radius: 3px 10px 10px 3px; color: #f1e6cf;
-  background: linear-gradient(90deg, rgb(0 0 0 / .32) 0 9px, rgb(255 255 255 / .06) 9px 10px, transparent 10px), var(--world);
+/* (a book is three by four, and grows a little when its name takes more lines: every word on it is whole) */
+.book { --book-w: 158px; width: var(--book-w); min-height: calc(var(--book-w) * 4 / 3); flex-direction: column; align-items: flex-start; justify-content: flex-start; white-space: normal; text-align: left; padding: .9em .8em .8em 1.4em; border: none; border-radius: 3px 10px 10px 3px; color: #f1e6cf;
+  background: linear-gradient(var(--cover-dim), var(--cover-dim)), linear-gradient(90deg, rgb(0 0 0 / .32) 0 9px, rgb(255 255 255 / .06) 9px 10px, transparent 10px), var(--world);
   box-shadow: inset -1px 0 rgb(255 255 255 / .08), 0 6px 14px rgb(0 0 0 / .3); transition: transform .15s ease; }
 .book-example { --world: #5a3e2b; }
 .book.has-picture { background: linear-gradient(90deg, rgb(0 0 0 / .4) 0 9px, transparent 10px), linear-gradient(to top, color-mix(in srgb, var(--world) 94%, transparent) 50%, color-mix(in srgb, var(--world) 80%, transparent) 78%, transparent), var(--cover) center / cover; }
@@ -1665,7 +1666,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
   .world-cover-side { align-items: stretch; width: 100%; }
   .world-cover .world-today { justify-content: flex-start; }
   .entity-page h1 { font-size: calc(1.8rem * var(--heading-scale)); }
-  .book { width: calc(50% - .7em); }
+  .book { --book-w: calc(50vw - 40px); width: calc(50% - .7em); }
   .shelf { gap: 1em; }
   .entity-side { order: -1; }
   .infobox { display: grid; grid-template-columns: 110px 1fr; }
@@ -2324,9 +2325,12 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 }
 @media (max-width: 800px) {
   .jump-row.phone-only { display: flex; margin: -.5em -1em 1em; padding: .4em 1em; }
+/* The row's own “?” stays in sight at its end, on the page's colour, and the fade ends where it begins. */
+.jump-row > .help { position: sticky; right: 0; z-index: 2; background: linear-gradient(to right, transparent 8px, var(--bg) 12px); box-shadow: 1em 0 var(--bg); }
+.jump-row:has(> .help)[data-cut~='right']::after { right: 32px; }
   /* (this row runs to the window's edges, so its fades do too, past its own side room) */
   .jump-row.phone-only[data-cut~='left']::before { left: -1em; }
-  .jump-row.phone-only[data-cut~='right']::after { right: -1em; }
+  .jump-row.phone-only:not(:has(> .help))[data-cut~='right']::after { right: -1em; }
   .session-strip { padding: .7em .8em; }
   /* (the title's own “?” beside it, not alone on the next line) */
   .session-title { font-size: calc(1.25rem * var(--heading-scale)); flex: 1 1 calc(100% - 4em); }

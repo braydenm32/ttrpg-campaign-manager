@@ -115,7 +115,7 @@ function Bar({ world, session }: { world: World; session: Session }) {
               <>
                 <span className="muted play-round">Round {turn.round}</span>
                 <b className="play-now">
-                  <span className="play-arrow" aria-hidden="true">▶</span> <span className="play-name">{turn.now.name}</span>
+                  <span className="play-arrow" aria-hidden="true">▶</span> <NumberedName name={turn.now.name} />
                 </b>
                 {turn.next && <span className="muted play-then">then {turn.next.name}</span>}
               </>
@@ -198,6 +198,17 @@ function BarNote({ session, className = '', quiet = false }: { session: Session;
 }
 
 /** The whole kit, popped up at once. */
+/** A name whose number at the end is never cut away: “Glass-sick dig… 2”. */
+function NumberedName({ name }: { name: string }) {
+  const [, words = name, no] = /^(.*\S)(\s+#?\d+)$/.exec(name) ?? []
+  return (
+    <>
+      <span className="play-name" title={name}>{words}</span>
+      {no && <span className="play-name-no">{no}</span>}
+    </>
+  )
+}
+
 function TableKit({ world, session, lectern, play, onFold }: { world: World; session: Session; lectern: LecternState; play: string; onFold: () => void }) {
   const entities = useVisibleEntities(world.id)
   const system = useGameSystem(world, session.campaignId)

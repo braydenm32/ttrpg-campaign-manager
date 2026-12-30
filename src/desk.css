@@ -147,18 +147,18 @@
 .shelf-head .grow { flex: 1; }
 .home .shelf + .shelf-head { margin-top: .6em; }
 .home .shelf.examples { align-items: stretch; }
-.home .shelf.examples .book { width: 132px; }
+.home .shelf.examples .book { --book-w: 132px; }
 .home .shelf-note { margin: .3em 0 0; }
 @media (max-width: 800px) {
   .shelf-head :is(button, .button) { min-height: 44px; }
-  .home .shelf.examples .book { width: calc(50% - .7em); }
+  .home .shelf.examples .book { --book-w: calc(50vw - 40px); }
 }
 
 /* ——— Pictures and maps still arriving: a chip in the top bar ——— */
 .loading-chip { position: relative; flex: none; }
 .loading-chip > button { display: inline-flex; align-items: center; gap: .4em; padding: .25em .6em; min-height: 30px; border-radius: 999px; border: 1px solid var(--chrome-line); background: transparent; color: var(--chrome-muted); font: 500 .8rem/1 var(--font-body); white-space: nowrap; }
 .loading-ring { --done: 0; width: 14px; height: 14px; border-radius: 50%; flex: none; background: conic-gradient(var(--accent) calc(var(--done) * 1turn), color-mix(in srgb, var(--accent) 22%, transparent) 0); }
-.loading-chip-note { position: absolute; top: calc(100% + 6px); right: 0; z-index: 950; width: min(22em, 80vw); padding: .7em .9em; border-radius: 10px; background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: 0 6px 24px color-mix(in srgb, var(--cast) 30%, transparent); font-size: .88rem; white-space: normal; }
+.loading-chip-note { position: absolute; top: calc(100% + 6px); right: 0; z-index: 950; width: min(22em, 80vw); padding: .7em .9em; border-radius: 10px; background: var(--panel); color: var(--text); border: var(--line-w) solid var(--border); box-shadow: 0 6px 24px color-mix(in srgb, var(--cast) 30%, transparent); font-size: .88rem; white-space: normal; }
 @media (max-width: 800px) {
   .loading-chip > button { min-height: 44px; min-width: 44px; justify-content: center; border: 0; padding: 0 .4em; }
   .loading-chip .loading-label { display: none; }
@@ -192,7 +192,7 @@
 .welcome-picture { width: 100%; height: auto; display: block; border-radius: 10px; }
 /* The big button: Vael Ardith at its tour, with a line under its name (and how far the load has got while it opens). */
 .welcome-actions .welcome-example { flex-direction: column; align-items: flex-start; gap: .15em; text-align: left; padding-block: .5em; white-space: normal; max-width: 100%; }
-.welcome-example small { font-weight: 400; font-size: .8rem; opacity: .85; }
+.welcome-example small { font-weight: 400; font-size: .8rem; opacity: max(.85, var(--least-seen)); }
 .welcome-text p.welcome-sample { margin: .9em 0 0; }
 .welcome-sample button.link { min-height: 0; text-decoration: underline; white-space: normal; text-align: left; display: inline; }
 @media (max-width: 760px) {
