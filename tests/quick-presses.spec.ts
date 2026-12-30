@@ -1,5 +1,7 @@
 import { expect, mapSide, open, test, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack } from './lib/records'
+import type { Pin, WorldCalendar } from '../src/db'
+import { playersPin } from '../src/mapTime'
 
 /**
  * Two buttons pressed faster than the screen redraws (a laptop, the same code on a phone): each press
@@ -92,5 +94,52 @@ test('a map’s hexes moved with quick presses move that many times', async ({ p
     await expect.poll(async () => ((await getRecord(page, 'maps', map.id))?.hexes as { x: number }).x).toBe(16)
   } finally {
     await putBack(page, 'maps', [[map.id, was]])
+  }
+})
+
+test('a pin’s move ticked GM only stays so when another move is taken off in the same moment, and players never get it', async ({ page, world }) => {
+  const map = world.map('The Ashenreach')
+  const id = 'qp-pin'
+  const at = (year: number, x: number, more = {}) => ({ at: { year }, position: [x, x] as [number, number], ...more })
+  const pin = { id, worldId: world.id, mapId: map.id, label: 'ZZ moving camp', kind: 'point', position: [200, 200], color: '#e0b354', visibility: 'players', note: '', stages: [at(2990, 777), at(2995, 300), at(3000, 310)] }
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'pins', [[id, pin]])
+  const saved = async () => (await getRecord(page, 'pins', id)) as unknown as Pin
+  const calendar = (await getRecord(page, 'worlds', world.id))!.calendar as WorldCalendar
+  try {
+    await open(page, `/w/${world.slug}/maps/${map.id}?pin=${id}`)
+    await page.getByRole('button', { name: 'Edit pin' }).click()
+    await expect(page.locator('button[aria-label="Remove the move of 2995 AW"]')).toBeAttached()
+    await pressAll(page, ['input[aria-label="GM only: the move of 2990 AW"]', 'button[aria-label="Remove the move of 2995 AW"]', 'input[aria-label="GM only: the move of 3000 AW"]'])
+    await expect.poll(async () => (await saved()).stages).toEqual([at(2990, 777, { gm: true }), at(3000, 310, { gm: true })])
+    // (what the players' own view of the pin holds: the kept spot is nowhere in it)
+    expect(JSON.stringify(playersPin(await saved(), calendar))).not.toContain('777')
+  } finally {
+    await putBack(page, 'pins', [[id, null]])
+  }
+})
+
+test('two festivals ticked and two holidays taken off in one moment are all kept', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}`)
+  const w0 = (await getRecord(page, 'worlds', world.id))!
+  const c0 = w0.calendar as WorldCalendar
+  await patchRecord(page, 'worlds', world.id, { calendar: { ...c0, holidays: ['ZZ one', 'ZZ two', 'ZZ three'].map((name, i) => ({ name, month: 0, day: i + 1 })) } })
+  const now = async () => (await getRecord(page, 'worlds', world.id))!.calendar as WorldCalendar
+  try {
+    await open(page, `/w/${world.slug}/date?calendar=edit`)
+    const editor = '.calendar-editor'
+    await expect(page.locator(editor)).toBeVisible()
+    await page.evaluate((sel) => {
+      const ticks = [...document.querySelectorAll<HTMLInputElement>(`${sel} .cal-row input[type=checkbox]`)].filter((b) => !b.checked)
+      ticks[0].click()
+      ticks[1].click()
+      document.querySelector<HTMLElement>('button[aria-label="Remove ZZ one"]')!.click()
+      document.querySelector<HTMLElement>('button[aria-label="Remove ZZ two"]')!.click()
+    }, editor)
+    await expect.poll(async () => (await now()).holidays?.map((h) => h.name)).toEqual(['ZZ three'])
+    const before = c0.months.filter((m) => m.festival).length
+    expect((await now()).months.filter((m) => m.festival).length).toBe(before + 2)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, w0]])
   }
 })

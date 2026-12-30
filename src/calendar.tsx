@@ -469,13 +469,22 @@ async function removeMonth(world: World, c: WorldCalendar, i: number, ask: (r: R
     sessions: sessions.map((x) => ({ id: x.id, worldDate: x.worldDate })),
   }
   await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins], async () => {
-    for (const p of pins) await db.pins.update(p.id, { since: shiftWhen(p.since, i), until: shiftWhen(p.until, i), stages: p.stages?.map((s) => ({ ...s, at: shiftWhen(s.at, i) ?? s.at })) })
+    await db.pins
+      .where('id')
+      .anyOf(pins.map((p) => p.id))
+      .modify((p) => {
+        p.since = shiftWhen(p.since, i)
+        p.until = shiftWhen(p.until, i)
+        p.stages = p.stages?.map((s) => ({ ...s, at: shiftWhen(s.at, i) ?? s.at }))
+      })
     // An event that loses its date loses its end with it; an end inside the month goes by itself.
     for (const e of events) {
       const gone = e.eventWhen?.month === i
       await db.entities.update(e.id, { eventWhen: gone || !e.eventWhen ? undefined : up(e.eventWhen), eventEnd: gone || !e.eventEnd || e.eventEnd.month === i ? undefined : up(e.eventEnd) })
     }
     for (const x of sessions) await db.sessions.update(x.id, { worldDate: x.worldDate!.month === i ? undefined : up(x.worldDate!) })
+    // (the GM's own settings as they are saved now: this world was drawn before the question was asked)
+    const saved = await db.worlds.get(world.id)
     await db.worlds.update(world.id, {
       calendar: {
         ...c,
@@ -484,7 +493,7 @@ async function removeMonth(world: World, c: WorldCalendar, i: number, ask: (r: R
         today: c.today && (c.today.month === i ? { ...c.today, month: Math.min(i, last), day: 1 } : up(c.today)),
       },
       // The reveal days, clocks' next slices and the GM's own weather move with every other date.
-      gmScreen: shiftGmDates(world.gmScreen, (d) => (d.month === i ? undefined : up(d))),
+      gmScreen: shiftGmDates(saved?.gmScreen, (d) => (d.month === i ? undefined : up(d))),
       updatedAt: Date.now(),
     })
   })
@@ -581,39 +590,71 @@ export function CalendarEditor({ world }: { world: World }) {
       )
       if (answer !== 'ok') return
     }
-    const before = await db.worlds.get(world.id)
-    if (!before) return
     const keep = handMade(c) && c ? c : undefined
-    await db.worlds.update(world.id, {
-      calendar: next,
-      ...(keep ? { gmScreen: { pages: [], rolls: [], ...before.gmScreen, ownCalendar: structuredClone(before.calendar ?? keep) } } : {}),
-      updatedAt: Date.now(),
-    })
-    if (c)
-      toast(p ? `The calendar is now ${p.label}.` : 'This world has no calendar now.', async () => {
-        // Only the kept calendar goes back in the GM's own settings: anything else changed there meanwhile stays.
-        const cur = await db.worlds.get(world.id)
-        if (!cur) return
-        const gmScreen = keep && cur.gmScreen ? { ...cur.gmScreen, ownCalendar: before.gmScreen?.ownCalendar } : cur.gmScreen
-        await db.worlds.update(world.id, { calendar: before.calendar, gmScreen, updatedAt: Date.now() })
+    const before = await db.transaction('rw', db.worlds, async () => {
+      const was = await db.worlds.get(world.id)
+      if (!was) return
+      await db.worlds.update(world.id, {
+        calendar: next,
+        ...(keep ? { gmScreen: { pages: [], rolls: [], ...was.gmScreen, ownCalendar: structuredClone(was.calendar ?? keep) } } : {}),
+        updatedAt: Date.now(),
       })
+      return was
+    })
+    if (!before) return
+    if (c)
+      toast(p ? `The calendar is now ${p.label}.` : 'This world has no calendar now.', () =>
+        // Only the kept calendar goes back in the GM's own settings: anything else changed there meanwhile stays.
+        db.worlds
+          .where('id')
+          .equals(world.id)
+          .modify((w) => {
+            w.calendar = before.calendar
+            if (keep && w.gmScreen) w.gmScreen = { ...w.gmScreen, ownCalendar: before.gmScreen?.ownCalendar }
+            w.updatedAt = Date.now()
+          }),
+      )
   }
   // On the calendar as it is saved, so two boxes changed one after the other are both kept.
-  const change = (patch: Partial<WorldCalendar>) =>
+  const change = (patch: Partial<WorldCalendar> | ((now: WorldCalendar) => Partial<WorldCalendar>)) =>
     c &&
     db.worlds
       .where('id')
       .equals(world.id)
       .modify((w) => {
-        w.calendar = { ...(cleanCalendar(w.calendar) ?? c), ...patch }
+        const now = cleanCalendar(w.calendar) ?? c
+        w.calendar = { ...now, ...(typeof patch === 'function' ? patch(now) : patch) }
         w.updatedAt = Date.now()
       })
+  /** Where a row drawn at `i` is in the list as it is saved now (one above it may have gone since it was drawn), or -1. */
+  const placeNow = <T,>(now: T[], drawn: T[], i: number) => {
+    const was = JSON.stringify(drawn[i])
+    if (JSON.stringify(now[i]) === was) return i
+    const at = now.findIndex((x) => JSON.stringify(x) === was)
+    // (changed a moment ago itself: it is still where it was, unless the list is another length)
+    return at >= 0 ? at : now.length === drawn.length ? i : -1
+  }
+  /** Changes one month, holiday, season or moon in the list as it is saved, never writing back the list as it was drawn. */
+  const row = <K extends 'months' | 'holidays' | 'seasons' | 'moons'>(key: K, i: number, fn: (x: NonNullable<WorldCalendar[K]>[number]) => NonNullable<WorldCalendar[K]>[number]) => {
+    type Row = NonNullable<WorldCalendar[K]>[number]
+    return change((now) => {
+      const list = [...((now[key] ?? []) as Row[])]
+      const at = placeNow(list, (c?.[key] ?? []) as Row[], i)
+      if (at >= 0) list[at] = fn(list[at])
+      return { [key]: list } as Partial<WorldCalendar>
+    })
+  }
   /** Removes a holiday, season or moon at once, with Undo putting it back in its place. */
   const takeOut = (key: 'holidays' | 'seasons' | 'moons', i: number, what: string) => {
     const list: { name: string }[] = c?.[key] ?? []
     const item = list[i]
     if (!item) return
-    change({ [key]: list.filter((_, j) => j !== i) })
+    change((now) => {
+      const left: { name: string }[] = [...(now[key] ?? [])]
+      const at = placeNow(left, list, i)
+      if (at >= 0) left.splice(at, 1)
+      return { [key]: left }
+    })
     toast(`${what} “${item.name}” removed`, () =>
       db.worlds
         .where('id')
@@ -700,8 +741,8 @@ export function CalendarEditor({ world }: { world: World }) {
             </label>
             {c.months.map((m, i) => (
               <div key={i} className="row field-row wrap cal-row">
-                <DraftText value={m.name} onCommit={(name) => change({ months: c.months.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Month name" />
-                <NumberBox value={m.days} min={m.leapDays ? 0 : 1} max={MOST_DAYS} onCommit={(days) => change({ months: c.months.map((x, j) => (j === i ? { ...x, days } : x)) })} aria-label="Days" />
+                <DraftText value={m.name} onCommit={(name) => row('months', i, (x) => ({ ...x, name }))} aria-label="Month name" />
+                <NumberBox value={m.days} min={m.leapDays ? 0 : 1} max={MOST_DAYS} onCommit={(days) => row('months', i, (x) => ({ ...x, days }))} aria-label="Days" />
                 <span className="muted small">days</span>
                 {!!c.leapEvery && (
                   <>
@@ -710,7 +751,7 @@ export function CalendarEditor({ world }: { world: World }) {
                       value={m.leapDays ?? 0}
                       min={0}
                       max={MOST_DAYS}
-                      onCommit={(n) => change({ months: c.months.map((x, j) => (j === i ? { ...x, leapDays: n || undefined, days: n ? x.days : Math.max(1, x.days) } : x)) })}
+                      onCommit={(n) => row('months', i, (x) => ({ ...x, leapDays: n || undefined, days: n ? x.days : Math.max(1, x.days) }))}
                       aria-label="Extra days in a leap year"
                       title="Extra days in a leap year"
                     />
@@ -718,7 +759,14 @@ export function CalendarEditor({ world }: { world: World }) {
                   </>
                 )}
                 <label className="inline-check small" title="A festival between months: its days read “Midwinter” or “3rd day of Needfest”">
-                  <input type="checkbox" checked={!!m.festival} onChange={(e) => change({ months: c.months.map((x, j) => (j === i ? { ...x, festival: e.target.checked || undefined } : x)) })} />
+                  <input
+                    type="checkbox"
+                    checked={!!m.festival}
+                    onChange={(e) => {
+                      const on = e.target.checked
+                      void row('months', i, (x) => ({ ...x, festival: on || undefined }))
+                    }}
+                  />
                   festival
                 </label>
                 <button type="button" className="ghost" aria-label={`Remove month ${i + 1}`} disabled={c.months.length < 2} onClick={() => void removeMonth(world, c, i, ask)}>
@@ -726,7 +774,7 @@ export function CalendarEditor({ world }: { world: World }) {
                 </button>
               </div>
             ))}
-            <button type="button" onClick={() => change({ months: [...c.months, { name: `Month ${c.months.length + 1}`, days: 30 }] })}>
+            <button type="button" onClick={() => change((now) => ({ months: [...now.months, { name: `Month ${now.months.length + 1}`, days: 30 }] }))}>
               + Month
             </button>
           </OpenOnce>
@@ -735,15 +783,29 @@ export function CalendarEditor({ world }: { world: World }) {
             <p className="muted small">Named days that come round every year. They show with the date and on the calendar.</p>
             {(c.holidays ?? []).map((h, i) => (
               <div key={i} className="row field-row wrap cal-row">
-                <DraftText value={h.name} onCommit={(name) => change({ holidays: c.holidays!.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Holiday name" />
-                <select value={h.day} onChange={(e) => change({ holidays: c.holidays!.map((x, j) => (j === i ? { ...x, day: Number(e.target.value) } : x)) })} aria-label="Day">
+                <DraftText value={h.name} onCommit={(name) => row('holidays', i, (x) => ({ ...x, name }))} aria-label="Holiday name" />
+                <select
+                  value={h.day}
+                  onChange={(e) => {
+                    const to = e.target.value
+                    void row('holidays', i, (x) => ({ ...x, day: Number(to) }))
+                  }}
+                  aria-label="Day"
+                >
                   {Array.from({ length: Math.max(1, baseDays(c.months[h.month] ?? { name: '', days: 1 }) + (c.months[h.month]?.leapDays ?? 0)) }, (_, d) => (
                     <option key={d} value={d + 1}>
                       {d + 1}
                     </option>
                   ))}
                 </select>
-                <select value={h.month} onChange={(e) => change({ holidays: c.holidays!.map((x, j) => (j === i ? { ...x, month: Number(e.target.value), day: 1 } : x)) })} aria-label="Month">
+                <select
+                  value={h.month}
+                  onChange={(e) => {
+                    const to = e.target.value
+                    void row('holidays', i, (x) => ({ ...x, month: Number(to), day: 1 }))
+                  }}
+                  aria-label="Month"
+                >
                   {c.months.map((m, j) => (
                     <option key={j} value={j}>
                       {m.name}
@@ -755,7 +817,7 @@ export function CalendarEditor({ world }: { world: World }) {
                 </button>
               </div>
             ))}
-            <button type="button" onClick={() => change({ holidays: [...(c.holidays ?? []), { name: 'Holiday', month: c.today?.month ?? 0, day: c.today?.day ?? 1 }] })}>
+            <button type="button" onClick={() => change((now) => ({ holidays: [...(now.holidays ?? []), { name: 'Holiday', month: now.today?.month ?? 0, day: now.today?.day ?? 1 }] }))}>
               + Holiday
             </button>
           </details>
@@ -780,16 +842,30 @@ export function CalendarEditor({ world }: { world: World }) {
             </label>
             {(c.seasons ?? []).map((s, i) => (
               <div key={i} className="row field-row wrap cal-row">
-                <DraftText value={s.name} onCommit={(name) => change({ seasons: c.seasons!.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Season name" />
+                <DraftText value={s.name} onCommit={(name) => row('seasons', i, (x) => ({ ...x, name }))} aria-label="Season name" />
                 <span className="muted small">starts</span>
-                <select value={s.day} onChange={(e) => change({ seasons: c.seasons!.map((x, j) => (j === i ? { ...x, day: Number(e.target.value) } : x)) })} aria-label="Day">
+                <select
+                  value={s.day}
+                  onChange={(e) => {
+                    const to = e.target.value
+                    void row('seasons', i, (x) => ({ ...x, day: Number(to) }))
+                  }}
+                  aria-label="Day"
+                >
                   {Array.from({ length: Math.max(1, baseDays(c.months[s.month] ?? { name: '', days: 1 })) }, (_, d) => (
                     <option key={d} value={d + 1}>
                       {d + 1}
                     </option>
                   ))}
                 </select>
-                <select value={s.month} onChange={(e) => change({ seasons: c.seasons!.map((x, j) => (j === i ? { ...x, month: Number(e.target.value), day: 1 } : x)) })} aria-label="Month">
+                <select
+                  value={s.month}
+                  onChange={(e) => {
+                    const to = e.target.value
+                    void row('seasons', i, (x) => ({ ...x, month: Number(to), day: 1 }))
+                  }}
+                  aria-label="Month"
+                >
                   {c.months.map((m, j) => (
                     <option key={j} value={j}>
                       {m.name}
@@ -797,7 +873,14 @@ export function CalendarEditor({ world }: { world: World }) {
                   ))}
                 </select>
                 <span className="muted small">weather like</span>
-                <select value={s.feel} onChange={(e) => change({ seasons: c.seasons!.map((x, j) => (j === i ? { ...x, feel: e.target.value as never } : x)) })} aria-label="Weather like">
+                <select
+                  value={s.feel}
+                  onChange={(e) => {
+                    const to = e.target.value
+                    void row('seasons', i, (x) => ({ ...x, feel: to as never }))
+                  }}
+                  aria-label="Weather like"
+                >
                   {FEELS.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.icon} {f.label}
@@ -810,7 +893,7 @@ export function CalendarEditor({ world }: { world: World }) {
               </div>
             ))}
             <div className="row wrap">
-              <button type="button" onClick={() => change({ seasons: [...(c.seasons ?? []), { name: 'Season', month: c.today?.month ?? 0, day: 1, feel: 'spring' }] })}>
+              <button type="button" onClick={() => change((now) => ({ seasons: [...(now.seasons ?? []), { name: 'Season', month: now.today?.month ?? 0, day: 1, feel: 'spring' }] }))}>
                 + Season
               </button>
               <button
@@ -841,20 +924,20 @@ export function CalendarEditor({ world }: { world: World }) {
             <summary>Moons ({c.moons.length})</summary>
             {c.moons.map((m, i) => (
               <div key={i} className="row field-row wrap cal-row">
-                <DraftText value={m.name} onCommit={(name) => change({ moons: c.moons.map((x, j) => (j === i ? { ...x, name } : x)) })} aria-label="Moon name" />
-                <NumberBox value={m.cycle} min={1} max={100000} any onCommit={(cycle) => change({ moons: c.moons.map((x, j) => (j === i ? { ...x, cycle } : x)) })} aria-label="Days per cycle" />
+                <DraftText value={m.name} onCommit={(name) => row('moons', i, (x) => ({ ...x, name }))} aria-label="Moon name" />
+                <NumberBox value={m.cycle} min={1} max={100000} any onCommit={(cycle) => row('moons', i, (x) => ({ ...x, cycle }))} aria-label="Days per cycle" />
                 <span className="muted small">days round</span>
                 <span className="muted small">full on</span>
                 <CalDateInput
                   calendar={c}
                   value={fromDays(c, Math.round(m.offset))}
-                  onChange={(d) => d && change({ moons: c.moons.map((x, j) => (j === i ? { ...x, offset: toDays(c, d) } : x)) })}
+                  onChange={(d) => d && row('moons', i, (x) => ({ ...x, offset: toDays(c, d) }))}
                 />
                 <button
                   type="button"
                   className="small"
                   title="Make today a full moon"
-                  onClick={() => c.today && change({ moons: c.moons.map((x, j) => (j === i ? { ...x, offset: toDays(c, c.today!) } : x)) })}
+                  onClick={() => c.today && row('moons', i, (x) => ({ ...x, offset: toDays(c, c.today!) }))}
                 >
                   Today
                 </button>
@@ -863,7 +946,7 @@ export function CalendarEditor({ world }: { world: World }) {
                 </button>
               </div>
             ))}
-            <button type="button" onClick={() => change({ moons: [...c.moons, { name: 'Moon', cycle: 30, offset: 0 }] })}>
+            <button type="button" onClick={() => change((now) => ({ moons: [...now.moons, { name: 'Moon', cycle: 30, offset: 0 }] }))}>
               + Moon
             </button>
           </details>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { db, type Entity, type MapAge, type PinWhen, type World, type WorldMap } from './db'
+import { changeScreen } from './changeScreen'
+import { type Entity, type MapAge, type PinWhen, type World, type WorldMap } from './db'
 import { Help } from './help'
 import { saveFileAsAsset, useAssetUrl } from './hooks'
 import { ImagePicker } from './ImagePicker'
@@ -18,17 +19,16 @@ import { errorText } from './errorWords'
  * Players and readers get today's picture at every date.
  */
 
-const listFor = (world: World, mapId: string): MapAge[] => world.gmScreen?.mapAges?.[mapId] ?? []
+const listFor = (world: Pick<World, 'gmScreen'>, mapId: string): MapAge[] => world.gmScreen?.mapAges?.[mapId] ?? []
 
-async function saveAges(worldId: string, mapId: string, change: (list: MapAge[]) => MapAge[]) {
-  const w = await db.worlds.get(worldId)
-  if (!w) return
-  const next = change(listFor(w, mapId))
-  const all = { ...(w.gmScreen?.mapAges ?? {}) }
-  if (next.length) all[mapId] = next
-  else delete all[mapId]
-  await db.worlds.update(worldId, { gmScreen: { pages: [], rolls: [], ...(w.gmScreen ?? {}), mapAges: all }, updatedAt: Date.now() })
-}
+const saveAges = (worldId: string, mapId: string, change: (list: MapAge[]) => MapAge[]) =>
+  changeScreen(worldId, (g) => {
+    const next = change(listFor({ gmScreen: g }, mapId))
+    const all = { ...g.mapAges }
+    if (next.length) all[mapId] = next
+    else delete all[mapId]
+    g.mapAges = all
+  })
 
 function AgeRow({ world, map, age }: { world: World; map: WorldMap; age: MapAge }) {
   const url = useAssetUrl(age.imageId)
