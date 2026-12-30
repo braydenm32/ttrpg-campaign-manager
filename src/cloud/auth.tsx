@@ -13,7 +13,7 @@ import { isFull, megabytes, myStorage, type Space } from './storageSpace'
 import { deleteMyAccount, stopSync, syncEverythingNow, syncStore } from './sync'
 import { askFirst, sure } from '../review'
 import { inApp } from '../saveFile'
-import { forDevice } from '../onPhone'
+import { onPhone } from '../onPhone'
 import { toast } from '../undo'
 
 type Provider = 'google' | 'facebook'
@@ -510,9 +510,75 @@ export function AccountPanel({ user, onDone, onDeleted }: { user: User; onDone: 
   )
 }
 
-export function AccountModal({ onClose }: { onClose: () => void }) {
+/** Where an email sent from here leads back to: the invite they opened, even on another device, else the front page. */
+function comeBackTo() {
+  const invite = pendingInvite.get()
+  return invite ? appLink(`/join/${invite}`) : appUrl()
+}
+
+/** How long before a confirmation email can be asked for again (the server refuses one sooner). */
+const AGAIN_AFTER = 60
+
+/** After Create account: where the email went, what its link does, and Send it again (JOURNEYS-29). */
+function ConfirmSent({ email, invite, onBack, onSignIn }: { email: string; invite?: 'player' | 'gm'; onBack: () => void; onSignIn: () => void }) {
+  const [left, setLeft] = useState(AGAIN_AFTER)
+  const [note, setNote] = useState('')
+  const [error, setError] = useState('')
+  const waiting = left > 0
+  useEffect(() => {
+    if (!waiting) return
+    const t = setInterval(() => setLeft((n) => n - 1), 1000)
+    return () => clearInterval(t)
+  }, [waiting])
+  const here = onPhone() ? 'phone' : 'device'
+  // The apps can't be opened by the link: it opens the website, and the app is signed in to by hand.
+  const what = inApp()
+    ? 'Open it, then come back here and sign in.'
+    : `Open it on this ${here} and you’ll ${invite === 'player' ? 'land in the game' : invite === 'gm' ? 'land in the world' : 'be signed in'}.`
+  return (
+    <div className="form confirm-sent">
+      <p role="status">
+        We’ve sent a link to <strong>{email}</strong>. {what}
+      </p>
+      <p className="muted small">Nothing there in a minute or two? Look in your spam folder, or check the address. If it already has an account, no email comes: sign in instead.</p>
+      {error && <p className="error small" role="alert">{error}</p>}
+      {note && <p className="notice small" role="status">{note}</p>}
+      <div className="row wrap">
+        <button
+          type="button"
+          disabled={waiting}
+          onClick={async () => {
+            setLeft(AGAIN_AFTER)
+            setError('')
+            setNote('')
+            const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: comeBackTo() } })
+            if (error) setError(cloudErrorMessage(error, { reader: 'anyone', doing: 'opening' }))
+            else setNote('Sent again. The newest email is the one to use.')
+          }}
+        >
+          Send it again{waiting ? ` (in ${left} s)` : ''}
+        </button>
+        <button type="button" onClick={onSignIn}>
+          Sign in
+        </button>
+        <button type="button" className="ghost" onClick={onBack}>
+          Change the address
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The account box. From an invite (`invite`: who it asks for) it opens on Create account with “I already have
+ * one” as a proper button beside it (`start` says which), since most who open an invite have no account yet
+ * (FIRSTRUN-15).
+ */
+export function AccountModal({ onClose, start = 'signin', invite }: { onClose: () => void; start?: 'signin' | 'signup'; invite?: 'player' | 'gm' }) {
   const { user } = useAuthSession()
-  const [mode, pickMode] = useState<'signin' | 'signup' | 'reset'>('signin')
+  const [mode, pickMode] = useState<'signin' | 'signup' | 'reset'>(start)
+  // The address a confirmation email has just gone to: the box then says what to do with it, not the form again (JOURNEYS-29).
+  const [sentTo, setSentTo] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -551,6 +617,21 @@ return (
   </Modal>
 )
 
+  if (sentTo)
+    return (
+      <Modal title="Check your email" onClose={onClose}>
+        <ConfirmSent
+          email={sentTo}
+          invite={invite}
+          onBack={() => setSentTo('')}
+          onSignIn={() => {
+            setSentTo('')
+            setMode('signin')
+          }}
+        />
+      </Modal>
+    )
+
   const submit = async () => {
 setBusy(true)
 setError('')
@@ -563,13 +644,11 @@ try {
   } else if (mode === 'signup') {
     const problem = passwordProblem(password)
     if (problem) return setError(problem)
-    // Someone signing up from an invite comes back to it from the email, even on another device.
-    const invite = pendingInvite.get()
     askedForEmail(email)
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: invite ? appLink(`/join/${invite}`) : appUrl() } })
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: comeBackTo() } })
     if (error) throw error
     if (data.session) onClose()
-    else setMessage(forDevice('Check your email and click the confirmation link, then sign in here.'))
+    else setSentTo(email.trim())
   } else {
     askedForEmail(email)
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() })
@@ -666,8 +745,8 @@ try {
     <div className="row spread">
       <div className="row small auth-other">
         {mode !== 'signin' && (
-          <button type="button" className="link" onClick={() => setMode('signin')}>
-            Sign in instead
+          <button type="button" className={invite && mode === 'signup' ? '' : 'link'} onClick={() => setMode('signin')}>
+            {invite && mode === 'signup' ? 'I already have one' : 'Sign in instead'}
           </button>
         )}
         {mode !== 'signup' && (

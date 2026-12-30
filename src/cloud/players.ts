@@ -177,6 +177,13 @@ export function nameProblem(name: string, whose: 'your' | 'their' = 'your', { ta
   return ''
 }
 
+/**
+ * A name that works but may not be what they meant: an email address, which everyone in the world would
+ * read (PLAYERS-16). Said beside the box, and never stops them.
+ */
+export const nameWarning = (name: string) =>
+  /^\S+@\S+\.\S+$/.test(name.trim()) ? 'That’s an email address, and everyone in the world will see it. A first name or a nickname is safer, e.g. Sam.' : ''
+
 /** What's wrong with someone's name as it is now, for a notice by it: a link, hidden characters, or someone else's name too. */
 export function nameNow(name: string, others: string[]) {
   const n = name.trim()
@@ -236,6 +243,24 @@ export async function invitePreview(token: string): Promise<{ world: string; fro
     const world = typeof d.world === 'string' ? d.world.trim().slice(0, 120) : ''
     const from = typeof d.from === 'string' ? d.from.trim().slice(0, 60) : ''
     return world ? { world, from: from || undefined } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Whether the person signed in is already in the world an invite names: one they joined, or their own
+ * synced world on this device (`own`). An invite says its world only by name, so this goes by the name,
+ * and says nothing when two of theirs are called the same. On a co-GM link only being a GM already
+ * counts: a player being made a co-GM still has to join.
+ */
+export async function alreadyIn(world: string, asGM = false): Promise<{ cloudId: string; own: boolean } | undefined> {
+  const same = (n: string | undefined) => (n ?? '').trim().slice(0, 120) === world
+  try {
+    const joined = asGM ? [] : (await listMyMemberships()).filter((m) => same(m.name)).map((m) => ({ cloudId: m.cloudId, own: false }))
+    const own = (await db.worlds.filter((w) => !w.shared && !!w.cloud?.enabled && same(w.name)).toArray()).map((w) => ({ cloudId: w.id, own: true }))
+    const all = [...own, ...joined.filter((m) => !own.some((o) => o.cloudId === m.cloudId))]
+    return all.length === 1 ? all[0] : undefined
   } catch {
     return undefined
   }

@@ -2,6 +2,7 @@ import type { Browser } from '@playwright/test'
 import { expect, go, here, open, setView, test, type Device, type Page } from './fixtures'
 import { checkScreen } from './lib/checks'
 import { fakeCloud } from './lib/cloud'
+import { CLOUD_ID, memberPayload, memberServer } from './lib/member'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { patchRecord, putBack } from './lib/records'
 import { PORT } from './lib/server'
@@ -139,15 +140,86 @@ test('the scratchpad without players says what it is for, and the GM’s way to 
 })
 
 test.describe('invite and wiki links', () => {
-  test('an invite link signed out: one clear way to sign in', async ({ page, device }) => {
+  test('an invite link signed out: Create an account first, “I already have one” beside it, and where the email went (question 5)', async ({ page, device }) => {
     await open(page, '/join/test-token')
-    await expect(page.getByRole('button', { name: 'Sign in or create an account' })).toBeVisible()
+    const card = page.locator('.join-card')
+    await expect(card).toContainText('First, a free account, so your GM knows it’s you.')
     await tidy(page, device)
     await shot(page, `join-signed-out-${device}`)
+    // Either button opens the box on its own side.
+    await card.getByRole('button', { name: 'I already have one' }).click()
+    await expect(page.getByRole('dialog', { name: 'Sign in' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await card.getByRole('button', { name: 'Create an account' }).click()
+    const box = page.getByRole('dialog', { name: 'Create an account' })
+    await expect(box.getByRole('button', { name: 'I already have one' })).toBeVisible()
+    // The account needs its email confirmed: the box says where it went and what the link does.
+    const asked: { path: string; body: { email?: string }; to: string | null }[] = []
+    await page.route('https://ysrxumagiiaoihlhofqt.supabase.co/auth/v1/**', (route) => {
+      const url = new URL(route.request().url())
+      asked.push({ path: url.pathname, body: route.request().postDataJSON() as { email?: string }, to: url.searchParams.get('redirect_to') })
+      return route.fulfill({ json: { id: 'u-new', email: 'sam@example.com', identities: [{}], user_metadata: {} } })
+    })
+    await box.getByLabel('Email').fill('sam@example.com')
+    await box.getByLabel('Password').fill('a long password 1')
+    await box.getByRole('button', { name: 'Create account' }).click()
+    const sent = page.getByRole('dialog', { name: 'Check your email' })
+    await expect(sent).toContainText(`We’ve sent a link to sam@example.com. Open it on this ${device === 'phone' ? 'phone' : 'device'} and you’ll land in the game.`)
+    await expect(sent.getByRole('button', { name: /Send it again \(in \d+ s\)/ })).toBeDisabled()
+    // The email's link comes back to this very invite.
+    expect(asked.find((a) => a.path.endsWith('/signup'))?.to).toContain('/join/test-token')
+    await tidy(page, device)
+    // A co-GM isn't a player: no GM to know it's them, and no game to land in.
     await open(page, '/join/test-token?as=gm')
     await expect(page.getByRole('heading', { name: /co-GM a world/ })).toBeVisible()
-    await expect(page.getByText('so the world’s owner knows it’s you')).toBeVisible()
+    await expect(page.getByText('First, you need a free account.')).toBeVisible()
+    await expect(page.getByText('knows it’s you')).toHaveCount(0)
     await tidy(page, device)
+  })
+
+  test('joining says what is missing, warns about an email address, says Joining…, and offers the way in to someone already in it (question 5)', async ({ browser, device }) => {
+    const context = await freshContext(browser, device)
+    try {
+      const page = await context.newPage()
+      const server = await memberServer(page)
+      server.answers.invite_preview = () => ({ body: { world: 'The Test Marches', from: 'Robin' } })
+      server.answers.member_world = () => ({ body: memberPayload([]) })
+      await page.goto('/join/test-token')
+      const name = page.getByLabel('What should the table call you?')
+      await page.getByRole('button', { name: 'Join the world' }).click()
+      await expect(page.getByRole('alert')).toHaveText('Type the name the table should call you.')
+      await name.fill('sam@example.com')
+      await expect(page.getByText('That’s an email address, and everyone in the world will see it.')).toBeVisible()
+      expect(server.asked.map((a) => a.what)).not.toContain('join_world')
+      await name.fill('Sam')
+      let answer = () => {}
+      await page.route('**/rest/v1/rpc/join_world', async (route) => {
+        await new Promise<void>((done) => (answer = done))
+        await route.fulfill({ status: 400, json: { message: 'This invite link has been turned off' } })
+      })
+      await page.getByRole('button', { name: 'Join the world' }).click()
+      await expect(page.getByRole('button', { name: 'Joining…' })).toBeDisabled()
+      await expect(page.getByText('Joining The Test Marches. Bringing it to this device can take a few seconds.')).toBeVisible()
+      await tidy(page, device)
+      answer()
+      await expect(page.getByRole('alert').first()).toBeVisible()
+      // Someone who is in that world already: straight in, with nothing sent to join it again.
+      server.answers.my_memberships = () => ({ body: [{ cloudId: CLOUD_ID, name: 'The Test Marches' }] })
+      await page.goto('/join/test-token')
+      await expect(page.getByRole('heading', { name: 'You’re already in The Test Marches' })).toBeVisible()
+      await tidy(page, device)
+      await page.getByRole('button', { name: 'Open the world' }).click()
+      await expect(page).toHaveURL(/\/w\//)
+      await expect(page.getByRole('heading', { level: 1, name: /Welcome/ })).toBeVisible()
+      // Two worlds of that name: it can't tell which, so it says nothing of it.
+      server.answers.my_memberships = () => ({ body: [{ cloudId: CLOUD_ID, name: 'The Test Marches' }, { cloudId: 'other', name: 'The Test Marches' }] })
+      await page.goto('/join/test-token')
+      await expect(page.getByRole('heading', { name: /You’re invited to The Test Marches/ })).toBeVisible()
+      await page.waitForTimeout(500)
+      await expect(page.getByText('You’re already in')).toHaveCount(0)
+    } finally {
+      await context.close()
+    }
   })
 
   test('an invite link signed in: say what to call you (a real name, not the link), then join', async ({ browser, device }) => {
