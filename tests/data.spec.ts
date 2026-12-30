@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from 'fflate'
 import { expect, go, here, open, test, type Page } from './fixtures'
 import { readDatabase, slugify } from './lib/world'
 import { getRecord, putBack, type Row } from './lib/records'
@@ -437,4 +438,33 @@ test('a part of the app that can’t be fetched (after an update) says so, and n
   await expect(screen).toContainText('Your worlds are safe on this device')
   await expect(screen.getByRole('button', { name: 'Reload' })).toBeVisible()
   await page.unroute(/\/assets\/MapBuilder-[^/]*\.js/)
+})
+
+test('a backup made by a newer version of the app is refused before anything is written, and says to update first (DATASAFE-11)', async ({ page }) => {
+  const worlds = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onsuccess = () => {
+            const n = req.result.transaction('worlds').objectStore('worlds').count()
+            n.onsuccess = () => (req.result.close(), done(n.result))
+          }
+        }),
+    )
+  await page.goto('/')
+  await expect(page.getByText('Import backup…')).toBeVisible()
+  const before = await worlds()
+  // As a later app may write one: a number this one doesn't know, and things in it this one would misread.
+  const later = { format: 'campaign-codex-world', version: 3, exportedAt: '2027-11-02T10:00:00Z', world: { id: 'later', name: 'From the future' }, chapters: [] }
+  const zip = Buffer.from(zipSync({ 'world.json': strToU8(JSON.stringify(later)) }))
+  for (const file of [
+    { name: 'later.zip', mimeType: 'application/zip', buffer: zip },
+    { name: 'later.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(later)) },
+  ]) {
+    await page.locator('label.button', { hasText: 'Import backup…' }).locator('input[type="file"]').setInputFiles(file)
+    await expect(page.getByRole('alert')).toContainText('This file was made by a newer version of the Warded Atlas. Update first, then try again: reload this page. Nothing was changed.')
+    await expect(page).toHaveURL(/\/$/)
+  }
+  expect(await worlds()).toBe(before)
 })
