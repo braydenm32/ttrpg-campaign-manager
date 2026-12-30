@@ -181,7 +181,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
         `${done.changed === 1 ? `“${plan.change[0].name}” is ${pageOf} now.` : `${count(done.changed)} are ${lowerKind(typeLabel(to, world).many)} now.`}${done.movedUp ? ` ${count(done.movedUp)} moved up a level, to fit.` : ''}`,
         done.undo,
       )
-      landOn(() => bar.current?.querySelector<HTMLElement>('button[aria-expanded]') ?? document.querySelector<HTMLElement>('.page-table thead input'))
+      landOn(() => bar.current?.querySelector<HTMLElement>('button.small[aria-expanded]') ?? document.querySelector<HTMLElement>('.page-table thead input'))
     })
   // A page that can hold every ticked page, and isn't one of them or under one of them.
   const below = new Set(picked.flatMap((e) => [...withBelow(e.id, all)]))

@@ -1497,6 +1497,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .import-after { display: inline-flex; margin-left: .4em; vertical-align: middle; }
 .new-pages-head { align-items: center; margin-top: 1rem; }
 .new-pages-head h2 { margin: 0; }
+.new-pages-head .button.small { font-size: .85rem; }
 .new-pages:focus { outline: none; }
 .kind-change { margin: 0; padding-left: 1.2em; }
 .kind-change > li + li { margin-top: .4em; }
@@ -3881,7 +3882,11 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
   .fg-dot { padding: .2em; min-height: 44px; min-width: 44px; justify-content: center; }
   .fg-dot-name { display: none; }
   .fg-dots li[data-at] .fg-dot { padding: .2em .6em; }
-  .fg-dots li[data-at] .fg-dot-name { display: inline; }
+  .fg-dots li[data-at] { min-width: 0; }
+  .fg-dots li[data-at] .fg-dot { max-width: 100%; }
+  /* (its number is said just under it, “Step 6 of 6”: the room goes to its name) */
+  .fg-dots li[data-at] .fg-dot > span:first-child { display: none; }
+  .fg-dots li[data-at] .fg-dot-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fg-body { padding: 1.2em 1em 2em; }
   .fg-step h1 { font-size: calc(1.5rem * var(--heading-scale)); }
   .fg-cols { display: none; }

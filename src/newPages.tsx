@@ -50,7 +50,7 @@ export function NewPages({ worldId, world, all }: { worldId: string; world: Worl
             <Ico as={ArrowCounterClockwise} /> Undo the import
           </button>
         )}
-        <Link className="small" to={`${worldPath(worldId)}/everything`} replace>
+        <Link className="button small" to={`${worldPath(worldId)}/everything`} replace>
           Show everything
         </Link>
       </div>
