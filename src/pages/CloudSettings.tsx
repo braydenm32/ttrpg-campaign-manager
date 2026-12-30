@@ -189,6 +189,13 @@ export default function CloudSettings({ world }: { world: World }) {
                       : 'Not synced yet since the app was opened.'}
             </span>
           </p>
+          {sync.status !== 'offline' && (
+            <p className="muted small">
+              {sync.listening?.includes(world.id)
+                ? 'What you change on another device shows here within a few seconds.'
+                : 'What you change on another device shows here within about five minutes, or at once with “Sync now”.'}
+            </p>
+          )}
           {sync.message && <p className="notice small">{sync.message}</p>}
           {coGM && (
             <p className="notice small">
