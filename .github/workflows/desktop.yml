@@ -139,6 +139,7 @@ jobs:
             echo "::warning::Not notarized: APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_KEY_P8 are all needed."
           fi
       # latest.json is written once, by the publish job, after every computer's app is in.
+      # (tauri-action 1.0 renamed includeUpdaterJson to uploadUpdaterJson; the old name is ignored.)
       - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -146,7 +147,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
           releaseId: ${{ needs.release.outputs.id }}
-          includeUpdaterJson: false
+          uploadUpdaterJson: false
           args: ${{ matrix.args }}
       - name: Forget the Apple key
         if: always() && matrix.platform == 'macos-latest'
