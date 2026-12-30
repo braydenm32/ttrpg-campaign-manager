@@ -2554,12 +2554,29 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0; line-height: 1.6; }
 .crumbs :is(.crumb-sep, .crumb-dots) { white-space: pre; }
 .crumb-dots { display: none; }
+/* A question asked first (src/review.tsx): its words scroll between the title and the buttons, which are always in view.
+   In a window too short for that (a phone on its side with big letters, a page blown up), the whole box scrolls. */
+.modal:has(> .review-asks) { display: flex; flex-direction: column; }
+.modal:has(> .review-wide) { width: min(600px, 100%); }
+.modal:has(> .review-asks) > header { flex: none; margin-bottom: .5em; }
+.review-asks { display: contents; }
+.review-asks > :not(.review-scroll) { flex: none; }
+.review-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 300px), (max-height: 520px) and (max-width: 480px) { .review-scroll { flex: none; overflow: visible; } }
+@media (max-height: 520px) { .delete-check .review-scroll { flex: none; overflow: visible; } }
+.review-scroll :is(p, h3):first-child { margin-top: 0; }
+.review-asks > :is(.review-step-buttons, form) { margin-top: 0; padding-top: 1em; }
+.review-asks .review-step-buttons { margin-top: 0; }
+.review-hold { margin: .8em 0 0; text-align: right; }
+/* More under the edge: the foot of what scrolls fades out. */
+.more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.4em), transparent); }
 .entity-head { margin-bottom: .6em; }
 /* A look's own line under a page's title, and at two corners of its text (docs/notes/looks.md): all off until a look turns them on. */
 .entity-head::after { content: var(--ornament-title-on); display: block; flex: 0 0 100%; height: var(--ornament-title-h); background: var(--ornament-title); }
 .entity-main { background: var(--ornament-corner-1), var(--ornament-corner-2); }
 .page-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; padding: .55em 0; margin-bottom: 1.2em; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .page-facts { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .7em; min-width: 0; }
+.goes-count { margin: 0 0 .6em; }
 .page-facts .tag { font-size: .85rem; }
 .page-facts a.strip-chip { color: var(--text); text-decoration: none; }
 .page-facts a.strip-chip:hover { border-color: var(--accent); }

@@ -4,6 +4,7 @@ import { db, isStoryPage, type Entity } from './db'
 import { linkWordsOnly } from './links'
 import { Markdown, stripSecrets } from './Markdown'
 import { withoutEmptyHeadings } from './emptyHeadings'
+import { ScrollPart } from './scrollPart'
 
 /**
  * The actual words that go out with a reveal (the owner's answer to digest 1's question 4, part 1,
@@ -55,9 +56,9 @@ function Opens({ line, goes, open: first }: { line: ReactNode; goes: Goes[]; ope
       <summary>{line}</summary>
       {/* (tabIndex: a long text scrolls inside its box, with the keyboard too) */}
       {open && (
-        <div className="goes-words" tabIndex={0} role="group" aria-label="The words that go out">
+        <ScrollPart className="goes-words" label="The words that go out" words>
           <Words goes={said} />
-        </div>
+        </ScrollPart>
       )}
     </details>
   )
