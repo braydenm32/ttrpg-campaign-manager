@@ -8,7 +8,7 @@ import type L from 'leaflet'
  * themselves: src/mapDoorsLayer.tsx.)
  */
 export function usePinKeys({ selectedId, card, onClose }: { selectedId: string | null; card: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const layers = useRef(new Map<string, { layer: L.Layer; name: string }>())
+  const layers = useRef(new Map<string, { layer: L.Layer; name: string; about?: string }>())
   // The pin whose card the keyboard opened: the focus goes back to it.
   const from = useRef<string>(undefined)
   const elementOf = (id: string) => (layers.current.get(id)?.layer as L.Marker | L.Path | undefined)?.getElement?.() as HTMLElement | SVGElement | undefined
@@ -26,20 +26,24 @@ export function usePinKeys({ selectedId, card, onClose }: { selectedId: string |
     if (!el) return
     el.setAttribute('role', 'button')
     el.setAttribute('tabindex', '0')
-    el.setAttribute('aria-label', layers.current.get(id)!.name)
+    const { name, about } = layers.current.get(id)!
+    el.setAttribute('aria-label', name)
+    if (about) el.setAttribute('aria-description', about)
+    else el.removeAttribute('aria-description')
   }
 
   return {
-    /** What a pin's own layer listens to, on top of its click: `open` shows its card; with another tool in hand, `press`. */
-    keys: (id: string, name: string, { open, press }: { open?: () => void; press: (ev: L.LeafletEvent) => void }): L.LeafletEventHandlerFnMap => {
+    /** What a pin's own layer listens to, on top of its click: `open` shows its card; with another tool in hand, `press`. `about`: said after its name (“GM only”). */
+    keys: (id: string, name: string, { open, press, about }: { open?: () => void; press: (ev: L.LeafletEvent) => void; about?: string }): L.LeafletEventHandlerFnMap => {
       const kept = layers.current.get(id)
-      if (kept && kept.name !== name) {
+      if (kept && (kept.name !== name || kept.about !== about)) {
         kept.name = name
+        kept.about = about
         nameIt(id)
       }
       return {
         add: (e) => {
-          layers.current.set(id, { layer: e.target as L.Layer, name })
+          layers.current.set(id, { layer: e.target as L.Layer, name, about })
           nameIt(id)
         },
         keydown: (e) => {

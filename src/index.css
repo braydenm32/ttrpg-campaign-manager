@@ -409,6 +409,7 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .new-character-picture { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
 .new-character-picture .portrait-preview { flex-basis: 100%; margin: 0; }
 .buy-ask { gap: .4em; }
+.tag.gm { border: var(--secret-edge); background: var(--secret-bg); color: var(--secret-ink); }
 .fields { margin: 0; }
 .fields div { display: flex; justify-content: space-between; gap: 1em; padding: .25em 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
 .fields dt { color: var(--muted); }
@@ -1380,7 +1381,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .month-item.lasting.c1 { --bar: var(--accent); }
 .month-item.lasting.c2 { --bar: var(--speaker-1); }
 .month-item.lasting.c3 { --bar: var(--danger); }
-.month-item.lasting.gm { --bar: var(--secret-ink); }
+.month-item.lasting.gm { --bar: var(--secret-ink); border-block-style: dashed; }
 .month-item.lasting.from { margin-left: 0; border-left: 1px solid color-mix(in srgb, var(--bar) 60%, transparent); border-radius: 4px 0 0 4px; }
 .month-item.lasting.to { margin-right: 0; border-right: 1px solid color-mix(in srgb, var(--bar) 60%, transparent); border-radius: 0 4px 4px 0; }
 .month-item.lasting.from.to { border-radius: 4px; }
@@ -1396,7 +1397,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .family-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .web-graph.family { display: block; min-height: min(40vh, 420px); border: none; border-radius: 0; background: none; touch-action: auto; }
 .web-side { width: 280px; flex-shrink: 0; }
-.web-node rect { fill: var(--panel-2); stroke: var(--border); stroke-width: 1.5; }
+.web-node rect { fill: var(--panel-2); stroke: var(--border); stroke-width: max(1.5px, var(--line-w)); }
 .web-node { cursor: pointer; }
 .web-node.focus rect { stroke: var(--accent); stroke-width: 3; }
 .web-node text { fill: var(--text); font-size: 13px; pointer-events: none; }
@@ -1425,6 +1426,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .clock-info { display: flex; flex-direction: column; gap: .15em; min-width: 0; overflow-wrap: anywhere; }
 .clock-row .row { flex-wrap: wrap; }
 /* A clock's × stands at its top corner, not on a line of its own. */
+.web-node.gm rect { stroke: var(--secret-ink); stroke-dasharray: 6 4; }
 .clock-row { position: relative; }
 .clock-row .clock-info { flex: 1; }
 .clock-row .clock-info > strong { padding-right: 2.2em; }
@@ -1638,6 +1640,9 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .world-colors .swatch { width: 30px; height: 30px; }
 .show-thumb.on, .swatch.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 .no-cover { font-size: .8rem; justify-content: center; }
+/* A detail only the GM sees: the bar of every GM-only box down its side, and the words by its name. */
+.facts > .gm-field { border-left: var(--secret-bar); margin-left: -.9em; padding-left: .65em; background: var(--secret-bg); }
+.facts dt > .gm-mark { margin-left: .5em; vertical-align: middle; }
 @media (max-width: 800px) {
   .world-cover { padding: 1.1em; min-height: 150px; }
   .world-cover h1 { font-size: calc(1.6rem * var(--heading-scale)); }
@@ -2033,7 +2038,10 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .objective-list { list-style: none; padding: 0; margin: .3em 0 .6em; display: flex; flex-direction: column; gap: .2em; }
 .objective-list li { display: flex; align-items: center; justify-content: space-between; gap: .5em; padding: .15em .3em; border-radius: 6px; }
 .objective-list li.done > label span, .objective-list li.done > span:first-child { text-decoration: line-through; color: var(--muted); }
-.objective-list li.gm-only { background: var(--secret-bg); }
+.objective-list li { border: var(--line-w) solid transparent; }
+/* GM only: the edge every GM-only thing has, and the words (GmMark), never the tint alone. */
+.objective-list li.gm-only { background: var(--secret-bg); border: var(--secret-edge); }
+.gm-mark { display: inline-flex; align-items: center; gap: .3em; flex: none; padding: 0 .5em; border: var(--secret-edge); border-radius: 999px; background: var(--secret-bg); color: var(--secret-ink); font: 600 .8rem/1.5 var(--font-body); letter-spacing: normal; text-transform: none; white-space: nowrap; }
 .known-toggle.on { color: var(--accent); }
 
 /* Call for a roll */
@@ -2067,7 +2075,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .map-ping { position: relative; width: 40px; height: 40px; pointer-events: none; }
 .map-ping span { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--party); box-shadow: 0 0 0 1.5px var(--party-ink), inset 0 0 0 1.5px var(--party-ink); animation: map-ping 1.4s ease-out infinite; }
 .map-ping span + span { animation-delay: .7s; }
-.map-ping.gm span { border-color: var(--gm-mark); }
+.map-ping.gm span { border-color: var(--gm-mark); border-radius: 4px; }
 @keyframes map-ping { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .map-ping span { animation: none; transform: scale(.8); } .map-ping span + span { display: none; } }
 .leaflet-tooltip.ping-name { font-weight: 600; padding: 1px 6px; }
@@ -2693,7 +2701,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .secrets-explained ul { margin: .3em 0 .2em; padding-left: 1.2em; }
 .gm-notes-field { background: var(--secret-bg); border: var(--secret-edge); border-left: var(--secret-bar); border-radius: var(--radius); padding: .6em .8em; }
 .gm-notes-field > span { color: var(--secret-ink); display: flex; align-items: center; gap: .35em; }
-.passage-where { margin: .3em 0 0; display: flex; align-items: center; gap: .4em; padding: .3em .6em; border-radius: 6px; background: var(--secret-bg); color: var(--secret-ink); }
+.passage-where { margin: .3em 0 0; display: flex; align-items: center; gap: .4em; padding: .3em .6em; border: var(--secret-edge); border-radius: 6px; background: var(--secret-bg); color: var(--secret-ink); }
 .passage-where.for { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--text); }
 .field-lock.on { color: var(--secret-ink); }
 
@@ -2867,6 +2875,10 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .markdown .inline-roll { min-height: 36px; padding: .2em .7em; }
 }
 
+  /* (what is GM only has one more thing to say: its words keep the whole line, the rest stands under them) */
+  .objective-list li.gm-only { flex-wrap: wrap; }
+  .objective-list li.gm-only > .row { flex: 1 1 100%; justify-content: flex-end; }
+  .objective-list li.gm-only .gm-mark { margin-right: auto; }
 /* Prompts for a blank page, under the Description box. */
 .page-prompts { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; margin-top: -.4em; }
 .page-prompts-list { flex-basis: 100%; margin: .2em 0 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: .5em; }

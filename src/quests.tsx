@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useWordsHere } from './building'
+import { GmMark } from './gmMark'
 import { Link } from 'react-router-dom'
 import { CheckSquare, Eye, EyeSlash, Gift, X } from '@phosphor-icons/react'
 import { db, newId, type Entity, type QuestObjective, type QuestReward } from './db'
@@ -73,11 +75,12 @@ export function QuestBox({ quest, entities, isGM, worldId }: { quest: Entity; en
 }
 
 function KnownToggle({ known, onChange }: { known?: boolean; onChange: (v: boolean) => void }) {
+  const words = useWordsHere()
   return (
     <button
       className={`ghost small known-toggle ${known ? 'on' : ''}`}
-      title={forDevice(known ? 'Players know this. Click to make it GM only' : 'GM only. Click to reveal it to the players')}
-      aria-label={known ? 'Players know' : 'GM only'}
+      title={forDevice(known ? `Players know this. Click to make it ${words.hidden}` : `${words.hidden}. Click to reveal it to the players`)}
+      aria-label={known ? 'Players know' : words.hidden}
       onClick={() => onChange(!known)}
     >
       <Ico as={known ? Eye : EyeSlash} />
@@ -117,6 +120,7 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
             </label>
             {isGM && (
               <span className="row">
+                {!o.known && <GmMark />}
                 <KnownToggle known={o.known} onChange={async (v) => {
                     // A quest still GM only is reviewed whole when it is revealed (sureOnPage knows).
                     if (v && !(await sureOnPage(quest, o.text))) return
@@ -242,6 +246,7 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
               </span>
               {isGM && (
                 <span className="row">
+                  {!r.known && <GmMark />}
                   {!r.given && (
                     <button className="ghost small" title="Coins go into the party’s purse, the item into the party stash" onClick={() => give(r)}>
                       Give to the party

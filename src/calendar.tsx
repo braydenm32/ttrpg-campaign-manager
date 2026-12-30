@@ -5,7 +5,8 @@ import { buildingWorlds, db, type CalDate, type Entity, type Session, type World
 import { Ico } from './icons'
 import { CalendarBlank, CloudSun, Confetti, DiceFive, Moon } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
-import { DraftText } from './components'
+import { DraftText, VisibilityBadge } from './components'
+import { useWordsHere } from './building'
 import { toast } from './undo'
 import { useReview, type Review } from './review'
 import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
@@ -1038,6 +1039,7 @@ export function TodaysWeather({ world, isGM }: { world: World; isGM: boolean }) 
  */
 export function AheadLine({ world, within = 10 }: { world: World; within?: number }) {
   const entities = useVisibleEntities(world.id)
+  const words = useWordsHere()
   const ahead = aheadInWorld(world.calendar, entities, within).filter((a) => a.inDays > 0)
   if (!ahead.length) return null
   return (
@@ -1047,7 +1049,7 @@ export function AheadLine({ world, within = 10 }: { world: World; within?: numbe
         <span key={`${a.name}-${i}`} className={a.gm ? 'gm-only' : ''}>
           {i > 0 && ' · '}
           {a.id ? <Link to={pagePath(world.id, a.id)}>{a.name}</Link> : a.name}
-          {a.gm && <span className="muted"> (GM only)</span>} {inDaysText(a.inDays)}
+          {a.gm && <span className="muted"> ({words.hidden})</span>} {inDaysText(a.inDays)}
         </span>
       ))}
     </span>
@@ -1076,6 +1078,7 @@ export function MonthGrid({
   onDay?: (day: number | undefined) => void
 }) {
   const c = world.calendar!
+  const words = useWordsHere()
   const [own, setOwn] = useState<{ year: number; month: number }>(() => ({ year: c.today?.year ?? 1, month: c.today?.month ?? 0 }))
   const [ownDay, setOwnDay] = useState<number>()
   const at = shown && c.months[shown.month] ? shown : own
@@ -1181,11 +1184,11 @@ export function MonthGrid({
                     key={e.id}
                     className={`month-item lasting c${n % 4} ${t === from ? 'from' : ''} ${t === to ? 'to' : ''} ${e.visibility === 'gm' ? 'gm' : ''}`}
                     to={`${pagePath(world.id, e.id)}`}
-                    title={`${e.name}: ${formatSpan(c, e.eventWhen, e.eventEnd)}`}
+                    title={`${e.name}: ${formatSpan(c, e.eventWhen, e.eventEnd)}${e.visibility === 'gm' ? ` (${words.hidden})` : ''}`}
                     aria-label={withName ? undefined : `${e.name}, still going on`}
                     tabIndex={withName ? undefined : -1}
                   >
-                    {withName ? e.name : '\u00a0'}
+                    {withName ? <><VisibilityBadge value={e.visibility} /> {e.name}</> : '\u00a0'}
                   </Link>
                 )
               })}
@@ -1201,7 +1204,7 @@ export function MonthGrid({
               ))}
               {evs.map((e) => (
                 <Link key={e.id} className="month-item" to={`${pagePath(world.id, e.id)}`}>
-                  {e.name}
+                  <VisibilityBadge value={e.visibility} /> {e.name}
                 </Link>
               ))}
             </div>

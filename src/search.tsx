@@ -6,9 +6,9 @@ import { buildingWorlds, db, kindLabel, newWord, PICKER_TYPES, readerLabel, type
 import { kindsFor } from './building'
 import { Help, useTips } from './help'
 import { Ico, TypeIcon } from './icons'
-import { BookOpen, Lock, MagnifyingGlass, MapTrifold, Plus, ArrowRight, Timer } from '@phosphor-icons/react'
+import { BookOpen, MagnifyingGlass, MapTrifold, Plus, ArrowRight, Timer } from '@phosphor-icons/react'
 import { useCreatePage } from './NewPage'
-import { useDialog } from './components'
+import { useDialog, VisibilityBadge } from './components'
 import { stillReading, useVisibleEntities } from './hooks'
 import { stripSecrets } from './Markdown'
 import { listedEntries } from './tables'
@@ -377,7 +377,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
                   {h.answer ? answers.Row && <answers.Row answer={h.answer} active={i === active} phone={phone} /> : (<>
                   <strong className="row">
                     {h.node ?? h.icon} {h.title}
-                    {h.gmOnly && <span title="GM only" aria-label="GM only"><Ico as={Lock} /></span>}
+                    {h.gmOnly && <VisibilityBadge value="gm" />}
                   </strong>
                   {(h.kind || h.snippet) && (
                     <span className="muted small result-line">

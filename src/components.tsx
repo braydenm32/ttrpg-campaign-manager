@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type Inp
 import type { Visibility } from './db'
 import { Ico } from './icons'
 import { Eye, Lock } from '@phosphor-icons/react'
+import { useWordsHere } from './building'
 import { saving } from './undo'
 import { forDevice } from './onPhone'
 
@@ -12,20 +13,28 @@ export function VisibilityToggle({
   value: Visibility
   onChange: (v: Visibility) => void
 }) {
+  const words = useWordsHere()
   return (
     <button
       type="button"
       className={`vis-toggle ${value}`}
-      title={forDevice(value === 'gm' ? 'GM only. Click to reveal it to players.' : 'Players can see this. Click to make it GM only.')}
+      title={forDevice(value === 'gm' ? `${words.hidden}. Click to reveal it to ${words.them}.` : `${words.shown}. Click to make it ${words.hidden}.`)}
       onClick={() => onChange(value === 'gm' ? 'players' : 'gm')}
     >
-      {value === 'gm' ? <><Ico as={Lock} /> GM only</> : <><Ico as={Eye} /> Players can see this</>}
+      {value === 'gm' ? <><Ico as={Lock} /> {words.hidden}</> : <><Ico as={Eye} /> {words.shown}</>}
     </button>
   )
 }
 
 export function VisibilityBadge({ value }: { value: Visibility }) {
-  return value === 'gm' ? <span className="badge gm" title="GM only"><Ico as={Lock} /></span> : null
+  // (“Private” in a worldbuilding world, and said to a screen reader too)
+  const words = useWordsHere()
+  return value === 'gm' ? (
+    <span className="badge gm" title={words.hidden}>
+      <Ico as={Lock} />
+      <span className="sr-only"> {words.hidden}</span>
+    </span>
+  ) : null
 }
 
 export function TagInput({ tags, onChange, placeholder = 'Add tag…' }: { tags: string[]; onChange: (t: string[]) => void; placeholder?: string }) {
