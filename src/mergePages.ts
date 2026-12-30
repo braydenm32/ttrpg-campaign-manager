@@ -14,7 +14,7 @@
  * page (see mergeInto), so nothing players couldn't see before reaches them through the merge. The
  * same holds for a page of one campaign folded into a page other campaigns' players read (mergeWhy).
  */
-import { db, deleteEntity, keepVersion, type Entity, type Pin, type Session, type WorldMap } from './db'
+import { db, deleteEntity, keepVersion, type Campaign, type Entity, type Pin, type Session, type WorldMap } from './db'
 import { renameLinks } from './links'
 import type { Table } from 'dexie'
 
@@ -110,6 +110,8 @@ interface Rows {
   sessions: Session[]
   pins: Pin[]
   maps: WorldMap[]
+  /** The merged page's name is followed in a campaign's words too (renameLinks, CODE-3), so the Undo puts those back as well. */
+  campaigns: Campaign[]
 }
 
 const rowsOf = async (worldId: string): Promise<Rows> => ({
@@ -117,6 +119,7 @@ const rowsOf = async (worldId: string): Promise<Rows> => ({
   sessions: await db.sessions.where({ worldId }).toArray(),
   pins: await db.pins.where({ worldId }).toArray(),
   maps: await db.maps.where({ worldId }).toArray(),
+  campaigns: await db.campaigns.where({ worldId }).toArray(),
 })
 
 /** The rows of `before` that the merge changed or took away: the only ones its Undo touches. */
@@ -206,10 +209,12 @@ export async function mergeInto(goneId: string, keepId: string): Promise<{ undo:
     sessions: changedIn(before.sessions, after.sessions),
     pins: changedIn(before.pins, after.pins),
     maps: changedIn(before.maps, after.maps),
+    campaigns: changedIn(before.campaigns, after.campaigns),
   }
   const undo = async () => {
-    await db.transaction('rw', [db.entities, db.sessions, db.pins, db.maps, db.history], async () => {
+    await db.transaction('rw', [db.entities, db.sessions, db.pins, db.maps, db.history, db.campaigns], async () => {
       await putBack(db.entities, back.entities)
+      await putBack(db.campaigns, back.campaigns)
       await putBack(db.sessions, back.sessions)
       await putBack(db.pins, back.pins)
       await putBack(db.maps, back.maps)
