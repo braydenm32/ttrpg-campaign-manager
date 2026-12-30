@@ -305,11 +305,11 @@ test('Ages of history fits its dialog; a dated event sits in the age of its date
     await date.getByLabel('Day').selectOption('')
     await expect(date.getByLabel('Year')).toHaveValue('3011')
     await expect(date.getByLabel('Month')).toHaveValue('8')
-    await expect(page.locator('form.editor').getByPlaceholder(/1492 DR/)).toHaveValue('Ashfall 3011 AW')
+    await expect(page.locator('form.editor').getByPlaceholder(/3011 AW, Year/)).toHaveValue('Ashfall 3011 AW')
     await date.getByLabel('Month').selectOption('')
     await date.getByLabel('Year').fill('2900')
     await expect(date.getByLabel('Day')).toHaveValue('')
-    await expect(page.locator('form.editor').getByPlaceholder(/1492 DR/)).toHaveValue('2900 AW')
+    await expect(page.locator('form.editor').getByPlaceholder(/3011 AW, Year/)).toHaveValue('2900 AW')
     await page.locator('form.editor').getByRole('button', { name: 'Cancel' }).first().click()
   } finally {
     await putBack(page, 'entities', [[ev.id, was!]])

@@ -10,7 +10,7 @@ fields:
   Homelands: The seven bay-cities of the Concord; once, the Ness of Thurm
   Numbers: Perhaps two thousand, and every one of them owed something
 gmFields:
-  5e: Use the SRD tortle stats (natural armour 17, shell defence). Speed 20 ft and nothing on the continent will raise it. Advantage on Wisdom (Insight) against anyone who owes them money.
+  5e: Use human stats with natural armour 17. Speed 20 ft and nothing on the continent will raise it. Advantage on Wisdom (Insight) against anyone who owes them money.
 ---
 
 ### Appearance

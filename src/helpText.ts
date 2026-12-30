@@ -318,7 +318,7 @@ export const HELP = {
   leads:
     'The leads your GM has shared with the party (quests, rumours, hooks and mysteries) that are still open, the ones under way first, and the clocks that are ticking. Ones that are over (done, failed or dropped) are folded away at the bottom.',
   calendar:
-    'Your world’s own calendar: month and day names, the year’s name (like DR), moons, leap years, festivals and holidays. Pick a ready-made one (Forgotten Realms, Golarion, Eberron, Greyhawk, Exandria) or make your own. Events can then have real dates.',
+    'Your world’s own calendar: month and day names, the year’s name (like AW), moons, leap years, festivals and holidays. Pick a ready-made one (Harptos, Absalom Reckoning, Galifar, Common Year, Post-Divergence or the real world’s months) or make your own. Events can then have real dates.',
   worldToday:
     'Today’s date in your world. Move it on as time passes in the game; each session remembers the date it started on (set when you press Start playing, if you haven’t set one). However the date moves (these buttons, Skip ahead, the time of day passing midnight, a day on the road), the same things come with it: the new day’s weather (when “New weather each morning” is on), progress clocks that fill by themselves, and pages set to reveal on that day. A note says what came up, with one Undo for all of it. Going back a day brings that day’s weather back. Reroll the weather or “Write my own” (players see your words as they are); “Day’s own weather” forgets your change.',
   aheadInWorld:

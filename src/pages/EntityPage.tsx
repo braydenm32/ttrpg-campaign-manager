@@ -1339,7 +1339,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <input
                   value={d.eventDate ?? ''}
                   onChange={(ev) => set('eventDate', ev.target.value)}
-                  placeholder={world?.calendar && d.eventWhen ? formatDate(world.calendar, d.eventWhen, false) : words.building ? 'e.g. Year 412, the Year of Three Ships' : 'e.g. 1492 DR, Year of Three Ships'}
+                  placeholder={world?.calendar && d.eventWhen ? formatDate(world.calendar, d.eventWhen, false) : words.building ? 'e.g. Year 412, the Year of Three Ships' : 'e.g. 3011 AW, Year of Three Ships'}
                 />
               </label>
               {/* A world with no game has one history: the campaign's part only for an event already filed there (WORLDBUILDING-2). */}
