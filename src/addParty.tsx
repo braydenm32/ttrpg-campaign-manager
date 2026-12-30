@@ -34,9 +34,10 @@ export async function makeParty(worldId: string, campaignId: string, names: stri
 /**
  * The campaign page's empty "The party" (the owner's answer 16d): one name a line makes the player
  * characters in this campaign in one go, with Undo. Like New › Player character they start visible to
- * players (12b); their GM notes and secret passages stay hidden as on every page.
+ * players (12b); their GM notes and secret passages stay hidden as on every page. With `onDone` it is
+ * the box “+ Add characters” opens under a party that already has some (FIRSTRUN-25).
  */
-export function AddPartyBox({ worldId, campaignId }: { worldId: string; campaignId: string }) {
+export function AddPartyBox({ worldId, campaignId, onDone }: { worldId: string; campaignId: string; /** Opened from “+ Add characters” under a party that has some: once they are added, or on Cancel. */ onDone?: () => void }) {
   const [text, setText] = useState('')
   // Asked here, so the box never shows for a moment while the page's list of pages is still loading
   // (it would push the rest of the page down, and a party that has characters would flash it).
@@ -49,8 +50,9 @@ export function AddPartyBox({ worldId, campaignId }: { worldId: string; campaign
     if (!names.length) return
     await makeParty(worldId, campaignId, names)
     setText('')
+    onDone?.()
   }
-  if (party !== 0) return null
+  if (!onDone && party !== 0) return null
   return (
     <form
       className="add-party"
@@ -64,9 +66,16 @@ export function AddPartyBox({ worldId, campaignId }: { worldId: string; campaign
         <TextArea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Brannoc the Bold\nIsolde Fenn'} box="add-party" />
       </label>
       <p className="muted small">They start visible to players, so each player can find and claim their own; your GM notes on them stay hidden. Players who join can also write up their own for you to approve.</p>
-      <button className="primary" disabled={!names.length}>
-        Add player characters{names.length > 1 ? ` (${names.length})` : ''}
-      </button>
+      <span className="row wrap">
+        <button className="primary" disabled={!names.length}>
+          Add player characters{names.length > 1 ? ` (${names.length})` : ''}
+        </button>
+        {onDone && (
+          <button type="button" onClick={onDone}>
+            Cancel
+          </button>
+        )}
+      </span>
     </form>
   )
 }

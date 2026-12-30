@@ -1446,8 +1446,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .inline-check, .form label.inline-check { display: inline-flex; flex-direction: row; align-items: center; gap: .3em; white-space: nowrap; color: inherit; }
 .inline-check input[type='checkbox'] { width: auto; }
 /* The importers' longer ones wrap instead of widening a phone's page (FIRSTRUN-8). */
-.inline-check.import-skip, .notes-ask .inline-check { white-space: normal; }
-:is(.import-skip, .notes-ask .inline-check) input[type='checkbox'] { flex: none; }
+.inline-check:is(.import-skip, .same-people), .notes-ask .inline-check { white-space: normal; }
+:is(.import-skip, .same-people, .notes-ask .inline-check) input[type='checkbox'] { flex: none; }
 .add-extra { margin: 1em .5em 0 0; }
 /* The TV screen is for looking at: links there go nowhere, so nobody at the table wanders into the GM's view. */
 .players-screen .markdown a { pointer-events: none; color: inherit; text-decoration: none; border: none; }
@@ -1733,6 +1733,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .party-shared .purse { font-size: 1.05rem; display: inline-flex; align-items: center; gap: .45em; }
 .room-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: .3em; }
 .choose-character.inline { background: none; border: 0; padding: 0; margin: 0; }
+@media (pointer: coarse) { .choose-character .row > a { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; } }
 .room-foot-note { text-align: center; }
 .room-lookup { text-align: center; }
 .room-lookup a { display: inline-flex; align-items: center; gap: .4em; min-height: 44px; }
@@ -3249,6 +3250,7 @@ span.arms-coming { filter: none; }
 }
 .add-party { display: flex; flex-direction: column; gap: .5em; align-items: flex-start; }
 .add-party label { width: 100%; }
+.party-glance + .add-party { margin-top: .9em; }
 /* Round 3, campaign group: the Month's day list */
 button.month-num { background: none; border: none; padding: 0; min-height: 0; min-width: 0; text-align: left; align-self: flex-start; cursor: pointer; font: inherit; font-size: max(.8rem, .75em); color: var(--muted); }
 .month-day { position: relative; }
@@ -3401,6 +3403,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 /* A link drawn as a small button is the size of the small buttons beside it (FIRSTRUN-29). */
 :is(.getting-started, .keep-safe) .button.small { font-size: max(.8rem, .85em); }
 /* Empty lists: what the kind is for, and its first page (FIRSTRUN-11). */
+@media (max-width: 800px) { .page-header .list-makes { justify-content: flex-start; } }
 .empty .empty-list-what { margin: 0 auto .8em; max-width: 60ch; }
 .session-holds { max-width: 70ch; }
 /* The front page: a player's way to the invite box, and each book's dates (FIRSTRUN-13, SAFETY-12). */

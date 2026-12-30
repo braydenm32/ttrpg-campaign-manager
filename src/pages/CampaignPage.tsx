@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { DeleteCampaignButton } from '../deleteAsk'
 import { NothingHere } from '../NothingHere'
 import { gamesInOrder } from '../firstRun'
@@ -14,7 +15,7 @@ import { StorySoFar } from '../highlights'
 import { KeepsakePanel } from '../keepsakePanel'
 import { questProgress } from '../quests'
 import { isActiveQuest, isOpenQuest } from '../counts'
-import { bookNextSession, createNextSession, partyOf, sessionFirstTab, sessionStage, type SessionStage } from '../sessions'
+import { createNextSession, partyOf, sessionFirstTab, sessionStage, type SessionStage } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
 import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { SessionScheduler } from '../players/Schedule'
@@ -32,6 +33,7 @@ import { formatDate } from '../calendar'
 
 export default function CampaignPage() {
   const { worldId, world } = useWorld()
+  const [addingParty, setAddingParty] = useState(false)
   const { campaignId: param = '' } = useParams()
   const { isGM } = useViewMode()
   const navigate = useNavigate()
@@ -185,7 +187,18 @@ export default function CampaignPage() {
           ) : pcs.length === 0 ? (
             <Empty>Nobody’s in the party yet. Once your GM adds your characters, they show here.</Empty>
           ) : isGM && world ? (
-            <PartyGlance world={world} party={pcs} />
+            <>
+              <PartyGlance
+                world={world}
+                party={pcs}
+                footer={
+                  <button className="small" aria-expanded={addingParty} onClick={() => setAddingParty(!addingParty)}>
+                    + Add characters
+                  </button>
+                }
+              />
+              {addingParty && <AddPartyBox worldId={worldId} campaignId={campaign.id} onDone={() => setAddingParty(false)} />}
+            </>
           ) : (
             <ul className="entity-list">
               {pcs.map((e) => (
@@ -221,10 +234,9 @@ export default function CampaignPage() {
           campaign={campaign}
           isGM={isGM}
           heading={isGM ? 'Find a date with your players' : undefined}
-          onBook={async (date) => {
-            const s = await bookNextSession(worldId, campaignId, date)
-            navigate(`${w}/s/${s.id}?tab=prep`)
-          }}
+          onBook={(s) => navigate(`${w}/s/${s.id}?tab=prep`)}
+          // (A session made for the date goes with it, so back to where the dates are.)
+          onUnbook={(made) => made && navigate(`${w}/c/${campaignId}`)}
         />
       )}
 
