@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowRight, Buildings, Eye, FilmSlate, Flag, Play, UsersThree } from '@phosphor-icons/react'
+import { ArrowRight, Buildings, CalendarBlank, Eye, FilmSlate, Flag, UsersThree } from '@phosphor-icons/react'
 import { db, type Campaign, type Entity, type Session, type World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
@@ -17,7 +17,7 @@ export const STEPS: Record<StepId, { title: string; icon: typeof Flag; lede: str
   town: { title: 'Where it starts', icon: Buildings, lede: 'A town, a few places in it and a few people. A name, what it is and a line each: you can write more on their pages later.' },
   session: { title: 'The first session', icon: FilmSlate, lede: 'How it opens, the scenes you expect and one fight ready to run. All of it is your plan: players never see it.' },
   players: { title: 'What players will see', icon: Eye, lede: 'Pick what else players get before the first game, read exactly what goes out, and reveal it in one go.' },
-  play: { title: 'Start playing', icon: Play, lede: 'Ready for the table.' },
+  play: { title: 'When do you play?', icon: CalendarBlank, lede: 'Pick the day of the first session, if you know it, then plan it at your own pace.' },
 }
 
 /** What the walk has made so far, read live. */
@@ -57,7 +57,7 @@ export const doneOf = (made: Made, walk: Walk): Record<StepId, boolean> => ({
   town: !!made.town,
   session: !!made.session,
   players: !!walk.players,
-  play: !!made.session?.startedAt,
+  play: !!made.session?.startedAt || !!made.session?.date,
 })
 
 /** Getting started's lead while the walk waits: what is done and next, and the two ways back in. */
@@ -69,7 +69,7 @@ export default function FirstGameLead({ world, walk }: { world: World; walk: Wal
   return (
     <div className="getting-started-next fg-lead" data-step="first-game" data-done="no">
       <p className="getting-started-next-title">
-        <span className="muted small">Next:</span> <Ico as={next ? STEPS[next].icon : Play} /> <strong>Your first game: {next ? STEPS[next].title : 'Start playing'}.</strong> <Help topic="firstGame" />
+        <span className="muted small">Next:</span> <Ico as={STEPS[next ?? 'play'].icon} /> <strong>Your first game: {STEPS[next ?? 'play'].title.replace(/([^?])$/, '$1.')}</strong> <Help topic="firstGame" />
       </p>
       <p className="muted">{count} of 5 parts done. Everything you made and typed so far is kept.</p>
       <span className="row">

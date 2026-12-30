@@ -63,7 +63,7 @@ export function useFirstGame(world: World | null | undefined, offer = false) {
 export function FirstGameOffer({ world, campaignId }: { world: World; campaignId?: string }) {
   return (
     <p className="fg-offer small">
-      <span className="muted">Or set up your first game in six short steps, ending on Start playing.</span>{' '}
+      <span className="muted">Or set up your first game in six short steps, ending on the day you play.</span>{' '}
       <button type="button" className="small" onClick={() => startWalk(world.id, 'on', campaignId)}>
         <Ico as={Play} /> Set it up step by step
       </button>{' '}

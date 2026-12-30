@@ -264,13 +264,13 @@ export function npcGreeting(n: GeneratedNpc) {
   ])
 }
 
-/** A generated NPC as a codex page (GM only to start with). */
+/** A generated NPC as a codex page (GM only to start with). “generated” is a tag of the GM's own: players would read how the page was made (FIRSTRUN-26). */
 export function npcToEntity(worldId: string, n: GeneratedNpc, parentId?: string): Entity {
   const e = blankEntity(worldId, 'npc', n.name)
   e.summary = capital(personWords(n))
   e.body = npcMarkdown(n)
   e.parentId = parentId
-  e.tags = ['generated']
+  e.gmTags = ['generated']
   e.fields = [
     { key: 'Ancestry', value: n.ancestry },
     { key: 'Role', value: n.role },
@@ -285,12 +285,13 @@ export function placeToEntities(worldId: string, place: GeneratedPlace, parentId
   p.body = place.body
   p.fields = place.fields
   p.parentId = parentId
-  p.tags = ['generated', place.type]
+  p.tags = [place.type]
+  p.gmTags = ['generated']
   // What a shop sells: item pages held by it, GM only until you reveal them, each with its price.
   const items = (place.items ?? []).map((i) => {
     const e = blankEntity(worldId, 'item', i.name)
     e.heldBy = p.id
-    e.tags = ['generated']
+    e.gmTags = ['generated']
     if (i.price) e.fields = [{ key: 'Price', value: i.price }]
     if (i.quantity && i.quantity > 1) e.quantity = i.quantity
     return e

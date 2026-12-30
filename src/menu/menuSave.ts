@@ -52,7 +52,8 @@ function itemsFor(inn: Entity, menu: Menu, coins: MenuCoins): Entity[] {
     e.summary = i.summary
     e.fields = [{ key: 'Price', value: i.price }]
     e.quantity = i.quantity
-    e.tags = ['generated', MENU_TAG]
+    e.tags = [MENU_TAG]
+    e.gmTags = ['generated']
     e.visibility = inn.visibility
     if (inn.campaignId) e.campaignId = inn.campaignId
     return e
@@ -60,7 +61,7 @@ function itemsFor(inn: Entity, menu: Menu, coins: MenuCoins): Entity[] {
 }
 
 /** The item pages an earlier menu made at this inn that are still on its shelf. */
-const menuItemsAt = (inn: Entity, all: Entity[]) => all.filter((e) => e.type === 'item' && e.heldBy === inn.id && e.tags.includes(MENU_TAG) && e.tags.includes('generated') && !e.template)
+const menuItemsAt = (inn: Entity, all: Entity[]) => all.filter((e) => e.type === 'item' && e.heldBy === inn.id && e.tags.includes(MENU_TAG) && [...e.tags, ...(e.gmTags ?? [])].includes('generated') && !e.template)
 
 /**
  * Makes the menu things to buy at the inn: an item page for each line that is on today, held by the
