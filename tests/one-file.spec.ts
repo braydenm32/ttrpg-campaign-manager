@@ -6,6 +6,7 @@ import { CALENDAR_PRESETS } from '../src/calendar'
 import type { Campaign, Entity, Pin, Session, World, WorldMap } from '../src/db'
 import { openLinks, openText, privateIds, publicCopy, type WorldRows } from '../src/export/publicCopy'
 import { publishNow } from '../src/publishGaps'
+import { startPage } from '../src/startHere'
 import { expect, open, test, type Page } from './fixtures'
 import { allText } from './lib/checks'
 import { leaksIn, secretsOf } from './lib/secrets'
@@ -93,7 +94,8 @@ function madeWorld(): WorldRows {
   } as unknown as World
 
   const entities: Entity[] = [
-    ent('hidden', 'Hidden One', { visibility: 'gm', summary: `${S} hidden summary`, body: `${S} hidden body`, imageId: 'asset-hidden' }),
+    // (picked as the page to start with, then hidden: neither its id nor its name may be said.)
+    ent('hidden', 'Hidden One', { visibility: 'gm', startHere: 99, summary: `${S} hidden summary`, body: `${S} hidden body`, imageId: 'asset-hidden' }),
     ent('template', `${S} template`, { template: true }),
     ent('later', `${S} revealed next year`, { visibility: 'gm', revealAt: Date.now() + 365 * 86_400_000 }),
     ent('due', `${O} revealed already`, { visibility: 'gm', revealAt: Date.now() - 1000, body: `${O}-due-body` }),
@@ -102,7 +104,8 @@ function madeWorld(): WorldRows {
     ent('ship', `${O} ship page`, { type: 'custom', customType: 'ct-open' }),
     ent('old-event', `${S} old event`, { type: 'event', visibility: 'gm', eventAge: 'age-secret' }),
     ent('event', `${O} event`, { type: 'event', eventAge: 'age-open', eventDate: `${O}-year` }),
-    ent('friend', 'Open Friend', { summary: `${O}-friend` }),
+    ent('friend', 'Open Friend', { summary: `${O}-friend`, startHere: 5 }),
+    ent('bare', 'Bare Tavern', { body: `## Bare heading\n\n:::gm\n${S} rumour\n:::\n\n## ${O}-kept heading\n\n${O}-under it` }),
     ent('item-hidden', `${S} hidden blade`, { type: 'item', visibility: 'gm' }),
     ent('open', 'Open Page', {
       summary: `${O}-summary by [[Hidden One|${O}-someone]] and [[Open Friend|a friend]]\n:::gm\n${S} summary passage\n:::`,
@@ -296,6 +299,10 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
     expect(text, `the id “${id}”`).not.toContain(`"${id}"`)
   for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden', 'asset-story-secret', 'asset-chapter-picture']) expect(text).not.toContain(picture)
   expect(text).not.toMatch(/Hidden One|Hidden Table/)
+  // “Start reading here” goes with its page: the hidden one's doesn't, though it was picked later, and a heading with nothing left under it doesn't say so (digest 2, question 3).
+  expect(startPage(rows.entities)?.id).toBe('friend')
+  expect(rows.entities.filter((e) => e.startHere)).toHaveLength(1)
+  expect(text).not.toContain('Bare heading')
   // The world's own GM things, and a field this copy has never heard of.
   for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'carried', 'sees', 'light'])
     expect(text, `the field “${key}”`).not.toContain(`"${key}"`)
@@ -304,7 +311,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
 
   // Everything public is still there.
   const page = (id: string) => rows.entities.find((e) => e.id === id)!
-  expect(rows.entities.map((e) => e.id).sort()).toEqual(['due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
+  expect(rows.entities.map((e) => e.id).sort()).toEqual(['bare', 'due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
   const o = page('open')
   expect(o.body).toContain(`${O}-body-top`)
   expect(o.body).toContain(`${O}-body-end`)
@@ -386,7 +393,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(tale('ch-aside')).toMatchObject({ parentId: 'st-open', storyAside: true, storyBy: `${O}-writer`, body: `${O}-aside-text` })
   expect(tale('pt-open')).toMatchObject({ parentId: 'st-open', storyPart: true, body: `${O}-part-line` })
   // A story is never listed as a page, even if it turns up among them.
-  expect(publicCopy({ ...all, entities: [...all.entities, ...all.stories!], stories: [] }).rows.entities.map((e) => e.id).sort()).toEqual(['due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
+  expect(publicCopy({ ...all, entities: [...all.entities, ...all.stories!], stories: [] }).rows.entities.map((e) => e.id).sort()).toEqual(['bare', 'due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
 
   // A private chapter or story counts as a page left out; a token isn't a map pin left out (it's never in the file).
   expect(left).toEqual({ pages: 9, maps: 2, pins: 5, sessions: 2 })

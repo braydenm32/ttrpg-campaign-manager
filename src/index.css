@@ -1312,6 +1312,11 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .wiki-card { display: flex; flex-direction: column; align-items: center; gap: .2em; padding: .9em .6em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); text-align: center; }
 .wiki-card:hover { border-color: var(--accent); text-decoration: none; }
 .wiki-card-icon { font-size: 1.6rem; }
+.wiki-start { flex-direction: row; gap: .9em; margin: 1em 0; padding: .9em 1.1em; border-color: var(--accent); text-align: left; }
+.wiki-start > span:last-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.wiki-start strong { font-size: 1.15rem; }
+.start-here-pick { margin: 1em 0 1.4em; }
+.start-here-pick p { margin: .3em 0 .6em; }
 .wiki-recap { border-bottom: 1px solid var(--border); padding-bottom: .6em; margin-bottom: .6em; }
 .wiki-recap h3 { margin: .2em 0; }
 .wiki-footer { text-align: center; margin-top: 2em; }

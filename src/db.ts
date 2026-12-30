@@ -1162,6 +1162,8 @@ export interface Entity {
   quantity?: number
   /** Shops: players who joined the world can buy what it sells themselves (buy_item on the server takes the price from the party's purse). */
   shopOpen?: boolean
+  /** The page readers of the wiki or the saved web page are sent to first, and when it was picked (src/startHere.tsx). Kept here, not on the world, so it never goes out without its page. */
+  startHere?: number
   /** How this page relates to others: family, allies, enemies, who serves whom. */
   relations?: Relation[]
   /** Progress clocks, like a villain's plan filling up a slice at a time. */
@@ -1971,13 +1973,13 @@ export interface Combatant {
   /** Out of the fight (listed under "Down", skipped in the turn order) without being removed. */
   defeated?: boolean
   /**
-   * Where the initiative number came from, after "Ask for initiative": rolled on the player's phone,
-  /**
    * "Show in players' order anyway": in the turn order players get although they can't see its token
    * (fightForPlayers in src/mapTokens.ts). The GM's own choice, kept here in the session's fight, which
    * no player is ever sent: never on a pin, and never in the turn order itself.
    */
   anyway?: boolean
+  /**
+   * Where the initiative number came from, after "Ask for initiative": rolled on the player's phone,
    * or real dice typed in (by the player or the GM). Cleared when the GM types or rolls it here.
    */
   initFrom?: 'phone' | 'real'

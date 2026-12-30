@@ -69,6 +69,8 @@ ul.rows.top>li{border-bottom:1px solid var(--border);padding:.5rem 0}
 .sum{font-size:.92rem}
 .cover-link{display:block}
 .lede{font-size:1.1rem}
+.start-here{display:flex;flex-direction:column;gap:.2rem;margin:1.4rem 0;padding:1rem 1.2rem;border:1px solid var(--accent);border-radius:12px;background:var(--panel);text-decoration:none;color:var(--text)}
+.start-here b{font-size:1.2rem;overflow-wrap:anywhere}
 ul.rows.top>li.with-cover{overflow:hidden}
 .book-cover{float:left;width:4.5rem;aspect-ratio:2/3;object-fit:cover;margin:0 .9rem .3rem 0;border-radius:6px;border:1px solid var(--border)}
 .tiles{list-style:none;margin:1.4rem 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:.8rem}

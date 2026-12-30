@@ -112,6 +112,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   // Data and backups
   entry('backup', 'Backups', 'backup download export save copy json', 'data', 'backup'),
   { ...entry('ready-to-publish', 'Ready to publish?', 'ready to publish public private readers pins relationships ties chapters make public all at once', 'data', 'ready-to-publish'), building: true },
+  entry('start-here', 'Start reading here', 'start reading here first page wiki front page readers landing', 'data', 'start-here'),
   entry('one-file', 'Save the world as one web page', 'one web page html wiki file export offline publish', 'data', 'one-file'),
   entry('make-kit', 'Save as a starter world', 'starter world starter kit kit file make a kit share adventure template start from a kit', 'data', 'make-kit', true),
   entry('import', 'Import pages and character sheets', 'import character sheet d&d beyond foundry kanka markdown world anvil', 'data', 'import'),
