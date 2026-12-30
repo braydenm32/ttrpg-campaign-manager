@@ -82,7 +82,9 @@ take those out so the two sets don't clash.
 If a feature stops working after the app starts using a new outside service, the browser's console
 (F12) says "violates the following Content Security Policy directive". The service's address then
 needs adding to `public/_headers` and to `src-tauri/tauri.conf.json`. The browser tests
-(`tests/csp.spec.ts`) check that the two still agree.
+(`tests/csp.spec.ts`) check that the two still agree. The privacy policy
+(`public/privacy.html`) has to name the service too, and say when it is asked and what it gets:
+`tests/legal.spec.ts` fails until it does.
 
 ### Addresses that aren't there, and search engines
 
