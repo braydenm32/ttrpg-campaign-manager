@@ -5,6 +5,7 @@ import { db } from '../db'
 import { Help } from '../help'
 import '../more.css'
 import { useVisibleEntities, useWorld } from '../hooks'
+import { onPhone } from '../onPhone'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { PushPin } from '@phosphor-icons/react'
@@ -37,7 +38,7 @@ export default function Boards() {
       </p>
       {boards.length === 0 ? (
         <Empty>
-          No corkboards left in this world. <Link to={`${worldPath(worldId)}/more`}>Back to More</Link>
+          No corkboards left in this world. <Link to={`${worldPath(worldId)}/more`}>Back to {onPhone() ? 'More' : 'the Toolbox'}</Link>
         </Empty>
       ) : (
         <div className="card-grid">

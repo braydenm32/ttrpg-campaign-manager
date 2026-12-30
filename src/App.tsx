@@ -303,7 +303,7 @@ function ScreenRoute() {
       <div className="players-screen world-bare">
         <div className="players-screen-idle" role="status">
           <h1>World not found.</h1>
-          <p className="muted">This world isn’t on this device. Open the players’ screen from the GM’s own copy of the world.</p>
+          <p className="muted">This world isn’t on this device. Open the table screen from the GM’s own copy of the world.</p>
         </div>
       </div>
     ) : (

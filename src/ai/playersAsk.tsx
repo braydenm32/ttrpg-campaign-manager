@@ -112,7 +112,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
           </p>
           {hasKey === false && (
             <p className="note small">
-              First save your Anthropic key to your account: under AI tools (this device), add the key and tick “Save my keys to my account”. Until then players are told the Archivist can’t answer yet.
+              First save your Anthropic key to your account: in World settings › This device › AI tools, add the key and tick “Save my keys to my account”. Until then players are told the Archivist can’t answer yet.
             </p>
           )}
           <div className="form">

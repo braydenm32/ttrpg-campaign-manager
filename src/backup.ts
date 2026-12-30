@@ -531,7 +531,7 @@ async function unpackFiles(
 /** What to say when a backup is too big for this browser to open. */
 function tooBigToOpen(file: File) {
   const size = file.size >= 1e9 ? `${(file.size / 1e9).toFixed(1)} GB` : `${Math.round(file.size / 1e6)} MB`
-  return `This backup (${size}) is too big for this browser to open: it ran out of memory. Try importing it on a computer, in Firefox or Chrome, which cope best with big files. Next time, a backup without “Include session recordings” ticked is much smaller (the recordings’ transcripts and bookmarks are still in it).`
+  return `This backup (${size}) is too big for this browser to open: it ran out of memory. Try importing it on a computer, in Firefox or Chrome, which cope best with big files. Next time, a backup without “Include session recordings” ticked is much smaller (the recordings’ transcripts and marked moments are still in it).`
 }
 
 function base64ToBlob(data: string, mime: string) {

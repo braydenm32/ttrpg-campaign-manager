@@ -70,7 +70,7 @@ export function CopyPagesDialog({ pages, worldId, onClose, onDone }: { pages: En
           </>
         ) : worlds && worlds.length === 0 ? (
           <>
-            <p>You have no other world on this device to copy into. Make one from the front page, then come back.</p>
+            <p>You have no other world on this device to copy into. Make one from Your worlds, then come back.</p>
             <div className="row end wrap review-step-buttons">
               <button type="button" onClick={onClose}>
                 Close

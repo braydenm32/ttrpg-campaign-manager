@@ -428,8 +428,8 @@ test('lists and buttons draw their icons as line icons, and icon buttons say wha
   for (const h of await page.locator('main :is(h2, h3)').allInnerTexts()) expect(h).not.toMatch(emoji)
   // A clock's − and + have names.
   await open(page, `/w/${world.slug}/clocks`)
-  await expect(page.getByRole('button', { name: /^Fill a segment of “/ }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Take a segment off “/ }).first()).toBeAttached()
+  await expect(page.getByRole('button', { name: /^Fill a slice of “/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Take a slice off “/ }).first()).toBeAttached()
 })
 
 test('a plain note stays long enough to read; one with Undo stays 7 s (POLISH-13)', async () => {

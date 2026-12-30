@@ -42,7 +42,7 @@ export default function CloudSettings({ world }: { world: World }) {
         (await wouldOverwriteCloud(world.id)) &&
         !(await sure({
           title: 'Send this copy over the cloud’s?',
-          note: 'This world already has a copy in the cloud, and this device has no record of syncing with it. Turning sync on sends this device’s copy of every page, session and map over the cloud’s. Changes made on your other devices since would be replaced, and things deleted there would come back. To use the cloud’s copy instead, cancel, delete this world from this device, and download it again from Home (“In your cloud”).',
+          note: 'This world already has a copy in the cloud, and this device has no record of syncing with it. Turning sync on sends this device’s copy of every page, session and map over the cloud’s. Changes made on your other devices since would be replaced, and things deleted there would come back. To use the cloud’s copy instead, cancel, delete this world from this device, and download it again from Your worlds (“In your cloud”).',
           confirm: 'Turn sync on anyway',
           danger: true,
         }))

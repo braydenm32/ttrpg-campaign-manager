@@ -3226,7 +3226,7 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare, o
       <label>
         This map shows
         <select value={map.locationId ?? ''} onChange={(e) => update({ locationId: e.target.value || undefined })}>
-          <option value="">(no location)</option>
+          <option value="">(no place)</option>
           {entities
             .filter((e) => e.type === 'location')
             .map((e) => (
@@ -3235,7 +3235,7 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare, o
               </option>
             ))}
         </select>
-        <small className="muted">Pins linked to that location will offer "Enter map".</small>
+        <small className="muted">A pin linked to that place gets an “Enter” button that opens this map.</small>
       </label>
       {/* A drawn map has its own squares; on any other, squares set the scale (5 ft each). */}
       {(!map.drawing || !!underlayOf(map)) && <SquaresSetting map={map} onMark={onMarkSquare} />}

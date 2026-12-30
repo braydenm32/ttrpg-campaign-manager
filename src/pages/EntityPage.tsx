@@ -1519,7 +1519,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               <div key={i} className={`row field-row ${f.gm ? 'gm-field' : ''}`}>
                 <input
                   value={f.key}
-                  placeholder="Field"
+                  placeholder="Detail"
                   aria-label="Detail"
                   autoFocus={added?.i === i && added.part === 'key'}
                   onKeyDown={noEnter}

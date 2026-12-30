@@ -85,7 +85,7 @@ async function* decodeInSlices(input: Input, track: InputAudioTrack, blob: Blob,
     if (!piece) {
       if (duration - from > WHOLE_MAX_S)
         throw new Error(
-          'This browser can’t read a recording this long a piece at a time, and reading it all at once needs more memory than most phones and tablets have. Transcribe it in Chrome or Edge on a computer, or with cloud transcription (AssemblyAI, in Settings).',
+          'This browser can’t read a recording this long a piece at a time, and reading it all at once needs more memory than most phones and tablets have. Transcribe it in Chrome or Edge on a computer, or with cloud transcription (add an AssemblyAI key in World settings › This device).',
         )
       yield* decodeWholeFile(blob, from)
       return

@@ -500,7 +500,7 @@ function nowLine(id: Tab, world: World, email: string | undefined, building: boo
       return `${world.name} · ${world.system}`
     case 'sheets': {
       const n = world.customTypes?.length ?? 0
-      return n ? `${n} page type${n === 1 ? '' : 's'} of your own` : 'The usual kinds of page'
+      return n ? `${n} kind${n === 1 ? '' : 's'} of page of your own` : 'The usual kinds of page'
     }
     case 'players':
       return world.cloud?.enabled ? 'Cloud sync on' : 'Cloud sync off'
@@ -583,12 +583,12 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
                 </Link>
                 <button
                   className="ghost small"
-                  title={n ? 'Move or delete its pages first' : all.length ? 'Delete its template first' : 'Remove this type'}
-                  aria-label={`Remove the type ${c.many}`}
+                  title={n ? 'Move or delete its pages first' : all.length ? 'Delete its template first' : 'Remove this kind'}
+                  aria-label={`Remove the kind ${c.many}`}
                   disabled={all.length > 0}
                   onClick={async () => {
                     await set(types.filter((x) => x.id !== c.id))
-                    toast(`Page type “${c.many}” removed`, () =>
+                    toast(`Kind of page “${c.many}” removed`, () =>
                       db.worlds
                         .where('id')
                         .equals(world.id)

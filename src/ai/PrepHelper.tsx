@@ -182,7 +182,7 @@ ${planned.length ? `What I've planned so far (add to it, don't repeat it):\n${pl
           <p className="muted small">
             {added
               ? '✓ Added to your prep sheet. Ask again for more ideas.'
-              : 'Claude reads the last two sessions, the party and their wants, open threads and clocks, and suggests a strong start, scenes, secrets and clues, and who to have ready.'}
+              : 'Claude reads the last two sessions, the party and their wants, open quests and clocks, and suggests a strong start, scenes, secrets and clues, and who to have ready.'}
           </p>
           <div className="prep-ideas">
             <h4>

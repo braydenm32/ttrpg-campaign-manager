@@ -299,7 +299,7 @@ test('a progress clock that fills stays where it is until the page is opened aga
     const flood = page.locator('.clock-row', { hasText: 'ZZ The flood' })
     await expect(grids.first().locator('.clock-row', { hasText: 'ZZ The flood' })).toBeVisible()
     const at = (await flood.boundingBox())!
-    await page.getByRole('button', { name: 'Fill a segment of “ZZ The flood”' }).click()
+    await page.getByRole('button', { name: 'Fill a slice of “ZZ The flood”' }).click()
     await expect.poll(async () => ((await getRecord(page, 'entities', pages[0].id))?.clocks as { filled: number }[])[0].filled).toBe(4)
     // Full now, and still under the finger: not moved down to Run out while the page is open.
     await expect(grids.first().locator('.clock-row', { hasText: 'ZZ The flood' })).toBeVisible()

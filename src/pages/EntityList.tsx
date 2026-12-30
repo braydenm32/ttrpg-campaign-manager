@@ -72,7 +72,7 @@ export default function EntityList() {
 
   if (!ENTITY_TYPES.includes(type as EntityType))
     return <NothingHere />
-  if (type === 'custom' && kind && world && !world.customTypes?.some((c) => c.id === kind)) return <Empty>This page type has been removed.</Empty>
+  if (type === 'custom' && kind && world && !world.customTypes?.some((c) => c.id === kind)) return <Empty>This kind of page has been removed.</Empty>
   const t = type as EntityType
   // The GM's tables live on Generators and tables (one place, not two); players keep this list.
   if (t === 'table' && isGM) return <Navigate to={`${worldPath(worldId)}/generators${search.size ? `?${search}` : ''}#tables`} replace />

@@ -2424,7 +2424,7 @@ function WallOptions({ drawing, brush, setBrush }: { drawing: Drawing; brush: Ti
   const set = brush.set && kitOf(brush.set) ? brush.set : undefined
   return (
     <>
-      <div className="row wrap" role="group" aria-label="What the Walls tool does">
+      <div className="row wrap" role="group" aria-label="What the Wall pieces tool does">
         {modes.map((m) => (
           <button key={m.id} type="button" className={brush.mode === m.id ? 'primary' : ''} aria-pressed={brush.mode === m.id} onClick={() => setBrush({ ...brush, mode: m.id })}>
             {m.label}
