@@ -19,11 +19,70 @@
   /* The half of GM | Player that is chosen, in the sidebar. */
   --chrome-pick: var(--accent);
   --chrome-pick-ink: var(--accent-ink);
+  /* The headings of a page's parts (h2): the ordinary ink, unless a look writes them in a colour of its own. */
+  --section-ink: currentcolor;
+  /* A page's first letter: taller, in line with its words and in the accent; or, once --initial-show is block, drawn in the middle of a square (docs/notes/looks.md says how). */
+  --first-letter-ink: var(--accent);
+  --initial-show: none;
+  --initial-ink: var(--accent);
+  --initial-ground: none;
+  --initial-edge: none;
+  --initial-frame: none;
+  --letter-in-line: 1;
+  /* A line or two drawn inside the edge of a card, of a window, of the main button and of a dangerous one; a warning sign before a dangerous one's words ('' turns it on). */
+  --card-frame: none;
+  --window-frame: none;
+  --primary-frame: none;
+  --danger-frame: none;
+  --danger-mark: none;
+  /* What only the GM sees: the edge round it, the bar down its side, and the edge of its switch. */
+  --secret-edge: 1px solid var(--secret-border);
+  --secret-bar: 3px solid var(--ward);
+  --secret-dash: solid;
+  /* Words someone said, in a page's text. */
+  --quote-bar: 3px solid var(--accent);
+  --quote-ink: var(--muted);
+  --quote-style: italic;
+  /* The glow round whose turn it is. */
+  --turn-glow: color-mix(in srgb, var(--accent) 40%, transparent);
+  /* The edges of a card or a row, of a window, a menu and a tip, and the two of the frame. */
+  --line-w: 1px;
+  --window-edge: 1px solid var(--border);
+  --bar-edge: 1px solid var(--chrome-line);
+  --side-edge: 1px solid var(--chrome-line);
+  --chrome-search-line: transparent;
+  /* A line round the + and − on a map. */
+  --map-tools-edge: none;
+  /* A bar beside where you are in the sidebar; a line under the choice that is on. */
+  --chrome-on-bar: none;
+  --on-line: none;
+  /* The top line of the strip under a page's name (an ornament above it can stand in for it). */
+  --strip-line: var(--border);
+  /* What is behind every page (tints over --bg), and lines ruled down a page's two margins on a wide screen. */
+  --page-wash: none;
+  --page-rules: none;
+  --page-tall: 0;
 }
 :root, [data-theme], .print-sheet {
   /* How thick the edge of a button or a box is, and how round a card's corners are. */
   --edge-w: 1px;
   --radius: 10px;
+  --control-radius: 8px;
+  --window-radius: 14px;
+  /* How thick the keyboard's ring and the line under a link are. */
+  --focus-w: 2px;
+  --link-w: 1px;
+  /* What is done, down or switched off fades, but never under this much (1: nothing fades); and the edge of a button that is off. */
+  --least-seen: 0;
+  --off-edge: solid;
+  /* Whose side a fighter is on: the bar down its row, and how thick; and on a map, a foe's corners and an ally's ring. (Shapes, so the screens that are always dark keep them too.) */
+  --pc-side: solid;
+  --ally-side: solid;
+  --foe-side: solid;
+  --fighter-w: 4px;
+  --foe-corner: 50%;
+  --ally-ring: solid;
+  --ally-ring-w: 3px;
   /* Faces: titles, long text, everything else, and typed code. --font-title is the face of the smaller headings. */
   --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
   --font-book: 'EB Garamond', Georgia, 'Times New Roman', serif;
@@ -35,6 +94,19 @@
   --heading-scale: 1;
   --heading-weight: 600;
   --heading-spacing: normal;
+  /* Long text is sized for the book face, which is small on its body: another face may want a little less. */
+  --book-scale: 1;
+  /* A page's first letter, in line. In a square: the square's side and what is inside its edge, in sizes of its letter; the room round it; how tall that makes the shortest paragraph; and how far the letter is moved (minus is up) to stand in the middle: a plain capital, one with a tail, one with an accent. */
+  --first-letter-size: 1.7em;
+  --first-letter-weight: 600;
+  --initial-font: 600 2em/1 var(--font-display);
+  --initial-size: 1.5em;
+  --initial-line: 1.5em;
+  --initial-gap: 0;
+  --initial-room: 0;
+  --initial-sits: 0em;
+  --initial-sits-low: 0em;
+  --initial-sits-high: 0em;
   /* Ornaments, all off: under a page's title, in place of the leaf at its end, and at two corners of a page and of the windows. How to turn one on is in docs/notes/looks.md. */
   --ornament-title-on: none;
   --ornament-title: none;
@@ -44,6 +116,8 @@
   --ornament-end-letter: 1.1rem;
   --ornament-corner-1: none;
   --ornament-corner-2: none;
+  /* The sign itself (a triangle), drawn in the button's own ink. */
+  --warning-sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1L15.5 14.5H.5zM7.2 6v4.2h1.6V6zM7.2 11.4V13h1.6v-1.6z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
 
 /* ---------- The same in every look: things laid over a picture or a map ---------- */
@@ -200,7 +274,7 @@
   --border: #d8cfbf;
   --control-line: #8d8271;
   --text: #231c16;
-  --muted: #62574b;
+  --muted: #5e5347;
   --accent: #8a6418;
   --accent-ink: #fff;
   --accent-text: #6f5010;
@@ -240,5 +314,5 @@
 
 /* Never an ornament on the working screens, whose windows stand on the page's body: the Lectern, maps, the table screens. (Tables have no place for one.) */
 body:has(.lectern-page, .map-page, .players-screen, .master-screen, .live-map-layer) {
-  --ornament-title-on: none; --ornament-end: none; --ornament-corner-1: none; --ornament-corner-2: none;
+  --ornament-title-on: none; --ornament-end: none; --ornament-corner-1: none; --ornament-corner-2: none; --page-rules: none; --page-tall: 0;
 }

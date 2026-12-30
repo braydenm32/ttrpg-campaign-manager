@@ -5,6 +5,9 @@
  */
 .map-token-icon { background: none; border: none; }
 .map-token { position: relative; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--c); background: color-mix(in srgb, var(--c) 35%, var(--token-ground)); color: var(--on-picture); font-weight: 700; line-height: 1; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+/* Whose side, in a look that never says it by colour alone: a foe's corners, an ally's double ring (docs/notes/looks.md). */
+.map-token.side-foe, .map-token.side-foe .map-token-face { border-radius: var(--foe-corner); }
+.map-token.side-ally { border-style: var(--ally-ring); border-width: var(--ally-ring-w); }
 .map-token-face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; overflow: hidden; text-shadow: 0 1px 2px #000; }
 /* (Leaflet sets every marker picture to its own width, so this has to outweigh it.) */
 .leaflet-container .leaflet-marker-pane .map-token-face img, .map-token-face img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; user-select: none; }

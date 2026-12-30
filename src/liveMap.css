@@ -34,6 +34,8 @@
 .screen-table h2 span { text-transform: none; letter-spacing: 0; }
 .screen-table .turn-order { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
 .screen-table .turn-order > .muted { display: none; }
+/* (on dark glass whatever the look: a pale look's deep greens and reds were lost on it) */
+:is(.screen-table, .screen-box) .turn-order { --good: var(--glass-good); --danger: var(--glass-bad); --ward: var(--party); }
 .screen-table .turn-order ol { margin: 0; gap: .25em; }
 .screen-table .turn-order li { background: var(--glass-raised); color: inherit; padding: .3em .6em; border-left-width: .3em; }
 .screen-table .turn-order li.active { background: var(--glass-ink); color: var(--glass-accent-ink); outline: none; font-weight: 700; }

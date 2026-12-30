@@ -19,7 +19,7 @@
 .world-cover.compact .world-cover-side { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
 /* The session in hand: stage, title, facts, and the one main button. */
-.desk-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .5em 1em; padding: .8em 1em; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.desk-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .5em 1em; padding: .8em 1em; background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); }
 .desk-strip .strip-title { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .desk-strip-name { font: 600 calc(1.15rem * var(--heading-scale))/1.2 var(--font-display); color: var(--heading); text-decoration: none; min-width: 0; overflow-wrap: anywhere; }
 .desk-strip-facts { min-width: 0; overflow-wrap: anywhere; }
@@ -83,7 +83,7 @@
 .desk-statline b { color: var(--text); }
 
 .getting-started ol { gap: .5em; }
-.getting-started li.done { opacity: .75; }
+.getting-started li.done { opacity: max(.75, var(--least-seen)); }
 .getting-started .step-tick { color: var(--good, var(--accent)); }
 .getting-started li { display: flex; align-items: center; justify-content: space-between; gap: .4em 1em; flex-wrap: wrap; }
 
