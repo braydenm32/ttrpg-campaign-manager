@@ -135,6 +135,8 @@ test('a player asks from the Journal: only the question and the conversation go,
     await expect(page.locator('.journal-title', { hasText: 'Ask your GM' })).toBeVisible()
     await expect(page.locator('#archivist')).toHaveCount(0)
   } finally {
+    // The next test in this browser is somebody who hasn't answered.
+    await page.evaluate(() => localStorage.removeItem('codex.ai'))
     await copy.remove()
   }
 })
@@ -151,6 +153,7 @@ test('the Archivist is for adults only: until a player says 18 or over and OK to
   })
   const archivist = () => out.filter((r) => /functions\/v1|api\.anthropic/.test(r.url) || r.body.includes(PLANTED))
   await page.goto('/')
+  await page.evaluate(() => localStorage.removeItem('codex.ai'))
   const copy = await makePlayerCopy(page, world, 'member')
   await patchRecord(page, 'worlds', copy.id, { playersAsk: true })
   // A question left half written in this tab, by an earlier version say: it must wait too.
