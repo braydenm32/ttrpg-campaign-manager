@@ -246,6 +246,8 @@ test.describe('the GM', () => {
     await form(page).getByText('Everything that is sent').click()
     await expect(form(page)).toContainText('gm@example.com')
     await shot(page, `report-player-${device}`)
+    // It ends as every window does: the way out, then the main button.
+    expect(await form(page).locator('.row.end button').allInnerTexts()).toEqual(['Cancel', 'Send the report'])
     await form(page).getByRole('button', { name: 'Send the report' }).click()
     await expect(page.getByRole('dialog', { name: 'Your report is in' })).toContainText('who can answer you at gm@example.com')
     expect(sent).toHaveLength(1)
