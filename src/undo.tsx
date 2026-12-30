@@ -193,8 +193,9 @@ export function ToastHost() {
       {t && (
       <div
         key={t.id}
-        // A long way back ("Not started after all") goes under the words on a phone, so they keep the width.
-        className={`undo-toast${t.undo && (t.undoLabel?.length ?? 0) > 10 ? ' long-action' : ''}`}
+        // On a phone the buttons go under the words, so those keep the width, when the way back is long
+        // ("Not started after all") or the words would run past two lines beside it (LOOK-23).
+        className={`undo-toast${t.undo && ((t.undoLabel?.length ?? 0) > 10 || t.text.length > 48) ? ' long-action' : ''}`}
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
         onFocus={(e) => {

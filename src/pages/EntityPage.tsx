@@ -346,6 +346,21 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             <Ico as={DotsThreeOutline} /> More
           </button>
           <span className={`page-more ${moreOpen ? 'open' : ''}`} ref={moreMenu}>
+            {/* A phone's sheet says whose it is, and has a way out beside a tap on the page behind. */}
+            <span className="page-more-head">
+              <b>{e.name}</b>
+              <button
+                type="button"
+                className="ghost"
+                aria-label="Close"
+                onClick={(ev) => {
+                  ev.currentTarget.closest('.page-actions')?.querySelector<HTMLElement>('.page-more-toggle')?.focus()
+                  setMoreOpen(false)
+                }}
+              >
+                ✕
+              </button>
+            </span>
             {isGM && !e.template && world && <HappenedMenuLine entity={e} world={world} menuOpen={moreOpen} onOpen={() => setMoreOpen(false)} />}
             {onMap && (
               <Link className="button" to={onMap}>
