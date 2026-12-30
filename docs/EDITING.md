@@ -42,7 +42,7 @@ Nothing you do on your own branch can break the live site. The worst case is a p
 ### Two ways to change Vael Ardith
 
 - **In the app** (wardedatlas.com or the desktop app): open Vael Ardith and edit pages like any world. This changes **only your own copy**, works offline, needs no setup, and nobody else sees it. Good for running the campaign at your table. A **Reset the example world** in World settings throws those changes away, so download a backup first if you want to keep them.
-- **In the repo** (this guide): changes the example **itself**, the one everyone gets when they open Vael Ardith from Home, including you after a reset. Good for improving the example for everyone.
+- **In the repo** (this guide): changes the example **itself**, the one everyone gets when they open Vael Ardith from Your worlds, including you after a reset. Good for improving the example for everyone.
 
 Changes made in the app don't flow back into the repo files by themselves. If you've written something in the app that belongs in the example, copy the text into the matching file here.
 
@@ -118,7 +118,7 @@ Without Pro, you can still make small edits straight on github.com in Safari (op
 
 8. In GitHub Desktop press **Publish branch** (the first time) or **Push origin** (after that).
 9. Press **Create Pull Request** (or **Preview Pull Request**, then Create). It opens GitHub in your browser. Give it a title and press **Create pull request**.
-10. Wait for the checks at the bottom of the pull request (a minute or two). A green ✓ means it builds. A red ✗ means something needs fixing: see [section 9](#9-when-something-goes-wrong).
+10. Wait for the checks at the bottom of the pull request. The build is quick; the full tests take about 20 minutes. A green ✓ means it builds and passes them. A red ✗ means something needs fixing: see [section 9](#9-when-something-goes-wrong).
 11. Press **Merge pull request**, then **Confirm merge**. Cloudflare puts it live within a few minutes.
 12. Back in GitHub Desktop: switch to `main` and **Pull origin**, ready for next time. You can delete the old branch (**Branch → Delete…**).
 
@@ -511,7 +511,7 @@ Vael Ardith's people have painted portraits. Everything else (crests, holy symbo
 
 ### 6i. Maps
 
-Vael Ardith's five maps are drawn by code when the world loads, one file each in `src/example/maps/`: `continent.ts`, `ashenreach.ts`, `cinderford.ts`, `lip-of-rent.ts` (a battle map) and `glass-barrow.ts` (the dungeon, with the party's tokens down). The Shattered Coast's maps are in `src/sampleMap.ts`.
+Vael Ardith's five maps are drawn by code when the world loads, one file each in `src/example/maps/`: `continent.ts`, `ashenreach.ts`, `cinderford.ts`, `lip-of-rent.ts` (a battle map) and `glass-barrow.ts` (the dungeon, with the party's tokens down).
 
 Most of each file is drawing code: ask Claude for changes to the land, buildings or labels. Each file has one block that starts like `export const CINDERFORD: ExMap = {`, holding the map's name, who can see it and its pins. Three small edits there are safe (search the file for `pins:` to find it):
 
@@ -583,7 +583,7 @@ You can run the whole app on your computer, offline:
 
 1. In the VS Code Terminal: `npm run dev`
 2. Open http://localhost:5173 in your browser. This is your own private copy of the app, with its own separate storage.
-3. The first time, open **Vael Ardith** from Home.
+3. The first time, open **Vael Ardith** from Your worlds.
 4. After editing files, go to Vael Ardith's **World settings** and press **Reset the example world** to load your latest version. (A world already loaded doesn't change by itself.)
 5. While `npm run dev` is running, the Terminal also prints the checker's report each time you save a file in `worlds/vael-ardith`.
 6. To stop it, click in the Terminal and press **Ctrl+C**.
@@ -596,7 +596,7 @@ Merging your pull request puts the new files live within a few minutes. But anyo
 
 To offer them the new version, raise the **`version:`** at the top of `world.md` by one (`version: 1` becomes `version: 2`) in the same pull request. Then:
 
-- Their Vael Ardith book on Home says "update in World settings".
+- Their Vael Ardith book on Your worlds says "update in World settings".
 - World settings offers **Reset the example world**, which gives them the new copy (and loses their changes to the old one, so it warns them first).
 
 Don't raise it for tiny typo fixes: it nags everyone to reset. Save it up for a batch of changes.

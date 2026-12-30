@@ -2,7 +2,7 @@
 
 A step-by-step guide to switching on the app's AI features: turning session recordings into transcripts, and the Claude tools (recaps, world updates, the Archivist, prep, flavour and NPC lines). It covers what each one needs, what it costs and where your keys and recordings go.
 
-**The short version:** everything is optional, and most of it works free. If you want one-click results, make two accounts (AssemblyAI and the Anthropic Console), copy a key from each, and paste them into **World settings → This device → AI tools**. Tick **Save my keys to my account** and every device you sign in on gets them too. That's the whole setup: there's nothing to change in Supabase, Cloudflare or the code.
+**The short version:** everything is optional, and most of it works free. If you want one-click results, make two accounts (AssemblyAI and the Anthropic Console), copy a key from each, and paste them into **World settings › This device › AI tools**. Tick **Save my keys to my account** and every device you sign in on gets them too. That's the whole setup: there's nothing to change in Supabase, Cloudflare or the code.
 
 **Contents**
 
@@ -34,7 +34,7 @@ A few words you'll see:
 | Recap + world updates | Open in Claude or ChatGPT | **Write it now** with an Anthropic key | About 20 to 50 US cents a session |
 | The Archivist: ask your world | Open in Claude or ChatGPT | **Ask** with an Anthropic key | About 5 to 10 US cents for a first question in a big world; follow-ups cost less |
 | The Archivist: check for contradictions | Open in Claude or ChatGPT | **Check now** | One page and its neighbours: about 10 to 30 US cents. The whole of a world as big as Vael Ardith: about US$2 |
-| Prep helper | Open in Claude or ChatGPT | **Suggest prep** | About 10 to 25 US cents |
+| Prep helper | Open in Claude or ChatGPT | **Suggest prep** | About 40 to 50 US cents in a world as big as Vael Ardith; less in a smaller one |
 | Flavour for generators | Open in Claude or ChatGPT | **Add flavour** | About 1 US cent |
 | NPC lines in character | Open in Claude or ChatGPT | **Give me lines** | About 1 US cent |
 | Hand-written notes → pages | Open in Claude or ChatGPT (add the photos in the chat yourself) | **Read my notes** | About 5 to 10 US cents a page of notes |
@@ -53,7 +53,7 @@ Skip this if you're happy with the free on-device transcripts.
 
 1. Sign up at **https://www.assemblyai.com/dashboard/signup**. No card is needed for the free US$50.
 2. On your AssemblyAI dashboard, open **API Keys** and copy your key.
-3. In The Warded Atlas, open any world, then **World settings → This device → AI tools**.
+3. In The Warded Atlas, open any world, then **World settings › This device › AI tools**.
 4. Paste it into **AssemblyAI API key (for cloud transcription)**. Press **Show** once to check it pasted whole, with no space at either end.
 5. When the free credit runs low, add a card in the AssemblyAI dashboard (Billing). Pay-as-you-go: you only pay for the hours you send.
 
@@ -72,13 +72,13 @@ Skip this if you'll always use Open in Claude or Open in ChatGPT (see [section 4
 3. Leave **auto-reload off** (under Billing, **Edit settings**). Then you can never spend more than the credit you bought: when it runs out, the app says so and you top up.
 4. Optional: **Settings → Limits → Change limit**, and set a monthly limit such as US$10.
 5. **Settings → API Keys → Create Key**. Name it "Warded Atlas" and copy it. **It's shown only once**; if you lose it, just make a new one.
-6. In The Warded Atlas: **World settings → This device → AI tools → Anthropic API key**. Paste it and press **Show** once to check it.
+6. In The Warded Atlas: **World settings › This device › AI tools › Anthropic API key**. Paste it and press **Show** once to check it.
 
 That one key powers every Claude button in the app. New Anthropic accounts start with low rate limits, so if a big job says you're "over your limit for now", wait a minute and try again; the limits rise as you use it.
 
 ### Save the keys to your account (optional)
 
-Under the two keys in **World settings → This device → AI tools**, tick **Save my keys to my account** (you need to be signed in). From then on:
+Under the two keys in **World settings › This device › AI tools**, tick **Save my keys to my account** (you need to be signed in). From then on:
 
 - Any computer, phone or the desktop app you sign in on gets both keys by itself, the next time it opens the app. No more pasting.
 - Change or remove a key on one device and the others follow the next time they open the app.
@@ -92,7 +92,7 @@ No other user can read them. They never go into a world, a backup, a share link 
 
 ## 4. The free ways (no keys at all)
 
-**On-device transcripts.** On a session with a recording, press **Transcribe on this device**. The first time, it downloads a speech model once (**Quick**, about 80 MB, or **Better**, about 250 MB and slower; pick in **World settings → This device → AI tools → On-device speech model**). After that it works offline, and the audio never leaves your device. It is slow (roughly as long as the session on an ordinary laptop) and writes no speaker names by itself. Keep the page open; if you leave or pause, it carries on from where it got to next time.
+**On-device transcripts.** On a session with a recording, press **Transcribe on this device**. The first time, it downloads a speech model once (**Quick**, about 80 MB, or **Better**, about 250 MB and slower; pick in **World settings › This device › AI tools → On-device speech model**). After that it works offline, and the audio never leaves your device. It is slow (roughly as long as the session on an ordinary laptop) and writes no speaker names by itself. Keep the page open; if you leave or pause, it carries on from where it got to next time.
 
 **Speaker names on the device.** Under a finished on-device transcript, press **Tell voices apart**, say how many people talk in the recording (it guesses the characters at the table and you) and press the button. It downloads a small voice model the first time, then listens to each line again and letters the lines A, B, C by voice. Name the letters under **Name speakers**. The device remembers each voice you name, so next session's matching voices are named for you (check them); **Forget them** under Name speakers clears what it remembers. Nothing leaves the device, and the voices it remembers are never synced or backed up. Very short lines take the voice of the line nearest them, and two people talking at once go to one of them.
 
@@ -138,7 +138,7 @@ On the session page, under **Write up this session**:
 1. Press **Write it now** (Anthropic key) or **Open in Claude**. Claude reads the transcript and your GM notes. With a key, you can go to other pages while it writes: a note at the top says **Claude is writing…**, then **Claude finished**, and takes you back.
 2. Check the **GM summary**, fix anything misheard, and press **Add to GM notes**.
 3. Check the **Player recap** and press **Use as the player recap**. Players see it once you reveal the session.
-4. Under **Keep the world up to date**, go through Claude's suggestions: new NPCs and places that came up, lines for existing pages, quest progress, relationships, timeline events, deaths and captures, loot changing hands, loose threads, and things that contradict your notes. Untick or **Edit** anything wrong; tick **Players know** or **Add to timeline** where you want them.
+4. Under **Keep the world up to date**, go through Claude's suggestions: new NPCs and places that came up, lines for existing pages, quest progress, relationships, timeline events, deaths and captures, loot changing hands, new quests, and things that contradict your notes. Untick or **Edit** anything wrong; tick **Players know** or **Add to timeline** where you want them.
 5. Press **Add N changes to the world**.
 
 New pages start GM only; lines on existing pages go under a "Session log" heading. **What changed**, in each session's Wrap up, lists every change that session made, and each page's **History** can roll any one back.
@@ -162,19 +162,19 @@ Under **Lines in character**, say what's happening ("The party asks about the mi
 
 ### 5h. Read aloud (free)
 
-**Read aloud** on a session's recap, in the Common Room, and as **Previously on… (read aloud)** in the Lectern. It uses your device's own voices, never reads secret passages, and costs nothing. Pick the voice and speed in **World settings → This device → AI tools**.
+**Read aloud** on a session's recap, in the Common Room, and as **Previously on… (read aloud)** in the Lectern. It uses your device's own voices, never reads secret passages, and costs nothing. Pick the voice and speed in **World settings › This device › AI tools**.
 
 ### 5i. Spotlight stats (free)
 
 On each session page: how long each person talked (needs a transcript with speaker names) and how often each character came up. Worked out on your device; nothing is sent anywhere.
 
-### 5j. Hand-written notes → pages (World settings › Data, or a new world's Getting started)
+### 5j. Hand-written notes → pages (World settings › Data and backups, or a new world's Getting started)
 
 Press **Import hand-written notes**, add photos or scans of your notebook (one page per photo, flat, in good light; a PDF from a scanner app works too; up to 20 at a time) and/or paste notes you typed. If it helps, say who's who in **Anything Claude should know?** ("Bram and Kit are the players' characters; red ink means secret"). Then **Read my notes**, or **Open in Claude**: add the same photos in the chat with the + button, send, and paste the answer back.
 
 Claude leaves out memes, doodles and table jokes. At the top it lists words it couldn't read for sure and questions about what a note means ("Is 'the big guy' Gorrak?"); type answers and press **Read again with my answers** if you want it to have another go.
 
-Then you get a list to look over before anything changes: untick pages you don't want, fix a name, change a type, or point a page at one you already have (its notes are added under "From my notes"). Claude guesses which pages your players already know (they met or visited it at the table); those are ticked 👁 and shown to players, with anything they haven't found out kept in GM notes. Untick 👁 to keep a page GM only. Pages you already have keep their own visibility. Nights of play become played sessions at the end of your campaign, kept as your GM notes.
+Then you get a list to look over before anything changes: untick pages you don't want, fix a name, change a kind, or point a page at one you already have (its notes are added under "From my notes"). Claude guesses which pages your players already know (they met or visited it at the table); those are ticked 👁 and shown to players, with anything they haven't found out kept in GM notes. Untick 👁 to keep a page GM only. Pages you already have keep their own visibility. Nights of play become played sessions at the end of your campaign, kept as your GM notes.
 
 ---
 
@@ -207,7 +207,7 @@ If Claude ever declines a job on safety grounds (rare; usually a very dark scene
 
 ## 8. A second computer, a phone, or a co-GM
 
-- **Your other devices:** with **Save my keys to my account** ticked, just sign in and they're there. Otherwise paste the keys again on each one (**World settings → This device → AI tools**). On a phone, the free on-device transcription is very slow; use AssemblyAI or transcribe on the laptop that recorded.
+- **Your other devices:** with **Save my keys to my account** ticked, just sign in and they're there. Otherwise paste the keys again on each one (**World settings › This device › AI tools**). On a phone, the free on-device transcription is very slow; use AssemblyAI or transcribe on the laptop that recorded.
 - **A co-GM:** they need their own keys on their own devices (and pay for their own use), or they can use Open in Claude or ChatGPT with their own account. Your keys never reach them.
 - **Players:** they can ask the Archivist, but only if you switch on **Players ask the Archivist** in **World settings › Features**. It answers from what that player can already see, and it uses your key. They also see the player recap you approved and can have it read aloud.
 
