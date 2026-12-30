@@ -8,6 +8,9 @@
  * Cinzel, EB Garamond and Inter are variable fonts, so one file covers each of their weights.
  * Other letters (Greek, Cyrillic) fall back to the next font in each list, as the app's own text
  * never uses them.
+ *
+ * Fonts that only one look wears go in looks/ and at the end of this file: the browser fetches a face only when
+ * something on the page is drawn in it, and looks/ is left out of what is kept offline up front (docs/notes/looks.md).
  */
 @font-face {
   font-family: 'Cinzel';
