@@ -1,10 +1,10 @@
 import { Logo } from '../logo'
 import { startWalk } from '../firstGame/walk'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { importWorld } from '../backup'
-import { Modal } from '../components'
+import { Modal, useMenu } from '../components'
 import '../desk.css'
 import { Help, useTips } from '../help'
 import { coverColor, db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
@@ -18,17 +18,21 @@ import { downloadCloudWorld, listCloudWorlds, type CloudWorld } from '../cloud/s
 import { worldPath } from '../paths'
 import { ReportButton, SUPPORT } from '../report'
 import { lastWorld } from '../install'
-import { toast } from '../undo'
+import { toast, ToastHost } from '../undo'
 import { TextArea } from '../stretch'
 import { Ico } from '../icons'
-import { Cloud, DownloadSimple } from '@phosphor-icons/react'
+import { Cloud, DotsThreeOutline, DownloadSimple, PencilSimple, Trash } from '@phosphor-icons/react'
+import type { BookAct } from '../bookOptions'
 import { errorText } from '../errorWords'
 import { inApp } from '../saveFile'
 import { BrowserWorldsNote } from '../browserWorlds'
 import { askHowToRestore, dayOf, noteRestored, rememberRestore } from '../restoreOver'
 import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
-export default function Home() {
+const BookOptions = lazy(() => import('../bookOptions'))
+
+/** The front page. `lost`: it is shown for an address nothing answers to, and says so (FIRSTRUN-14). */
+export default function Home({ lost = false }: { lost?: boolean }) {
   const { HELP } = useTips()
   const loaded = useLiveQuery(() => db.worlds.orderBy('updatedAt').reverse().toArray())
   const worlds = loaded ?? []
@@ -38,7 +42,7 @@ export default function Home() {
   const [cloudWorlds, setCloudWorlds] = useState<CloudWorld[]>([])
   const [memberships, setMemberships] = useState<{ cloudId: string; name: string }[]>([])
   const [downloading, setDownloading] = useState('')
-  // What went wrong with the last import or download, said on the page (it has no notes along the bottom).
+  // What went wrong with the last import or download, said on the page, beside the button that did it.
   const [problem, setProblem] = useState<{ text: string; at: 'import' | 'cloud' }>()
   const navigate = useNavigate()
   // A world just left as a player (src/players/leaveWorld.tsx).
@@ -93,6 +97,11 @@ export default function Home() {
           <Ico as={Cloud} /> {user ? user.email || user.user_metadata?.full_name || 'Signed in' : 'Sign in to sync'}
         </button>
         <h1 className="brand-title"><Logo className="brand-mark" />The Warded Atlas</h1>
+        {lost && (
+          <p className="notice" role="status">
+            There’s nothing at that address. It may have been mistyped, or the link is an old one. {empty ? 'This is the front page.' : 'Here are your worlds.'}
+          </p>
+        )}
         <p>
           Your worlds, maps, people and sessions, all in one place. {user ? 'Saved on this device, and in your account for the worlds you sync.' : `${inApp() ? 'Saved in this app on this device only' : `Saved in this browser on this device only${isIPhone() ? ' (Safari can clear it after a week unused)' : ''}`}: download a backup, or sign in and turn on sync, to keep it safe.`} <Help topic="home" />
         </p>
@@ -121,11 +130,92 @@ export default function Home() {
       </header>
       <BrowserWorldsNote />
       {empty && <Welcome opening={opening} onExample={() => openExample()} onStart={() => setCreating(true)} />}
+      {/* What waits in the account comes first: on a new device it is what they came for, and a shelf without it looks as if the work were lost (LIVE-9). */}
+      {notHere.length > 0 && (
+        <section className="waiting-worlds">
+          <h2>In your cloud, not on this device</h2>
+          {problem?.at === 'cloud' && (
+            <p className="error" role="alert">
+              {problem.text}
+            </p>
+          )}
+          <div className="card-grid">
+            {notHere.map((c) => (
+              <div key={c.id} className="card">
+                <h3>{c.name || 'Untitled world'}</h3>
+                <button
+                  className="primary"
+                  disabled={!!downloading}
+                  onClick={async () => {
+                    setDownloading(c.id)
+                    setProblem(undefined)
+                    try {
+                      await downloadCloudWorld(c)
+                      navigate(`${worldPath(c.id)}`)
+                    } catch (err) {
+                      setProblem({ text: `Couldn’t download “${c.name || 'Untitled world'}”. ${errorText('Try again in a minute.', err)}`, at: 'cloud' })
+                    } finally {
+                      setDownloading('')
+                    }
+                  }}
+                >
+                  {downloading === c.id ? 'Downloading…' : (
+                    <>
+                      <Ico as={DownloadSimple} /> Open on this device
+                    </>
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {joinedNotHere.length > 0 && (
+        <section className="waiting-worlds">
+          <h2>Worlds you play in, not on this device</h2>
+          {problem?.at === 'cloud' && (
+            <p className="error" role="alert">
+              {problem.text}
+            </p>
+          )}
+          <div className="card-grid">
+            {joinedNotHere.map((m) => (
+              <div key={m.cloudId} className="card">
+                <h3>{m.name || 'A world'}</h3>
+                <button
+                  className="primary"
+                  disabled={!!downloading}
+                  onClick={async () => {
+                    setDownloading(m.cloudId)
+                    setProblem(undefined)
+                    try {
+                      navigate(`${worldPath(await loadMemberWorld(m.cloudId))}`)
+                    } catch (err) {
+                      setProblem({ text: errorText(`Couldn’t open “${m.name || 'that world'}” on this device. Try again in a minute.`, err), at: 'cloud' })
+                    } finally {
+                      setDownloading('')
+                    }
+                  }}
+                >
+                  {downloading === m.cloudId ? 'Opening…' : (
+                    <>
+                      <Ico as={DownloadSimple} /> Open on this device
+                    </>
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="shelf-head">
-        <h2>
-          Your worlds <Help topic="yourWorlds" />
-        </h2>
-        <span className="grow" />
+        {/* (no heading over an empty shelf: FIRSTRUN-31) */}
+        {!empty && (
+          <h2>
+            Your worlds <Help topic="yourWorlds" />
+          </h2>
+        )}
+        {!empty && <span className="grow" />}
         {/* On an empty shelf the welcome has the one New world button (FIRSTRUN-9). */}
         {!empty && (
           <button className="primary" onClick={() => setCreating(true)}>
@@ -174,13 +264,21 @@ export default function Home() {
         </p>
       )}
       {mine.length === 0 ? (
-        !empty && (
-          <p className="muted shelf-note">
-            {notHere.length > 0
-              ? `None of your own worlds are on this device yet. ${notHere.length === 1 ? 'The one in your cloud is' : 'The ones in your cloud are'} further down, under the examples.`
-              : 'No worlds of your own yet. Make one, or open one of the examples below to look around.'}
-          </p>
-        )
+        <>
+          {!empty && (
+            <p className="muted shelf-note">
+              {notHere.length > 0
+                ? `None of your own worlds are on this device yet. ${notHere.length === 1 ? 'The one in your cloud is' : 'The ones in your cloud are'} just above: open ${notHere.length === 1 ? 'it' : 'one'} to carry on.`
+                : 'No worlds of your own yet. Make one, or open one of the examples below to look around.'}
+            </p>
+          )}
+          {/* A second device: signing in brings nothing unless sync is on for the world, on the first one (JOURNEYS-28). */}
+          {loaded && notHere.length === 0 && (
+            <p className="muted small shelf-note">
+              Made a world on another device? There, turn on sync for it (World settings › Players and sharing); then {user ? 'it is listed here' : 'sign in here'}.
+            </p>
+          )}
+        </>
       ) : (
         <div className="shelf">
           {mine.map((w) => (
@@ -221,83 +319,6 @@ export default function Home() {
           <WorldBook key={w.id} world={w} blurb={exampleOf(w) === 'meridew' ? BLURB.meridew : undefined} onOpen={() => navigate(`${worldPath(w.id)}`)} />
         ))}
       </div>
-      {notHere.length > 0 && (
-        <section>
-          <h2>In your cloud, not on this device</h2>
-          {problem?.at === 'cloud' && (
-            <p className="error" role="alert">
-              {problem.text}
-            </p>
-          )}
-          <div className="card-grid">
-            {notHere.map((c) => (
-              <div key={c.id} className="card">
-                <h3>{c.name || 'Untitled world'}</h3>
-                <button
-                  className="primary"
-                  disabled={!!downloading}
-                  onClick={async () => {
-                    setDownloading(c.id)
-                    setProblem(undefined)
-                    try {
-                      await downloadCloudWorld(c)
-                      navigate(`${worldPath(c.id)}`)
-                    } catch (err) {
-                      setProblem({ text: `Couldn’t download “${c.name || 'Untitled world'}”. ${errorText('Try again in a minute.', err)}`, at: 'cloud' })
-                    } finally {
-                      setDownloading('')
-                    }
-                  }}
-                >
-                  {downloading === c.id ? 'Downloading…' : (
-                    <>
-                      <Ico as={DownloadSimple} /> Open on this device
-                    </>
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {joinedNotHere.length > 0 && (
-        <section>
-          <h2>Worlds you play in, not on this device</h2>
-          {problem?.at === 'cloud' && (
-            <p className="error" role="alert">
-              {problem.text}
-            </p>
-          )}
-          <div className="card-grid">
-            {joinedNotHere.map((m) => (
-              <div key={m.cloudId} className="card">
-                <h3>{m.name || 'A world'}</h3>
-                <button
-                  className="primary"
-                  disabled={!!downloading}
-                  onClick={async () => {
-                    setDownloading(m.cloudId)
-                    setProblem(undefined)
-                    try {
-                      navigate(`${worldPath(await loadMemberWorld(m.cloudId))}`)
-                    } catch (err) {
-                      setProblem({ text: errorText(`Couldn’t open “${m.name || 'that world'}” on this device. Try again in a minute.`, err), at: 'cloud' })
-                    } finally {
-                      setDownloading('')
-                    }
-                  }}
-                >
-                  {downloading === m.cloudId ? 'Opening…' : (
-                    <>
-                      <Ico as={DownloadSimple} /> Open on this device
-                    </>
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
       <InviteBox />
       <About />
       <footer className="legal-links muted small">
@@ -314,6 +335,8 @@ export default function Home() {
           Delete your data
         </a>
       </footer>
+      {/* Rename's Undo, a backup saved, a world left: the front page has the notes along the bottom too. */}
+      <ToastHost />
       {account && <AccountModal onClose={() => setAccount(false)} />}
       {creating && <NewWorld onClose={() => setCreating(false)} onCreated={(id, importing, game) => {
         // A new game world opens Your first game (src/firstGame/), whose first step makes the campaign.
@@ -508,14 +531,18 @@ function NewWorld({ onClose, onCreated }: { onClose: () => void; onCreated: (id:
             </span>
           </label>
         </fieldset>
-        <p className="muted small">
-          Already keep your notes in Obsidian, Kanka, World Anvil or Foundry VTT? Start from an export and bring them in. <Help topic="importPages" />
-        </p>
+        <div className="new-world-export">
+          <p className="muted small">
+            Already keep your notes in Obsidian, Kanka, World Anvil or Foundry VTT? Start from an export and bring them in. <Help topic="importPages" />
+          </p>
+          <button type="button" className="small" disabled={!name.trim()} onClick={() => create(true)}>
+            Start from an export…
+          </button>
+        </div>
         {game === undefined && <p className="muted small world-for-wait">Pick one of the two answers above to create the world.</p>}
         {/* Kept at the box's foot while it scrolls, so Create world is always in view on a phone (FIRSTRUN-2). */}
-        <div className="row end wrap new-world-foot">
+        <div className="row end new-world-foot">
           <button type="button" onClick={onClose}>Cancel</button>
-          <button type="button" disabled={!name.trim()} onClick={() => create(true)}>Start from an export…</button>
           <button className="primary" disabled={!name.trim() || game === undefined}>Create world</button>
         </div>
       </form>
@@ -566,17 +593,67 @@ const BLURB = {
 function WorldBook({ world: w, onOpen, blurb }: { world: World; onOpen: () => void; blurb?: string }) {
   const cover = useAssetUrl(w.coverId)
   const changed = useLastChanged(w)
+  // A world with no game in it (no campaign yet, or its game tools hidden) names no game system (FIRSTRUN-31).
+  const campaigns = useLiveQuery(() => db.campaigns.where({ worldId: w.id }).count(), [w.id])
+  const title = useId()
   return (
-    <button className={`book ${cover ? 'has-picture' : ''}`} title={w.name.length > 30 ? w.name : undefined} style={{ '--world': coverColor(worldColor(w)), '--cover': cover ? `url("${cover}")` : undefined } as CSSProperties} onClick={onOpen}>
-      <Logo className="book-sigil" on="book" />
-      <b>{w.name}</b>
-      <small>
-        {w.shared?.memberOf ? 'You’re a player' : w.shared ? 'Shared with you (read only)' : blurb ?? (w.example ? 'Example world' : isSample(w) ? 'Sample world' : w.system)}
-        {exampleUpdated(w) && ' · update in World settings'}
-        {w.cloud?.enabled && ' · synced'}
-      </small>
-      {/* Made and last changed, so “Meridew” and “Meridew (2)” can be told apart (SAFETY-12). */}
-      <small className="book-dates">{bookDates(w.createdAt, changed)}</small>
-    </button>
+    <div className="book-place">
+      <button className={`book ${cover ? 'has-picture' : ''}`} title={w.name.length > 30 ? w.name : undefined} style={{ '--world': coverColor(worldColor(w)), '--cover': cover ? `url("${cover}")` : undefined } as CSSProperties} onClick={onOpen}>
+        <Logo className="book-sigil" on="book" />
+        <b id={title}>{w.name}</b>
+        <small>
+          {w.shared?.memberOf ? 'You’re a player' : w.shared ? 'Shared with you (read only)' : blurb ?? (w.example ? 'Example world' : isSample(w) ? 'Sample world' : campaigns === undefined ? ' ' : campaigns && !w.hideGame ? w.system : 'Worldbuilding')}
+          {exampleUpdated(w) && ' · update in World settings'}
+          {w.cloud?.enabled && ' · synced'}
+        </small>
+        {/* Made and last changed, so “Meridew” and “Meridew (2)” can be told apart (SAFETY-12). */}
+        <small className="book-dates">{bookDates(w.createdAt, changed)}</small>
+      </button>
+      {/* (a world someone else runs is theirs to rename; leaving it is in World settings) */}
+      {!w.shared && <BookMore world={w} describedBy={title} />}
+    </div>
+  )
+}
+
+/** The small ⋯ at a book's corner: rename, back up or delete the world without opening it. */
+function BookMore({ world, describedBy }: { world: World; describedBy: string }) {
+  const menu = useMenu()
+  const [act, setAct] = useState<BookAct>()
+  const pick = (a: BookAct) => {
+    menu.setOpen(false)
+    setAct(a)
+  }
+  const done = () => {
+    setAct(undefined)
+    // Back to the ⋯ it came from, if the book is still there.
+    requestAnimationFrame(() => {
+      const at = document.activeElement
+      if (!at || at === document.body) menu.wrapProps.ref.current?.querySelector('button')?.focus()
+    })
+  }
+  return (
+    <span className="menu-wrap book-more" {...menu.wrapProps}>
+      <button type="button" className="ghost" aria-label="More" aria-describedby={describedBy} title="Rename, back up or delete" {...menu.buttonProps}>
+        <Ico as={DotsThreeOutline} />
+      </button>
+      {menu.open && (
+        <span className="menu" {...menu.menuProps}>
+          <button role="menuitem" onClick={() => pick('rename')}>
+            <Ico as={PencilSimple} /> Rename…
+          </button>
+          <button role="menuitem" onClick={() => pick('backup')}>
+            <Ico as={DownloadSimple} /> Back up…
+          </button>
+          <button role="menuitem" className="danger" onClick={() => pick('delete')}>
+            <Ico as={Trash} /> Delete…
+          </button>
+        </span>
+      )}
+      {act && (
+        <Suspense fallback={null}>
+          <BookOptions world={world} act={act} onClose={done} />
+        </Suspense>
+      )}
+    </span>
   )
 }

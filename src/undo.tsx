@@ -189,7 +189,7 @@ function WarningNote() {
   )
 }
 
-/** The note itself, drawn once in the world's frame (App.tsx). */
+/** The note itself, drawn once in the world's frame (App.tsx), and on the front page (src/pages/Home.tsx). */
 export function ToastHost() {
   const t = useSyncExternalStore(subscribe, () => current)
   const [busy, setBusy] = useState(false)
@@ -204,8 +204,13 @@ export function ToastHost() {
       heading?.setAttribute('tabindex', '-1')
       return heading
     })
-  // Leaving the world's screens carries out what's waiting, as the note's timer would have.
-  useEffect(() => () => letGo(current), [])
+  // Leaving the screens carries out what's waiting, as the note's timer would have, and takes that note away: its Undo is over.
+  useEffect(
+    () => () => {
+      if (current?.onGone) dismissToast(current.id)
+    },
+    [],
+  )
   useEffect(() => {
     if (!t || held) return
     const timer = setTimeout(() => dismissToast(t.id), t.also ? Math.max(SHOW_FOR, readFor(t.text)) : t.undo ? SHOW_FOR : readFor(t.text))

@@ -7,6 +7,7 @@ import { currentPath, goToPath, hashRouting } from '../paths'
 import { recordingStore } from '../recordingStore'
 import { recordingsOnlyHere } from '../backup'
 import { getAiSettings } from '../ai/settings'
+import { PasswordInput } from '../passwordInput'
 import { appLink, appUrl, cloudErrorMessage, PASSWORD_MIN, PASSWORD_RULE, passwordProblem, signInAbandoned, signInStarting, SUPABASE_KEY, SUPABASE_URL, supabase } from './client'
 import { joinedHere, pendingInvite, removeJoinedCopies } from './players'
 import { useRobotCheck } from './robotCheck'
@@ -727,8 +728,8 @@ try {
     {mode !== 'reset' && (
       <label>
         Password
-        <input
-          type="password"
+        <PasswordInput
+          label="Password"
           autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
           required
           minLength={mode === 'signup' ? PASSWORD_MIN : 8}

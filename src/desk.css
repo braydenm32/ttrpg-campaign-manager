@@ -149,6 +149,8 @@
 .home .shelf.examples { align-items: stretch; }
 .home .shelf.examples .book { --book-w: 132px; }
 .home .shelf-note { margin: .3em 0 0; }
+.home .waiting-worlds { margin-top: 1.4em; }
+.home .waiting-worlds h2 { font-size: 1.2rem; }
 @media (max-width: 800px) {
   .shelf-head :is(button, .button) { min-height: 44px; }
   .home .shelf.examples .book { --book-w: calc(50vw - 40px); }

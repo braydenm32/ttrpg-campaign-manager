@@ -115,6 +115,8 @@ body.writing-full { overflow: hidden; }
 .form .world-for label.world-choice { padding: .8em 1em; border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); cursor: pointer; font-size: 1.05rem; font-weight: 600; }
 .form .world-for label.world-choice .muted { font-weight: 400; }
 .form .world-for label.world-choice:hover { border-color: var(--accent); }
+.new-world-export { display: flex; flex-wrap: wrap; align-items: center; gap: .4em 1em; }
+.new-world-export p { flex: 1 1 16em; margin: 0; }
 /* The New world box keeps its buttons at its foot while it scrolls (FIRSTRUN-2: on a phone Create world was cut by the box's edge). */
 .form .new-world-foot { position: sticky; bottom: -1.25em; z-index: 1; margin: 1em -1.5em -1.25em; padding: .7em 1.5em 1.25em; background: var(--panel); border-top: 1px solid var(--border); }
 .form .world-for label.world-choice:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
@@ -741,6 +743,12 @@ input[type=color] { width: 3em; height: 2.2em; padding: 2px; }
 .share-heading { margin-top: 1.5em; }
 .social-logins { display: flex; flex-direction: column; gap: .5em; }
 /* The check against robots (src/cloud/robotCheck.tsx): its room is kept, so the button below doesn't move as it comes in. */
+/* A password box and the eye that shows what is typed, inside its right end (src/passwordInput.tsx). */
+.password-box { position: relative; display: flex; }
+.password-box input { flex: 1; min-width: 0; padding-right: 48px; }
+.password-box input::-ms-reveal { display: none; }
+.password-box button { position: absolute; right: 0; top: 0; bottom: 0; width: 44px; justify-content: center; padding: 0; color: var(--muted); }
+.password-box button[aria-pressed='true'] { color: var(--text); }
 .robot-check { min-height: 65px; }
 .robot-check[hidden] { display: none; }
 button.social { justify-content: center; font-weight: 600; padding: .55em 1em; }
@@ -1666,6 +1674,11 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .book-example { --world: #5a3e2b; }
 .book.has-picture { background: linear-gradient(var(--cover-dim), var(--cover-dim)), linear-gradient(90deg, rgb(0 0 0 / .4) 0 9px, transparent 10px), linear-gradient(to top, color-mix(in srgb, var(--world) 94%, transparent) 50%, color-mix(in srgb, var(--world) 80%, transparent) 78%, transparent), var(--cover) center / cover; }
 .book:hover { border: none; transform: translateY(-4px); }
+/* The book and its ⋯, which sits on the cover's top right corner on dark glass, as marks over a picture do (FIRSTRUN-31). */
+.book-place { position: relative; display: flex; }
+.book-more { position: absolute; top: 6px; right: 6px; }
+.book-more > button { width: 36px; height: 36px; justify-content: center; padding: 0; border-radius: 50%; background: var(--glass); color: var(--glass-ink); border: 1px solid var(--glass-press); }
+@media (pointer: coarse) { .book-more > button { width: 44px; height: 44px; } }
 /* A name of one very long word breaks, and a very long name ends in “…” after three lines (the whole of it is the book's hover text and the open world's top bar): FIRSTRUN-11. */
 .book b { font: 600 calc(1.05rem * var(--heading-scale))/1.2 var(--font-display); margin-top: auto; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex: none; }
 .book.has-picture :is(b, small) { text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
@@ -1683,6 +1696,8 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
   .world-cover .world-today { justify-content: flex-start; }
   .entity-page h1 { font-size: calc(1.8rem * var(--heading-scale)); }
   .book { --book-w: calc(50vw - 40px); width: calc(50% - .7em); }
+  .book-place { width: calc(50% - .7em); }
+  .book-place > .book { width: 100%; }
   .shelf { gap: 1em; }
   .entity-side { order: -1; }
   .infobox { display: grid; grid-template-columns: 110px 1fr; }
@@ -3906,9 +3921,11 @@ body:has(.fg-full) .undo-toast { bottom: calc(5.2em + env(safe-area-inset-bottom
 .kit-actions { position: sticky; bottom: -1.25em; z-index: 1; margin: .8em -1.5em -1.25em; padding: .7em 1.5em 1.25em; background: var(--panel); border-top: 1px solid var(--border); align-items: center; gap: .6em; }
 .kit-desk-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5em 1em; }
 .kit-desk-line p { margin: 0; }
-.kit-choices { list-style: none; margin: .6em 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8em; }
+.modal:has(.kit-chooser) { width: min(680px, 100%); }
+.kit-choices { list-style: none; margin: .6em 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8em; }
 .kit-choice { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: .35em; text-align: left; padding: .9em 1em; white-space: normal; }
 .kit-choice b { font-size: 1.1rem; }
+.kit-choice.kit-file { border-style: dashed; cursor: pointer; }
 .kit-file.disabled { opacity: max(.6, var(--least-seen)); pointer-events: none; }
 .make-kit fieldset { margin: 0; padding: .4em .9em .7em; border: var(--line-w) solid var(--border); border-radius: var(--radius); min-width: 0; }
 .make-kit-pages { list-style: none; margin: .5em 0; padding: 0; max-height: 45vh; overflow-y: auto; }

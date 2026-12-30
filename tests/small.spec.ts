@@ -161,7 +161,7 @@ test.describe('invite and wiki links', () => {
       return route.fulfill({ json: { id: 'u-new', email: 'sam@example.com', identities: [{}], user_metadata: {} } })
     })
     await box.getByLabel('Email').fill('sam@example.com')
-    await box.getByLabel('Password').fill('a long password 1')
+    await box.getByLabel('Password', { exact: true }).fill('a long password 1')
     await box.getByRole('button', { name: 'Create account' }).click()
     const sent = page.getByRole('dialog', { name: 'Check your email' })
     await expect(sent).toContainText(`We’ve sent a link to sam@example.com. Open it on this ${device === 'phone' ? 'phone' : 'device'} and you’ll land in the game.`)
