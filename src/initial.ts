@@ -1,0 +1,34 @@
+/**
+ * The first letter of a page's text, for a look that draws it in a square (Illuminated): the paragraph
+ * that opens the text gets its letter in `data-initial`, and src/index.css draws the square from it. A
+ * text that starts with a heading is opened by the paragraph under it. A paragraph that starts with
+ * anything but a plain letter (a quotation mark, a figure, a picture, “L’Anse”) is left alone, as the
+ * browser would take the mark along with the letter. Docs: docs/notes/looks.md.
+ */
+
+/** Letters with a tail under the line, and letters with a mark over them: they are moved to stand in the middle. */
+const sits = (letter: string) => {
+  const apart = letter.normalize('NFD')
+  if (/[\u0300-\u0315\u031a\u033d-\u0344\u0346\u034a-\u034c]/.test(apart)) return 'high'
+  return /[JQ\u0316-\u0319\u031c-\u0333]/.test(apart) ? 'low' : undefined
+}
+
+export function withInitial(html: string): string {
+  const t = document.createElement('template')
+  t.innerHTML = html
+  const first = t.content.firstElementChild
+  const p = first && /^H[1-6]$/.test(first.tagName) ? first.nextElementSibling : first
+  if (p?.tagName !== 'P') return html
+  // The very first thing in it, however deep (a link, bold words), must be the words themselves.
+  let n: Node | null = p
+  while (n && n.nodeType !== Node.TEXT_NODE) n = n.firstChild
+  const m = /^\s*(\p{L}\p{M}*)(?!\p{P})/u.exec(n?.nodeValue ?? '')
+  if (!m) return html
+  // (drawn as a capital; ß has none of its own)
+  const letter = m[1].toUpperCase()
+  if ([...letter.normalize('NFC')].length > 1) return html
+  p.setAttribute('data-initial', letter.normalize('NFC'))
+  const how = sits(letter)
+  if (how) p.setAttribute('data-initial-sits', how)
+  return t.innerHTML
+}

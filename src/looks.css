@@ -265,6 +265,93 @@
   --chrome-pick-ink: #33241a;
 }
 
+/* ---------- Illuminated (light): a leaf of vellum in a pale frame, black ink, red for headings, blue for what is pressed or followed ---------- */
+/* Gold leaf (#c2a04a) is a line or a small ground, never words: it is 2.2:1 on vellum. */
+[data-theme='illuminated'] {
+  color-scheme: light;
+  --bg: #f4efe1;
+  --panel: #fcfaf2;
+  --panel-2: #ebe5d2;
+  --border: #d3c9ac;
+  --control-line: #80724e;
+  --text: #1a1815;
+  --muted: #595245;
+  --accent: #24459c;
+  --accent-ink: #fdf8ea;
+  --accent-text: #24459c;
+  --danger: #a01030;
+  --danger-ink: #fff;
+  --danger-solid: #8f1d17;
+  --danger-solid-ink: #fff;
+  --good: #2a6a3b;
+  --good-text: #235c32;
+  --accent-on-tint: var(--accent-text);
+  --good-on-tint: var(--good-text);
+  --warn: #8a5a0c;
+  --link: #1f3c8c;
+  --link-line: rgb(36 69 156 / .5);
+  --heading: #a12814;
+  --secret-bg: #f1e6ee;
+  --secret-border: #b697b6;
+  --secret-ink: #6a2c6e;
+  --ward: #8a4a8c;
+  --map-bg: #d9cfb6;
+  --here: #0f6673;
+  --side-pc: #285f94;
+  --sun: #8a5a0c;
+  --moon: #4a5a85;
+  --shadow: 0 1px 0 #d9cfb3, 0 8px 22px rgb(60 45 20 / .13);
+  --cast: #3c2d14;
+  --shade: rgb(52 40 20 / .42);
+  --speaker-0: #8a4e16; --speaker-1: #285f94; --speaker-2: #346824; --speaker-3: #873b80; --speaker-4: #64570d; --speaker-5: #1e6a61;
+  /* The frame is vellum too, a shade darker, ruled off with a double red line. */
+  --chrome: #ece5d1; --chrome-side: #efe9d7; --chrome-ink: #1a1815; --chrome-muted: #595245; --chrome-danger: #a01030; --chrome-on: #d9dcea; --chrome-search: #fcfaf2; --chrome-line: #c9bd9b; --chrome-accent: #24459c; --chrome-accent-ink: #fdf8ea;
+  --chrome-good: #235c32; --chrome-warn: #7a4f08; --chrome-bad: #a01030; --chrome-cool: #1a5d55;
+  --logo-band: #a12814; --logo-needle: #24459c; --chrome-logo-band: #a12814; --chrome-logo-needle: #24459c;
+  --bar-edge: 3px double rgb(161 40 20 / .55);
+  --chrome-search-line: #c9bd9b;
+  /* A lapis ring with gold outside it. */
+  --focus-halo: 0 0 0 5px rgb(194 160 74 / .65);
+  --radius: 3px;
+  --control-radius: 3px;
+  --window-radius: 4px;
+  --font-display: 'Texturina', 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --font-title: var(--font-display);
+  --heading-scale: 1.06;
+  --section-ink: #a12814;
+  --card-frame: inset 0 0 0 3px var(--panel), inset 0 0 0 4px rgb(128 114 78 / .22);
+  --window-edge: 1px solid var(--control-line);
+  --window-frame: inset 0 0 0 4px var(--panel), inset 0 0 0 5px #c2a04a, 0 18px 44px rgb(60 45 20 / .28);
+  --primary-frame: inset 0 0 0 1px var(--accent), inset 0 0 0 2px #c2a04a;
+  --secret-bar: 4px double var(--ward);
+  --quote-bar: 3px double #a12814;
+  --page-wash: radial-gradient(900px 520px at 14% 6%, rgb(255 255 255 / .5), transparent 70%), radial-gradient(800px 640px at 92% 96%, rgb(176 142 80 / .1), transparent 70%);
+  --page-rules: linear-gradient(rgb(161 40 20 / .3), rgb(161 40 20 / .3)) 9px 0 / 1px 100% no-repeat, linear-gradient(rgb(161 40 20 / .3), rgb(161 40 20 / .3)) 13px 0 / 1px 100% no-repeat, linear-gradient(rgb(161 40 20 / .3), rgb(161 40 20 / .3)) calc(100% - 9px) 0 / 1px 100% no-repeat, linear-gradient(rgb(161 40 20 / .3), rgb(161 40 20 / .3)) calc(100% - 13px) 0 / 1px 100% no-repeat;
+  --page-tall: calc(100vh - var(--topbar-h));
+  --strip-line: transparent;
+  /* Under a page's name, red and blue lozenges and two ruled lines; at its end, four lozenges round a point of gold. */
+  --ornament-title-on: '';
+  --ornament-title-h: 11px;
+  --ornament-title: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='78' height='11' viewBox='0 0 78 11'%3E%3Cg fill='%23a12814'%3E%3Cpath d='M5 .5l5 5l-5 5l-5-5z'/%3E%3Cpath d='M31 .5l5 5l-5 5l-5-5z'/%3E%3Cpath d='M57 .5l5 5l-5 5l-5-5z'/%3E%3C/g%3E%3Cg fill='%2324459c'%3E%3Cpath d='M18 .5l5 5l-5 5l-5-5z'/%3E%3Cpath d='M44 .5l5 5l-5 5l-5-5z'/%3E%3Cpath d='M70 .5l5 5l-5 5l-5-5z'/%3E%3C/g%3E%3Cg fill='%23c2a04a'%3E%3Ccircle cx='11.5' cy='5.5' r='1.1'/%3E%3Ccircle cx='24.5' cy='5.5' r='1.1'/%3E%3Ccircle cx='37.5' cy='5.5' r='1.1'/%3E%3Ccircle cx='50.5' cy='5.5' r='1.1'/%3E%3Ccircle cx='63.5' cy='5.5' r='1.1'/%3E%3C/g%3E%3C/svg%3E") left center no-repeat, linear-gradient(rgb(161 40 20 / .55), rgb(161 40 20 / .55)) 86px 3px / calc(100% - 86px) 1px no-repeat, linear-gradient(rgb(161 40 20 / .55), rgb(161 40 20 / .55)) 86px 7px / calc(100% - 86px) 1px no-repeat;
+  --ornament-end: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='26' viewBox='0 0 44 26'%3E%3Cg fill='%23a12814'%3E%3Cpath d='M22 1l4.5 4.5l-4.5 4.5l-4.5-4.5z'/%3E%3Cpath d='M22 16l4.5 4.5l-4.5 4.5l-4.5-4.5z'/%3E%3C/g%3E%3Cg fill='%2324459c'%3E%3Cpath d='M11 8.5l4.5 4.5l-4.5 4.5l-4.5-4.5z'/%3E%3Cpath d='M33 8.5l4.5 4.5l-4.5 4.5l-4.5-4.5z'/%3E%3C/g%3E%3Ccircle cx='22' cy='13' r='2.4' fill='%23c2a04a'/%3E%3C/svg%3E") center no-repeat, linear-gradient(rgb(161 40 20 / .55), rgb(161 40 20 / .55)) calc(50% - 82px) 11px / 90px 1px no-repeat, linear-gradient(rgb(161 40 20 / .55), rgb(161 40 20 / .55)) calc(50% - 82px) 15px / 90px 1px no-repeat, linear-gradient(rgb(161 40 20 / .55), rgb(161 40 20 / .55)) calc(50% + 82px) 11px / 90px 1px no-repeat, linear-gradient(rgb(161 40 20 / .55), rgb(161 40 20 / .55)) calc(50% + 82px) 15px / 90px 1px no-repeat;
+  --ornament-end-h: 26px;
+  --ornament-end-letter: 0;
+  /* A page's first letter: lapis on a square of gold leaf edged in red. Texturina's capitals stand .72 of its size tall, its tails hang .2, its accents reach .98: hence the three sums. */
+  --initial-show: block;
+  --letter-in-line: 0;
+  --initial-ground: #c2a04a;
+  --initial-edge: 1px solid #a12814;
+  --initial-frame: inset 0 0 0 2px #c2a04a, inset 0 0 0 3px rgb(253 248 234 / .7);
+  --initial-font: 600 2.1em/1 var(--font-display);
+  --initial-size: 1.46em;
+  --initial-line: calc(1.46em - 2px);
+  --initial-gap: .05em .24em 0 0;
+  --initial-room: 3.2em;
+  --initial-sits: -.12em;
+  --initial-sits-low: -.215em;
+  --initial-sits-high: .01em;
+}
+
 /* ---------- Paper: a printed sheet, whatever look is worn (its faces are the usual ones, above). Every colour a look sets is set here too, or a look's pale greens and names would print on white. ---------- */
 .print-sheet {
   color-scheme: light;

@@ -14,6 +14,7 @@ import { MakePagePopover } from './wanted'
 import { clickInlineRoll, inlineRolls } from './inlineRolls'
 import { splitSecrets } from './secretText'
 import { withoutEmptyHeadings } from './emptyHeadings'
+import { withInitial } from './initial'
 
 export { CLOSER, forNames, readOpener, splitSecrets } from './secretText'
 
@@ -228,6 +229,7 @@ export function Markdown({
   stillLinks,
   playerWritten,
   allHeadings,
+  opening,
 }: {
   text: string
   entities: Entity[]
@@ -242,6 +244,8 @@ export function Markdown({
    * (src/emptyHeadings.ts): for a story's chapter ("The End") and words typed for a handout ("KEEP OUT").
    */
   allHeadings?: boolean
+  /** A page's own text: its first letter is marked, for a look that draws it large (src/initial.ts). */
+  opening?: boolean
 }) {
   const navigate = useNavigate()
   // Previewing as one player: passages for their characters show as they would for them.
@@ -250,10 +254,10 @@ export function Markdown({
   // The GM can click a link to a page that doesn't exist yet to make it.
   const [making, setMaking] = useState<{ name: string; left: number; top: number }>()
   const forViewer = (previewAs ? characterNames(previewAs.characterNames) : []).join('\n')
-  const html = useMemo(
-    () => renderMarkdown(text, { entities, worldId, showSecrets, stillLinks, playerWritten, allHeadings, gmView, viewer: new Set(forViewer.split('\n').filter(Boolean)) }),
-    [text, entities, worldId, showSecrets, forViewer, stillLinks, playerWritten, allHeadings, gmView],
-  )
+  const html = useMemo(() => {
+    const made = renderMarkdown(text, { entities, worldId, showSecrets, stillLinks, playerWritten, allHeadings, gmView, viewer: new Set(forViewer.split('\n').filter(Boolean)) })
+    return opening ? withInitial(made) : made
+  }, [text, entities, worldId, showSecrets, forViewer, stillLinks, playerWritten, allHeadings, gmView, opening])
 
   // Hovering a link shows a peek at the page it goes to.
   const [peek, setPeek] = useState<{ entity: Entity; left: number; top: number; below: boolean }>()

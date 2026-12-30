@@ -10,6 +10,7 @@
   var looks = {
     candlelit: ['#16141a', '#1a171f'],
     parchment: ['#efe2c6', '#3b2619'],
+    illuminated: ['#f4efe1', '#ece5d1'],
   }
   var choice = 'candlelit'
   try {
