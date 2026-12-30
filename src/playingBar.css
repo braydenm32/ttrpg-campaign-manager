@@ -15,6 +15,8 @@ body:has(.playing-dock) { --playbar-h: 56px; }
 .play-turn > * { flex: none; }
 .play-now { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .play-name { overflow: hidden; text-overflow: ellipsis; }
+/* (the number at its end stays when the name is cut: “Glass-sick dig… 1” and “… 2” are two foes) */
+.play-name-no { flex: none; margin-left: -.1em; }
 .play-arrow { color: var(--accent); font-size: max(.8rem, .7em); }
 .play-next { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; font-weight: 600; }
 .play-next span { font-size: max(.8rem, .75em); }
@@ -94,7 +96,7 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 
 @media (max-width: 800px) {
   body:has(.playing-dock) { --playbar-h: 66px; }
-  .playing-dock { left: 0; bottom: var(--bottombar-h, 0px); z-index: 880; display: flex; flex-direction: column; gap: 10px; padding: 14px 10px 6px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; box-shadow: 0 -6px 14px color-mix(in srgb, var(--cast) 30%, transparent); }
+  .playing-dock { left: 0; bottom: var(--bottombar-h, 0px); z-index: 880; display: flex; flex-direction: column; gap: 10px; padding: 14px 10px 6px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); background: var(--panel); border: var(--line-w) solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; box-shadow: 0 -6px 14px color-mix(in srgb, var(--cast) 30%, transparent); }
   .playing-dock::before { content: ''; position: absolute; left: 50%; top: 5px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border); }
   .playing-dock.kit-open { box-shadow: 0 -10px 30px color-mix(in srgb, var(--cast) 50%, transparent); padding-bottom: 14px; }
   .playing-bar { order: -1; height: 44px; gap: 8px; padding: 0; background: none; border: none; box-shadow: none; }

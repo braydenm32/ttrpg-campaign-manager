@@ -207,7 +207,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // Previewing as one player: the pins revealed to them alone are theirs to see too.
   const asId = previewAs?.userId
   // A worldbuilding world has no party to put on its maps.
-  const building = useWords().building
+  const words = useWords()
+  const building = words.building
   const fog = map.fog?.on ? map.fog : undefined
   // Players never see pins under the fog (the server holds them back too).
   // Nor a date still to come in the world, or one the GM keeps Private (playersPin: the server does the same).
@@ -1927,12 +1928,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 select(p.id)
               },
             }
+            const secret = isGM && p.visibility === 'gm'
             // Its name, and Enter or Space (A11Y-1). They press the pin at its own spot, whatever tool is in hand.
             const spot = pinSpot(p)
             Object.assign(
               handlers,
               pinKeys.keys(p.id, p.party ? (isGM ? PARTY_LABEL : 'You are here') : label, {
                 open: tool === 'select' ? () => select(p.id) : undefined,
+                about: secret ? words.hidden : undefined,
                 press: (ev) => spot && handlers.click({ ...ev, latlng: { lat: spot[0], lng: spot[1] } } as L.LeafletMouseEvent),
               }),
             )
@@ -1954,24 +1957,24 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   }}
                   eventHandlers={handlers}
                 >
-                  <PinName key={isHere ? 'here' : areaNamesOn || pieceName ? 'name' : 'hover'} label={label} on={areaNamesOn || pieceName || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaNamesOn || pieceName ? 'name' : 'hover'} secret={secret} label={label} on={areaNamesOn || pieceName || isHere} center here={isHere} />
                   {numbered && p.number ? <PinNumber n={p.number} /> : null}
                 </Polygon>
               )
             if (p.kind === 'line' && p.points)
               return (
                 <PinLine key={p.id} pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm' || (away && p.id === selectedId)} handlers={handlers}>
-                  <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} label={label} on={areaNamesOn || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} secret={secret} label={label} on={areaNamesOn || isHere} center here={isHere} />
                 </PinLine>
               )
             if (isRealm(p) && p.points)
               return (
                 <Fragment key={p.id}>
                   <PinRealm pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm' || (away && p.id === selectedId)} handlers={handlers}>
-                    {showNames && !isHere ? null : <PinName key={isHere ? 'here' : 'hover'} label={label} on={isHere} center here={isHere} />}
+                    {showNames && !isHere ? null : <PinName key={isHere ? 'here' : 'hover'} secret={secret} label={label} on={isHere} center here={isHere} />}
                     {numbered && p.number ? <PinNumber n={p.number} /> : null}
                   </PinRealm>
-                  {showNames && !isHere && realmSpots.get(p.id) && <RealmNameAt pin={p} label={p.label || entity?.name || 'Realm'} at={realmSpots.get(p.id)!} />}
+                  {showNames && !isHere && realmSpots.get(p.id) && <RealmNameAt pin={p} secret={secret} label={p.label || entity?.name || 'Realm'} at={realmSpots.get(p.id)!} />}
                 </Fragment>
               )
             if (p.kind === 'region' && p.points)
@@ -1987,7 +1990,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   }}
                   eventHandlers={handlers}
                 >
-                  <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} label={label} on={areaNamesOn || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} secret={secret} label={label} on={areaNamesOn || isHere} center here={isHere} />
                   {numbered && p.number ? <PinNumber n={p.number} /> : null}
                 </Polygon>
               )
@@ -2035,7 +2038,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   },
                 }}
               >
-                <PinName key={isHere ? 'here' : namesOn ? 'name' : 'hover'} label={label} on={namesOn || isHere} here={isHere} />
+                <PinName key={isHere ? 'here' : namesOn ? 'name' : 'hover'} secret={secret} label={label} on={namesOn || isHere} here={isHere} />
               </Marker>
             )
           })}
@@ -2172,7 +2175,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
 const measureDot = L.divIcon({ className: '', html: '<div class="measure-dot"></div>', iconSize: [10, 10], iconAnchor: [5, 5] })
 
 /** A pin's name: kept showing by it (when names are on), or on hover. */
-function PinName({ label, on, center, here }: { label: string; on: boolean; center?: boolean; here?: boolean }) {
+function PinName({ label: name, on, center, here, secret }: { label: string; on: boolean; center?: boolean; here?: boolean; /** GM only: a lock before its name. */ secret?: boolean }) {
+  const label = secret ? <><Ico as={Lock} /> {name}</> : name
   if (center) return on ? <Tooltip permanent direction="center" className={`pin-name${here ? ' here' : ''}`}>{label}</Tooltip> : <Tooltip sticky>{label}</Tooltip>
   return (
     <Tooltip direction="top" offset={[0, -34]} permanent={on} className={on ? `pin-name${here ? ' here' : ''}` : undefined}>

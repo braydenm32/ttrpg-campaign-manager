@@ -3008,18 +3008,25 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
   )
 }
 
-/** The outline of a room while it's being dragged out: gold to dig, red to fill in. */
+/** The outline of a room while it's being dragged out: gold to dig; red and crossed out to fill in, so colour isn't all that tells them apart. */
 function RoomPreview({ room, upp }: { room: RoomStroke; upp: number }) {
   const colour = room.mode === 'dig' ? 'var(--gm-mark)' : 'var(--cut-mark)'
   const fill = room.mode === 'dig' ? 'color-mix(in srgb, var(--gm-mark) 25%, transparent)' : 'color-mix(in srgb, var(--cut-mark) 25%, transparent)'
   const dash = `${6 * upp} ${4 * upp}`
   const [[ax, ay], [bx, by]] = [room.points[0], room.points[room.points.length - 1]]
+  const line = { fill: 'none', stroke: colour, strokeWidth: 2 * upp, pointerEvents: 'none' as const }
+  const crossed = room.mode !== 'dig'
+  const cross = (k: number) => {
+    const [mx, my, dx, dy] = [(ax + bx) / 2, (ay + by) / 2, (Math.abs(bx - ax) / 2) * k, (Math.abs(by - ay) / 2) * k]
+    return crossed && <path className="room-cross" d={`M${mx - dx} ${my - dy} L${mx + dx} ${my + dy} M${mx - dx} ${my + dy} L${mx + dx} ${my - dy}`} {...line} />
+  }
   if (room.shape === 'rect')
-    return <rect x={Math.min(ax, bx)} y={Math.min(ay, by)} width={Math.abs(bx - ax)} height={Math.abs(by - ay)} fill={fill} stroke={colour} strokeWidth={2 * upp} strokeDasharray={dash} pointerEvents="none" />
+    return <g><rect x={Math.min(ax, bx)} y={Math.min(ay, by)} width={Math.abs(bx - ax)} height={Math.abs(by - ay)} fill={fill} stroke={colour} strokeWidth={2 * upp} strokeDasharray={dash} pointerEvents="none" />{cross(1)}</g>
   if (room.shape === 'round')
-    return <ellipse cx={(ax + bx) / 2} cy={(ay + by) / 2} rx={Math.abs(bx - ax) / 2} ry={Math.abs(by - ay) / 2} fill={fill} stroke={colour} strokeWidth={2 * upp} strokeDasharray={dash} pointerEvents="none" />
+    return <g><ellipse cx={(ax + bx) / 2} cy={(ay + by) / 2} rx={Math.abs(bx - ax) / 2} ry={Math.abs(by - ay) / 2} fill={fill} stroke={colour} strokeWidth={2 * upp} strokeDasharray={dash} pointerEvents="none" />{cross(Math.SQRT1_2)}</g>
   const d = room.points.length > 1 ? `M${room.points.map(([x, y]) => `${x} ${y}`).join(' L')}` : `M${ax} ${ay} l0.01 0`
   return (
+    <>
     <path
       d={d}
       fill="none"
@@ -3030,5 +3037,7 @@ function RoomPreview({ room, upp }: { room: RoomStroke; upp: number }) {
       strokeLinejoin={room.shape === 'corridor' ? 'miter' : 'round'}
       pointerEvents="none"
     />
+    {crossed && <path className="room-cross" d={d} {...line} strokeDasharray={dash} />}
+    </>
   )
 }

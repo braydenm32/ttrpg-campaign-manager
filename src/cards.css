@@ -50,7 +50,7 @@
 
 .turn-cards { flex-basis: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .4em; }
 .turn-cards ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .3em; }
-.turn-cards li { display: flex; align-items: center; gap: .6em; padding: .3em .5em; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.turn-cards li { display: flex; align-items: center; gap: .6em; padding: .3em .5em; border: var(--line-w) solid var(--border); border-radius: 8px; background: var(--panel); }
 .turn-cards li.up { border-color: var(--accent); }
 .turn-card-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .turn-card-face { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

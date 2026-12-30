@@ -62,6 +62,19 @@
   /* A bar beside where you are in the sidebar; a line under the choice that is on. */
   --chrome-on-bar: none;
   --on-line: none;
+  /* The chosen one of a set where that is only a tint or a coloured edge: a second line inside its edge; a bar down the side of a chosen row. (--on-line, just above, goes under its words.) */
+  --on-edge: none;
+  --on-bar: none;
+  /* The two halves of “GM only | Players can see this” when they are the chosen one. */
+  --secret-pick: var(--secret-bg);
+  --secret-pick-ink: var(--secret-ink);
+  --shown-pick: color-mix(in srgb, var(--good) 22%, var(--panel));
+  --shown-pick-ink: var(--text);
+  /* The edges of a dangerous button, of “Players can see this”, of the small tools, cards and pictures one presses, and of a pill that usually has none. (The first three are 3 to 1 in every look as they stand.) */
+  --danger-edge: color-mix(in srgb, var(--danger) 75%, transparent);
+  --shown-edge: color-mix(in srgb, var(--good) 80%, transparent);
+  --tool-edge: var(--control-line);
+  --pill-edge: transparent;
   /* The top line of the strip under a page's name (an ornament above it can stand in for it). */
   --strip-line: var(--border);
   /* What is behind every page (tints over --bg), and lines ruled down a page's two margins on a wide screen. */
@@ -85,6 +98,19 @@
   /* What is done, down or switched off fades, but never under this much (1: nothing fades); and the edge of a button that is off. */
   --least-seen: 0;
   --off-edge: solid;
+  /* The edge a quiet button has when it is off. */
+  --off-quiet: transparent;
+  /* A line under a button that is only words, how far in from its edge the chosen half of a switch draws its ring, the least room between a box and its label (the ring needs it), and how much of a folded text fades at its foot. */
+  --words-line: none;
+  --pick-ring-in: -3px;
+  --ring-room: 0px;
+  --cut-fade: 40%;
+  /* On a map: a token's name stands on this; a fighter who is down has a cross ('' turns it on). */
+  --token-plate: transparent;
+  --down-cross: none;
+  /* The edge of a panel on the table screen; and a tint laid over the colour of a world's book and cover, so the words on them can be read. */
+  --glass-edge: none;
+  --cover-dim: transparent;
   /* Whose side a fighter is on: the bar down its row, and how thick; and on a map, a foe's corners and an ally's ring. (Shapes, so the screens that are always dark keep them too.) */
   --pc-side: solid;
   --ally-side: solid;
@@ -105,6 +131,8 @@
   --heading-scale: 1;
   --heading-weight: 600;
   --heading-spacing: normal;
+  /* (a story's chapters are written in --font-title, at this weight) */
+  --title-weight: 500;
   /* Long text is sized for the book face, which is small on its body: another face may want a little less, and more room between its lines. */
   --book-scale: 1;
   --book-leading: 1.6;
@@ -149,6 +177,8 @@
   --glass-heading: #f0d79c;
   --glass-raised: rgb(255 255 255 / .08);
   --glass-line: rgb(255 255 255 / .18);
+  --glass-rim: #3a3343; /* (the edge of a panel on the touch table screen, and of a button there: 3 to 1) */
+  --glass-press: #736a80;
   --glass-accent: #e0b354;
   --glass-accent-ink: #1b1508;
   --glass-good: #8fe39a;
@@ -477,7 +507,7 @@
   --link-line: rgb(36 69 156 / .5);
   --heading: #a12814;
   --secret-bg: #f1e6ee;
-  --secret-border: #b697b6;
+  --secret-border: #96679a;
   --secret-ink: #6a2c6e;
   --ward: #8a4a8c;
   --map-bg: #d9cfb6;
@@ -494,7 +524,7 @@
   --chrome-good: #235c32; --chrome-warn: #7a4f08; --chrome-bad: #a01030; --chrome-cool: #1a5d55;
   --logo-band: #a12814; --logo-needle: #24459c; --chrome-logo-band: #a12814; --chrome-logo-needle: #24459c;
   --bar-edge: 3px double rgb(161 40 20 / .55);
-  --chrome-search-line: #c9bd9b;
+  --chrome-search-line: var(--control-line);
   /* A lapis ring with gold outside it. */
   --focus-halo: 0 0 0 5px rgb(194 160 74 / .65);
   --radius: 3px;
@@ -503,6 +533,7 @@
   --font-display: 'Texturina', 'EB Garamond', Georgia, 'Times New Roman', serif;
   --font-title: var(--font-display);
   --heading-scale: 1.06;
+  --title-weight: 600;
   --section-ink: #a12814;
   --card-frame: inset 0 0 0 3px var(--panel), inset 0 0 0 4px rgb(128 114 78 / .22);
   --window-edge: 1px solid var(--control-line);
@@ -535,6 +566,9 @@
   --initial-sits: -.12em;
   --initial-sits-low: -.215em;
   --initial-sits-high: .01em;
+  /* Every control's edge 3 to 1 on vellum: the search box, a dangerous button, what players can see, the editor's tools. */
+  --danger-edge: var(--danger);
+  --shown-edge: var(--good);
 }
 
 /* ---------- High contrast, dark: white on black with one yellow; every word 7:1 or more, every control edged 2 px, nothing said by colour alone ---------- */
@@ -600,16 +634,18 @@
   --font-book: 'Inclusive Sans', Inter, system-ui, sans-serif;
   --font-body: 'Inclusive Sans', Inter, system-ui, sans-serif;
   --font-title: var(--font-display);
+  --mono: var(--font-body);
   --heading-weight: 700;
+  --title-weight: 700;
   --book-scale: .93;
-  /* (no taller first letter: it is one more thing to read round) */
+  /* (no taller first letter: it is one more thing to read round; it is as heavy as the word it starts) */
   --first-letter-size: 1em;
-  --first-letter-weight: 400;
+  --first-letter-weight: initial;
   --first-letter-ink: currentcolor;
   --quote-bar: 4px solid var(--text);
   --quote-ink: var(--text);
   --quote-style: normal;
-  /* Said by a shape as well as a colour: GM only is dashed, the party's side is a whole bar, an ally's is double, a foe's is dashed; a dangerous button has a second edge and a sign; what is off is dashed and doesn't fade. */
+  /* Said by a shape as well as a colour: GM only is dashed, the party's side is a whole bar, an ally's is double, a foe's is dashed; a dangerous button has a second edge and a sign; what is off is dotted and doesn't fade. */
   --secret-edge: 2px dashed var(--secret-border);
   --secret-bar: 6px solid var(--ward);
   --secret-dash: dashed;
@@ -625,7 +661,7 @@
   --danger-frame: inset 0 0 0 2px var(--bg), inset 0 0 0 3px var(--danger);
   --danger-mark: '';
   --least-seen: 1;
-  --off-edge: dashed;
+  --off-edge: dotted;
   /* Bars for ornaments: under a page's name, and at its end. */
   --strip-line: transparent;
   --ornament-title-on: '';
@@ -634,6 +670,32 @@
   --ornament-end: linear-gradient(var(--text), var(--text)) calc(50% - 20px) 50% / 8px 8px no-repeat, linear-gradient(var(--accent), var(--accent)) 50% 50% / 8px 8px no-repeat, linear-gradient(var(--text), var(--text)) calc(50% + 20px) 50% / 8px 8px no-repeat;
   --ornament-end-h: 10px;
   --ornament-end-letter: 0;
+  /* What is chosen has a line inside its edge or a bar down its side, and its words are underlined; the two halves of GM only | Players are filled whole. */
+  --on-edge: inset 0 0 0 2px var(--accent);
+  --on-bar: inset 6px 0 0 var(--accent);
+  --pick-ring-in: -6px;
+  --secret-pick: var(--secret-ink);
+  --secret-pick-ink: var(--bg);
+  --shown-pick: var(--good);
+  --shown-pick-ink: var(--bg);
+  --danger-edge: var(--danger);
+  --shown-edge: var(--good);
+  --pill-edge: var(--control-line);
+  /* A button that is only words is underlined; off, a quiet one has a dotted edge. */
+  --words-line: underline 2px;
+  --off-quiet: var(--border);
+  --ring-room: 10px;
+  --cut-fade: 1.6em;
+  /* No shadows on maps and table screens either: a token's name has a dark plate, a fallen fighter a cross, and the table's panel an edge. */
+  --pin-shadow: #0000;
+  --glass-shadow: #0000;
+  --token-plate: var(--glass-solid);
+  --down-cross: '';
+  --glass-edge: 2px solid var(--glass-ink);
+  --glass-line: rgb(243 231 204 / .75);
+  --glass-rim: var(--glass-ink);
+  --glass-press: var(--glass-ink);
+  --cover-dim: rgb(0 0 0 / .5);
 }
 
 /* ---------- High contrast, light: its twin, black on white with one deep blue ---------- */
@@ -699,16 +761,18 @@
   --font-book: 'Inclusive Sans', Inter, system-ui, sans-serif;
   --font-body: 'Inclusive Sans', Inter, system-ui, sans-serif;
   --font-title: var(--font-display);
+  --mono: var(--font-body);
   --heading-weight: 700;
+  --title-weight: 700;
   --book-scale: .93;
-  /* (no taller first letter: it is one more thing to read round) */
+  /* (no taller first letter: it is one more thing to read round; it is as heavy as the word it starts) */
   --first-letter-size: 1em;
-  --first-letter-weight: 400;
+  --first-letter-weight: initial;
   --first-letter-ink: currentcolor;
   --quote-bar: 4px solid var(--text);
   --quote-ink: var(--text);
   --quote-style: normal;
-  /* Said by a shape as well as a colour: GM only is dashed, the party's side is a whole bar, an ally's is double, a foe's is dashed; a dangerous button has a second edge and a sign; what is off is dashed and doesn't fade. */
+  /* Said by a shape as well as a colour: GM only is dashed, the party's side is a whole bar, an ally's is double, a foe's is dashed; a dangerous button has a second edge and a sign; what is off is dotted and doesn't fade. */
   --secret-edge: 2px dashed var(--secret-border);
   --secret-bar: 6px solid var(--ward);
   --secret-dash: dashed;
@@ -724,7 +788,7 @@
   --danger-frame: inset 0 0 0 2px var(--bg), inset 0 0 0 3px var(--danger);
   --danger-mark: '';
   --least-seen: 1;
-  --off-edge: dashed;
+  --off-edge: dotted;
   /* Bars for ornaments: under a page's name, and at its end. */
   --strip-line: transparent;
   --ornament-title-on: '';
@@ -733,6 +797,32 @@
   --ornament-end: linear-gradient(var(--text), var(--text)) calc(50% - 20px) 50% / 8px 8px no-repeat, linear-gradient(var(--accent), var(--accent)) 50% 50% / 8px 8px no-repeat, linear-gradient(var(--text), var(--text)) calc(50% + 20px) 50% / 8px 8px no-repeat;
   --ornament-end-h: 10px;
   --ornament-end-letter: 0;
+  /* What is chosen has a line inside its edge or a bar down its side, and its words are underlined; the two halves of GM only | Players are filled whole. */
+  --on-edge: inset 0 0 0 2px var(--accent);
+  --on-bar: inset 6px 0 0 var(--accent);
+  --pick-ring-in: -6px;
+  --secret-pick: var(--secret-ink);
+  --secret-pick-ink: var(--bg);
+  --shown-pick: var(--good);
+  --shown-pick-ink: var(--bg);
+  --danger-edge: var(--danger);
+  --shown-edge: var(--good);
+  --pill-edge: var(--control-line);
+  /* A button that is only words is underlined; off, a quiet one has a dotted edge. */
+  --words-line: underline 2px;
+  --off-quiet: var(--border);
+  --ring-room: 10px;
+  --cut-fade: 1.6em;
+  /* No shadows on maps and table screens either: a token's name has a dark plate, a fallen fighter a cross, and the table's panel an edge. */
+  --pin-shadow: #0000;
+  --glass-shadow: #0000;
+  --token-plate: var(--glass-solid);
+  --down-cross: '';
+  --glass-edge: 2px solid var(--glass-ink);
+  --glass-line: rgb(243 231 204 / .75);
+  --glass-rim: var(--glass-ink);
+  --glass-press: var(--glass-ink);
+  --cover-dim: rgb(0 0 0 / .5);
 }
 
 /* ---------- Paper: a printed sheet, whatever look is worn (its faces are the usual ones, above). Every colour a look sets is set here too, or a look's pale greens and names would print on white. ---------- */
@@ -780,8 +870,20 @@
     --shadow: none; --cast: #0000;
     --speaker-0: #8a4f14; --speaker-1: #28598a; --speaker-2: #34661f; --speaker-3: #7a3473; --speaker-4: #5f520c; --speaker-5: #1f6058;
     /* (no look's grounds, sheens or stitches on paper) */
-    --first-letter-ink: var(--accent); --quote-bar: 3px solid var(--accent); --page-wash: none; --page-ground: transparent; --card-sheen: none; --card-frame: none; --secret-bar: 3px solid var(--ward); --secret-stitch: none;
+    --first-letter-ink: var(--accent); --initial-show: none; --letter-in-line: 1; --initial-room: 0; --quote-bar: 3px solid var(--accent); --page-wash: none; --page-ground: transparent; --card-sheen: none; --card-frame: none; --secret-bar: 3px solid var(--ward); --secret-stitch: none;
     --ornament-title-on: none; --strip-line: var(--border); --ornament-end: none; --ornament-end-h: auto; --ornament-end-letter: 1.1rem; --ornament-corner-1: none; --ornament-corner-2: none; --ornament-window: none; --section-ink: currentcolor; --page-rules: none; --page-tall: 0;
+  }
+}
+
+/* The computer's own contrast theme (Windows') is on: it paints words, grounds and edges in its own few colours by itself, but not what is drawn (the logo, icons, the web, clocks, a map's marks). So every variable is one of its colours while it is on. (Twice over, to outweigh the look worn; the look keeps its shapes.) */
+@media (forced-colors: active) {
+  :root:root {
+    --bg: Canvas; --panel: Canvas; --panel-2: Canvas; --border: CanvasText; --control-line: CanvasText; --text: CanvasText; --muted: CanvasText; --heading: CanvasText; --link: LinkText; --link-line: LinkText;
+    --accent: Highlight; --accent-ink: CanvasText; --accent-text: CanvasText; --accent-on-tint: CanvasText; --good: CanvasText; --good-text: CanvasText; --good-on-tint: CanvasText; --danger: CanvasText; --danger-ink: CanvasText; --warn: CanvasText;
+    --secret-bg: Canvas; --secret-border: CanvasText; --secret-ink: CanvasText; --ward: CanvasText; --here: CanvasText; --side-pc: CanvasText; --sun: CanvasText; --moon: CanvasText; --focus: Highlight;
+    --speaker-0: CanvasText; --speaker-1: CanvasText; --speaker-2: CanvasText; --speaker-3: CanvasText; --speaker-4: CanvasText; --speaker-5: CanvasText;
+    --chrome: Canvas; --chrome-side: Canvas; --chrome-ink: CanvasText; --chrome-muted: CanvasText; --chrome-on: Canvas; --chrome-search: Canvas; --chrome-line: CanvasText; --chrome-accent: Highlight; --chrome-accent-ink: CanvasText; --chrome-danger: CanvasText;
+    --logo-gold: none; --logo-ink: block; --logo-band: CanvasText; --logo-needle: CanvasText; --chrome-logo-band: CanvasText; --chrome-logo-needle: CanvasText;
   }
 }
 

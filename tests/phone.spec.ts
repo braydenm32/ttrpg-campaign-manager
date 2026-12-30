@@ -52,6 +52,24 @@ test('the top bar slides away while scrolling down a page and comes back on scro
   await expect(page.locator('body')).not.toHaveClass(/bar-tucked/)
 })
 
+test('a page’s row of parts keeps its “?” in sight at the end, and fades only when a part runs in under it', async ({ page, world }) => {
+  await setView(page, world, 'gm')
+  for (const name of ['The Drowned Man', 'Ferrow Gant']) {
+    await open(page, `/w/${world.slug}/p/${world.pageSlug(name)}`)
+    const row = page.locator('.jump-row').first()
+    await row.waitFor()
+    await expect(async () => {
+      const got = await row.evaluate((el) => {
+        const help = el.querySelector(':scope > .help')!.getBoundingClientRect()
+        const last = el.querySelector(':scope > .help')!.previousElementSibling!.getBoundingClientRect()
+        const mark = document.elementFromPoint((help.left + help.right) / 2, (help.top + help.bottom) / 2)
+        return { sight: help.right <= innerWidth + 1, top: !!mark?.closest('.help'), under: last.right - help.left > 8, fades: el.dataset.cut?.includes('right') ?? false }
+      })
+      expect(got).toMatchObject({ sight: true, top: true, fades: got.under })
+    }, name).toPass({ timeout: 8000 })
+  }
+})
+
 test('the map builder takes the whole screen, with the tools at the bottom and the options in a sheet', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   const map = world.map('Cinderford').id

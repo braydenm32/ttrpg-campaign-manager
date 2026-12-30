@@ -32,7 +32,7 @@
   .map-sheet-shade { position: absolute; inset: 0; z-index: 1150; background: color-mix(in srgb, var(--shade) 64%, transparent); }
   .map-all-tools {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 1200; max-height: 94%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
-    padding: 0 14px 14px; background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 40%, transparent);
+    padding: 0 14px 14px; background: var(--panel); border: var(--line-w) solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 40%, transparent);
   }
   .map-sheet-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .4em; min-height: 52px; padding-top: 10px; background: var(--panel); }
   .map-sheet-head::before { content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--border); }
@@ -55,7 +55,7 @@
   /* ---------- The picked tool's sheet ---------- */
   .map-tool-sheet {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 1100; display: flex; flex-direction: column; box-sizing: border-box;
-    background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 35%, transparent);
+    background: var(--panel); border: var(--line-w) solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 35%, transparent);
     transition: height .18s ease;
   }
   .map-tool-sheet.dragging { transition: none; }

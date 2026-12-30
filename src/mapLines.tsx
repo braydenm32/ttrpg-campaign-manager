@@ -1,4 +1,6 @@
 import { MarkLine } from './markLine'
+import { Lock } from '@phosphor-icons/react'
+import { Ico } from './icons'
 import L from 'leaflet'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Marker, Polygon, Polyline, Tooltip } from 'react-leaflet'
@@ -98,11 +100,11 @@ export function PinRealm({
 }
 
 /** The name of a realm, written across it in its own colour. */
-export function RealmName({ pin, label }: { pin: Pick<Pin, 'color'>; label: string }) {
+export function RealmName({ pin, label, secret }: { pin: Pick<Pin, 'color'>; label: string; /** GM only: a lock before it. */ secret?: boolean }) {
   const colour = safeColour(pin.color, '#e0b354')
   return (
     <span className="realm-name-text" style={{ color: colour, ['--halo' as string]: haloOf(colour) }}>
-      {label}
+      {secret && <Ico as={Lock} />} {label}
     </span>
   )
 }
@@ -113,11 +115,11 @@ const NO_ICON = L.divIcon({ className: '', html: '', iconSize: [0, 0] })
  * A realm's name written at a spot of its own (see `realmNameSpot`: the middle, unless a town and
  * its name are there), not wherever the shape's middle happens to fall.
  */
-export function RealmNameAt({ pin, label, at }: { pin: Pick<Pin, 'color'>; label: string; at: [number, number] }) {
+export function RealmNameAt({ pin, label, at, secret }: { pin: Pick<Pin, 'color'>; label: string; at: [number, number]; secret?: boolean }) {
   return (
     <Marker position={at} icon={NO_ICON} interactive={false} keyboard={false}>
       <Tooltip permanent direction="center" className="realm-name" interactive={false}>
-        <RealmName pin={pin} label={label} />
+        <RealmName pin={pin} label={label} secret={secret} />
       </Tooltip>
     </Marker>
   )

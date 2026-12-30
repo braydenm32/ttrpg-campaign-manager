@@ -29,7 +29,7 @@
   min-width: 1.8rem;
   padding: 0 0.35rem;
   margin-right: 0.35rem;
-  border: 1px solid var(--border);
+  border: var(--line-w) solid var(--border);
   border-radius: 6px;
   text-align: center;
   color: var(--text);

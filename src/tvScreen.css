@@ -104,7 +104,7 @@
 .tv-fill { align-items: flex-start; gap: .5em; margin-top: .6em; }
 
 /* The live copy: the real screen at 1280 by 720, scaled down to fit. */
-.tv-copy { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: var(--bg); box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--cast) 35%, transparent); }
+.tv-copy { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: var(--line-w) solid var(--border); background: var(--bg); box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--cast) 35%, transparent); }
 .tv-copy-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; user-select: none; container-type: size; overflow: hidden; background: var(--bg); }
 .tv-copy-inner > .players-screen { height: 100cqh; min-height: 0; box-sizing: border-box; overflow: hidden; }
 

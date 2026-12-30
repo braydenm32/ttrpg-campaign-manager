@@ -14,7 +14,7 @@ import { Graph, TreeStructure } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { textWidth } from '../textWidth'
 import { useCharacterOwners } from '../players/owners'
-import { useNoCampaign } from '../building'
+import { useNoCampaign, useWordsHere } from '../building'
 import { forDevice } from '../onPhone'
 
 interface Edge {
@@ -483,8 +483,11 @@ function NodeBox({ e, x, y, focus, ui = 1, onPointerDown, onClick }: { e: Entity
   const name = shortName(e)
   const w = nodeWidth(e)
   const mid = (w + NODE_ICON_ROOM) / 2
+  const words = useWordsHere()
+  // (GM only: a dashed edge, as on a map)
+  const hidden = e.visibility === 'gm'
   return (
-    <g className={`web-node ${focus ? 'focus' : ''}`} transform={`translate(${x} ${y}) scale(${ui}) translate(${-w / 2} ${-NODE_H / 2})`} onPointerDown={onPointerDown} onClick={onClick}>
+    <g className={`web-node ${focus ? 'focus' : ''} ${hidden ? 'gm' : ''}`} transform={`translate(${x} ${y}) scale(${ui}) translate(${-w / 2} ${-NODE_H / 2})`} onPointerDown={onPointerDown} onClick={onClick}>
       <rect width={w} height={NODE_H} rx={8} />
       <svg className="web-node-icon" x={mid - textWidth(name, '500 13px') / 2 - NODE_ICON_ROOM} y={(NODE_H - NODE_ICON) / 2} width={NODE_ICON} height={NODE_ICON} aria-hidden="true">
         <TypeIcon type={e.type} size={NODE_ICON} />
@@ -492,7 +495,7 @@ function NodeBox({ e, x, y, focus, ui = 1, onPointerDown, onClick }: { e: Entity
       <text x={mid} y={NODE_H / 2 + 5} textAnchor="middle">
         {name}
       </text>
-      <title>{e.name}</title>
+      <title>{hidden ? `${e.name} (${words.hidden})` : e.name}</title>
     </g>
   )
 }

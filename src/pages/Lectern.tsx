@@ -17,7 +17,7 @@ import { StartPlayingButton } from '../startPlaying'
 import { DraftText, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
 import { LIFE_STATUS, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
-import { roll } from '../dice'
+import { naturalWord, roll } from '../dice'
 import { addCombatants, fighterLineWords, foeCount, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { Markdown } from '../Markdown'
@@ -1701,7 +1701,7 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
       } else if (key === 'd' || key === 'D') {
         e.preventDefault()
         const r = rollOnLectern(change, 'd20', to)
-        show(`d20: ${r.total}`, r.crit)
+        show(`d20: ${r.total}${naturalWord(r) ? `, ${naturalWord(r)!.toLowerCase()}` : ''}`, r.crit)
       }
     }
     const open = () => setSheet(true)

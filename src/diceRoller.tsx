@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { DiceFive, HandPointing, X } from '@phosphor-icons/react'
-import { diceExample, quickDice, roll, rollName, typedRoll, type Roll } from './dice'
+import { diceExample, naturalWord, quickDice, roll, rollName, typedRoll, type Roll } from './dice'
 import { Said } from './said'
 import { Ico } from './icons'
 import { removeWithUndo } from './undo'
@@ -227,7 +227,7 @@ function MyRollButtons({ mine, busy, onRoll }: { mine: MyRolls; busy: boolean; o
 
 /** The newest roll, said to a screen reader as it lands. */
 export function SaidRoll({ r }: { r?: ShownRoll }) {
-  return <Said at={r?.id ?? ''} text={r ? `${rollName(r.expr)}: ${r.total}${r.outcome ? `, ${r.outcome}` : ''}` : ''} />
+  return <Said at={r?.id ?? ''} text={r ? `${rollName(r.expr)}: ${r.total}${r.outcome || naturalWord(r) ? `, ${r.outcome || naturalWord(r)}` : ''}` : ''} />
 }
 
 /** The newest roll, large: its total, what it means, and how it came out. */
@@ -236,7 +236,7 @@ export function RollResult({ r }: { r: ShownRoll }) {
     <div className={`roll-result ${r.crit ?? ''}`}>
       <span className="roll-total">{r.total}</span>
       <span className="small">
-        {r.outcome && <b className="roll-outcome">{r.outcome} </b>}
+        {(r.outcome || naturalWord(r)) && <b className="roll-outcome">{r.outcome || naturalWord(r)} </b>}
         {r.who && <span>{r.who} </span>}
         <span className="muted">
           {r.typed ? <>{rollName(r.expr)}: <TypedTag /></> : <RollHow expr={r.expr} detail={stripOutcome(r.detail, r.outcome)} />}
@@ -265,7 +265,7 @@ export function RollLog({ rolls, limit = 8, quiet }: { rolls: ShownRoll[]; limit
     <ul className="roll-log table-rolls" aria-live={quiet ? undefined : 'polite'}>
       {rolls.slice(0, limit).map((r) => (
         <li key={r.id} className={r.crit ?? ''}>
-          <b className="roll-total-small">{r.total}</b> {r.who && <span>{r.who}</span>} {r.outcome && <b className="small roll-outcome">{r.outcome}</b>}{' '}
+          <b className="roll-total-small">{r.total}</b> {r.who && <span>{r.who}</span>} {(r.outcome || naturalWord(r)) && <b className="small roll-outcome">{r.outcome || naturalWord(r)}</b>}{' '}
           <span className="muted small">
             {r.typed ? <>{rollName(r.expr)}: <TypedTag /></> : <RollHow expr={r.expr} detail={stripOutcome(r.detail, r.outcome)} />}
           </span>

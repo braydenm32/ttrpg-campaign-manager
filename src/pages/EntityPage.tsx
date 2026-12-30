@@ -1,4 +1,5 @@
 import { ArmsBadge } from '../arms/ArmsPicture'
+import { GmMark } from '../gmMark'
 import { NothingHere } from '../NothingHere'
 import { armsBearers } from '../arms/bearer'
 import { ArmsPortrait } from '../armsPortrait'
@@ -570,8 +571,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
                   {g.details.map((f, i) => (
                     <div key={i} className={f.gm ? 'gm-field' : undefined}>
                       <dt>
-                        {f.gm && <span title={words.hidden}><Ico as={Lock} /> </span>}
                         {f.key}
+                        {f.gm && <GmMark />}
                       </dt>
                       <dd>
                         <DetailValue detail={f} field={(!ownSheet && fieldFor(tilesSheet, f.key)) || fieldFor(pageSheet, f.key)} worldId={worldId} byId={pagesById} byName={ownSheet ? pagesByName : undefined} named={pagesByName} self={e.id} />
@@ -636,7 +637,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               {isGM &&
                 e.gmTags?.map((t) => (
                   <TagLink key={`gm-${t}`} worldId={worldId} tag={t} className="tag gm" title={`${words.hidden}. Every page tagged “${t}”`}>
-                    <Ico as={Lock} /> {t}
+                    <Ico as={Lock} /> <span className="sr-only">{words.hidden}: </span>
+                    {t}
                   </TagLink>
                 ))}
             </div>

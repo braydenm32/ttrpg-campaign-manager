@@ -192,6 +192,7 @@
 /*
  * The looks' own faces (public/fonts/looks, docs/notes/looks.md): fetched only when a look that uses them is worn.
  * Vollkorn's file is a changed copy: its figures are its own lining ones (as drawn, its 1 reads as a capital I).
+ * So is Texturina's (as drawn, its 0 reads as an o: “o of 5 done”).
  * Marcellus draws 1 as a Roman I too, so the figures in its headings are Spectral's.
  */
 @font-face {
