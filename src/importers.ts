@@ -585,6 +585,34 @@ export async function planKanka(files: Map<string, Blob>): Promise<ImportPlan> {
   return { source: 'Kanka', pages, skipped }
 }
 
+// ---------- Foundry's secret passages ----------
+
+/**
+ * What Foundry shows only to the GM inside its text: a secret passage (<section class="secret">), and in
+ * Pathfinder 2e any piece marked for someone's eyes only (data-visibility="gm", "owner" or "none").
+ */
+const FOUNDRY_SECRET = '.secret, [data-visibility]:not([data-visibility="all"])'
+const HELD = '\uE001'
+
+/**
+ * Foundry's HTML as Markdown, with its secret passages as GM-only ones and everything around them the
+ * page's own text. For a whole world (src/foundry/foundry.ts) and for one character sheet (src/sheets/parse.ts).
+ */
+export function foundryHtmlToMarkdown(html: string) {
+  const doc = new DOMParser().parseFromString(`<div>${html.replaceAll(HELD, '')}</div>`, 'text/html')
+  const secrets: string[] = []
+  for (const s of doc.body.querySelectorAll(FOUNDRY_SECRET)) {
+    // (one inside another goes with it)
+    if (s.parentElement?.closest(FOUNDRY_SECRET)) continue
+    secrets.push(htmlToMarkdown(s.innerHTML))
+    s.replaceWith(doc.createTextNode(`${HELD}${secrets.length - 1}${HELD}`))
+  }
+  return htmlToMarkdown(doc.body.firstElementChild?.innerHTML ?? '')
+    .replace(/\uE001(\d+)\uE001/g, (_m, i: string) => (secrets[Number(i)] ? `\n\n${gmOnly(secrets[Number(i)])}\n\n` : ''))
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 // ---------- World Anvil ----------
 
 /**

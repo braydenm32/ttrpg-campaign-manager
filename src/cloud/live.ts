@@ -40,6 +40,13 @@ export const JOINED = 'joined'
 /** Fired here (never sent) when the server says this person may not listen here, with `was`: whether they could before. */
 export const REFUSED = 'refused'
 
+/**
+ * The app's own news of a room, which no message may bring: players can speak in some rooms, and a made-up
+ * “refused” had every player's app fetch the whole world at once, over and over. A new event fired here
+ * goes in this list too.
+ */
+const OWN_NEWS: ReadonlySet<unknown> = new Set([JOINED, REFUSED])
+
 /** The server's own words for a room this person may not enter. Anything else (a lost connection, a busy server) is tried again by the realtime client. */
 const NOT_ALLOWED = /PrivateOnly|private channels|Unauthorized/i
 /** A room that was refused is asked for again no sooner than this, however many reasons there are to. */
@@ -64,7 +71,7 @@ function open(topic: string): Room {
     if (rooms.get(topic) !== room || room.ch) return
     const ch = supabase.channel(topic, { config: { private: true } })
     room.ch = ch
-    ch.on('broadcast', { event: '*' }, (msg) => fire(room, msg.event, msg.payload ?? {}))
+    ch.on('broadcast', { event: '*' }, (msg) => !OWN_NEWS.has(msg.event) && fire(room, msg.event, msg.payload ?? {}))
     ch.subscribe((status, err) => {
       if (room.ch !== ch) return
       room.joined = status === 'SUBSCRIBED'

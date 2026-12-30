@@ -1,6 +1,6 @@
 import { db, type Campaign, type DateOption, type World } from '../db'
 import { bookNextSession } from '../sessions'
-import { binSession } from '../bin'
+import { BIN_TABLES, binSession } from '../bin'
 import { dayOf, handNames, weekdayOf } from './datePlanner'
 
 /**
@@ -58,21 +58,26 @@ export async function rememberPlanner(worldId: string, campaignId: string, optio
 
 /**
  * Book it: the day goes on the campaign's next session (made if there is none), players read it as the
- * next game, and the dates on offer are cleared. Returns the session, and a way to put it all back.
+ * next game, and the dates on offer are cleared. All of it or none (one transaction), so an app closed half
+ * way never leaves a date with the planner still full; the same for the way back. Returns the session, and
+ * a way to put it all back.
  */
 export async function bookDate(campaign: Campaign, o: DateOption) {
-  const before = await db.campaigns.get(campaign.id)
-  const had = new Map((await db.sessions.where({ campaignId: campaign.id }).toArray()).map((s) => [s.id, s.date]))
-  const session = await bookNextSession(campaign.worldId, campaign.id, dayOf(o))
-  // (The answers typed in by hand stay off it: it is what players read as the next game.)
-  const { hand: _h, ...booked } = o
-  await db.campaigns.update(campaign.id, { schedule: [], booked })
-  await rememberPlanner(campaign.worldId, campaign.id, before?.schedule ?? [])
-  const undo = async () => {
-    // One made for the booking goes to Recently deleted, in case something was written in it meanwhile.
-    if (had.has(session.id)) await db.sessions.update(session.id, { date: had.get(session.id)! })
-    else await binSession(session.id)
-    await db.campaigns.update(campaign.id, { schedule: before?.schedule, booked: before?.booked })
-  }
-  return { session, made: !had.has(session.id), undo }
+  return db.transaction('rw', db.sessions, db.campaigns, db.worlds, async () => {
+    const before = await db.campaigns.get(campaign.id)
+    const had = new Map((await db.sessions.where({ campaignId: campaign.id }).toArray()).map((s) => [s.id, s.date]))
+    const session = await bookNextSession(campaign.worldId, campaign.id, dayOf(o))
+    // (The answers typed in by hand stay off it: it is what players read as the next game.)
+    const { hand: _h, ...booked } = o
+    await db.campaigns.update(campaign.id, { schedule: [], booked })
+    await rememberPlanner(campaign.worldId, campaign.id, before?.schedule ?? [])
+    const undo = () =>
+      db.transaction('rw', BIN_TABLES, async () => {
+        // One made for the booking goes to Recently deleted, in case something was written in it meanwhile.
+        if (had.has(session.id)) await db.sessions.update(session.id, { date: had.get(session.id)! })
+        else await binSession(session.id)
+        await db.campaigns.update(campaign.id, { schedule: before?.schedule, booked: before?.booked })
+      })
+    return { session, made: !had.has(session.id), undo }
+  })
 }

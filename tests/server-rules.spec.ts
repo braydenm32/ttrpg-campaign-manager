@@ -496,6 +496,12 @@ test('an invite opened signed out names its world, or says at once that it’s d
     await open(page, '/join/test-token-0123456789abcdef')
     await expect(page.getByRole('heading', { name: 'This invite link doesn’t work any more' })).toBeVisible()
     await expect(page.getByRole('button', { name: /account/i })).toHaveCount(0)
+    // A player's link can be used by the whole table, so “used” is never why it is dead; a co-GM's works once.
+    await expect(page.locator('main, body').first()).toContainText('Ask your GM for a new one.')
+    await expect(page.locator('body')).not.toContainText('been used')
+    await open(page, '/join/test-token-0123456789abcdef?as=gm')
+    await expect(page.locator('body')).toContainText('It has been used, turned off or replaced, or it ran out.')
+    await open(page, '/join/test-token-0123456789abcdef')
     expect(new Set(asked)).toEqual(new Set(['invite_check']))
     // It isn't kept for later either: the front page doesn't send them back to a dead link.
     await page.getByRole('link', { name: 'Go to your worlds' }).click()

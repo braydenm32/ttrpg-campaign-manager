@@ -97,3 +97,33 @@ test('“Open in…” asks for each company by itself, then opens; settings tak
     await clear(page)
   }
 })
+
+test('an “Open in…” link keeps no words in its address once pressed, nor after the yes is taken back (N2)', async ({ page, world }) => {
+  const context = page.context()
+  const chat = /^https:\/\/(claude\.ai|chatgpt\.com)\//
+  await context.route(chat, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>A new chat</title>' }))
+  await page.goto('/')
+  await page.evaluate(() => localStorage.setItem('codex.ai', JSON.stringify({ agreed: { claude: 1 } })))
+  try {
+    await open(page, `/w/${world.slug}/p/${world.pageSlug('Tam Sixfingers')}`)
+    await page.getByRole('button', { name: 'Lines in character' }).click()
+    const lines = page.locator('.npc-lines')
+    await lines.getByLabel('What’s happening').fill('ZQ-SECRET is in the cellar')
+    const link = lines.getByRole('link', { name: 'Open in Claude' })
+    const [tab] = await Promise.all([page.waitForEvent('popup'), link.click()])
+    // The press itself still opens the chat with everything filled in.
+    await expect.poll(() => tab.url()).toMatch(/^https:\/\/claude\.ai\/new\?q=.*ZQ-SECRET/)
+    await tab.close()
+    // Taken back while the link is still on the screen (in another tab): a middle click opens an empty chat.
+    await page.evaluate(() => localStorage.setItem('codex.ai', '{}'))
+    const [other] = await Promise.all([context.waitForEvent('page'), link.click({ button: 'middle' })])
+    await expect.poll(() => other.url()).toContain('https://claude.ai/new')
+    expect(other.url()).toBe('https://claude.ai/new')
+    await other.close()
+    await expect(link).toHaveAttribute('href', 'https://claude.ai/new')
+  } finally {
+    await context.unroute(chat)
+    await page.evaluate(() => sessionStorage.clear())
+    await clear(page)
+  }
+})

@@ -179,6 +179,37 @@ test('what the GM shows arrives at once when the GM’s own room says so, not wh
   }
 })
 
+test('a player can’t pass for the app itself in the room they may speak in: whatever is said there, the world is fetched once in 30 seconds at most (S1)', async ({ page, device }) => {
+  test.skip(device !== 'laptop', 'the same on a phone')
+  const server = await memberServer(page)
+  const rt = await fakeRealtime(page)
+  server.answers.member_world = () => ({ body: memberPayload([pc, npc], 'pc1', XCARD) })
+  const fetches = () => server.asked.filter((a) => a.what === 'member_world').length
+  const members = `members:${CLOUD_ID}`
+  try {
+    await open(page, `/w/${CLOUD_ID}`)
+    await expect(page.getByRole('heading', { level: 1, name: /Welcome/ })).toBeVisible({ timeout: 30_000 })
+    await expect.poll(() => rt.joined.has(`realtime:${members}`)).toBe(true)
+    await page.waitForTimeout(2500)
+    const before = fetches()
+    // The names the app gives its own news of the room, which are never sent by anyone.
+    for (let i = 0; i < 12; i++) {
+      rt.say(members, 'refused', { was: true })
+      rt.say(members, 'joined', {})
+      await page.waitForTimeout(250)
+    }
+    expect(fetches()).toBe(before)
+    // Everything else a player could say, mixed in with them: one fetch at most, when its turn comes.
+    for (let i = 0; i < 12; i++) {
+      for (const [event, payload] of [['changed', {}], ['changed', { push: `p-${i}` }], ['refused', { was: true }], ['shown', { push: `s-${i}` }], ['left', { uid: '00000000-0000-4000-8000-0000000000b2' }], ['downtime', {}], ['hello', { uid: 'x', req: 'y' }]] as const) rt.say(members, event, payload)
+      await page.waitForTimeout(250)
+    }
+    expect(fetches()).toBeLessThanOrEqual(before + 1)
+  } finally {
+    await clear(page)
+  }
+})
+
 test('“Your turn!” with a map up has See the map (question 8)', async ({ page }) => {
   const server = await memberServer(page)
   const rt = await fakeRealtime(page)

@@ -89,8 +89,11 @@ function OpenInChatWithAi({ text, onOpened, disabled, help = true }: { text: () 
     }
     const t = text()
     const { href, filled } = chatLink(app, t)
-    // Changed before the browser follows the link, so it opens the filled-in chat.
-    e.currentTarget.href = href
+    // Changed before the browser follows the link, so it opens the filled-in chat; and empty again right
+    // after, so no other way to open it (a middle click, once the OK was taken back) sends those words.
+    const link = e.currentTarget
+    link.href = href
+    setTimeout(() => (link.href = CHAT_APPS[app].home), 0)
     void copyNow(t).then((copied) => onOpened({ app, filled, copied }))
   }
   const link = (app: ChatApp) => (

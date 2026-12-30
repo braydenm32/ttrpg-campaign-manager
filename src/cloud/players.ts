@@ -86,7 +86,10 @@ export async function myRole(worldId: string): Promise<'owner' | 'gm' | 'player'
 
 export interface Member {
   userId: string
+  /** As it is shown: a coarse word in it is dots, unless the GM switched that off (src/softWords.ts). Never saved. */
   name: string
+  /** As it is kept on the server, for a box that edits it and for telling names apart. */
+  typed: string
   role: string
   joinedAt: string
 }
@@ -137,7 +140,7 @@ async function fetchPlayers(worldId: string): Promise<{ members: Member[]; claim
   // A coarse word in someone's name is dots on every screen that shows it, unless the GM switched that off.
   const soft = await softFor(await db.worlds.get(worldId))
   return {
-    members: m.data.map((r) => ({ userId: r.user_id, name: soft(r.display_name) || UNNAMED, role: r.role, joinedAt: r.created_at })),
+    members: m.data.map((r) => ({ userId: r.user_id, name: soft(r.display_name) || UNNAMED, typed: r.display_name || UNNAMED, role: r.role, joinedAt: r.created_at })),
     claims: c.data.map((r) => ({ entityId: r.entity_id, userId: r.user_id, notes: r.player_notes, approved: r.approved !== false, createdAt: r.claimed_at ?? '' })),
   }
 }
@@ -350,7 +353,7 @@ export async function alreadyIn(world: string, asGM = false): Promise<{ cloudId:
 export async function joinWorld(token: string, name: string) {
   const { data, error } = await supabase.rpc('join_world', { token, name })
   if (error) throw error
-  if (!data) throw new Error('This invite link has been used, turned off or replaced. Ask your GM for a new one.')
+  if (!data) throw new Error('This invite link no longer works. Ask your GM for a new one.')
   const cloudId = data as string
   const role = await myRole(cloudId)
   const isGM = role === 'owner' || role === 'gm'

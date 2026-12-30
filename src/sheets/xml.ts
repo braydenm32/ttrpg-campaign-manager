@@ -248,12 +248,17 @@ function fantasyGrounds(c: Element): Sheet {
     gear: list(c, 'inventorylist')
       // Fantasy Grounds: 0 not carried (left at home), 1 carried, 2 equipped.
       .filter((x) => val(x, 'carried') !== '0')
-      .map((x) => ({
-        name: val(x, 'name'),
-        quantity: n(val(x, 'count')) ?? 1,
-        equipped: val(x, 'carried') === '2' || undefined,
-        description: val(x, 'description') || undefined,
-      }))
+      .map((x) => {
+        // Not identified: the players have its other name and words, and the real ones are the GM's.
+        const hidden = val(x, 'isidentified') === '0'
+        return {
+          name: hidden ? val(x, 'nonid_name') || 'Unidentified item' : val(x, 'name'),
+          quantity: n(val(x, 'count')) ?? 1,
+          equipped: val(x, 'carried') === '2' || undefined,
+          description: val(x, hidden ? 'nonidentified' : 'description') || undefined,
+          ...(hidden && { secrets: [{ name: val(x, 'name'), text: val(x, 'description') || undefined }] }),
+        }
+      })
       .filter((g) => g.name),
   }
 }

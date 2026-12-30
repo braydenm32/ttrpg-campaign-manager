@@ -12,7 +12,7 @@ import { Ico } from '../icons'
 import { pagePath } from '../paths'
 import { applySheet, gearLine, gearOf } from './apply'
 import { sheetFromReply, sheetRequest } from './claude'
-import { ddbDataUrl, dicecloudDataUrl, parseSheetJson, pathbuilderDataUrl, type Sheet } from './parse'
+import { ddbDataUrl, dicecloudDataUrl, parseSheetJson, pathbuilderDataUrl, secretsIn, withoutSecrets, type Sheet } from './parse'
 import { byName } from '../text'
 import { TextArea } from '../stretch'
 import { intoView } from '../intoView'
@@ -233,7 +233,7 @@ export function ImportSheet({
 /** What was found, and where it goes. */
 function SheetPreview({
   worldId,
-  sheet,
+  sheet: found,
   into,
   onSheet,
   onBack,
@@ -247,6 +247,9 @@ function SheetPreview({
   onClose: () => void
 }) {
   const navigate = useNavigate()
+  // A player's own file can hold what their GM keeps from them (Foundry's export does): none of it is shown to them.
+  const sheet = onSheet ? withoutSecrets(found) : found
+  const secrets = secretsIn(found)
   const characters =
     useLiveQuery(
       () =>
@@ -315,6 +318,13 @@ function SheetPreview({
           <summary className="small">The rest of the sheet (features, spells, backstory)</summary>
           <pre className="sheet-body">{sheet.body}</pre>
         </details>
+      )}
+      {secrets > 0 && (
+        <p className="notice small sheet-secrets">
+          {onSheet
+            ? `${secrets === 1 ? '1 thing in this file is' : `${secrets} things in this file are`} marked for the GM alone, so ${secrets === 1 ? 'it was' : 'they were'} left out.`
+            : `${secrets === 1 ? '1 thing in this sheet is' : `${secrets} things in this sheet are`} for you alone (a secret passage, a GM’s note, or what an unidentified item really is). ${secrets === 1 ? 'It goes' : 'They go'} in ${words.building ? 'Private' : 'GM-only'} passages, which ${words.building ? 'readers' : 'players'} never get.`}
+        </p>
       )}
       {onSheet ? (
         <p className="muted small">This goes into your editor for you to look over. Your GM’s own description and secrets stay as they are.</p>

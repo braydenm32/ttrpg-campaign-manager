@@ -1,4 +1,4 @@
-import { gmOnly, guessType, htmlToMarkdown, type ImportedMap, type ImportedPage, type ImportPlan } from '../importers'
+import { foundryHtmlToMarkdown, gmOnly, guessType, htmlToMarkdown, type ImportedMap, type ImportedPage, type ImportPlan } from '../importers'
 import { fromFoundry } from '../sheets/parse'
 import { sheetSection } from '../sheets/apply'
 import { isLevelDbFile, readLevelDb } from './leveldb'
@@ -219,19 +219,7 @@ export function foundryText(html: string, nameOf: (ref: string) => string | unde
     .replace(/@Localize\[[^\]]*\]/g, '')
     // Anything else of the kind (@Embed, @Act…): its label, or nothing.
     .replace(/@[A-Z]\w*\[[^\]]*\](?:\{([^}]*)\})?/g, (_m, label?: string) => label ?? '')
-  // Secret passages come out as GM-only ones; everything around them is the page's own text.
-  const doc = new DOMParser().parseFromString(`<div>${marked}</div>`, 'text/html')
-  const secrets: string[] = []
-  for (const s of [...doc.querySelectorAll('section.secret')].reverse()) {
-    if (s.parentElement?.closest('section.secret')) continue
-    secrets.push(htmlToMarkdown(s.innerHTML))
-    s.replaceWith(doc.createTextNode(`${secrets.length - 1}`))
-  }
-  const md = htmlToMarkdown(doc.body.firstElementChild?.innerHTML ?? '')
-  return md
-    .replace(/(\d+)/g, (_m, i: string) => (secrets[Number(i)] ? `\n\n${gmOnly(secrets[Number(i)])}\n\n` : ''))
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  return foundryHtmlToMarkdown(marked)
 }
 
 // ---------- the plan ----------
