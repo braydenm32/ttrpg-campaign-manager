@@ -263,7 +263,7 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
           <Ico as={PaperPlaneRight} /> {busy ? 'Reading the notes…' : 'Ask'}
         </button>
       </div>
-      <p className="muted small">Answers come from Claude and can be wrong: your GM has the last word.</p>
+      <p className="muted small">Your question and the pages you can see go to Anthropic, the US company that makes Claude, on your GM’s account. Answers can be wrong: your GM has the last word.</p>
     </div>
   )
 }

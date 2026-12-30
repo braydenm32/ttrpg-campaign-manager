@@ -209,7 +209,7 @@ If Claude ever declines a job on safety grounds (rare; usually a very dark scene
 
 - **Your other devices:** with **Save my keys to my account** ticked, just sign in and they're there. Otherwise paste the keys again on each one (**World settings → This device → AI tools**). On a phone, the free on-device transcription is very slow; use AssemblyAI or transcribe on the laptop that recorded.
 - **A co-GM:** they need their own keys on their own devices (and pay for their own use), or they can use Open in Claude or ChatGPT with their own account. Your keys never reach them.
-- **Players:** none of the AI features are open to players. They see the player recap you approved and can have it read aloud.
+- **Players:** they can ask the Archivist, but only if you switch on **Players ask the Archivist** in **World settings › Features**. It answers from what that player can already see, and it uses your key. They also see the player recap you approved and can have it read aloud.
 
 ---
 
@@ -240,7 +240,7 @@ If Claude is writing and you close the tab or the app, the job stops (and you're
 
 ## 10. For Claude: where it lives in the code
 
-Everything is in `src/ai/`, all client-side: no Supabase edge function and no secrets in Supabase or Cloudflare. The only server part is the opt-in `ai_keys` table (migration `20261029020000_ai_keys.sql`): one row per person, readable and writable only by its owner, removed with the account, and never in `player_view`.
+Everything is in `src/ai/`, all client-side but one: players’ questions go through the Supabase edge function `ask-archivist`, which uses the GM’s saved key. The other server parts are the `archivist_spend` table (who asked, when, what it cost) and the opt-in `ai_keys` table (migration `20261029020000_ai_keys.sql`): one row per person, readable and writable only by its owner, removed with the account, and never in `player_view`.
 
 | File | What it does |
 | --- | --- |
