@@ -2,11 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, here, open, test, type Page } from './fixtures'
 import { getRecord, putBack } from './lib/records'
+import { LOOKS } from '../src/looks'
 
 /**
  * Keyboard and screen-reader care (laptop and phone): each screen names itself in the browser tab,
  * a "Skip to content" link comes first, pop-ups keep the focus inside and give it back, the New
- * page menu closes the way a menu should, search says what it is doing, and Parchment's main
+ * page menu closes the way a menu should, search says what it is doing, and every look's main
  * colours are readable. (Sideways scrolling at tablet width is in screens.spec.ts.)
  */
 
@@ -77,8 +78,9 @@ test('every upload and import button is reached with Tab, and none is switched o
   await page.keyboard.press('Enter')
   await expect(file).toHaveAttribute('data-pressed', 'yes')
   await open(page, `/w/${world.slug}/maps`)
+  // (The gold button is last in a header since the house style, so the upload is the stop before it.)
   await page.getByRole('button', { name: /Draw a new map/ }).focus()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
   await expect(page.locator('label.button', { hasText: 'Upload map image' }).locator('input')).toBeFocused()
 
   // In the code: a file box inside a label is never `hidden` (a real button that opens one may keep it so).
@@ -318,10 +320,10 @@ test('search finds clocks by name, and Markdown, Obsidian and Player view', asyn
   await expect(page.getByText(/Player view: you’re seeing only|Player view as/)).toBeVisible()
 })
 
-test('Parchment: buttons, muted text and chips are readable (4.5 to 1)', async ({ page, world }) => {
-  await page.addInitScript(() => localStorage.setItem('theme', 'light'))
+for (const look of LOOKS) test(`${look.name}: buttons, muted text and chips are readable (4.5 to 1)`, async ({ page, world }) => {
+  await page.addInitScript((id) => localStorage.setItem('theme', id), look.id)
   await open(page, `/w/${world.slug}`)
-  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'parchment'))
+  await expect(page.locator('html')).toHaveAttribute('data-theme', look.id)
   const ratios = await page.evaluate(() => {
     const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number)
     const lum = ([r, g, b]: number[]) => {
@@ -339,7 +341,7 @@ test('Parchment: buttons, muted text and chips are readable (4.5 to 1)', async (
       return parse(getComputedStyle(probe).color)
     }
     const out: Record<string, number> = {}
-    out['cream on accent'] = ratio(get('var(--accent-ink)'), get('var(--accent)'))
+    out['words on accent'] = ratio(get('var(--accent-ink)'), get('var(--accent)'))
     out['muted on page'] = ratio(get('var(--muted)'), get('var(--bg)'))
     out['muted on panel'] = ratio(get('var(--muted)'), get('var(--panel)'))
     out['focus ring on page'] = ratio(get('var(--accent)'), get('var(--bg)'))
@@ -373,9 +375,9 @@ const colourContrasts = (page: Page, pairs: [string, string][]) =>
     return out
   }, pairs)
 
-test('the edge of a text box or button stands out 3 to 1 from the page and panels, in both looks (POLISH-6)', async ({ page, world }) => {
+test('the edge of a text box or button stands out 3 to 1 from the page and panels, in every look (POLISH-6)', async ({ page, world }) => {
   const pairs: [string, string][] = ['--bg', '--panel', '--panel-2'].map((b) => ['var(--control-line)', `var(${b})`])
-  for (const theme of ['candlelit', 'parchment']) {
+  for (const { id: theme } of LOOKS) {
     await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
     await open(page, `/w/${world.slug}`)
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
