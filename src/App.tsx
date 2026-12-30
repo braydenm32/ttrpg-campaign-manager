@@ -102,10 +102,10 @@ export default function App() {
     <ViewModeProvider>
       <CloudBoot />
       <UpdateBanner />
-      <SiteNoticeBanner />
       {/* Where a question asked by askFirst() shows, over every screen (src/review.tsx). */}
       <AskHost />
       <Router>
+        <SiteNoticeBanner />
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/shared/:token" element={<SharedWorld />} />

@@ -9,6 +9,7 @@ import { recordingsOnlyHere } from '../backup'
 import { getAiSettings } from '../ai/settings'
 import { appLink, appUrl, cloudErrorMessage, PASSWORD_MIN, PASSWORD_RULE, passwordProblem, signInAbandoned, signInStarting, SUPABASE_KEY, SUPABASE_URL, supabase } from './client'
 import { joinedHere, pendingInvite, removeJoinedCopies } from './players'
+import { useRobotCheck } from './robotCheck'
 import { isFull, megabytes, myStorage, type Space } from './storageSpace'
 import { deleteMyAccount, stopSync, syncEverythingNow, syncStore } from './sync'
 import { askFirst, sure } from '../review'
@@ -532,6 +533,8 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
 if (!desktop) enabledProviders().then(setProviders)
   }, [desktop])
 
+  const robot = useRobotCheck(!gone && !user)
+
   // The account just deleted: the box says so, or it would only close on the signed-out front page (LIVE-12).
   if (gone)
     return (
@@ -557,7 +560,8 @@ setError('')
 setMessage('')
 try {
   if (mode === 'signin') {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const captchaToken = await robot.answer()
+    const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } })
     if (error) throw error
     onClose()
   } else if (mode === 'signup') {
@@ -566,19 +570,23 @@ try {
     // Someone signing up from an invite comes back to it from the email, even on another device.
     const invite = pendingInvite.get()
     askedForEmail(email)
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: invite ? appLink(`/join/${invite}`) : appUrl() } })
+    const captchaToken = await robot.answer()
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: invite ? appLink(`/join/${invite}`) : appUrl(), captchaToken } })
     if (error) throw error
     if (data.session) onClose()
     else setMessage(forDevice('Check your email and click the confirmation link, then sign in here.'))
   } else {
     askedForEmail(email)
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() })
+    const captchaToken = await robot.answer()
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl(), captchaToken })
     if (error) throw error
     setMessage('If that email has an account, a reset link is on its way.')
   }
 } catch (err) {
   setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
 } finally {
+  // Each answer works once, so the next try needs a fresh one.
+  robot.again()
   setBusy(false)
 }
   }
@@ -648,6 +656,7 @@ try {
         {desktop && mode === 'signin' && <small>Signed up with Google? Press “Forgot password” to set a password for the same email.</small>}
       </label>
     )}
+    {robot.shown && <div ref={robot.ref} className="robot-check" />}
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="notice">{message}</p>}
     {mode !== 'reset' && (

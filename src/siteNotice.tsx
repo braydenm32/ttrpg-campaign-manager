@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Megaphone, X } from '@phosphor-icons/react'
 import { PUBLIC_APP_URL } from './cloud/client'
 import { Ico } from './icons'
-import { currentPath } from './paths'
 import { readNotice, type SiteNotice } from './readNotice'
 import { inApp } from './saveFile'
 
@@ -29,6 +29,7 @@ const EVERY = 30 * 60_000
 
 export function SiteNoticeBanner() {
   const [notice, setNotice] = useState<SiteNotice>()
+  const { pathname } = useLocation()
   const [closed, setClosed] = useState(closedHere)
   useEffect(() => {
     let live = true
@@ -56,7 +57,7 @@ export function SiteNoticeBanner() {
       document.removeEventListener('visibilitychange', back)
     }
   }, [])
-  if (!notice || notice.text === closed || /^\/(screen|master)\//.test(currentPath())) return null
+  if (!notice || notice.text === closed || /^\/(screen|master)\//.test(pathname)) return null
   return (
     <div className="update-banner site-notice" role="status">
       <span className="site-notice-words">
