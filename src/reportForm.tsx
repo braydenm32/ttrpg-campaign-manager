@@ -75,9 +75,11 @@ export default function ReportForm({ about, onClose }: { about: ReportAbout; onC
           {theirs && about.kind !== 'archivist' && <p>If you’d rather not see this world meanwhile, {world!.shared!.memberOf ? '“Leave this world” is at the foot of Me' : 'you can close it: nothing ties you to it'}.</p>}
           {reason === DANGER && <p><strong>If someone is in danger now, call the police or your emergency number.</strong></p>}
         </div>
-        <button className="primary" autoFocus onClick={onClose}>
-          Done
-        </button>
+        <div className="row end">
+          <button className="primary" autoFocus onClick={onClose}>
+            Done
+          </button>
+        </div>
       </Modal>
     )
 
@@ -93,10 +95,10 @@ export default function ReportForm({ about, onClose }: { about: ReportAbout; onC
           <p className="muted small">
             {mail.cut ? 'Your words are too long for a mail link, so the email has the start of them: copy the whole text and paste it in. ' : ''}If no mail app opens, copy the text and send it to <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>.
           </p>
-          <div className="row wrap">
-            <a className="button primary" href={mail.href}>
-              Open the email
-            </a>
+          <div className="row end wrap">
+            <button type="button" onClick={() => setDone(undefined)}>
+              Change it
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -108,9 +110,9 @@ export default function ReportForm({ about, onClose }: { about: ReportAbout; onC
             >
               {copied ? 'Copied' : 'Copy the text'}
             </button>
-            <button type="button" onClick={() => setDone(undefined)}>
-              Change it
-            </button>
+            <a className="button primary" href={mail.href}>
+              Open the email
+            </a>
           </div>
         </div>
       </Modal>
@@ -211,15 +213,15 @@ export default function ReportForm({ about, onClose }: { about: ReportAbout; onC
             ))}
           </dl>
         </details>
-        <div className="row wrap">
-          <button className="primary" disabled={busy || !words.trim()}>
-            {busy ? 'Sending…' : mailOnly ? 'Write it as an email…' : 'Send the report'}
-          </button>
+        {mailOnly && <p className="muted small">You aren’t signed in, so it opens as an email you can read before you send it.</p>}
+        <div className="row end wrap">
           <button type="button" onClick={onClose}>
             Cancel
           </button>
+          <button className="primary" disabled={busy || !words.trim()}>
+            {busy ? 'Sending…' : mailOnly ? 'Write it as an email…' : 'Send the report'}
+          </button>
         </div>
-        {mailOnly && <p className="muted small">You aren’t signed in, so it opens as an email you can read before you send it.</p>}
       </form>
     </Modal>
   )

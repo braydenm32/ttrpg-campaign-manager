@@ -11,8 +11,9 @@ import { publishable } from './publishGaps'
  * “Also show the 3 pins of pages players can already see” (the owner's 7.2a, JOURNEYS-7): a map revealed
  * on its own leaves every pin on it GM only, the places players already read about too. The review of a
  * map (its own visibility control and “Show this map (live)” on a GM-only map) offers them in one tick,
- * on to start. It never reveals a page, and never offers a pin that would tell players something new by
- * being there: see `offered`.
+ * on to start. A pin with a note goes out note and all, and the note may be a spoiler, so each of those
+ * has a tick of its own, off to start, with its words beside it. It never reveals a page, and never offers
+ * a pin that would tell players something new by being there: see `offered`.
  */
 
 /**
@@ -32,6 +33,9 @@ function offered(p: Pin, map: WorldMap, pages: ReadonlyMap<string, Entity>, all:
   if (p.pieceId && map.drawing?.shapes.some((s) => s.id === p.pieceId && gmOnly(s))) return false
   return !secretNamesInPlain([p.label, stripSecrets(p.note ?? ''), p.category ?? ''].join('\n'), all).length
 }
+
+/** The words of a pin's note as players would read them: nothing when it has none, or only a GM-only passage. */
+const noteOf = (p: Pin) => linkWordsOnly(stripSecrets(p.note ?? '')).trim()
 
 async function pinsOf(mapId: string) {
   const map = await db.maps.get(mapId)
@@ -61,15 +65,18 @@ export async function pinsWithMap(mapId: string, building?: boolean): Promise<Pi
   const pins = await pinsOf(mapId)
   if (!pins.length) return undefined
   const names = new Map((await db.entities.bulkGet(pins.map((p) => p.entityId!))).flatMap((e) => (e ? [[e.id, e.name] as const] : [])))
-  const choice = { on: true }
+  const bare = pins.filter((p) => !noteOf(p))
+  const noted = pins.filter(noteOf)
+  const choice: Choice = { on: bare.length > 0, noted: new Set() }
   return {
     count: pins.length,
-    node: <PinsTick pins={pins} nameOf={(p) => p.label.trim() || names.get(p.entityId!) || 'Pin'} building={building} onChange={(on) => (choice.on = on)} />,
+    node: <PinsTick bare={bare} noted={noted} nameOf={(p) => p.label.trim() || names.get(p.entityId!) || 'Pin'} building={building} choice={choice} />,
     done: async () => {
-      if (!choice.on) return undefined
-      // (looked at again as they are now: a page hidden while the question was open keeps its pin)
-      const asked = new Set(pins.map((p) => p.id))
-      const go = (await pinsOf(mapId)).filter((p) => asked.has(p.id)).map((p) => p.id)
+      // Looked at again as they are now: a page hidden while the question was open keeps its pin, and so
+      // does a pin whose note isn't the one that was read (or that had none).
+      const asked = new Map([...(choice.on ? bare : []), ...noted.filter((p) => choice.noted.has(p.id))].map((p) => [p.id, noteOf(p)]))
+      if (!asked.size) return undefined
+      const go = (await pinsOf(mapId)).filter((p) => asked.get(p.id) === noteOf(p)).map((p) => p.id)
       if (!go.length) return undefined
       await db.pins.where('id').anyOf(go).modify({ visibility: 'players' })
       return {
@@ -80,34 +87,71 @@ export async function pinsWithMap(mapId: string, building?: boolean): Promise<Pi
   }
 }
 
-function PinsTick({ pins, nameOf, building, onChange }: { pins: Pin[]; nameOf: (p: Pin) => string; building?: boolean; onChange: (on: boolean) => void }) {
-  const [on, setOn] = useState(true)
-  const one = pins.length === 1
-  const layers = [...new Set(pins.flatMap((p) => (p.category?.trim() ? [p.category.trim()] : [])))]
-  const noteOf = (p: Pin) => linkWordsOnly(stripSecrets(p.note ?? '')).trim()
+/** What is ticked: the pins with no note in one, each one with a note by itself. */
+interface Choice {
+  on: boolean
+  noted: ReadonlySet<string>
+}
+
+function PinsTick({ bare, noted, nameOf, building, choice }: { bare: Pin[]; noted: Pin[]; nameOf: (p: Pin) => string; building?: boolean; choice: Choice }) {
+  const [on, setOn] = useState(choice.on)
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const one = bare.length === 1
+  const layersOf = (pins: Pin[]) => [...new Set(pins.flatMap((p) => (p.category?.trim() ? [p.category.trim()] : [])))]
+  const layers = layersOf(bare)
+  const reads = building ? 'readers' : 'players'
   return (
     <div className="pins-with-map">
-      <label className="inline-check">
-        <input
-          type="checkbox"
-          checked={on}
-          onChange={(e) => {
-            setOn(e.target.checked)
-            onChange(e.target.checked)
-          }}
-        />{' '}
-        {building ? `Also make public the ${one ? 'pin' : `${pins.length} pins`} of ${one ? 'a page' : 'pages'} readers can already see` : `Also show the ${one ? 'pin' : `${pins.length} pins`} of ${one ? 'a page' : 'pages'} players can already see`}
-      </label>
-      {/* (a pin's note goes out with it, so its words are here to be read first) */}
-      <ul className="small muted">
-        {pins.map((p) => (
-          <li key={p.id}>
-            {nameOf(p)}
-            {noteOf(p) && <>, with its note: “{noteOf(p)}”</>}
-          </li>
-        ))}
-        {layers.length > 0 && <li>{layers.length === 1 ? 'The name of their layer' : 'The names of their layers'}: {layers.map((l) => `“${l}”`).join(', ')}</li>}
-      </ul>
+      {bare.length > 0 && (
+        <>
+          <label className="inline-check">
+            <input
+              type="checkbox"
+              checked={on}
+              onChange={(e) => {
+                setOn(e.target.checked)
+                choice.on = e.target.checked
+              }}
+            />{' '}
+            {building ? `Also make public the ${one ? 'pin' : `${bare.length} pins`} of ${one ? 'a page' : 'pages'} readers can already see` : `Also show the ${one ? 'pin' : `${bare.length} pins`} of ${one ? 'a page' : 'pages'} players can already see`}
+          </label>
+          <ul className="small muted">
+            {bare.map((p) => (
+              <li key={p.id}>{nameOf(p)}</li>
+            ))}
+            {layers.length > 0 && <li>{layers.length === 1 ? 'The name of their layer' : 'The names of their layers'}: {layers.map((l) => `“${l}”`).join(', ')}</li>}
+          </ul>
+        </>
+      )}
+      {/* (a pin's note goes out with it, so its words are here to be read first, and nothing is ticked) */}
+      {noted.length > 0 && (
+        <div role="group" aria-label={noted.length === 1 ? 'A pin with a note' : 'Pins with a note'} className="pins-noted">
+          <p className="small">
+            {noted.length === 1 ? `This pin has a note, which goes out with it. Tick it if ${reads} may read it:` : `These pins have a note each, which goes out with them. Tick the ones ${reads} may read:`}
+          </p>
+          {noted.map((p) => (
+            <label key={p.id} className="inline-check">
+              <input
+                type="checkbox"
+                checked={ticked.has(p.id)}
+                onChange={(e) => {
+                  const next = new Set(ticked)
+                  if (e.target.checked) next.add(p.id)
+                  else next.delete(p.id)
+                  setTicked(next)
+                  choice.noted = next
+                }}
+              />
+              <span>
+                {nameOf(p)}
+                <span className="muted small">
+                  “{noteOf(p)}”{layersOf([p]).map((l) => ` On the layer “${l}”.`)}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

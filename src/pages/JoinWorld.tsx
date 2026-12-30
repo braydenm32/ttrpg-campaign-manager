@@ -121,7 +121,7 @@ export default function JoinWorld() {
         ) : asGM ? (
           <>
             <h2>
-              <Ico as={BookOpen} /> {named ? `You’re invited to co-GM ${named.world}` : 'You’re invited to co-GM a world'} <Help topic="coGM" />
+              <Ico as={BookOpen} /> {named ? `You’re invited to co-GM ${named.world}` : 'You’re invited to co-GM a world'}{'\u00a0'}<Help topic="coGM" />
             </h2>
             {named?.from && <p className="join-from">{named.from} sent you this link.</p>}
             <p className="muted">
@@ -131,7 +131,7 @@ export default function JoinWorld() {
         ) : (
           <>
             <h2>
-              <Ico as={MaskHappy} /> {named ? `You’re invited to ${named.world}` : 'You’re invited to a world'} <Help topic="joining" />
+              <Ico as={MaskHappy} /> {named ? `You’re invited to ${named.world}` : 'You’re invited to a world'}{'\u00a0'}<Help topic="joining" />
             </h2>
             <p className="muted">
               {named?.from ? `${named.from}, your GM, has invited you to play.` : 'Your GM has invited you to play.'} You’ll see everything they’ve revealed, kept up to date as they add to it, and you can

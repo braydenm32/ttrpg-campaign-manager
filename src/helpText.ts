@@ -994,6 +994,12 @@ export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
     'Keeps your AssemblyAI and Anthropic keys in your Warded Atlas account, so any device you sign in on gets them without pasting, and signing out takes them off that device again. No other user can read them, and they never go into worlds, backups or share links. They are stored as plain text in the app’s database, which only the person who runs the app looks after, so set a monthly spending limit in the Anthropic Console. On a shared computer, keys someone else typed in stay theirs: they never go into your account, and come back when you sign out. Untick to take them out of your account.',
   readAloud:
     'Reads recaps and read-aloud text with your device’s own voices, once a campaign is played in this world: free, private, and private passages are never read. Pick a voice and speed here.',
+  shareLink:
+    'A read-only wiki of everything Public in this world, for anyone with the link. No account needed. Private pages, notes and passages are removed before anything is sent.',
+  players:
+    'Bring people in with a link. They sign in, join, and only ever receive what is Public. Someone’s name came out wrong (or as the invite link)? “Rename” by their name fixes it for everyone.',
+  coGM:
+    'A co-GM sees and edits everything in this world, Private things included, from their own account. Only you can invite or remove them, manage links, or delete the cloud copy. Each co-GM link works once, and only until the day shown under it: make a new one for each.',
   oneFile:
     'Saves the world as one web page (a single .html file) that opens in any browser with no account and no internet. It has every page with its links, the lists, the timeline (as a line and as a list), the maps with their pins, your stories and a search box. The public copy leaves out everything the wiki link leaves out: Private pages, notes and passages, and what is under a map’s fog. “Everything” is your own copy with all of it in, each private thing marked, so keep that one to yourself. A map with dated pins has a row to step back through its past, and one with layers has a button for each. The public copy holds nothing dated after today in the world: a pin that isn’t founded yet, or where one will move, stays out. A story is in the public copy once it is Public, with the chapters you marked for readers. To bring a world back into the app, use a backup instead: this file is for reading.',
   importPages:

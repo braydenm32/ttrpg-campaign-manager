@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check } from '@phosphor-icons/react'
+import { Circle, RadioButton } from '@phosphor-icons/react'
 import { canPrint } from './appKind'
 import { useWords } from './building'
 import { useMenu } from './components'
@@ -53,7 +53,8 @@ export function BookMenu({ world, story, chapters, writer, children }: { world: 
   const { onClick } = menu.buttonProps
   const copy = (id: 'mine' | 'players', label: string, note: string) => (
     <button role="menuitemradio" aria-checked={which === id} className={`book-copy${which === id ? ' on' : ''}`} onClick={() => setPicked(id)}>
-      <Ico as={Check} />
+      {/* (an empty circle says there is a choice to make; a filled one, which it is) */}
+      <Ico as={which === id ? RadioButton : Circle} />
       <span>
         {label}
         <span className="muted small">{note}</span>
@@ -76,10 +77,13 @@ export function BookMenu({ world, story, chapters, writer, children }: { world: 
         <span className="menu book-menu" {...menu.menuProps}>
           {asks && (
             <>
-              <span className="small book-menu-ask">Which copy?</span>
-              {copy('mine', 'Your copy', `Every chapter${waiting ? `. ${waiting === 1 ? '1 chapter is' : `${waiting} chapters are`} still ${words.building ? 'private' : 'GM only'}` : ''}.`)}
-              {copy('players', words.building ? 'Readers’ copy' : 'Players’ copy', `Only what ${words.them} can read: ${chaptersWord(openChapters)}.`)}
+              <span className="book-copies" role="group" aria-label="Which copy?">
+                <span className="small book-menu-ask">Which copy?</span>
+                {copy('mine', 'Your copy', `Every chapter${waiting ? `. ${waiting === 1 ? '1 chapter is' : `${waiting} chapters are`} still ${words.building ? 'private' : 'GM only'}` : ''}.`)}
+                {copy('players', words.building ? 'Readers’ copy' : 'Players’ copy', `Only what ${words.them} can read: ${chaptersWord(openChapters)}.`)}
+              </span>
               <hr />
+              {!which && <span className="muted small book-menu-note" id="book-pick-first">Pick a copy first, then the kind of file.</span>}
             </>
           )}
           {writer && !asks && waiting > 0 && (
@@ -87,16 +91,17 @@ export function BookMenu({ world, story, chapters, writer, children }: { world: 
               Every chapter goes in. {words.building ? 'Readers' : 'Players'} can’t read any of this story yet.
             </span>
           )}
-          <button role="menuitem" disabled={!which} onClick={() => void save('docx')}>
+          <button role="menuitem" disabled={!which} aria-describedby={which ? undefined : 'book-pick-first'} onClick={() => void save('docx')}>
             Word (.docx)
           </button>
-          <button role="menuitem" disabled={!which} onClick={() => void save('epub')}>
+          <button role="menuitem" disabled={!which} aria-describedby={which ? undefined : 'book-pick-first'} onClick={() => void save('epub')}>
             Ebook (.epub)
           </button>
           {canPrint() ? (
             <button
               role="menuitem"
               disabled={!which}
+              aria-describedby={which ? undefined : 'book-pick-first'}
               onClick={() => {
                 menu.setOpen(false)
                 navigate(`${worldPath(world.id)}/print/b/${story.id}${which === 'players' ? '?copy=players' : ''}`)

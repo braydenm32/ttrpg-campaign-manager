@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Archive, ArrowCounterClockwise, Trash, Warning } from '@phosphor-icons/react'
 import { Modal } from './components'
 import { Ico } from './icons'
+import { ScrollPart } from './scrollPart'
 
 /**
  * The app's own "are you sure?" for the big deletes, in the same look as the reveal check: what
@@ -92,51 +93,54 @@ function DeleteDialog({ check: c, onDone }: { check: DeleteCheck; onDone: (yes: 
   return (
     <Modal title={c.title} onClose={() => onDone(false)}>
       <form
-        className="review-step delete-check"
+        className="review-step review-asks delete-check"
         onSubmit={(e) => {
           e.preventDefault()
           if (ready) onDone(true)
         }}
       >
-        {[{ title: c.goesTitle ?? 'Deleted', lines: c.goes }, ...(c.alsoGoes ? [c.alsoGoes] : [])].map(
-          (g) =>
-            g.lines.length > 0 && (
-              <div key={g.title}>
-                <h3 className="small">
-                  <Ico as={Trash} /> {g.title}
-                </h3>
-                <ul className="small">
-                  {g.lines.map((x, i) => (
-                    <li key={i}>{x}</li>
-                  ))}
-                </ul>
-              </div>
-            ),
-        )}
-        {!!c.affects?.lines.length && (
-          <>
-            <h3 className="small">
-              <Ico as={Warning} /> {c.affects.title}
-            </h3>
-            <ul className="small">
-              {c.affects.lines.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ul>
-          </>
-        )}
-        {!!c.stays?.length && (
-          <>
-            <h3 className="small">
-              <Ico as={Archive} /> Kept
-            </h3>
-            <ul className="small muted">
-              {c.stays.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ul>
-          </>
-        )}
+        {/* (as a review: the lists scroll, and what can't be undone, the name to type and the buttons stay in view) */}
+        <ScrollPart className="review-scroll">
+          {[{ title: c.goesTitle ?? 'Deleted', lines: c.goes }, ...(c.alsoGoes ? [c.alsoGoes] : [])].map(
+            (g) =>
+              g.lines.length > 0 && (
+                <div key={g.title}>
+                  <h3 className="small">
+                    <Ico as={Trash} /> {g.title}
+                  </h3>
+                  <ul className="small">
+                    {g.lines.map((x, i) => (
+                      <li key={i}>{x}</li>
+                    ))}
+                  </ul>
+                </div>
+              ),
+          )}
+          {!!c.affects?.lines.length && (
+            <>
+              <h3 className="small">
+                <Ico as={Warning} /> {c.affects.title}
+              </h3>
+              <ul className="small">
+                {c.affects.lines.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!!c.stays?.length && (
+            <>
+              <h3 className="small">
+                <Ico as={Archive} /> Kept
+              </h3>
+              <ul className="small muted">
+                {c.stays.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </ScrollPart>
         <p className={c.restorable ? 'delete-check-back small' : 'secret-names small'}>
           <Ico as={c.restorable ? ArrowCounterClockwise : Warning} /> {c.back}
         </p>

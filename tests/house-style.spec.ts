@@ -1,4 +1,5 @@
 import { expect, go, open, test, type Page } from './fixtures'
+import { nameSpots } from '../src/printNameSpots'
 import { TOOLS } from '../src/nav'
 
 /**
@@ -99,6 +100,45 @@ test('on a phone, a long Undo note keeps its button under the words (LOOK-23)', 
   expect(long.under).toBe(true)
   expect(long.wide).toBeGreaterThan(0.85)
   expect((await shape('“Ilse Marrow” deleted.')).under).toBe(false)
+})
+
+test('on an upright tablet a note with two buttons has room for its words (review of build 1, 6)', async ({ page, world }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await open(page, `/w/${world.slug}`)
+  const at = await page.evaluate(() => {
+    const box = document.createElement('div')
+    box.className = 'undo-toast long-action'
+    box.innerHTML = '<span>“The Ashenreach” is on the players’ screens. It stays live: fog you clear or put back shows there at once.</span><button class="undo-button">Copy a link</button><button class="undo-button">Undo</button><button class="ghost undo-close">✕</button>'
+    document.querySelector('.app-shell')!.append(box)
+    const [b, s] = [box.getBoundingClientRect(), box.children[0].getBoundingClientRect()]
+    box.remove()
+    return { words: s.width, tall: b.height, in: b.left >= 0 && b.right <= innerWidth }
+  })
+  expect(at.in).toBe(true)
+  expect(at.words).toBeGreaterThan(240)
+  expect(at.tall).toBeLessThan(110)
+})
+
+test('no name on a printed map stands on another, and each keeps by its pin or has a line to it', async ({ page, world }) => {
+  // The sum: five pins in a heap, one of them in the corner of the paper.
+  const heap = ['Ninefingers Forge', 'Quist & Daughter, Surveyors', 'The Turncoat', 'The Baker’s Wife', 'The Salt Lake'].map((name, i) => ({ id: `n${i}`, name, x: 400 + i * 20, y: 300 + (i % 2) * 6, point: true }))
+  const spots = nameSpots([...heap, { id: 'corner', name: 'The Far Corner', x: 6, y: 4, point: true }], 13, { width: 900, height: 600 })
+  expect(spots.get('corner')!.y).toBeGreaterThan(4)
+  for (const a of heap) for (const b of heap) if (a.id < b.id) {
+    const [p, q] = [spots.get(a.id)!, spots.get(b.id)!]
+    expect(Math.abs(p.y - q.y) >= 13 || Math.abs(p.x - q.x) >= ((a.name.length + b.name.length) * 13 * 0.5) / 2, `${a.name} / ${b.name}`).toBe(true)
+  }
+  // On paper: Cinderford, whose Ford Street was a heap of names.
+  await open(page, `/w/${world.id}/print/m/${world.map('Cinderford').id}`)
+  const names = page.locator('.print-map-names text')
+  await expect(names.first()).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const over = await names.evaluateAll((all) => {
+    const boxes = all.map((t) => ({ t: t.textContent!, r: t.getBoundingClientRect() }))
+    // (a line's box is taller than its letters: a third of a line may touch)
+    return boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > a.r.height / 3).map((b) => `${a.t} / ${b.t}`))
+  })
+  expect(over).toEqual([])
 })
 
 test('a printed page is in the book’s letters; a wide map prints on its side, whole on one sheet (PAINT-9, MAPSBUILD-14)', async ({ page, world }) => {

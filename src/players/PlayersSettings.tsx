@@ -87,8 +87,9 @@ export function PlayersSettings({ world }: { world: World }) {
         <Ico as={MaskHappy} /> Players <Help topic="players" />
       </h3>
       <p className="muted">
-        Send your players an invite link. They sign in, join, and see everything you’ve revealed (never anything GM only), kept up
-        to date as you sync. Each player can claim their player character and keep their own notes on it.
+        {building
+          ? 'For people who will play in this world one day, or who you want to have an account in it. Send them an invite link: they sign in, join, and see everything Public (never anything Private), kept up to date as you sync. Each can claim a player character once there is one.'
+          : 'Send your players an invite link. They sign in, join, and see everything you’ve revealed (never anything GM only), kept up to date as you sync. Each player can claim their player character and keep their own notes on it.'}
       </p>
       {token ? (
         <>
@@ -139,7 +140,7 @@ export function PlayersSettings({ world }: { world: World }) {
 
       {hiddenPcs.length > 0 && (
         <p className="notice small">
-          Players can only claim characters they can see. Still GM only:{' '}
+          Players can only claim characters they can see. Still {building ? 'Private' : 'GM only'}:{' '}
           {hiddenPcs.map((e, i) => (
             <span key={e.id}>
               {i > 0 && ', '}
@@ -222,6 +223,7 @@ const linkDay = (at: number) =>
 
 /** World settings: invite a co-GM, who gets the whole world (secrets included) on their own account. */
 export function CoGmSettings({ world }: { world: World }) {
+  const building = useBuilding(world)
   const [token, setToken] = useState<string | null>(null)
   /** The last moment the link works, where the server keeps one, and whether that is past. */
   const [until, setUntil] = useState<number>()
@@ -268,7 +270,7 @@ export function CoGmSettings({ world }: { world: World }) {
         <Ico as={BookOpen} /> Co-GMs <Help topic="coGM" />
       </h3>
       <p className="muted">
-        A co-GM sees and edits everything, secrets included. Only send this link to someone you’d trust with your GM notes. Each co-GM link works once: when someone joins with it, it’s turned off, so make a new one for the next co-GM.
+        A co-GM sees and edits everything, secrets included. Only send this link to someone you’d trust with your {building ? 'Private' : 'GM'} notes. Each co-GM link works once: when someone joins with it, it’s turned off, so make a new one for the next co-GM.
       </p>
       {token && ranOut ? (
         <>

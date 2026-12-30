@@ -1062,7 +1062,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
         const had = typeof opened.revealAt === 'number' || !!storedDay
         const answer = await askReview({
           title: `Reveal “${d.name.trim() || 'Untitled'}” to players on ${when}?`,
-          note: added.length ? `This page already reveals itself then. Since that was set, you have written ${added.length === 1 ? 'something' : 'things'} in it that may be meant for you alone (below). ${how}` : how,
+          note: added.length ? `This page already reveals itself then. Since that was set, you have written ${added.length === 1 ? 'something' : 'things'} in it that may be meant for you alone (above). ${how}` : how,
           see,
           kept: stays,
           warn,

@@ -4,6 +4,7 @@ import { db, isStoryPage, type Entity } from './db'
 import { linkWordsOnly } from './links'
 import { Markdown, stripSecrets } from './Markdown'
 import { withoutEmptyHeadings } from './emptyHeadings'
+import { ScrollPart } from './scrollPart'
 
 /**
  * The actual words that go out with a reveal (the owner's answer to digest 1's question 4, part 1,
@@ -53,11 +54,11 @@ function Opens({ line, goes, open: first }: { line: ReactNode; goes: Goes[]; ope
   return (
     <details className="goes" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{line}</summary>
-      {/* (tabIndex: a long text scrolls inside its box, with the keyboard too) */}
+      {/* (a long text scrolls inside its box, and says how much there is of it) */}
       {open && (
-        <div className="goes-words" tabIndex={0} role="group" aria-label="The words that go out">
+        <ScrollPart className="goes-words" label="The words that go out" words>
           <Words goes={said} />
-        </div>
+        </ScrollPart>
       )}
     </details>
   )
@@ -93,8 +94,14 @@ export const textOf = (e: Pick<Entity, 'worldId' | 'type' | 'customType'>, body:
  */
 const MISPLACED = /:{3,}[ \t]*(?:gm|for(?!m))|::[ \t]*gm/i
 
-/** "[!secret]" (Obsidian's box), "GM:", "**GM only:**", "DM notes:" anywhere in capitals, or at the start of a line in any. */
-const MARKS = [MISPLACED, /\[!(?:secret|gm|spoiler)\b/i, /(?<![\p{L}\p{N}])(?:GM|DM)(?:[ -](?:only|notes?))?[*_]*[ \t]*[:：]/u, /^[^\p{L}\p{N}]*(?:gm|dm)(?:[ -](?:only|notes?))?[*_]*[ \t]*[:：]/iu]
+/**
+ * "[!secret]" (Obsidian's box), or "GM:", "**GM only:**", "DM notes:" where a line, a sentence or a bracket
+ * starts, or after a dash or a comma. In capitals only, unless the line itself starts with it. Not in the
+ * middle of a sentence: "a box headed **Warded · GM only**: players never see it" talks about GM notes.
+ */
+const MARKS = [MISPLACED, /\[!(?:secret|gm|spoiler)\b/i, /(?:^|[.!?…,;:)(\["“|/]|[-–—](?=\s))[^\p{L}\p{N}·]*(?<![\p{L}\p{N}])(?:GM|DM)(?:[ -](?:only|notes?))?[*_]*[ \t]*[:：]/u, /^[^\p{L}\p{N}]*(?:gm|dm)(?:[ -](?:only|notes?))?[*_]*[ \t]*[:：]/iu]
+/** A line as plain words, to quote: without the marks of a quote, a list, a heading, bold or a box. */
+const plainWords = (line: string) => line.replace(/^[\s>#|]*(?:[-*+]\s+|\d+[.)]\s+)?/, '').replace(/\[!(\w+)\][+-]?/g, '$1:').replace(/[*_`~]{1,3}(?=\S)|(?<=\S)[*_`~]{1,3}/g, '').trim()
 
 /**
  * The lines in these texts marked as secret by hand, in a way that hides nothing in this app (the owner's
@@ -113,7 +120,10 @@ export function handMarked(texts: (string | undefined)[]) {
 /** What to say about such lines, before the page goes out. */
 export function markedWords(lines: string[], building: boolean) {
   if (!lines.length) return ''
-  const short = (l: string) => `“${l.length > 90 ? `${l.slice(0, 89).trimEnd()}…` : l}”`
+  const short = (line: string) => {
+    const l = plainWords(line)
+    return `“${l.length > 90 ? `${l.slice(0, 89).trimEnd()}…` : l}”`
+  }
   const shown = lines.slice(0, 3).map(short).join(', ')
   const more = lines.length > 3 ? ` and ${lines.length - 3} more` : ''
   return `${lines.length === 1 ? 'A line is' : `${lines.length} lines are`} marked as secret by hand, which hides nothing here, so ${building ? 'readers' : 'players'} will read ${lines.length === 1 ? 'it' : 'them'}: ${shown}${more}. To keep ${lines.length === 1 ? 'it' : 'them'} yours, make ${lines.length === 1 ? 'it' : 'them'} a ${building ? 'private' : 'GM-only'} passage first.${lines.some((l) => MISPLACED.test(l)) ? ' “:::gm” and “:::for” work only at the start of a line of their own.' : ''}`

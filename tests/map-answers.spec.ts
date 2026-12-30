@@ -208,6 +208,9 @@ test('7.2a: revealing a map offers the pins of pages players can read, never one
         { id: 'ma-p-secret', entityId: 'ma-secret', position: pt([500, 200]), visibility: 'gm' },
         { id: 'ma-p-names', entityId: 'ma-mill', position: pt([800, 200]), visibility: 'gm', note: `${SECRET} sleeps in the loft.` },
         { id: 'ma-p-some', entityId: 'ma-mill', position: pt([900, 200]), visibility: 'gm', revealedTo: ['u-sam'] },
+        // (its note goes out with it and may be a spoiler, so it has a tick of its own, off to start)
+        { id: 'ma-p-noted', label: 'The mill race', entityId: 'ma-mill', position: pt([700, 300]), visibility: 'gm', note: 'The sluice is SPOILERJAMMED on purpose.' },
+        { id: 'ma-p-gmnote', label: 'The mill yard', entityId: 'ma-mill', position: pt([650, 400]), visibility: 'gm', note: ':::gm\nHIDDENYARD\n:::' },
         { id: 'ma-p-bare', label: 'X', position: pt([1000, 200]), visibility: 'gm' },
       ],
     },
@@ -215,12 +218,16 @@ test('7.2a: revealing a map offers the pins of pages players can read, never one
       const seen = async () => (await readAll<Pin>(page, 'pins')).filter((p) => p.visibility === 'players').map((p) => p.id).sort()
       await page.locator('.map-toolbar .vis-control').click()
       const ask = page.getByRole('dialog')
-      const tick = ask.getByRole('checkbox', { name: 'Also show the pin of a page players can already see' })
+      const tick = ask.getByRole('checkbox', { name: 'Also show the 2 pins of pages players can already see' })
+      const noted = ask.getByRole('checkbox', { name: /The mill race/ })
       await expect(tick).toBeChecked()
-      await expect(ask.locator('.pins-with-map li')).toHaveText(['The Lantern Inn'])
+      await expect(ask.locator('.pins-with-map li')).toHaveText(['The mill yard', 'The Lantern Inn'])
+      await expect(noted).not.toBeChecked()
+      await expect(ask.locator('.pins-noted')).toContainText('“The sluice is SPOILERJAMMED on purpose.”')
+      await expect(ask).not.toContainText('HIDDENYARD')
       await ask.getByRole('button', { name: /Reveal/ }).click()
       await expect.poll(async () => (await getRecord(page, 'maps', mapId))!.visibility).toBe('players')
-      await expect.poll(seen).toEqual(['ma-p-inn'])
+      await expect.poll(seen).toEqual(['ma-p-gmnote', 'ma-p-inn'])
       await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
       await expect.poll(seen).toEqual([])
       expect((await getRecord(page, 'maps', mapId))!.visibility).toBe('gm')
@@ -230,6 +237,16 @@ test('7.2a: revealing a map offers the pins of pages players can read, never one
       await ask.getByRole('button', { name: /Reveal/ }).click()
       await expect.poll(async () => (await getRecord(page, 'maps', mapId))!.visibility).toBe('players')
       expect(await seen()).toEqual([])
+      // Ticked by itself, only the pin with the note goes, note and all.
+      await patchRecord(page, 'maps', mapId, { visibility: 'gm' })
+      await open(page, `${w}/maps/${mapId}`)
+      await page.locator('.map-toolbar .vis-control').click()
+      await tick.uncheck()
+      await noted.check()
+      await ask.getByRole('button', { name: /Reveal/ }).click()
+      await expect.poll(seen).toEqual(['ma-p-noted'])
+      await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+      await expect.poll(seen).toEqual([])
       // “Show this map (live)” on a GM-only map asks the same; what then goes to players' screens never has the planted name.
       await patchRecord(page, 'maps', mapId, { visibility: 'gm' })
       await open(page, `${w}/maps/${mapId}`)
@@ -237,9 +254,9 @@ test('7.2a: revealing a map offers the pins of pages players can read, never one
       await expect(tick).toBeChecked()
       await ask.getByRole('button', { name: 'Reveal the map and show it' }).click()
       const pins = () => gm.sent.filter((x) => x.event === 'map' && Array.isArray(x.payload.pins)).at(-1)?.payload.pins as { label: string }[] | undefined
-      await expect.poll(() => pins()?.map((p) => p.label), { timeout: 20_000 }).toEqual(['The Lantern Inn'])
-      await expect.poll(seen).toEqual(['ma-p-inn'])
-      expect(JSON.stringify(gm.sent)).not.toContain(SECRET)
+      await expect.poll(() => pins()?.map((p) => p.label).sort(), { timeout: 20_000 }).toEqual(['The Lantern Inn', 'The mill yard'])
+      await expect.poll(seen).toEqual(['ma-p-gmnote', 'ma-p-inn'])
+      expect(JSON.stringify(gm.sent)).not.toMatch(new RegExp(`${SECRET}|SPOILERJAMMED|HIDDENYARD`))
     },
   )
 })

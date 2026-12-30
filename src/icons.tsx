@@ -13,12 +13,14 @@ import {
   Key,
   Lamp,
   LinkSimple,
+  PawPrint,
   Question,
   Scroll,
   Skull,
   Shield,
   Sparkle,
   User,
+  UsersThree,
 } from '@phosphor-icons/react'
 import type { CustomType, EntityType, LifeStatus } from './db'
 
@@ -41,8 +43,16 @@ export const TYPE_ICONS: Record<EntityType, PhosphorIcon> = {
   custom: File,
 }
 
-/** The icon for a page type: a line icon for built-in types, the GM's own emoji for custom ones. */
+/** The app's own ready-made kinds (src/beasts.ts, src/families.ts) come with an emoji nobody chose: drawn as a line icon, unless the GM has typed another. */
+const READY_ICONS: { one: string; emoji: string; icon: PhosphorIcon }[] = [
+  { one: 'Beast', emoji: '🐾', icon: PawPrint },
+  { one: 'Family', emoji: '🛡️', icon: UsersThree },
+]
+
+/** The icon for a page type: a line icon for built-in types and the ready-made kinds, the GM's own emoji for custom ones. */
 export function TypeIcon({ type, custom, size = '1.1em' }: { type: EntityType; custom?: CustomType; size?: number | string }) {
+  const ready = type === 'custom' && READY_ICONS.find((r) => r.one === custom?.one && r.emoji === custom.icon)
+  if (ready) return <Ico as={ready.icon} size={size} />
   if (type === 'custom' && custom?.icon) return <span className="emoji-icon" aria-hidden="true">{custom.icon}</span>
   // A kind of page this version doesn't know (one from a newer version, or an old copy) still gets an icon.
   const I = TYPE_ICONS[type] ?? File

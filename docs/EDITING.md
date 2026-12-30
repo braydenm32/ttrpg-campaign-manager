@@ -587,6 +587,7 @@ The chapter's text.
 
 - A story and each chapter are yours alone until they say `players: true`, like any page. Readers see a chapter only when the story says it too.
 - `session: 1` on a chapter says which session it draws on. Only the writer sees that.
+- A `[[link]]` doesn't reach a story or a chapter: write its name in bold and say it is in Stories. The check warns you of one.
 
 **A beast** (`type: beast`) and **a family** (`type: family`) are the two ready-made kinds a world can add with one button. When a world has a page of one of them, the app adds the kind, its sheet and its template by itself. Their details are written under `fields:` as always (a beast's are `Kind`, `Found in`, `Stands for`, `Weakness`, `Good for`; a family's are `Seat`, `Head of the family`, `Words`, `Founded`, `Sworn to`, `Standing`), and a `sheets:` block in `world.md` can have a `beast:` or `family:` sheet of your own instead.
 

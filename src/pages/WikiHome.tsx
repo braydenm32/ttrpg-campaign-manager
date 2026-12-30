@@ -99,7 +99,7 @@ export default function WikiHome({ world }: { world: World }) {
             ))}
             {custom.map(([c, n]) => (
               <Link key={c.id} className="wiki-card" to={`${typePath(worldId, 'custom', c.id)}`}>
-                <span className="wiki-card-icon">{c.icon}</span>
+                <span className="wiki-card-icon"><TypeIcon type="custom" custom={c} /></span>
                 <strong>{c.many}</strong>
                 <span className="muted small">{n}</span>
               </Link>

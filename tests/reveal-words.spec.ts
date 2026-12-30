@@ -3,7 +3,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { withoutEmptyHeadings } from '../src/emptyHeadings'
 import { countedDice, parseCall, readCallDice } from '../src/rollCall'
-import { handMarked } from '../src/revealWords'
+import { handMarked, markedWords } from '../src/revealWords'
 import { startPage } from '../src/startHere'
 
 /**
@@ -53,6 +53,12 @@ test('lines marked as secret by hand are found, and ordinary words are not', () 
   for (const line of [`Pours ale :::gm ${MARK}:::`, `Pours ale. ::: GM ${MARK} :::`, `He nods :::for Wren: ${MARK}:::`, `- :::gm ${MARK}`, `::gm ${MARK}`, `:::gmonly ${MARK}`]) expect(handMarked([line]), line).toEqual([line])
   expect(handMarked([`:::gm ${MARK}:::`, `:::for Wren\n${MARK}\n:::`, 'Ratio 2::1, format ::: done, C::format.'])).toEqual([])
   expect(handMarked(['The gm rolled well. The OGM: a clerk. Ask the DM about it.'])).toEqual([])
+  // Where a sentence starts, a bracket or a dash, in the middle of a line too.
+  for (const line of [`He sells eels. GM: ${MARK}`, `He sells eels - DM only: ${MARK}`, `- **GM only**: ${MARK}`, `| Trade | GM: ${MARK} |`, `“Eels!” GM: ${MARK}`]) expect(handMarked([line]), line).toHaveLength(1)
+  // A guide that talks about GM notes marks nothing (the example's own Start Here once set the warning off).
+  expect(handMarked(['Some passages sit in a box headed **Warded · GM only**: players never see them.', 'His mimicry is a gift to the GM: he can repeat any voice.'])).toEqual([])
+  // Quoted as plain words.
+  expect(markedWords(handMarked([`> - **GM:** the *ferryman* is [[Hob|her brother]]`]), false)).toContain('“GM: the ferryman is her brother”')
 })
 
 test('the number to beat comes out of the dice, so players are only told it when the GM says so (N3)', () => {
@@ -128,6 +134,76 @@ test('a “:::gm” typed in the middle of a line is quoted in the review, which
     await expect(warn).toContainText('only at the start of a line')
   } finally {
     await clear(page, 'rw-mid')
+  }
+})
+
+const inView = (page: Page, el: ReturnType<Page['locator']>) => el.evaluate((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth })
+
+test('six long pages on a small laptop and a phone: the warnings are on the screen first, the buttons always in view, and cut words say how many there are', async ({ page, world }) => {
+  await page.goto('/')
+  const body = `She keeps [[${SECRET}]] in the loft.\n\nGM: ${MARK}\n\n${Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a long account of the weir and its keepers.`).join('\n\n')}`
+  const ids = [1, 2, 3, 4, 5, 6].map((n) => `rw-long-${n}`)
+  await plant(page, [row(world.id, 'rw-secret', { name: SECRET }), ...ids.map((id, i) => row(world.id, id, { name: `Aaa ${i + 1} the Keeper of the Very Long Northern Weir`, summary: 'Keeps the weir.', body, fields: [{ key: 'Trade', value: 'Eels' }] }))])
+  // (the world shared, so its settings have “What players will see”: the table's own reveal asks through the same box)
+  try {
+    for (const size of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size)
+      await open(page, `/w/${world.slug}/npcs?view=table&q=Aaa`)
+      await page.getByPlaceholder(/^Filter/).first().fill('Aaa ')
+      for (let i = 1; i <= 6; i++) await page.getByRole('checkbox', { name: new RegExp(`Aaa ${i} the`) }).check()
+      await page.getByRole('button', { name: /^Reveal/ }).first().click()
+      const review = page.getByRole('dialog')
+      const warn = review.locator('.secret-names')
+      const reveal = review.getByRole('button', { name: /^Reveal/ }).last()
+      await expect(warn).toContainText(SECRET)
+      await expect(warn).toContainText(MARK)
+      expect(await inView(page, warn), 'the warning').toBe(true)
+      expect(await inView(page, reveal), 'the button').toBe(true)
+      // The words come after it, scroll between the title and the buttons, and say when there are more.
+      await review.locator('summary').first().click()
+      await expect(review.locator('.goes-count').first()).toHaveText(/^\d{3} words in all\. Scroll to read them\.$/)
+      await expect(review.locator('.goes-words').first()).toHaveClass(/more-below/)
+      await review.locator('.goes-words').first().evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      await expect(review.locator('.goes-words').first()).not.toHaveClass(/more-below/)
+      await review.locator('.review-scroll').evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      expect(await inView(page, reveal), 'the button, once scrolled').toBe(true)
+      expect(await review.evaluate((el) => el.scrollHeight - el.clientHeight), 'the box itself never scrolls').toBeLessThanOrEqual(1)
+      await review.getByRole('button', { name: 'Cancel' }).click()
+    }
+  } finally {
+    await clear(page, 'rw-secret', ...ids)
+  }
+})
+
+test('a warning too long for the window holds the reveal back until its end has been on the screen; a short text has no count', async ({ page, world }) => {
+  await page.goto('/')
+  const hidden = Array.from({ length: 60 }, (_, i) => `${SECRET} the ${i + 1}th of her name`)
+  await plant(page, [...hidden.map((name, i) => row(world.id, `rw-hid-${i}`, { name })), row(world.id, 'rw-names', { name: 'The Roll of Names', body: hidden.map((n) => `[[${n}]]`).join(', ') }), row(world.id, 'rw-short', { name: 'A short page', body: 'One line.' })])
+  try {
+    await page.setViewportSize({ width: 740, height: 360 })
+    await open(page, `/w/${world.slug}/p/rw-names`)
+    await page.locator('.vis-control').first().click()
+    const review = page.getByRole('dialog')
+    const reveal = review.getByRole('button', { name: 'Reveal to players' })
+    await expect(review.locator('.review-hold')).toBeVisible()
+    await expect(reveal).toHaveAttribute('aria-disabled', 'true')
+    await reveal.click({ force: true })
+    await page.keyboard.press('Enter')
+    await expect(review).toBeVisible()
+    expect((await getRecord(page, 'entities', 'rw-names'))!.visibility).toBe('gm')
+    // The arrow keys read on, and the button wakes at the warning's end.
+    await review.locator('.review-scroll').focus()
+    await expect.poll(async () => (await page.keyboard.press('PageDown'), reveal.getAttribute('aria-disabled')), { timeout: 15_000 }).toBeNull()
+    await expect(review.locator('.review-hold')).toHaveCount(0)
+    await reveal.click()
+    await expect.poll(async () => (await getRecord(page, 'entities', 'rw-names'))!.visibility).toBe('players')
+    await open(page, `/w/${world.slug}/p/rw-short`)
+    await page.locator('.vis-control').first().click()
+    await expect(review.locator('.goes-words').first()).toContainText('One line.')
+    await expect(review.locator('.goes-count')).toHaveCount(0)
+    await expect(review.locator('.more-below .goes-words, .goes-words.more-below')).toHaveCount(0)
+  } finally {
+    await clear(page, 'rw-names', 'rw-short', ...hidden.map((_, i) => `rw-hid-${i}`))
   }
 })
 

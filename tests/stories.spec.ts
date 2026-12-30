@@ -553,7 +553,11 @@ test('Export asks which copy: the players’ copy holds only the chapters they c
   await expect(menu).toContainText('Pictures inside chapters go in the PDF only.')
   // Nothing is picked for you, so nothing can be saved by a slip.
   await expect(menu.getByRole('menuitem', { name: /^Word/ })).toBeDisabled()
+  // The two copies show the circles of a choice, and the greyed files say why.
+  await expect(menu.locator('.book-copy > svg:visible')).toHaveCount(2)
+  await expect(menu.getByRole('menuitem', { name: /^Word/ })).toHaveAccessibleDescription('Pick a copy first, then the kind of file.')
   await menu.getByRole('menuitemradio', { name: /^Players’ copy/ }).click()
+  await expect(menu).not.toContainText('Pick a copy first')
   for (const kind of [/^Word/, /^Ebook/]) {
     const file = await words(kind)
     expect(file).toContain('The pay wagon was a day late')

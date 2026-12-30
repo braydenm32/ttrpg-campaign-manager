@@ -1034,8 +1034,9 @@ button.social.facebook .social-icon { background: #1877f2; }
 .book-menu button:disabled { opacity: .5; }
 .book-menu-ask, .book-menu-note { padding: .35em .6em; }
 .book-menu .book-copy { display: flex; align-items: flex-start; gap: .5em; white-space: normal; }
-.book-copy > svg { flex: none; margin-top: .2em; visibility: hidden; }
-.book-copy.on > svg { visibility: visible; color: var(--accent); }
+.book-copies { display: flex; flex-direction: column; }
+.book-copy > svg { flex: none; margin-top: .2em; color: var(--muted); }
+.book-copy.on > svg { color: var(--accent-text); }
 .book-copy.on { background: var(--panel-2); }
 .book-copy > span, .book-copy > span > span { display: block; }
 
@@ -1062,7 +1063,21 @@ button.social.facebook .social-icon { background: #1877f2; }
 .custom-types { list-style: none; padding: 0; display: flex; flex-direction: column; gap: .4em; }
 .icon-input, .row > input.icon-input { width: 3.2em; flex: none; text-align: center; }
 
+/* What players will see (src/playersWillSee.tsx), in the invite box: a part of its own, with each kind's ticks under its name. */
+.row + .players-will-see, .primary + .players-will-see { margin-top: 1.6em; }
+.players-will-see + .player-list { margin-top: 1.2em; }
+#settings-sync .row:not(.wrap) + .row.wrap { margin-top: .5em; }
+.players-will-see-pick { display: flex; flex-direction: column; align-items: flex-start; gap: .7em; }
+.players-will-see-pick > p { margin: .4em 0 0; }
+.players-will-see-pick fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.players-will-see-pick legend { padding: 0; }
+.players-will-see-pick .inline-check { white-space: normal; margin-right: .9em; }
+.players-will-see-pick .inline-check input { flex: none; }
+
 /* Session scheduling */
+/* One day by itself: the date box is wide enough to read the day and the hour, and has a line of its own on a phone. */
+.one-date > input[type='datetime-local'] { flex: 1 0 14.5rem; }
+.one-date > input:not([type='datetime-local']) { flex: 2 1 9rem; }
 .scheduler { margin: 1em 0; }
 .scheduler > .section-header h2 { margin-top: 0; }
 /* The session date planner: Best dates, then a row a date and a column a person. */
@@ -1211,7 +1226,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
   .print-page { padding: 0; max-width: none; }
   a { color: inherit; text-decoration: none; }
   /* A heading stays with what follows it, and a long section goes on over the page instead of leaving a blank (PAINT-9). */
-  h1, h2, h3, h4, h5, h6, .section-header { break-after: avoid; break-inside: avoid; }
+  h1, h2, h3, h4, h5, h6, .section-header, .secret::before { break-after: avoid; break-inside: avoid; }
   p, li { orphans: 3; widows: 3; }
 }
 .check-item input[type='checkbox'] { width: auto; flex: none; }
@@ -2116,8 +2131,9 @@ a.more-item:hover { border-color: var(--accent); }
  * Undo notes and "Saved" (src/undo.tsx): a small note along the bottom with Undo, instead of asking
  * "are you sure?" before a quick remove; and a muted "Saved" by titles and boxes that autosave.
  */
-.undo-toast { position: fixed; z-index: 2400; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow); font-weight: 500; }
+.undo-toast { position: fixed; z-index: 2400; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; width: max-content; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow); font-weight: 500; }
 .undo-toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* (max-content above: starting from the middle, it was only ever half the window wide, two words a line on an upright tablet) */
 /* A failed save: in a warning colour, above the ordinary note, until it is closed. */
 .save-warning { position: fixed; z-index: 2401; left: 50%; bottom: 5.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: var(--danger-solid); color: var(--danger-solid-ink); box-shadow: var(--shadow); font-weight: 500; }
 .save-warning > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -2477,6 +2493,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .next-up h2 { margin-top: 0; }
 .next-up .next-title { font-family: var(--font-display); font-size: calc(1.25rem * var(--heading-scale)); }
 .campaign-settings { margin: 1.5em 0 1em; }
+/* (each box with its “?”: on a phone each pair takes a line of its own, so the game's name can be read) */
+.campaign-facts > .row:has(> select) { flex: 1 1 14rem; min-width: 0; }
 .campaign-settings > summary { margin: 0; font-weight: 600; }
 .campaign-settings[open] > summary { margin-bottom: .6em; }
 .campaign-settings > * + *:not(summary) { margin-top: .7em; }
@@ -2527,16 +2545,39 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .review-step h3 { display: flex; align-items: center; gap: .35em; margin: .8em 0 .2em; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .review-step ul { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: .2em; }
 .pins-with-map { margin-top: .8em; }
-.pins-with-map > label.inline-check { display: flex; align-items: flex-start; gap: .5em; margin: 0; white-space: normal; min-width: 0; }
-.pins-with-map > label.inline-check > input { flex: none; margin-top: .3em; }
-.pins-with-map ul { margin-top: .3em; max-height: 11em; overflow-y: auto; }
+.pins-with-map label.inline-check { display: flex; align-items: flex-start; gap: .5em; margin: 0; white-space: normal; min-width: 0; }
+.pins-with-map label.inline-check > input { flex: none; margin-top: .3em; }
+.pins-with-map ul { margin-top: .3em; }
+.pins-with-map > * + .pins-noted { margin-top: .9em; }
+.pins-noted { display: flex; flex-direction: column; gap: .5em; }
+.pins-noted > p { margin: 0; }
+.pins-noted label.inline-check > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pins-noted label.inline-check > span > span { display: block; white-space: pre-line; }
 .review-step-buttons { margin-top: 1.2em; }
+/* A question asked first (src/review.tsx): its words scroll between the title and the buttons, which are always in view.
+   In a window too short for that (a phone on its side with big letters, a page blown up), the whole box scrolls. */
+.modal:has(> .review-asks) { display: flex; flex-direction: column; }
+.modal:has(> .review-wide) { width: min(600px, 100%); }
+.modal:has(> .review-asks) > header { flex: none; margin-bottom: .5em; }
+.review-asks { display: contents; }
+.review-asks > :not(.review-scroll) { flex: none; }
+.review-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 300px), (max-height: 520px) and (max-width: 480px) { .review-scroll { flex: none; overflow: visible; } }
+@media (max-height: 520px) { .delete-check .review-scroll { flex: none; overflow: visible; } }
+.review-scroll :is(p, h3):first-child { margin-top: 0; }
+.review-asks > :is(.review-step-buttons, form) { margin-top: 0; padding-top: 1em; }
+.review-asks .review-step-buttons { margin-top: 0; }
+.review-step-buttons > [aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+.review-hold { margin: .8em 0 0; text-align: right; }
+/* More under the edge: the foot of what scrolls fades out. */
+.more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.4em), transparent); }
 /* (one warning, one paragraph) */
 .review-step .secret-names { white-space: pre-line; }
 /* The actual words behind a line of “Players will see” (src/revealWords.tsx): a long text scrolls in its own box. */
 .goes > summary { cursor: pointer; }
 @media (pointer: coarse) { .goes > summary { padding: 1em 0; } }
 .goes-words { max-height: 30vh; overflow: auto; margin: .3em 0 .5em; padding: .5em .8em; border-left: 3px solid var(--border); background: var(--bg); border-radius: 4px; overflow-wrap: anywhere; }
+.goes-count { margin: 0 0 .6em; }
 .goes-words p { margin: .25em 0; white-space: pre-line; }
 .goes-words .markdown p { white-space: normal; }
 .goes-words :is(h1, h2, h3, h4) { margin: .6em 0 .2em; font-size: 1rem; letter-spacing: normal; text-transform: none; color: var(--text); }
@@ -3591,7 +3632,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
   .hap-kinds { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; }
   .hap-kinds button { min-height: 44px; justify-content: center; }
   .hap-choose button { flex: 1; min-height: 44px; justify-content: center; }
-  .hap-go button { flex: 1; min-height: 44px; }
+  .hap-go button { flex: 1; min-height: 44px; justify-content: center; }
   .quick-note .hap-from-note { position: absolute; z-index: 30; box-shadow: 0 6px 20px color-mix(in srgb, var(--cast) 35%, transparent); white-space: normal; top: auto; bottom: calc(100% + 8px); left: .5em; right: .5em; justify-content: center; }
   .quick-note .hap-from-note button { min-height: 44px; }
 }
