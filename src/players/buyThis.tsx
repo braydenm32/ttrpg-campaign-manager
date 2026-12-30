@@ -6,15 +6,21 @@ import { gmIdOf, sendSignal } from '../cloud/table'
 import { db, type Entity, type World } from '../db'
 import { errorText } from '../errorWords'
 import { Ico } from '../icons'
-import { coinKey, purseWords, readPrice, tidyPurse } from '../purse'
+import { coinKey, moneyWords, purseWords, readPrices, tidyPurse, type Money } from '../purse'
 import { priceOf } from '../shopStock'
 import { toast } from '../undo'
+
+/** A price so many times over, to two places. */
+const times = (p: Money, n: number): Money => ({ amount: Math.round(p.amount * n * 100) / 100, coin: p.coin })
+/** What the server says one cost, coin by coin, with what each line has left. (A server from before 30 December 2026 names one coin.) */
+const paidFor = (b: Bought) => b.paid ?? [{ amount: b.amount, coin: b.coin, left: b.left }]
 
 /**
  * Buy, in a shop the GM opened for buying: asks once ("Buy for 2 gp?", or with a stack how many),
  * then the server takes the price from the party's purse and puts the item in the party's stash, and
  * the GM gets a word of it. The server's `buy_item` buys one: several is that call made once for each,
- * stopping at the first refusal and saying how many were bought (PLAYERS-4, the owner's 18c).
+ * stopping at the first refusal and saying how many were bought (PLAYERS-4, the owner's 18c). A price of
+ * two coins ("1 gp 5 sp") is paid in both, and one that can't be read for sure has no Buy at all.
  */
 export function BuyThis({ world, item }: { world: World; item: Entity }) {
   const { who } = useMe(world)
@@ -23,8 +29,8 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
   const [count, setCount] = useState(1)
   const [error, setError] = useState('')
   const price = priceOf(item, false)
-  const each = readPrice(price)
-  if (!cloudId || !price) return null
+  const each = readPrices(price)
+  if (!cloudId || !each) return null
   const most = Math.max(1, Math.min(20, item.quantity ?? 1))
   const n = Math.max(1, Math.min(most, Math.floor(count) || 1))
   const go = async () => {
@@ -46,15 +52,17 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
       void sendSignal(cloudId, 'bought', who, gmIdOf(item.id))
       // The whole purse, not only the coin it was paid in (JOURNEYS-16): what this copy has, with that coin as the server left it.
       const has = tidyPurse((await db.worlds.get(world.id))?.partyCoin ?? world.partyCoin)
-      const paid = has.find((c) => coinKey(c.name) === coinKey(last.coin))
-      if (paid) paid.amount = last.left
-      else has.push({ name: last.coin, amount: last.left })
+      for (const p of paidFor(last)) {
+        const line = has.find((c) => coinKey(c.name) === coinKey(p.coin))
+        if (line) line.amount = p.left
+        else has.push({ name: p.coin, amount: p.left })
+      }
       const left = purseWords(has)
-      const spent = got.reduce((t, b) => t + b.amount, 0)
+      const spent = moneyWords(paidFor(last).map((p) => times(p, got.length)))
       toast(
         got.length === 1
-          ? `You bought “${last.name}” for ${last.amount} ${last.coin}. It’s in the party’s stash; the purse has ${left} left.`
-          : `You bought ${got.length} of “${last.name}” for ${spent} ${last.coin}. They’re in the party’s stash; the purse has ${left} left.`,
+          ? `You bought “${last.name}” for ${spent}. It’s in the party’s stash; the purse has ${left} left.`
+          : `You bought ${got.length} of “${last.name}” for ${spent}. They’re in the party’s stash; the purse has ${left} left.`,
       )
     }
     if (failed) {
@@ -64,7 +72,8 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
     setState('')
     setCount(1)
   }
-  const total = each ? `${Math.round(each.amount * n * 100) / 100} ${each.coin}` : price
+  // As it was read ("2.5 gp" for "2,5 gp"), so what the button says is what leaves the purse.
+  const total = moneyWords(each.map((p) => times(p, n)))
   return (
     <>
       {state === 'asking' ? (
@@ -76,7 +85,7 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
             </label>
           )}
           <button className="small primary" onClick={() => void go()}>
-            {n > 1 ? `Buy ${n} for ${total}` : `Buy for ${price}`}
+            {n > 1 ? `Buy ${n} for ${total}` : `Buy for ${total}`}
           </button>
           <button className="small" onClick={() => setState('')}>
             Not now

@@ -3,6 +3,7 @@ import { tellPlayers } from './sync'
 import { appLink, supabase } from './client'
 import { downloadFiles, storePlayerCopy, tellOtherPlayers, type MyChange, type SharedPayload } from './share'
 import { copyTail } from '../paths'
+import { readPrices, readsAsBefore } from '../purse'
 
 /**
  * Players joining a world. The GM makes an invite link; a player opens it, signs in, and gets a
@@ -667,15 +668,25 @@ export interface Bought {
   amount: number
   coin: string
   left: number
+  /** Every coin it cost, with what that line of the purse has left (a server from before 30 December 2026 leaves it out). */
+  paid?: { amount: number; coin: string; left: number }[]
 }
 
 /**
  * A player buys one of an item from a shop the GM opened for buying. `price` is the price as this
  * player sees it: if the GM changed it meanwhile, the server refuses and says the new one. The server
  * takes the price from the party's purse and moves the item (one of a stack) into the party's stash.
+ * What this app read in the price goes along: a server that reads something else sells nothing. A server
+ * that doesn't know that call yet reads prices the old way, so it is only asked for a price both ways
+ * read the same (20261230140001_shop_prices.sql says what happens for each pair of old and new).
  */
 export async function buyItem(cloudId: string, localItemId: string, price: string): Promise<Bought> {
-  const { data, error } = await supabase.rpc('buy_item', { wid: cloudId, eid: cloudEntityId(localItemId), price })
+  const args = { wid: cloudId, eid: cloudEntityId(localItemId), price }
+  let { data, error } = await supabase.rpc('buy_item', { ...args, reading: readPrices(price) ?? [] })
+  if (error?.code === 'PGRST202') {
+    if (!readsAsBefore(price)) throw new Error('A price written like this can’t be bought here yet. Ask your GM for it instead.')
+    ;({ data, error } = await supabase.rpc('buy_item', args))
+  }
   if (error?.code === 'PGRST202') throw new Error('Buying isn’t switched on for this world yet. Use “I’d like this” to ask your GM instead.')
   if (error) throw new Error(error.message)
   await loadMemberWorld(cloudId, { [(data as Bought).id]: ['new', 'changed hands'] }).catch(() => undefined)
