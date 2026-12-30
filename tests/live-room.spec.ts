@@ -127,6 +127,9 @@ test('during a game: “Playing now” first; every other screen has the way to 
         }),
       )
       expect(covered).toEqual([])
+      // (the fight over: “Your turn!” goes)
+      rt.say(room, 'table', playing())
+      await expect(page.locator('.table-prompts .your-turn')).toHaveCount(0)
       await box.getByRole('button', { name: 'X-card' }).click()
       await expect.poll(() => server.asked.filter((a) => a.what === 'tap_xcard').map((a) => a.body)).toEqual([{ wid: CLOUD_ID }])
       // Whatever went on the live channel about it names nobody: no user, no character, no name.
