@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { VisibilityBadge } from './components'
@@ -113,6 +113,7 @@ export function TimelineLine({
   eras,
   entities,
   canAdd,
+  addRef,
   place,
   sessions,
   focus,
@@ -122,6 +123,8 @@ export function TimelineLine({
   /** Every page the viewer can see, for the names of places and of the pages an event links to. */
   entities: Entity[]
   canAdd: boolean
+  /** Given what the page’s “+ New event” does on the Line. */
+  addRef?: RefObject<(() => void) | undefined>
   /** The place the timeline is filtered to: a new event goes there. */
   place?: string
   /** The sessions the viewer may see; the ones with a date in the world are marked along the foot of the line. */
@@ -567,18 +570,18 @@ export function TimelineLine({
     return { p, a, end, words: whenOf(world, next) }
   })()
 
+  // On today's date in the world, where the line reaches it; else in the middle of what's on screen.
+  useEffect(() => {
+    if (!addRef) return
+    addRef.current = () => (line.today && c?.today ? add((line.today.u - o) * z * W, c.today) : add(W / 2))
+    return () => {
+      addRef.current = undefined
+    }
+  })
+
   return (
     <div className="tl">
       <div className="tl-tools row wrap">
-        {canAdd && (
-          <button
-            // On today's date in the world, where the line reaches it; else in the middle of what's on screen.
-            onClick={() => (line.today && c?.today ? add((line.today.u - o) * z * W, c.today) : add(W / 2))}
-            title={line.today && c?.today ? 'Adds an event on today’s date in the world' : 'Adds an event in the middle of what’s on screen'}
-          >
-            + New event
-          </button>
-        )}
         <span className="tl-showing muted small" aria-live="off">
           {showing.length === 2 && (showing[0] === showing[1] ? showing[0] : `${showing[0]} to ${showing[1]}`)}
         </span>

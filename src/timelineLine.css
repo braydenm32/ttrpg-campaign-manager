@@ -1,7 +1,7 @@
 /* The timeline's Line view (src/timelineLine.tsx): ages as bands, events as dots, lasting events as bars. */
 .tl { display: flex; flex-direction: column; gap: .6em; min-width: 0; }
 .tl-tools { justify-content: space-between; gap: .6em; }
-.tl-showing { flex: 1 1 8em; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-showing { flex: 1 1 8em; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-zoom { gap: .3em; margin-left: auto; }
 .tl-zoom button { justify-content: center; min-width: 2.4em; }
 

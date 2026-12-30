@@ -2,7 +2,7 @@
 .tonight-page { display: flex; flex-direction: column; gap: .8em; }
 .tonight-page > * { margin-top: 0; margin-bottom: 0; }
 .tonight-head { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
-.tonight-head h1 { margin: 0; font-size: 1.6rem; }
+.tonight-head h1 { margin: 0; }
 .tonight-head .grow { flex: 1; }
 
 /* The bar: find, roll or ask. */
@@ -134,7 +134,7 @@
   .tonight-page > .tonight-answer-wrap { order: 3; }
   .tonight-page > .tonight-panels { order: 4; }
   .tonight-page > .tonight-main { order: 5; }
-  .tonight-head h1 { font-size: 1.3rem; }
+  .tonight-head h1 { font-size: calc(1.4rem * var(--heading-scale)); }
   .tonight-head .grow { display: none; }
   .tonight-head .play-status { margin-left: auto; }
   /* The answers come in the page's flow, under the bar. */

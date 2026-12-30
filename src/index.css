@@ -140,6 +140,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .9em; }
 .field-row { margin-bottom: .4em; }
 .title-input { font-family: var(--font-display); font-size: calc(1.6rem * var(--heading-scale)); font-weight: 600; background: transparent; border-color: transparent; padding-left: 0; }
+/* (a name typed in place, with the page's icon before it as in every other heading: docs/notes/looks.md) */
+.title-with-icon { display: flex; align-items: center; gap: .3em; font: var(--heading-weight) calc(1.9rem * var(--heading-scale))/1.2 var(--font-display); color: var(--text); }
+.title-with-icon .title-input { flex: 1; min-width: 0; font-size: 1em; padding-top: 0; padding-bottom: 0; }
 .title-input:hover { border-color: var(--border); }
 .editor .title-input { border-color: var(--control-line); padding-left: .45em; }
 .editor .title-block > .aliases { margin-top: 6px; }
@@ -321,7 +324,7 @@ a.world-date:hover { color: var(--chrome-ink); background: var(--chrome-on); }
 
 /* Home */
 .home { max-width: 1000px; margin: 0 auto; padding: 3em 1.5em; }
-.home-header h1 { font-size: 2.6rem; }
+.home-header h1 { font-size: calc(2.6rem * var(--heading-scale)); }
 .brand-title { display: flex; align-items: center; gap: .35em; }
 .brand-mark { width: 1.6em; height: 1.6em; flex: none; }
 .home .row { margin: 1.5em 0; flex-wrap: wrap; }
@@ -1221,7 +1224,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .news-banner { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-radius: var(--radius); padding: .6em .9em; margin-bottom: 1em; display: flex; flex-direction: column; gap: .4em; }
 .backup-reminder { display: flex; flex-wrap: wrap; gap: .5em 1em; align-items: center; justify-content: space-between; border: 1px dashed var(--border); border-radius: var(--radius); padding: .6em .9em; margin-bottom: 1em; }
 .wiki-hero { text-align: center; margin: 1em 0 1.5em; }
-.wiki-hero h1 { font-size: 2.4rem; margin: .2em 0; }
+.wiki-hero h1 { font-size: calc(2.4rem * var(--heading-scale)); margin: .2em 0; }
 .wiki-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .6em; }
 .wiki-card { display: flex; flex-direction: column; align-items: center; gap: .2em; padding: .9em .6em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); text-align: center; }
 .wiki-card:hover { border-color: var(--accent); text-decoration: none; }
@@ -1244,7 +1247,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .show-thumb { padding: 0; width: 64px; height: 64px; overflow: hidden; border-radius: 6px; }
 .show-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
 .players-screen { min-height: 100cqh; padding: 2em; display: flex; flex-direction: column; align-items: center; gap: 1em; font-size: 1.25rem; }
-.players-screen > h1, .screen-show > h1 { font-size: 2.6rem; text-align: center; }
+.players-screen > h1, .screen-show > h1 { font-size: calc(2.6rem * var(--heading-scale)); text-align: center; }
 .players-screen .showing-view { width: min(1200px, 100%); }
 .players-screen .lead { font-size: 1.5rem; color: var(--text); }
 .players-screen .showing-view .markdown :is(h2, h3) { font-size: 1.7rem; }
@@ -1308,10 +1311,10 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .web-node { cursor: pointer; }
 .web-node.focus rect { stroke: var(--accent); stroke-width: 3; }
 .web-node text { fill: var(--text); font-size: 13px; pointer-events: none; }
+.web-node-icon { color: var(--muted); pointer-events: none; }
 .web-edge path { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .8; }
 .web-edge path.web-edge-reach { stroke: transparent; stroke-width: 14; }
 .web-edge.tone-hostile path:not(.web-edge-reach) { stroke: var(--danger); }
-.web-node-icon { color: var(--muted); pointer-events: none; }
 .web-edge.tone-friendly path:not(.web-edge-reach) { stroke: var(--good); }
 .web-edge text { fill: var(--muted); font-size: 12px; pointer-events: none; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .web-arrow { fill: var(--muted); }
@@ -1453,7 +1456,7 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
   background: radial-gradient(ellipse at 80% 20%, rgb(224 179 84 / .18), transparent 55%), linear-gradient(125deg, color-mix(in srgb, var(--world) 85%, #000), var(--world) 55%, color-mix(in srgb, var(--world) 60%, #000)); }
 .world-cover.has-picture { background: linear-gradient(to top, rgb(10 8 12 / .88), rgb(10 8 12 / .6) 70%, rgb(10 8 12 / .45)), var(--cover) center / cover; }
 .world-cover.has-picture :is(h1, p, .world-cover-meta) { text-shadow: 0 1px 3px rgb(0 0 0 / .7); }
-.world-cover h1 { font-size: 2.2rem; margin: 0; color: var(--cover-ink); }
+.world-cover h1 { font-size: calc(2.2rem * var(--heading-scale)); margin: 0; color: var(--cover-ink); }
 .world-cover p { margin: .3em 0 0; max-width: 60ch; opacity: .95; }
 .world-cover-meta { font-size: .8rem; opacity: .7; }
 /* The Desk's slim band says the date only where the top bar's date is just an icon (a phone, a tablet upright). */
@@ -1543,10 +1546,10 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .no-cover { font-size: .8rem; justify-content: center; }
 @media (max-width: 800px) {
   .world-cover { padding: 1.1em; min-height: 150px; }
-  .world-cover h1 { font-size: 1.6rem; }
+  .world-cover h1 { font-size: calc(1.6rem * var(--heading-scale)); }
   .world-cover-side { align-items: stretch; width: 100%; }
   .world-cover .world-today { justify-content: flex-start; }
-  .entity-page h1 { font-size: 1.8rem; }
+  .entity-page h1 { font-size: calc(1.8rem * var(--heading-scale)); }
   .book { width: calc(50% - .7em); }
   .shelf { gap: 1em; }
   .entity-side { order: -1; }
@@ -1571,7 +1574,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 /* ---------- The Common Room (players' home, phone first) ---------- */
 .common-room { max-width: 1180px; display: flex; flex-direction: column; gap: 1em; }
 .room-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2em 1em; }
-.room-head h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 1.8rem); display: flex; align-items: center; gap: .4em; }
+.room-head h1 { margin: 0; font-size: calc(clamp(1.35rem, 3vw, 1.8rem) * var(--heading-scale)); display: flex; align-items: center; gap: .4em; }
 .room-sub { flex: 1 1 auto; text-align: right; }
 .room-card h2, .room-card-title { margin: 0; font-size: 1.2rem; display: flex; align-items: center; gap: .45em; }
 .room-card-head { display: flex; justify-content: space-between; align-items: center; gap: .6em; flex-wrap: wrap; }
@@ -2093,7 +2096,7 @@ body:has(.lectern-page) .undo-toast { left: auto; right: 1em; transform: none; m
 .strip-facts .grow, .details-actions .grow { flex: 1; }
 .statline { display: flex; flex-wrap: wrap; gap: .2em 1em; color: var(--muted); font-size: .88rem; }
 .statline > span { display: inline-flex; align-items: center; gap: .3em; }
-.session-title { display: flex; align-items: baseline; gap: .1em; flex: 1 1 18em; min-width: 0; margin: 0; font-size: 1.9rem; }
+.session-title { display: flex; align-items: baseline; gap: .1em; flex: 1 1 18em; min-width: 0; margin: 0; font-size: calc(1.9rem * var(--heading-scale)); }
 .session-hash { color: var(--muted); }
 .session-title input { font: inherit; color: var(--heading); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: .05em .2em; min-width: 0; }
 .session-title input:hover { border-color: var(--border); }
@@ -2190,7 +2193,7 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
   .jump-row.phone-only[data-cut~='right']::after { right: -1em; }
   .session-strip { padding: .7em .8em; }
   /* (the title's own “?” beside it, not alone on the next line) */
-  .session-title { font-size: 1.25rem; flex: 1 1 calc(100% - 4em); }
+  .session-title { font-size: calc(1.4rem * var(--heading-scale)); flex: 1 1 calc(100% - 4em); }
   .strip-facts > .primary, .strip-facts > .button.primary { flex: 1 1 100%; justify-content: center; min-height: 48px; }
   .plan-item { grid-template-columns: 44px minmax(0, 1fr); }
   .plan-actions { grid-column: 2; justify-self: end; margin-top: -.3em; }
@@ -2479,11 +2482,11 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .page-more.open { display: flex; flex-direction: column; align-items: stretch; position: absolute; right: 0; top: calc(100% + 4px); z-index: 750; min-width: 13em; padding: .3em; gap: .1em; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 28px color-mix(in srgb, var(--cast) 30%, transparent); }
 .page-more > :is(.button, button), .page-more > .menu-wrap > button { background: transparent; border-color: transparent; justify-content: flex-start; width: 100%; padding: .2em .5em; }
 .page-more > .menu-wrap { width: 100%; }
+.page-more-head { display: none; }
 .page-more-toggle { display: inline-flex; }
 .page-jumps { margin-top: -.6em; }
 :is(#page-top, #page-details, #page-gm-notes, #page-mentioned, #edit-text, #edit-details, #edit-image, #edit-arms, #edit-tags) { scroll-margin-top: calc(var(--topbar-h) + 4em); }
 .pc-glance { margin: 0 0 1em; max-width: 34em; }
-.page-more-head { display: none; }
 .pc-glance.you { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border-radius: var(--radius); padding: .6em .8em .8em; }
 .pc-you { margin: 0 0 .5em; display: flex; align-items: center; gap: .4em; font-weight: 600; color: var(--accent-text); }
 .entity-page h2 .count, .mentioned + .count { font-size: .8rem; color: var(--muted); font-family: var(--font-body); letter-spacing: 0; margin-left: .3em; }
@@ -2523,7 +2526,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .facts dd a { display: inline-flex; align-items: center; min-height: 44px; }
   .relation-list li > a, .relations .section-header a { display: inline-flex; align-items: center; min-height: 44px; }
   .page-strip { flex-direction: column; align-items: stretch; }
-  /* A player's page has only More there: it stands beside the facts, not alone on a row of its own (open, its buttons take the row under them). */
+  /* A player's page has only More there: it stands beside the facts, not alone on a row of its own. */
   .page-strip:has(> .page-actions > .page-more-toggle:first-child) { flex-direction: row; align-items: center; }
   .page-strip:has(> .page-actions > .page-more-toggle:first-child) > .page-facts { flex: 1 1 8em; }
   .page-actions { gap: .4em; }
@@ -2531,15 +2534,15 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .page-actions > .menu-wrap > button { width: 100%; justify-content: center; min-height: 44px; }
   .page-actions > .primary { flex: 1 1 40%; }
   .page-more-toggle { display: inline-flex; flex: 0 0 auto !important; }
+  /* Open, it is a sheet from the foot of the screen, as the map's tools are, over the page dimmed: a dozen lines
+     in the page ran on under the bottom bar with nothing to say so (LOOK-26). */
+  .page-actions:has(> .page-more.open)::before { content: ''; position: fixed; inset: 0; z-index: 1150; background: color-mix(in srgb, var(--shade) 64%, transparent); }
   .page-more { display: none; }
   .page-more.open { position: fixed; inset: auto 0 0; z-index: 1160; max-height: min(78dvh, 40rem); overflow-y: auto; overscroll-behavior: contain; padding: 0 10px calc(10px + env(safe-area-inset-bottom)); gap: 0; border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
   .page-more.open > *, .page-more.open > .menu-wrap > button { flex: none; justify-content: flex-start; text-align: left; min-height: 46px; }
   .page-more-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .5em; min-height: 52px; padding-left: .5em; background: var(--panel); }
   .page-more-head b { font: var(--heading-weight) calc(1.05rem * var(--heading-scale)) var(--font-title); color: var(--heading); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .page-more-head button { margin-left: auto; min-width: 44px; min-height: 44px; justify-content: center; }
-  /* Open, it is a sheet from the foot of the screen, as the map's tools are, over the page dimmed: a dozen lines
-     in the page ran on under the bottom bar with nothing to say so (LOOK-26). */
-  .page-actions:has(> .page-more.open)::before { content: ''; position: fixed; inset: 0; z-index: 1150; background: color-mix(in srgb, var(--shade) 64%, transparent); }
   .vis-control { min-height: 44px; }
   .page-facts .tag { min-height: 32px; }
   .page-facts a.strip-chip { min-height: 44px; }
@@ -2781,12 +2784,12 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .map-legend .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .pin-scene { gap: .5em; align-items: center; padding: .4em .6em; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 4px; }
 .print-map-picture { position: relative; }
+/* A wide map prints on its side, as big as the sheet lets it with its name over it (the page's direction is set in src/print.tsx). */
+@media print { .print-map-picture { width: min(100%, calc(var(--map-tall, 155mm) * var(--map-shape, 1.5))); margin-inline: auto; break-inside: avoid; } }
 .print-map-picture img { display: block; width: 100%; height: auto; }
 .print-map-no { position: absolute; transform: translate(-50%, -50%); min-width: 1.5em; height: 1.5em; padding: 0 .25em; border-radius: 999px; border: 2px solid var(--tag-ink); background: var(--paper-white); color: var(--tag-ink); font: 700 .8rem/1.3 var(--font-book); text-align: center; }
 .print-map-key li { margin: .25em 0; break-inside: avoid; }
 /* On a phone the layers are one row that slides sideways, so they never push the map down the screen. */
-/* A wide map prints on its side, as big as the sheet lets it with its name over it (the page's direction is set in src/print.tsx). */
-@media print { .print-map-picture { width: min(100%, calc(var(--map-tall, 155mm) * var(--map-shape, 1.5))); margin-inline: auto; break-inside: avoid; } }
 @media (max-width: 800px) { .map-legend { padding: .3em .6em; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .map-legend > * { flex: none; } .map-legend .chip, .map-legend button { min-height: 44px; min-width: 44px; justify-content: center; } }
 /* Lines, realms and layers on a map (src/mapLines.tsx, src/mapLayers.tsx) */
 .map-legend { align-items: center; }
@@ -3093,6 +3096,7 @@ span.arms-coming { filter: none; }
 .arms-edge + .arms-edge { border-top: 1px solid var(--border); padding-top: .6em; }
 .arms-edge { display: grid; gap: .6em; }
 .arms-leaving { flex: 1 0 100%; margin: 0; }
+.arms-off { margin-right: auto; }
 .arms-foot { flex-wrap: wrap; margin-top: 1em; position: sticky; bottom: -1.25em; background: var(--panel); padding: .7em 0; border-top: 1px solid var(--border); }
 @media (max-width: 720px) {
   /* On a phone the shield stays in sight, small, while the choices scroll under it. */
@@ -3104,7 +3108,6 @@ span.arms-coming { filter: none; }
   .arms-shields { gap: 4px; }
   .arms-shields button { padding: 3px; }
   .arms-shields img { width: 32px; height: auto; }
-.arms-off { margin-right: auto; }
   .arms-swatch { width: 38px; height: 38px; }
   .arms-row > span { flex-basis: 6em; }
 }
@@ -3603,7 +3606,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
   .fg-dots li[data-at] .fg-dot { padding: .2em .6em; }
   .fg-dots li[data-at] .fg-dot-name { display: inline; }
   .fg-body { padding: 1.2em 1em 2em; }
-  .fg-step h1 { font-size: 1.5rem; }
+  .fg-step h1 { font-size: calc(1.5rem * var(--heading-scale)); }
   .fg-cols { display: none; }
   .fg-row, .fg-row-person, .fg-row-town { grid-template-columns: 8em minmax(0, 1fr) auto; padding: .6em 0; border-top: 1px solid var(--border); }
   .fg-row > input:first-child { grid-column: 1 / 3; grid-row: 1; }
