@@ -410,6 +410,7 @@ export function useAuthSession() {
 }
 
 const ACCOUNT_GONE = 'Your account is deleted. Worlds saved on this device are still here.'
+const SIGNED_OUT_EVERYWHERE = 'You’re signed out on every device. Worlds saved on them are still there.'
 
 /**
  * A world that syncs on this device while nobody is signed in (signed out here, or the sign-in ran
@@ -421,11 +422,34 @@ export function useSyncSignedOut(world: World | undefined) {
 }
 
 /**
- * The signed-in account: who it is, its cloud space, Delete my account and the two ways to sign out.
- * In the account box (AccountModal) and in World settings › Account. `onDone` runs once signed out or deleted
- * (`onDeleted` instead of it for the second, where given).
+ * Before signing out here: on a shared computer the worlds you joined shouldn't stay readable after you
+ * leave, so it asks whether they go from this device too. False when the person changed their mind.
  */
-export function AccountPanel({ user, onDone, onDeleted }: { user: User; onDone: () => void; onDeleted?: () => void }) {
+async function askAboutJoined() {
+  const joined = await joinedHere()
+  if (!joined.length) return true
+  const one = joined.length === 1
+  const answer = await askFirst({
+    title: `Also remove the ${one ? 'world' : `${joined.length} worlds`} you joined as a player from this device?`,
+    note: `${joined.map((w) => `“${w.name}”`).join(', ')}. You stay in ${one ? 'it' : 'them'}: sign in again and Your worlds lists ${one ? 'it' : 'them'} to open.`,
+    confirm: 'Remove and sign out',
+    others: [{ label: `Keep ${one ? 'it' : 'them'} and sign out`, value: 'keep' }],
+  })
+  if (!answer) return false
+  if (answer === 'ok') {
+    await removeJoinedCopies()
+    // Don't leave the screen on a world that's just gone.
+    if (currentPath().startsWith('/w/')) goToPath('/')
+  }
+  return true
+}
+
+/**
+ * The signed-in account: who it is, its cloud space, Delete my account and the three ways to sign out.
+ * In the account box (AccountModal) and in World settings › Account. `onDone` runs once signed out or deleted
+ * (`onDeleted` instead of it for the second, `onEverywhere` for signed out on every device, where given).
+ */
+export function AccountPanel({ user, onDone, onDeleted, onEverywhere }: { user: User; onDone: () => void; onDeleted?: () => void; onEverywhere?: () => void }) {
   // The second way to sign out: everything off this device.
   const [leaving, setLeaving] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -475,23 +499,7 @@ export function AccountPanel({ user, onDone, onDeleted }: { user: User; onDone: 
         <span className="row">
           <button
             onClick={async () => {
-              // On a shared computer the worlds you joined shouldn't stay readable after you leave.
-              const joined = await joinedHere()
-              const one = joined.length === 1
-              const answer = joined.length
-                ? await askFirst({
-                    title: `Also remove the ${one ? 'world' : `${joined.length} worlds`} you joined as a player from this device?`,
-                    note: `${joined.map((w) => `“${w.name}”`).join(', ')}. You stay in ${one ? 'it' : 'them'}: sign in again and Your worlds lists ${one ? 'it' : 'them'} to open.`,
-                    confirm: 'Remove and sign out',
-                    others: [{ label: `Keep ${one ? 'it' : 'them'} and sign out`, value: 'keep' }],
-                  })
-                : 'keep'
-              if (!answer) return
-              if (answer === 'ok') {
-                await removeJoinedCopies()
-                // Don't leave the screen on a world that's just gone.
-                if (currentPath().startsWith('/w/')) goToPath('/')
-              }
+              if (!(await askAboutJoined())) return
               // This device only (LIVE-2): with no scope the server signs every device of the account out, a game running on another one included.
               await supabase.auth.signOut({ scope: 'local' })
               onDone()
@@ -506,6 +514,38 @@ export function AccountPanel({ user, onDone, onDeleted }: { user: User; onDone: 
         <button className="link account-way" onClick={() => setLeaving(true)}>
           Sign out and remove all worlds and keys from this device…
         </button>
+      </p>
+      <p className="small">
+        <button
+          className="link account-way"
+          disabled={busy}
+          onClick={async () => {
+            // For a lost phone or a borrowed laptop (LIVE-2): Supabase ends every sign-in of the account.
+            if (
+              !(await sure({
+                title: 'Sign out on every device?',
+                note: 'Every phone, tablet and computer signed in to your account is signed out, this one too. A device that is syncing now stops within the hour. Nothing is deleted: worlds kept on those devices stay there, and anyone who can open one can still read them. A game running on another device stops reaching your players until you sign in there again.',
+                confirm: 'Sign out everywhere',
+              }))
+            )
+              return
+            if (!(await askAboutJoined())) return
+            setBusy(true)
+            setError('')
+            // The others first: Supabase forgets this device's sign-in even when the server says no, and only the
+            // others' answer can still be put right by pressing again. Then every sign-in there is, this one too.
+            const { error } = await supabase.auth.signOut({ scope: 'others' })
+            if (!error) await supabase.auth.signOut({ scope: 'global' })
+            setBusy(false)
+            if (error) return setError(`You’re still signed in everywhere. ${cloudErrorMessage(error, { reader: 'anyone', doing: 'opening' })}`)
+            if (onEverywhere) return onEverywhere()
+            onDone()
+            toast(SIGNED_OUT_EVERYWHERE)
+          }}
+        >
+          Sign out on every device…
+        </button>{' '}
+        <Help topic="signOutEverywhere" />
       </p>
     </div>
   )
@@ -589,7 +629,7 @@ export function AccountModal({ onClose, start = 'signin', invite }: { onClose: (
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [gone, setGone] = useState(false)
+  const [gone, setGone] = useState<'deleted' | 'everywhere'>()
   const [error, setError] = useState('')
   // Another of sign in, create account and forgot password starts clean: a note from the last one isn't about it (FIRSTRUN-15).
   const setMode = (m: typeof mode) => {
@@ -606,11 +646,11 @@ if (!desktop) enabledProviders().then(setProviders)
 
   const robot = useRobotCheck(!gone && !user && !sentTo)
 
-  // The account just deleted: the box says so, or it would only close on the signed-out front page (LIVE-12).
+  // The account just deleted, or signed out everywhere: the box says so, or it would only close on the signed-out front page (LIVE-12).
   if (gone)
     return (
-      <Modal title="Account deleted" onClose={onClose}>
-        <p role="status">{ACCOUNT_GONE}</p>
+      <Modal title={gone === 'deleted' ? 'Account deleted' : 'Signed out'} onClose={onClose}>
+        <p role="status">{gone === 'deleted' ? ACCOUNT_GONE : SIGNED_OUT_EVERYWHERE}</p>
         <div className="row end">
           <button className="primary" autoFocus onClick={onClose}>
             Close
@@ -621,7 +661,7 @@ if (!desktop) enabledProviders().then(setProviders)
   if (user)
 return (
   <Modal title="Your account" onClose={onClose}>
-    <AccountPanel user={user} onDone={onClose} onDeleted={() => setGone(true)} />
+    <AccountPanel user={user} onDone={onClose} onDeleted={() => setGone('deleted')} onEverywhere={() => setGone('everywhere')} />
   </Modal>
 )
 

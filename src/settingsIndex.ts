@@ -102,6 +102,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('coarse-words', 'Filter coarse words in what players write', 'filter coarse words swearing slurs language profanity bad words censor moderation safe', 'players', 'coarse-words'),
   // Account
   entry('account', 'Your account', 'account sign in sign out log in login log out logout email password delete my account', 'account', 'account'),
+  entry('sign-out-everywhere', 'Sign out on every device', 'sign out everywhere all devices lost phone stolen borrowed laptop log out other devices', 'account', 'account'),
   entry('cloud-space', 'Cloud space', 'cloud space storage used files full megabytes', 'account', 'account'),
   entry('keys-in-account', 'Save my keys to my account', 'ai keys account save keys every device', 'device', 'ai-keys'),
   // This device
