@@ -70,6 +70,34 @@ db -U postgres -d atlas12 -f "$here/campaign_pages.sql"
 db -U supabase_admin -d postgres -c 'create database atlas13 owner postgres'
 db -U supabase_admin -d atlas13 -f "$here/stubs.sql"
 db -U postgres -d atlas13 -f "$here/invite_preview.sql"
+# A world's GMs, and nobody else, hear at once that something in it changed (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas31 owner postgres'
+db -U supabase_admin -d atlas31 -f "$here/stubs.sql"
+db -U postgres -d atlas31 -f "$here/gms_hear_changes.sql"
+# Limits on what one account can put in the cloud database (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas32 owner postgres'
+db -U supabase_admin -d atlas32 -f "$here/stubs.sql"
+db -U postgres -d atlas32 -v example="$tmp/example-world.sql" -f "$here/cloud_limits.sql"
+# A deleted cloud world's place stays its owner's (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas33 owner postgres'
+db -U supabase_admin -d atlas33 -f "$here/stubs.sql"
+db -U postgres -d atlas33 -f "$here/world_places.sql"
+# A co-GM link runs out after 7 days (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas34 owner postgres'
+db -U supabase_admin -d atlas34 -f "$here/stubs.sql"
+db -U postgres -d atlas34 -f "$here/cogm_links_run_out.sql"
+# Players' portraits make room, and never go while shown somewhere (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas37 owner postgres'
+db -U supabase_admin -d atlas37 -f "$here/stubs.sql"
+db -U postgres -d atlas37 -f "$here/portraits_make_room.sql"
+# An invite link says whether it works before anyone signs in (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas35 owner postgres'
+db -U supabase_admin -d atlas35 -f "$here/stubs.sql"
+db -U postgres -d atlas35 -f "$here/invite_check.sql"
+# The players' Archivist offers the newest Claude models (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas36 owner postgres'
+db -U supabase_admin -d atlas36 -f "$here/stubs.sql"
+db -U postgres -d atlas36 -f "$here/newest_claudes.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"
