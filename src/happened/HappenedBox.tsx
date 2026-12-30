@@ -299,12 +299,12 @@ function Box({ page, world, onClose, from }: { page: Entity; world: World; onClo
           <Help topic="somethingHappened" />
         </p>
         {why && <p className="error small" role="alert">{why}</p>}
-        <div className="row hap-go">
-          <button type="button" className="primary" disabled={!ready || busy} onClick={() => void go()}>
-            Record it
-          </button>
+        <div className="row end hap-go">
           <button type="button" onClick={onClose}>
             Cancel
+          </button>
+          <button type="button" className="primary" disabled={!ready || busy} onClick={() => void go()}>
+            Record it
           </button>
         </div>
       </div>

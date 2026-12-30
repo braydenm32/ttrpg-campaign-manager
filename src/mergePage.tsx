@@ -53,7 +53,10 @@ function MergeBox({ entity, onClose }: { entity: Entity; onClose: () => void }) 
           they can read are not pointed at “{keep.name}”, so nothing tells them the two are one.
         </p>
       )}
-      <div className="row merge-go">
+      <div className="row end merge-go">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
         <button
           type="button"
           className="primary"
@@ -74,9 +77,6 @@ function MergeBox({ entity, onClose }: { entity: Entity; onClose: () => void }) 
           }}
         >
           Merge
-        </button>
-        <button type="button" onClick={onClose}>
-          Cancel
         </button>
       </div>
     </Modal>

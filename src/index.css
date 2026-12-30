@@ -3096,6 +3096,7 @@ span.arms-coming { filter: none; }
   .arms-shields { gap: 4px; }
   .arms-shields button { padding: 3px; }
   .arms-shields img { width: 32px; height: auto; }
+.arms-off { margin-right: auto; }
   .arms-swatch { width: 38px; height: 38px; }
   .arms-row > span { flex-basis: 6em; }
 }
