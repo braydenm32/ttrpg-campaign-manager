@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, open, setView, test, mapTool } from './fixtures'
+import { allText } from './lib/checks'
 import { getRecord } from './lib/records'
+import { splitSecrets } from './lib/secrets'
 import type { FogShape } from '../src/db'
 import { adviceFor } from '../src/arms/advice'
 import { blazon } from '../src/arms/blazon'
@@ -203,4 +205,120 @@ test('the Start Here tour ends at the Toolbox, naming it as a laptop and a phone
   await open(page, `/w/${world.slug}/more`)
   await expect(page.getByRole('searchbox', { name: 'Find a tool' })).toHaveAttribute('placeholder', 'Find a tool…')
   for (const tool of ['Coat-of-arms maker', 'Dress that links to its period', 'Wants and hooks']) await expect(page.getByRole('button', { name: `Star ${tool}`, exact: true })).toBeVisible()
+})
+
+/**
+ * Lines players could read that were meant for the GM (the owner's answer 2): what moved into the GM's
+ * part of each page, or was said another way. `gm` is a piece the GM still reads there and players never do;
+ * `gone` is wording nobody should meet again.
+ */
+const MENDED: { page: string; gm?: string[]; gone?: string[] }[] = [
+  { page: 'Sabe Hallows', gone: ['hands a PC'] },
+  { page: 'The Drowned Man', gm: ['What the party can find', 'halfway to Sevenhaven'] },
+  { page: 'Brother Iosune', gm: ['He fears being told, once too often'], gone: ['wants the PCs'] },
+  { page: 'Skrell Already-Gone', gone: ['tells the PCs'] },
+  { page: 'The Last Wardens', gone: ['reaches the PCs'] },
+  { page: 'Kettle Brindlewake', gm: ['She tells the PCs first'], gone: ['likes the PCs best'] },
+  { page: 'The Barge Clans', gone: ['fond of the PCs'] },
+  { page: "Old Tally's Coin", gm: ['DC 15 to pick', 'Ottoline sleeps across the threshold'] },
+  { page: 'The Price Was an Arm', gm: ['Investigation DC 13', 'ask Fennick, Pell or Brother Audit'] },
+  { page: 'The Wager on Never', gm: ['what he saw at the oil store, he won\'t now'] },
+  { page: 'The Standing Village', gm: ['The campaign ends on the full Ember', 'if anyone thinks to draw them', 'the standing turn their heads east'] },
+]
+
+test('the words players can read are never meant for the GM: no “the PCs”, no DC, no dice to roll', () => {
+  const { content } = read()
+  // Said to the table, never to a player. A guide for players and a character's own notes may say more.
+  const forGm = /\bPCs?\b|\bNPCs?\b|\bDC ?\d|\bInvestigation\b|\bPerception\b|\bthe party (can|could|asks|will|ever|knows)\b|\bHP \d|\blevels? \d/
+  const seen = content.pages
+    .filter((p) => p.players && p.key !== 'guide-players')
+    .flatMap((p) => [p.summary, ...splitSecrets(p.body ?? '').filter((s) => s.kind === 'text').map((s) => s.body), ...(p.fields ?? []).filter((f) => !f.gm).map((f) => f.value), ...(p.steps ?? []), ...(p.rewards ?? []), ...(p.hooks ?? []), ...(p.relations ?? []).filter((r) => r.known).map((r) => r.note)].map((t) => ({ page: p.name, line: t?.match(new RegExp(`.{0,60}(${forGm.source}).{0,60}`))?.[0] })))
+    .filter((x) => x.line)
+  expect(seen).toEqual([])
+  expect(content.world.system).toBe('Any system')
+  expect(content.world.campaign!.description).not.toMatch(forGm)
+})
+
+test('what moved into the GM’s part of those pages stays with the GM, and never reaches Player view', async ({ page, world }) => {
+  test.setTimeout(180_000)
+  const flat = (t: string) => t.replace(/[’‘]/g, "'").replace(/\s+/g, ' ')
+  const readAll = async (name: string) => {
+    await open(page, `/w/${world.slug}/p/${world.pageSlug(name)}`)
+    return flat(await allText(page))
+  }
+  // Planted: the check would see each of them, because the GM does.
+  for (const m of MENDED.filter((x) => x.gm)) {
+    const text = await readAll(m.page)
+    for (const words of m.gm!) expect(text, `${m.page}, the GM's view`).toContain(words)
+  }
+  try {
+    await setView(page, world, 'player')
+    for (const m of MENDED) {
+      const text = await readAll(m.page)
+      expect(text, m.page).toContain(flat(m.page))
+      for (const words of [...(m.gm ?? []), ...(m.gone ?? [])]) expect(text, `${m.page}, as players see it`).not.toContain(words)
+    }
+  } finally {
+    await setView(page, world, 'gm')
+  }
+})
+
+test('three quests have steps and rewards, players see only their own, session 1 is written up without counting as played, and its story draws on it', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  const { content } = read()
+  expect(content.pages.filter((p) => p.steps).map((p) => p.key).sort()).toEqual(['q-drowned-man', 'q-kettles-cargo', 'q-payday'])
+  type Line = { text: string; known?: boolean; done?: boolean; coins?: { name: string; amount: number }[] }
+  const quest = world.page("Kettle's Cargo") as unknown as { objectives: Line[]; rewards: Line[] }
+  expect(quest.objectives.map((o) => [!!o.known, o.done])).toEqual([[true, false], [true, false], [true, false], [false, false], [false, false]])
+  // Coin in the words goes to the purse when it is handed over.
+  expect(quest.rewards[0].coins).toEqual([{ name: 'sp', amount: 20 }])
+  const s1 = world.session(1) as unknown as { id: string; happened?: string; recap: string; visibility: string; playedAt?: number }
+  expect(s1.happened).toContain('It’s cold under the glass'.replace('’', "'"))
+  expect([s1.recap, s1.visibility, s1.playedAt]).toEqual(['', 'gm', undefined])
+
+  // The story and its chapter stay with the GM; which session it draws on is never on the chapter itself.
+  const story = world.page('What the Lamp Was Fed')
+  const chapter = world.page('One Breath') as unknown as { id: string; parentId?: string; customType?: string; visibility: string }
+  expect([chapter.customType, chapter.parentId, chapter.visibility]).toEqual(['chapter', story.id, 'gm'])
+  expect((world.world as { gmScreen?: { storyNotes?: Record<string, unknown> } }).gmScreen?.storyNotes).toEqual({ [chapter.id]: { session: s1.id } })
+  expect(JSON.stringify(chapter)).not.toContain(s1.id)
+
+  await open(page, `/w/${world.slug}/stories`)
+  await expect(page.locator('main')).toContainText('What the Lamp Was Fed')
+  await open(page, `/w/${world.slug}/p/${world.pageSlug("Kettle's Cargo")}`)
+  await expect(page.locator('main')).toContainText('Find the thirteenth crate')
+  try {
+    await setView(page, world, 'player')
+    await open(page, `/w/${world.slug}/p/${world.pageSlug("Kettle's Cargo")}`)
+    await expect(page.locator('main')).toContainText('under the toll bridge after dark')
+    const text = await allText(page)
+    for (const secret of ['thirteenth crate', "company's own good oil", 'what Kettle has read']) expect(text).not.toContain(secret)
+    await open(page, `/w/${world.slug}/stories`)
+    expect(await allText(page)).not.toContain('What the Lamp Was Fed')
+  } finally {
+    await setView(page, world, 'gm')
+  }
+})
+
+test('the pictures the example draws are kept small, as the drawn maps are (SPEED-12)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}`)
+  const kept = await page.evaluate(
+    (id) =>
+      new Promise<{ mime: string; size: number; name: string }[]>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const all = req.result.transaction('assets').objectStore('assets').getAll()
+          all.onsuccess = () => {
+            req.result.close()
+            resolve(all.result.filter((a) => a.worldId === id && a.tags?.includes('example')).map((a) => ({ mime: a.mime, size: a.size, name: a.name })))
+          }
+        }
+      }),
+    world.id,
+  )
+  expect(kept.length).toBeGreaterThan(100)
+  expect(kept.filter((a) => a.mime !== 'image/webp' || !a.name.endsWith('.webp'))).toEqual([])
+  // 32.5 MB before, of it 28 MB drawings; about 6 MB now, portraits and maps with it.
+  expect(kept.reduce((n, a) => n + a.size, 0)).toBeLessThan(10_000_000)
 })
