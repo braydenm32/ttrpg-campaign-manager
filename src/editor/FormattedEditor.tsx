@@ -83,6 +83,27 @@ export interface FormattedEditorProps {
 /** Puts Markdown into the text from outside the editor. */
 export type Inserter = (markdown: string, inline?: boolean) => boolean
 
+/**
+ * How much of the window's top and bottom the bars over the text take right now: the formatting
+ * buttons (with the jump row above them) and the page editor's Save bar, when they stick. Read each
+ * time the caret moves, since on a phone the Save bar steps aside while you type.
+ */
+const clearOfBars = (host: RefObject<HTMLElement | null>) => {
+  const stuck = (el: Element | null | undefined) => (el && getComputedStyle(el).position === 'sticky' ? el.getBoundingClientRect() : undefined)
+  return {
+    left: 0,
+    right: 0,
+    get top() {
+      const r = stuck(host.current?.closest('.pm-editor')?.querySelector('.pm-top'))
+      return r && r.top < window.innerHeight / 2 ? Math.max(5, r.bottom + 5) : 5
+    },
+    get bottom() {
+      const r = stuck(host.current?.closest('form')?.querySelector('.editor-bar'))
+      return r ? Math.max(5, window.innerHeight - r.top + 5) : 5
+    },
+  }
+}
+
 /** What the blocks inside the text need from the screen around them. */
 interface Around {
   pcs: LinkPage[]
@@ -188,6 +209,9 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
     ]
     const v = new EditorView(host.current!, {
       state: EditorState.create({ doc: read(current.current), plugins }),
+      // Keep the line being typed clear of what sticks over the text: the buttons above it, the Save bar below (PAGES-6).
+      scrollThreshold: clearOfBars(host),
+      scrollMargin: clearOfBars(host),
       attributes: { class: 'pm-text markdown', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label },
       nodeViews: {
         secret: (node, pmView, getPos) => new SecretView(node, pmView, getPos, around.current),

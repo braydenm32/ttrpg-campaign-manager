@@ -9,7 +9,7 @@ import { Empty, Skeleton } from '../components'
 import { NothingHere } from '../NothingHere'
 import { SeenMark } from '../reveal'
 import { StatusBadge } from '../status'
-import { ENTITY_TYPES, isOver, PERSON_LABEL, QUEST_STAGE, stageOf, typeLabel, type Entity, type EntityType, type World } from '../db'
+import { ENTITY_TYPES, isOver, PERSON_LABEL, QUEST_STAGE, readerLabel, stageOf, typeLabel, type Entity, type EntityType, type World } from '../db'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { PageTree, PartOfLine } from '../nestingUi'
 import { hasNesting } from '../nesting'
@@ -130,7 +130,7 @@ export default function EntityList() {
           {/* The kind's name over the area's, unless the switch below already names it (FIRSTRUN-11). */}
           {group && label.many !== group.title && switchTypes.length < 2 && <div className="kicker">{label.many}</div>}
           <h1>
-            <PageIcon page={{ type: t, customType: kind }} world={world} /> {group ? group.title : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
+            <PageIcon page={{ type: t, customType: kind }} world={world} /> {group ? group.title : t === 'quest' && !isGM ? readerLabel({ type: t }, world, false).many : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
           </h1>
           {isGM && t === 'quest' && !words.building && <p className="muted small">Players see this under Leads, once you reveal a quest.</p>}
         </div>

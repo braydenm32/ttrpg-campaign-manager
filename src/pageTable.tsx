@@ -302,7 +302,7 @@ export function PageTable({
         ) : c.field?.kind === 'ticks' ? (
           <TickBoxes n={ticksOf(d.value, c.field.boxes).n} max={ticksOf(d.value, c.field.boxes).max || c.field.boxes || 3} label={c.label} />
         ) : (
-          <span className={d.value.length > 60 ? 'page-table-long' : undefined}>{d.value}</span>
+          <span className={d.value.length > 60 ? 'page-table-long' : 'page-table-short'} title={d.value.length > 24 ? d.value : undefined}>{d.value}</span>
         )}
       </>
     )

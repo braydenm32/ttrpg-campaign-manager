@@ -248,6 +248,14 @@ export function Markdown({
   const [peek, setPeek] = useState<{ entity: Entity; left: number; top: number; below: boolean }>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const box = useRef<HTMLDivElement>(null)
+  // Left some other way (Back, a key): the link the card opened beside, or was about to, is gone.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+      setPeek(undefined)
+    },
+    [html],
+  )
   useEffect(() => {
     const urls: string[] = []
     let live = true
@@ -282,6 +290,8 @@ export function Markdown({
           const a = (ev.target as HTMLElement).closest('a[data-internal]') as HTMLAnchorElement | null
           if (a) {
             ev.preventDefault()
+            // The card still waiting to open too, or it opens after the page has gone, over the menu.
+            clearTimeout(timer.current)
             setPeek(undefined)
             // Only ever to a page of this world, found by its id: never to wherever the link's address points.
             const page = entities.find((e) => e.id === a.dataset.id)

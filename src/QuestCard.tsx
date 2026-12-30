@@ -43,6 +43,7 @@ export function QuestCard({
   const raised = sessionName(sessions, t.raisedIn)
   const ended = sessionName(sessions, t.tiedOffIn)
   const progress = questProgress(t)
+  const cold = isGM && open && idle >= COLD_AFTER
   // One tap moves it; the note at the bottom offers Undo, since the buttons sit side by side.
   const move = async (to: QuestStage, sessionId?: string) => {
     const was = { questStatus: t.questStatus, tiedOffIn: t.tiedOffIn, updatedAt: t.updatedAt }
@@ -71,11 +72,11 @@ export function QuestCard({
         </div>
       )}
       <div className="muted small">
-        {highlight && <span className="thread-highlight">{highlight}{(progress || raised || ended) && ' · '}</span>}
+        {highlight && <span className="thread-highlight">{highlight}{progress || raised || ended || cold ? ' · ' : ''}</span>}
         {progress && <>{progress}</>}
         {raised && <>{progress ? ' · ' : ''}Raised in {raised}</>}
         {ended && <>{progress || raised ? ' · ' : ''}Ended in {ended}</>}
-        {isGM && open && idle >= COLD_AFTER && (
+        {cold && (
           <span className="thread-cold" title="No change to this quest for a while. Bring it back, or drop it.">
             {progress || raised || ended ? ' · ' : ''}<Ico as={Graph} /> untouched for {idle} sessions
           </span>

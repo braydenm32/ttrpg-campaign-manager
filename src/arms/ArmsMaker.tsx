@@ -117,7 +117,7 @@ function ChargePick({ label, value, onPick, none }: { label: string; value: stri
       </button>
       {open && (
         <div className="arms-charges">
-          <input type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder="Find a charge: lion, star, tower…" aria-label="Find a charge" />
+          <input type="search" value={words} onChange={(e) => setWords(e.target.value)} placeholder="Find a charge, e.g. lion" aria-label="Find a charge" />
           {none && (
             <button
               type="button"

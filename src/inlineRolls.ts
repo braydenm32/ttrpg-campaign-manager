@@ -48,14 +48,14 @@ export function inlineRolls(src: string, tables: Entity[], still: boolean | unde
           } catch {
             return whole
           }
-          if (still) return put({ tag: 'span', attrs: { class: 'inline-roll still' }, text: `🎲 ${expr}` }, whole)
-          return put(rollButton({ 'data-roll': expr }, `Roll ${expr}`, `🎲 ${expr}`), whole)
+          if (still) return put({ tag: 'span', attrs: { class: 'inline-roll still' }, text: expr }, whole)
+          return put(rollButton({ 'data-roll': expr }, `Roll ${expr}`, expr), whole)
         })
         .replace(TABLE, (whole, name: string) => {
           const t = byName.get(name.trim().toLowerCase())
           if (!t || t.type !== 'table') return whole
-          if (still) return put({ tag: 'span', attrs: { class: 'inline-roll still' }, text: `🎲 ${t.name}` }, whole)
-          return put(rollButton({ 'data-table': t.id }, `Roll on ${t.name}`, `🎲 ${t.name}`), whole)
+          if (still) return put({ tag: 'span', attrs: { class: 'inline-roll still' }, text: t.name }, whole)
+          return put(rollButton({ 'data-table': t.id }, `Roll on ${t.name}`, t.name), whole)
         })
     })
     .join('')

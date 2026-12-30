@@ -52,7 +52,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast, warnUntilClosed } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UserCircle } from '@phosphor-icons/react'
+import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
 import { isExampleGuide } from '../firstRun'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheetButton'
@@ -73,7 +73,7 @@ import { secretNames } from '../SecretNamesWarning'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
-import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
+import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf, withHeadings } from '../sheetSetup'
 import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
 import { sheetKinds } from '../kindsOfPage'
@@ -221,7 +221,11 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
     const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && !document.querySelector('dialog[open], [role="dialog"]') && setMoreOpen(false)
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc)
+    // One of its windows (History, Merge, Delete…) has opened at the top of the page: the menu has done its job.
+    const windows = new MutationObserver(() => document.querySelector('body > .modal-backdrop') && setMoreOpen(false))
+    windows.observe(document.body, { childList: true })
     return () => {
+      windows.disconnect()
       document.removeEventListener('pointerdown', away)
       document.removeEventListener('keydown', esc)
     }
@@ -268,7 +272,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {e.type === 'item' && quantityLabel(e) && ` · ${quantityLabel(e)}`}
             {e.type === 'item' && e.heldBy && ` · carried by ${e.heldBy === 'party' ? 'the party' : (entities.find((x) => x.id === e.heldBy)?.name ?? 'someone')}`}
             {e.type === 'event' &&
-              [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), e.eventDate].filter(Boolean).map((x) => ` · ${x}`)}
+              [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), sayWhen(e, world)].filter(Boolean).map((x) => ` · ${x}`)}
             {e.type === 'event' &&
               ` · ${eventPart(e, world)}`}
             {/* (“Hook” is the GM's word: a lead nobody has taken up yet just says Lead) */}
@@ -732,7 +736,9 @@ function clearDraft(id: string) {
 async function writeChanges(opened: Entity, d: Entity, world: World | null | undefined) {
   const before = (await db.entities.get(opened.id)) ?? null
   const current = before ?? opened
-  const mine = changes(opened, d)
+  // A detail row added and left blank isn't kept (one with only its name is: a sheet or a template to fill in).
+  const blank = (x: Detail) => !x.key.trim() && !x.value.trim() && !x.to && !x.when
+  const mine = changes(opened, d.fields.some(blank) ? { ...d, fields: d.fields.filter((x) => !blank(x)) } : d)
   const merged = { ...current, ...mine, updatedAt: Date.now() }
   if ('name' in mine) merged.name = d.name.trim() || 'Untitled'
   // A new calendar date puts the event in its place on the timeline; an unchanged one keeps its order among same-day events.
@@ -837,13 +843,15 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   // The words the date boxes wrote for a year alone, so they can be changed again as the year is typed.
   const yearWords = useRef<string | undefined>(undefined)
   const [holderPick, setHolderPick] = useState(false)
+  // The detail row just added, and which of its two boxes is ready to type in.
+  const [added, setAdded] = useState<{ i: number; part: 'key' | 'value' }>()
   const [pickImage, setPickImage] = useState(false)
   const [findObject, setFindObject] = useState(false)
   const [makeArms, setMakeArms] = useState(false)
   const campaigns = useCampaigns(worldId)
   // The sheet for this kind of page (World settings › Kinds of page): its details come first, ready to fill in.
   const system = useGameSystem(world, d.campaignId)
-  const sheet = world && !d.template ? sheetFor(world, sheetKindOf(d), system) : []
+  const sheet = world && !d.template ? withHeadings(sheetFor(world, sheetKindOf(d), system)) : []
   const onSheet = sheetMatches(d.fields, sheet)
   // The day in the world a GM-only page reveals itself on is kept with the GM's screen, never on the
   // page (players would learn it), so it is a draft of its own here: picked in the editor, written on
@@ -1161,7 +1169,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             {d.type === 'pc' && !d.template && d.name.trim() !== opened.name.trim() && <NameClashNotice clashes={nameClashes(d.name, entities, d.id)} />}
           </div>
         </header>
-        <JumpRow targets={EDIT_PARTS} label="Parts of the editor" className="edit-jumps" help="editJumps" />
+        <JumpRow targets={bearsArms(d, world) || readArms(d.arms) ? EDIT_PARTS : EDIT_PARTS.map((p) => (p.id === EDIT_IMAGE ? { ...p, label: 'Picture' } : p))} label="Parts of the editor" className="edit-jumps" help="editJumps" />
         {kept && !dirty && (
           <p className="notice">
             You have unsaved changes to this page from {new Date(kept.at).toLocaleString()}.{' '}
@@ -1508,12 +1516,14 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   value={f.key}
                   placeholder="Field"
                   aria-label="Detail"
+                  autoFocus={added?.i === i && added.part === 'key'}
                   onKeyDown={noEnter}
                   onChange={(ev) => set('fields', d.fields.map((x, j) => (j === i ? { ...x, key: ev.target.value } : x)))}
                 />
                 <input
                   value={f.value}
                   placeholder="Value"
+                  autoFocus={added?.i === i && added.part === 'value'}
                   aria-label={`${f.key || 'Detail'}: value`}
                   list={isDressKey(f.key) ? 'dress-ideas' : undefined}
                   onKeyDown={noEnter}
@@ -1535,11 +1545,24 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               </div>
             ))}
             <div className="row wrap">
-              <button type="button" onClick={() => set('fields', [...d.fields, { key: '', value: '' }])}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdded({ i: d.fields.length, part: 'key' })
+                  set('fields', [...d.fields, { key: '', value: '' }])
+                }}
+              >
                 + Detail
               </button>
               {DRESSED.has(d.type) && !d.fields.some((f) => isDressKey(f.key)) && (
-                <button type="button" onClick={() => set('fields', [...d.fields, { key: 'Dress', value: '' }])} title="What people wear: name a period or a people and the page links to it">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdded({ i: d.fields.length, part: 'value' })
+                    set('fields', [...d.fields, { key: 'Dress', value: '' }])
+                  }}
+                  title="What people wear: name a period or a people and the page links to it"
+                >
                   + Dress
                 </button>
               )}
@@ -1566,7 +1589,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             {image && <img className="portrait" src={image} alt="" />}
             <div className="row wrap image-actions">
               <label className="button">
-                {d.imageId ? 'Upload a new image' : 'Upload image'}
+                <Ico as={UploadSimple} /> {d.imageId ? 'Upload a new image' : 'Upload image'}
                 <input
                   type="file"
                   accept="image/*"
@@ -1751,10 +1774,17 @@ function AddInside({ parent }: { parent: Entity }) {
         navigate(`${pagePath(parent.worldId, child.id)}`)
       }}
     >
-      <input value={name} onChange={(ev) => setName(ev.target.value)} placeholder={`Add a place inside ${parent.name}, e.g. a district or building`} />
+      <input value={name} onChange={(ev) => setName(ev.target.value)} placeholder="e.g. a district or building" aria-label={`Add a place inside ${parent.name}`} />
       <button disabled={!name.trim()}>+ New place inside</button>
     </form>
   )
+}
+
+/** An event's own words for when it was (“Or describe when”), unless they only say its date over again. */
+function sayWhen(e: Entity, world: World | null | undefined) {
+  const said = e.eventDate?.trim()
+  const same = [false, true].some((day) => said?.toLowerCase() === formatSpan(world?.calendar, e.eventWhen, e.eventEnd, day).toLowerCase())
+  return same ? undefined : e.eventDate
 }
 
 /** Where an event sits on the timeline, as its page's header says it: the age its date falls in first, as the List and the Line file it. */

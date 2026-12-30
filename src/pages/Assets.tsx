@@ -73,7 +73,7 @@ export default function Assets() {
         </p>
       )}
       {assets.length > 0 && (
-        <div className="row wrap">
+        <div className="row wrap asset-tools">
           <input className="search" placeholder="Filter by name or tag…" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter files" />
           <label className="inline-check">
             <input type="checkbox" checked={unused} onChange={(e) => setUnused(e.target.checked)} /> Not used anywhere{uses ? ` (${unusedCount})` : ''}

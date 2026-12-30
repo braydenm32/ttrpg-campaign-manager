@@ -124,6 +124,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
         title: `Delete ${count(n)}?`,
         note: `${n === 1 ? picked[0].name : picked.slice(0, 6).map((e) => e.name).join(', ') + (n > 6 ? ` and ${n - 6} more` : '')}. Pages inside or under them move up a level, and map pins stop opening them. You can bring them back with Undo, or later from Recently deleted in World settings › Data and backups (on this device).`,
         confirm: n === 1 ? 'Delete it' : `Delete ${n} pages`,
+        danger: true,
       })
       if (answer !== 'ok') return
       const versions: PageVersion[] = []

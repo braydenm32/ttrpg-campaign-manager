@@ -46,6 +46,11 @@
   align-items: center;
 }
 
+.form .table-options label {
+  flex-direction: row;
+  align-items: center;
+}
+
 .table-options .die-input {
   width: 8rem;
 }

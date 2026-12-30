@@ -136,6 +136,8 @@ export function useDialog(onClose: () => void) {
       openDialogs.splice(openDialogs.indexOf(me), 1)
       unblock?.()
       if (opener?.isConnected) opener.focus?.()
+      // It was in a page's More menu, which has closed since: back to the More button.
+      if (opener && document.activeElement !== opener) opener.closest('.page-actions')?.querySelector<HTMLElement>('.page-more-toggle')?.focus()
     }
   }, [opener])
   return ref

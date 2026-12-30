@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Node as PMNode } from 'prosemirror-model'
 import { Transform } from 'prosemirror-transform'
+import { webAddress } from '../src/editor/commands'
 import { parseLoose, parseMarkdown, schema, secretLines, serializeMarkdown, shapeOf, stripSids } from '../src/editor/markdownDoc'
 import { parseExampleFiles } from '../src/example/parse'
 import { splitSecrets } from '../src/secretText'
@@ -639,4 +640,45 @@ test('a GM-only page renamed and revealed in one Save: a pin players can see kee
     await putBack(page, 'pins', pins.map((p) => [p.id, null]))
     await putBack(page, 'entities', [[id, null]])
   }
+})
+
+test('a long text being written: the line stays above the Save bar, and the formatting buttons clear of the jump row', async ({ page, world, device }) => {
+  const id = `long-text-${device}`
+  const now = Date.now()
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [[id, { id, worldId: world.id, type: 'lore', name: 'A long text', summary: '', body: Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the tale.`).join('\n\n'), gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now + 1 }]])
+  try {
+    await open(page, `/w/${world.slug}/p/${id}?edit=1`)
+    const box = page.getByRole('textbox', { name: 'Description' })
+    await box.click()
+    await page.keyboard.press('Control+End')
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press('Enter')
+      await page.keyboard.type(`More ${i}`)
+    }
+    const last = box.locator('p', { hasText: 'More 5' })
+    await expect(last).toHaveCount(1)
+    const line = (await last.boundingBox())!
+    const save = (await page.locator('.editor-bar').boundingBox())!
+    if (save.y < page.viewportSize()!.height) expect(line.y + line.height).toBeLessThanOrEqual(save.y + 1)
+    const tools = (await page.locator('.pm-toolbar').first().boundingBox())!
+    expect(line.y).toBeGreaterThanOrEqual(tools.y + tools.height)
+    const jumps = (await page.locator('.edit-jumps').boundingBox())!
+    expect(tools.y, 'the buttons sit under the jump row').toBeGreaterThanOrEqual(jumps.y + jumps.height - 1)
+    // The last line is what is really there on the screen, not hidden under a bar.
+    expect(await last.evaluate((p) => {
+      const r = p.getBoundingClientRect()
+      return p.contains(document.elementFromPoint(r.left + 5, r.top + r.height / 2))
+    })).toBe(true)
+    await page.getByRole('button', { name: 'Cancel', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Throw away my changes' }).click()
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('a web address typed without https:// is a web link, not a page of the app', () => {
+  expect(webAddress(' example.com ')).toBe('https://example.com')
+  expect(webAddress('www.example.co.uk/maps?x=1#top')).toBe('https://www.example.co.uk/maps?x=1#top')
+  for (const as of ['https://example.com', 'http://example.com', 'mailto:me@example.com', '/w/vael-ardith/p/start-here', '#top', 'the-ninth-lantern', 'someone@example.com']) expect(webAddress(as)).toBe(as)
 })

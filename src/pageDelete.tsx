@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Trash } from '@phosphor-icons/react'
 import { Modal } from './components'
@@ -78,7 +79,7 @@ export function DeletePageButton({ entity, className = 'danger', beforeDelete }:
       <button type="button" className={className} onClick={open}>
         <Ico as={Trash} /> Delete
       </button>
-      {ask && (
+      {ask && createPortal(
         <Modal title={`Delete “${entity.name || 'Untitled'}”?`} onClose={() => setAsk(null)}>
           <div className="review-step">
             {ask.length > 0 && (
@@ -100,7 +101,8 @@ export function DeletePageButton({ entity, className = 'danger', beforeDelete }:
               </button>
             </div>
           </div>
-        </Modal>
+        </Modal>,
+        document.body,
       )}
     </>
   )

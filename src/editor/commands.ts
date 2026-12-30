@@ -534,10 +534,16 @@ export function linkAround(state: EditorState): { href: string; from: number; to
   return { href: String(mark.attrs.href), from, to }
 }
 
+/** A web address as typed. Almost nobody types https://, and “example.com” alone would be a page of this app that isn't there. */
+export const webAddress = (typed: string) => {
+  const t = typed.trim()
+  return /^[^\s/?#:@]+\.[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(t) ? `https://${t}` : t
+}
+
 /** Makes the selected words a web link (or, with nothing selected, writes the address as a link). */
 export function setLink(href: string): Command {
   return (state, dispatch) => {
-    const address = href.trim()
+    const address = webAddress(href)
     if (!address || inCode(state)) return false
     const around = linkAround(state)
     const { from, to, empty } = state.selection

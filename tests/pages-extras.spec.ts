@@ -317,3 +317,130 @@ test('a progress clock that fills stays where it is until the page is opened aga
     await putBack(page, 'entities', pages.map((p) => [p.id, null]))
   }
 })
+
+test('+ Detail and + Dress put the cursor in the new row; a blank row isn’t kept, and a name with nothing in it is only for the editor', async ({ page, world }) => {
+  const now = Date.now()
+  const id = 'blank-rows'
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [[id, { id, worldId: world.id, type: 'lore', name: 'Blank rows', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [{ key: 'Seat', value: '' }], createdAt: now, updatedAt: now + 1 } as Row]])
+  try {
+    await open(page, `/w/${world.slug}/p/${id}?edit=1`)
+    await page.getByRole('button', { name: '+ Detail' }).click()
+    await expect(page.getByRole('textbox', { name: 'Detail', exact: true }).last()).toBeFocused()
+    await page.keyboard.type('Motto')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('We keep the light')
+    // One more, left blank.
+    await page.getByRole('button', { name: '+ Detail' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).first().click()
+    await expect(page.locator('.facts')).toContainText('We keep the light')
+    await expect(page.locator('.facts dt')).toHaveText(['Motto'])
+    // “Seat” is still there to fill in the next time the page is edited.
+    const kept = (await getRecord(page, 'entities', id)) as unknown as Entity
+    expect(kept.fields.map((f) => f.key)).toEqual(['Seat', 'Motto'])
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('a window opened from a page’s More covers the bars and closes the menu; the focus goes back to More', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/p/${world.page('Sabe Hallows').id}`)
+  const more = page.locator('.page-more-toggle')
+  await more.click()
+  await page.getByRole('button', { name: /Merge into another page/ }).click()
+  const box = page.getByRole('dialog', { name: /Merge “Sabe Hallows”/ })
+  await expect(box).toBeVisible()
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  // The top bar is behind it: what is on top there is the window's own shade.
+  expect(await page.evaluate(() => !!document.elementFromPoint(300, 20)?.closest('.modal-backdrop'))).toBe(true)
+  // The list of pages is part of the window: its foot is inside it, not cut by it.
+  await box.getByRole('combobox').fill('an')
+  await expect(box.locator('.page-picker-list li').nth(8)).toBeVisible()
+  const cut = await box.evaluate((m) => m.querySelector('.page-picker-list')!.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom)
+  expect(cut).toBeLessThanOrEqual(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+  await expect(more).toBeFocused()
+})
+
+test('+ Relationship brings its form into sight with the cursor in it', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/p/${world.page('Sabe Hallows').id}`)
+  await page.getByRole('button', { name: '+ Relationship' }).click()
+  const first = page.getByRole('combobox', { name: 'Relationship', exact: true })
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport()
+})
+
+test('an event says its date once, and its own words for it when they say something else', async ({ page, world }) => {
+  const event = world.dump.entities.find((e) => e.type === 'event' && e.eventWhen && e.eventDate && !e.eventEnd && !e.template)!
+  await open(page, `/w/${world.slug}/p/${event.id}`)
+  const line = page.locator('.kicker').first()
+  const said = event.eventDate!
+  expect((await line.textContent())!.split(said).length - 1, said).toBe(1)
+  await patchRecord(page, 'entities', event.id, { eventDate: 'The night of the long knives' })
+  try {
+    await open(page, `/w/${world.slug}/p/${event.id}`)
+    await expect(line).toContainText('The night of the long knives')
+  } finally {
+    await patchRecord(page, 'entities', event.id, { eventDate: said })
+  }
+})
+
+test('another address typed in the same tab opens at its top, not as far down as the last screen was', async ({ page, world }) => {
+  await page.goto(`/w/${world.slug}/npcs`)
+  await expect(page.locator('.entity-cards > .card').nth(40)).toBeAttached()
+  await page.evaluate(() => window.scrollTo(0, 1500))
+  await page.waitForTimeout(400)
+  await page.goto(`/w/${world.slug}/items`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.waitForTimeout(700)
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50)
+  // And a reload still comes back to where you were.
+  await expect(page.locator('.entity-cards > .card').nth(10)).toBeAttached()
+  await page.evaluate(() => window.scrollTo(0, 600))
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(400)
+  await page.waitForTimeout(600)
+  await page.reload()
+  // The place comes back once the list has drawn.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 60_000 })
+  await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 15_000 }).toBeGreaterThan(400)
+})
+
+test('players read Leads over their list of quests', async ({ page, world }) => {
+  await setView(page, world, 'player')
+  await open(page, `/w/${world.slug}/quests`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Leads')
+  await expect(page.getByRole('heading', { level: 1 })).not.toContainText('Quests')
+  await setView(page, world, 'gm')
+})
+
+test('a detail left empty shows no bare label to anyone, and a GM only one stays out of player view', async ({ page, world }) => {
+  const borrin = world.page('Borrin Halt')
+  await page.goto(`/w/${world.slug}`)
+  const before = await patchRecord(page, 'entities', borrin.id, {
+    visibility: 'players',
+    fields: [
+      { key: 'Oldest friend', value: 'KNOWNWORD' },
+      { key: 'Waiting label', value: ' ' },
+      { key: 'SECRETWORD label', value: '', gm: true },
+      { key: 'Hidden debt', value: 'SECRETWORD', gm: true },
+    ],
+  })
+  try {
+    await page.goto(`/w/${world.slug}/p/${borrin.id}`)
+    await expect(page.locator('.facts')).toContainText('SECRETWORD')
+    await expect(page.locator('.facts')).not.toContainText('Waiting label')
+    await expect(page.locator('.facts')).not.toContainText('SECRETWORD label')
+    await setView(page, world, 'player')
+    for (const to of [`/w/${world.slug}/p/${borrin.id}`, `/w/${world.slug}/print/e/${borrin.id}?copy=players`]) {
+      await page.goto(to)
+      await expect(page.locator('#root')).toContainText('KNOWNWORD')
+      await expect(page.locator('body')).not.toContainText('Waiting label')
+      await expect(page.locator('body')).not.toContainText('SECRETWORD')
+    }
+  } finally {
+    await setView(page, world, 'gm')
+    await putBack(page, 'entities', [[borrin.id, before]])
+  }
+})
