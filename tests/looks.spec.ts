@@ -1,5 +1,6 @@
 import { expect, setView, test, type Page } from './fixtures'
 import { patchRecord, putBack, type Row } from './lib/records'
+import { LOOKS } from '../src/looks'
 
 /**
  * The two looks and the shared styles (the December 2026 audit's look and paint findings): the chosen
@@ -145,5 +146,166 @@ test('on a phone the fight editor shows a foe’s whole row, nothing over anythi
     expect(narrow[1], 'every box is wide enough to read').toBeGreaterThan(34)
   } finally {
     await putBack(page, 'sessions', [[s.id, was]])
+  }
+})
+
+const LETTERS = ['A ramshackle', 'Jagged', 'Quiet', 'Wide', 'In', 'Élan']
+for (const width of [390, 1366])
+  test(`Illuminated: a page’s first letter stands in the middle of its square, whichever it is (${width} px)`, async ({ page, world }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await look(page, 'illuminated')
+    await setView(page, world, 'gm')
+    const e = world.dump.entities.find((x) => x.type === 'location' && !x.template)!
+    await page.goto('/')
+    const was = await patchRecord(page, 'entities', e.id, { body: '' })
+    try {
+      for (const word of LETTERS) {
+        await page.goto('/')
+        await patchRecord(page, 'entities', e.id, { body: `${word} water runs under the hill for nine miles, and nobody who has followed it to its end has come back to say what is there.\n\nIt is only a drain.` })
+        await page.goto(`/w/${world.slug}/p/${e.id}`)
+        const p = page.locator('.entity-prose .markdown > p').first()
+        await expect(p).toHaveAttribute('data-initial', word[0])
+        // The words themselves are whole, for a screen reader and for copying.
+        await expect(p).toHaveText(new RegExp(`^${word} water`))
+        await page.waitForFunction(() => document.fonts.check('600 35px Texturina'))
+        // Pictures and late parts above it can still push the words down: wait until they stay put.
+        await expect.poll(async () => {
+          const top = () => p.evaluate((el) => (el.scrollIntoView({ block: 'center', behavior: 'instant' }), el.getBoundingClientRect().top))
+          const first = await top()
+          await page.waitForTimeout(250)
+          return Math.abs((await top()) - first)
+        }).toBeLessThan(0.5)
+        const square = await p.evaluate((el) => {
+          const s = getComputedStyle(el, '::before')
+          const r = el.getBoundingClientRect()
+          return { x: r.left, y: r.top + parseFloat(s.marginTop), width: parseFloat(s.width), height: parseFloat(s.height), face: s.fontFamily }
+        })
+        expect(square.face).toContain('Texturina')
+        expect(Math.abs(square.width - square.height), 'it is a square').toBeLessThan(0.6)
+        const picture = (await page.screenshot({ clip: { x: square.x, y: square.y, width: square.width, height: square.height } })).toString('base64')
+        // How much gold is left round the letter: left and right, over and under.
+        const room = await page.evaluate(async (data) => {
+          const img = new Image()
+          img.src = `data:image/png;base64,${data}`
+          await img.decode()
+          const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d')!
+          c.drawImage(img, 0, 0)
+          const d = c.getImageData(0, 0, img.width, img.height).data
+          const x: number[] = []
+          const y: number[] = []
+          for (let i = 0; i < d.length; i += 4) if (d[i + 2] > d[i] + 30) (x.push((i / 4) % img.width), y.push(Math.floor(i / 4 / img.width)))
+          return { left: Math.min(...x), right: img.width - 1 - Math.max(...x), over: Math.min(...y), under: img.height - 1 - Math.max(...y), ink: x.length }
+        }, picture)
+        expect(room.ink, `${word[0]} is drawn`).toBeGreaterThan(60)
+        expect(Math.abs(room.left - room.right), `${word[0]}: ${room.left} px on its left, ${room.right} on its right`).toBeLessThanOrEqual(4)
+        expect(Math.abs(room.over - room.under), `${word[0]}: ${room.over} px over it, ${room.under} under it`).toBeLessThanOrEqual(3)
+        expect(Math.min(room.left, room.right, room.over, room.under), `${word[0]} keeps off the edge`).toBeGreaterThanOrEqual(3)
+      }
+    } finally {
+      await page.goto('/')
+      await putBack(page, 'entities', [[e.id, was]])
+    }
+  })
+
+test('a first letter with a mark beside it is left in line, and other looks draw no square', async ({ page, world }) => {
+  await setView(page, world, 'gm')
+  const e = world.dump.entities.find((x) => x.type === 'location' && !x.template)!
+  await page.goto('/')
+  const was = await patchRecord(page, 'entities', e.id, { body: '“Now,” she said, “run.”\n\nThey ran.' })
+  try {
+    await look(page, 'illuminated')
+    await page.goto(`/w/${world.slug}/p/${e.id}`)
+    const p = page.locator('.entity-prose .markdown > p').first()
+    await expect(p).toHaveText(/^“Now/)
+    await expect(p).not.toHaveAttribute('data-initial', /./)
+    expect(await p.evaluate((el) => parseFloat(getComputedStyle(el, '::first-letter').fontSize))).toBeGreaterThan(20)
+    await patchRecord(page, 'entities', e.id, { body: '## The drain\n\nWide water runs under the hill.' })
+    await page.reload()
+    // (a text that starts with a heading is opened by the paragraph under it)
+    await expect(p).toHaveAttribute('data-initial', 'W')
+    const drawn = () => p.evaluate((el) => [getComputedStyle(el, '::before').display, parseFloat(getComputedStyle(el, '::first-letter').fontSize)] as const)
+    expect(await drawn()).toEqual(['block', 0])
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'candlelit'))
+    expect((await drawn())[0]).toBe('none')
+    expect((await drawn())[1]).toBeGreaterThan(14)
+  } finally {
+    await page.goto('/')
+    await putBack(page, 'entities', [[e.id, was]])
+  }
+})
+
+test('only the look worn fetches its faces, and none waits in the list kept for offline', async ({ page, world }) => {
+  await look(page, 'candlelit')
+  const asked: string[] = []
+  page.on('request', (r) => r.url().includes('/fonts/looks/') && asked.push(r.url().replace(/.*\//, '')))
+  await page.goto(`/w/${world.slug}/settings?tab=device`)
+  await page.locator('.look-card').last().waitFor()
+  await page.waitForTimeout(600)
+  expect(asked, 'the picker’s cards fetch nothing').toEqual([])
+  await page.locator('.look-card', { hasText: 'Illuminated' }).click()
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  await page.waitForTimeout(600)
+  expect(asked.filter((f) => !f.startsWith('texturina'))).toEqual([])
+  asked.length = 0
+  await page.locator('.look-card', { hasText: 'High contrast, light' }).click()
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  expect(asked.filter((f) => !f.startsWith('inclusive-sans'))).toEqual([])
+  expect(await (await page.request.get('/sw.js')).text()).not.toMatch(/url:\s*"fonts\/looks|"fonts\/looks/)
+})
+
+for (const { id, name } of LOOKS.filter((l) => l.contrast)) {
+  test(`${name}: GM only, sides in a fight, danger and what is off are told by a shape, not by colour alone`, async ({ page, world }) => {
+    await look(page, id)
+    await setView(page, world, 'gm')
+    await page.goto(`/w/${world.slug}`)
+    await page.locator('.app-shell').waitFor()
+    const got = await page.evaluate(() => {
+      const box = document.createElement('div')
+      box.innerHTML = `<div class="secret">x</div><button class="vis-toggle gm">x</button><button class="vis-control gm">x</button><ul><li class="combatant side-pc down">x</li><li class="combatant side-ally">x</li><li class="combatant side-foe">x</li></ul>
+        <div class="turn-order"><ol><li class="side-pc">x</li><li class="side-ally">x</li><li class="side-foe">x</li></ol></div>
+        <div class="map-token side-pc" style="--c:red"></div><div class="map-token side-ally" style="--c:red"></div><div class="map-token side-foe" style="--c:red"></div>
+        <button class="danger">x</button><button disabled>x</button><button>x</button><div class="segmented"><button class="on">x</button></div>`
+      document.querySelector('main')!.append(box)
+      const of = (s: string, k: keyof CSSStyleDeclaration, pseudo?: string) => [...box.querySelectorAll(s)].map((e) => String(getComputedStyle(e, pseudo)[k]))
+      const got = {
+        gm: of('.secret, .vis-toggle, .vis-control', 'borderTopStyle'), fight: of('.combatant', 'borderLeftStyle'), order: of('.turn-order li', 'borderLeftStyle'), down: of('.down', 'opacity'),
+        ring: of('.map-token', 'borderTopStyle'), corner: of('.map-token', 'borderTopLeftRadius'), sign: of('.danger', 'content', '::before'), off: of('[disabled]', 'borderTopStyle').concat(of('[disabled]', 'opacity')), on: of('.on', 'textDecorationLine'),
+        edges: [...new Set(of(':scope > button', 'borderTopWidth'))], shadow: getComputedStyle(document.querySelector('.menu, .topbar')!).boxShadow,
+      }
+      box.remove()
+      return got
+    })
+    expect(got).toEqual({
+      gm: ['dashed', 'dashed', 'dashed'], fight: ['solid', 'double', 'dashed'], order: ['solid', 'double', 'dashed'], down: ['1'],
+      ring: ['solid', 'double', 'solid'], corner: ['50%', '50%', '18%'], sign: ['""'], off: ['dashed', '1'], on: ['underline'], edges: ['2px'], shadow: 'none',
+    })
+  })
+
+  test(`${name}: the keyboard’s ring is two rings, on a button and on a box`, async ({ page, world }) => {
+    await look(page, id)
+    await page.goto(`/w/${world.slug}/npcs`)
+    await page.locator('main button.primary').first().waitFor()
+    for (const what of ['main button.primary', 'main input']) {
+      await page.locator(what).first().focus()
+      await page.keyboard.press('Shift')
+      const ring = await page.locator(what).first().evaluate((el) => [getComputedStyle(el).outlineWidth, getComputedStyle(el).outlineStyle, (getComputedStyle(el).boxShadow.match(/7px/g) ?? []).length] as const)
+      expect(ring, what).toEqual(['3px', 'solid', 1])
+    }
+  })
+}
+
+test('the little “?” keeps its 44 px to tap with High contrast’s thicker edges', async ({ browser, world, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })
+  try {
+    const page = await context.newPage()
+    for (const id of ['candlelit', 'contrast']) {
+      await page.goto('/')
+      await page.evaluate((t) => { document.documentElement.setAttribute('data-theme', t) }, id)
+      const size = await page.locator('.help-button').first().evaluate((el) => [parseFloat(getComputedStyle(el, '::after').width), parseFloat(getComputedStyle(el, '::after').height)])
+      expect(Math.min(...size), id).toBeGreaterThanOrEqual(44)
+    }
+    expect(world.slug).toBeTruthy()
+  } finally {
+    await context.close()
   }
 })

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, here, open, test, type Page } from './fixtures'
 import { getRecord, putBack } from './lib/records'
+import { LOOKS } from '../src/looks'
 
 /**
  * Keyboard and screen-reader care (laptop and phone): each screen names itself in the browser tab,
@@ -318,37 +319,39 @@ test('search finds clocks by name, and Markdown, Obsidian and Player view', asyn
   await expect(page.getByText(/Player view: you’re seeing only|Player view as/)).toBeVisible()
 })
 
-test('Parchment: buttons, muted text and chips are readable (4.5 to 1)', async ({ page, world }) => {
-  await page.addInitScript(() => localStorage.setItem('theme', 'light'))
-  await open(page, `/w/${world.slug}`)
-  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'parchment'))
-  const ratios = await page.evaluate(() => {
-    const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number)
-    const lum = ([r, g, b]: number[]) => {
-      const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
-    }
-    const ratio = (a: number[], b: number[]) => {
-      const [x, y] = [lum(a), lum(b)]
-      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
-    }
-    const probe = document.createElement('div')
-    document.body.append(probe)
-    const get = (css: string) => {
-      probe.style.color = css
-      return parse(getComputedStyle(probe).color)
-    }
-    const out: Record<string, number> = {}
-    out['cream on accent'] = ratio(get('var(--accent-ink)'), get('var(--accent)'))
-    out['muted on page'] = ratio(get('var(--muted)'), get('var(--bg)'))
-    out['muted on panel'] = ratio(get('var(--muted)'), get('var(--panel)'))
-    out['focus ring on page'] = ratio(get('var(--accent)'), get('var(--bg)'))
-    probe.remove()
-    return out
+// (the dark looks' words are read off the screens themselves, in look-sweep.spec.ts)
+for (const { id, name, contrast } of LOOKS.filter((l) => l.light || l.contrast))
+  test(`${name}: buttons, muted text and chips are readable (${contrast ? 7 : 4.5} to 1)`, async ({ page, world }) => {
+    await page.addInitScript((t) => localStorage.setItem('theme', t), id)
+    await open(page, `/w/${world.slug}`)
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), id)
+    const ratios = await page.evaluate(() => {
+      const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number)
+      const lum = ([r, g, b]: number[]) => {
+        const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+      }
+      const ratio = (a: number[], b: number[]) => {
+        const [x, y] = [lum(a), lum(b)]
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+      }
+      const probe = document.createElement('div')
+      document.body.append(probe)
+      const get = (css: string) => {
+        probe.style.color = css
+        return parse(getComputedStyle(probe).color)
+      }
+      const out: Record<string, number> = {}
+      out['cream on accent'] = ratio(get('var(--accent-ink)'), get('var(--accent)'))
+      out['muted on page'] = ratio(get('var(--muted)'), get('var(--bg)'))
+      out['muted on panel'] = ratio(get('var(--muted)'), get('var(--panel)'))
+      out['focus ring on page'] = ratio(get('var(--accent)'), get('var(--bg)'))
+      probe.remove()
+      return out
+    })
+    for (const [what, r] of Object.entries(ratios)) expect(r, what).toBeGreaterThanOrEqual(what === 'focus ring on page' ? 3 : contrast ? 7 : 4.5)
+    expect(here(page)).toContain(world.slug)
   })
-  for (const [what, r] of Object.entries(ratios)) expect(r, what).toBeGreaterThanOrEqual(what === 'focus ring on page' ? 3 : 4.5)
-  expect(here(page)).toContain(world.slug)
-})
 
 /** The colour a CSS colour (a variable, say) comes to on this screen, as [r, g, b]. */
 const colourContrasts = (page: Page, pairs: [string, string][]) =>
@@ -373,9 +376,9 @@ const colourContrasts = (page: Page, pairs: [string, string][]) =>
     return out
   }, pairs)
 
-test('the edge of a text box or button stands out 3 to 1 from the page and panels, in both looks (POLISH-6)', async ({ page, world }) => {
+test('the edge of a text box or button stands out 3 to 1 from the page and panels, in every look (POLISH-6)', async ({ page, world }) => {
   const pairs: [string, string][] = ['--bg', '--panel', '--panel-2'].map((b) => ['var(--control-line)', `var(${b})`])
-  for (const theme of ['candlelit', 'parchment']) {
+  for (const { id: theme } of LOOKS) {
     await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
     await open(page, `/w/${world.slug}`)
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)
