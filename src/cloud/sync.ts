@@ -1,5 +1,6 @@
 import Dexie from 'dexie'
 import { isDetailList, mergeFields } from './mergeFields'
+import { mergeLectern } from './mergeLectern'
 import { mergeGmScreen, mergePart, same, stableStringify } from './mergeParts'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -515,8 +516,9 @@ const BY_PIECE: Partial<Record<SyncedTable, string[]>> = { sessions: ['prep'], b
  * Merges a row changed both here and on another device since they last agreed (base): each part
  * (field) takes this device's value if it changed here, and the other device's otherwise. Where
  * both changed the same part, a session's prep and a board's cards are merged entry by entry, a
- * page's details detail by detail (src/cloud/mergeFields.ts) and the GM's own things on a world
- * (gmScreen) each kind on its own (mergeGmScreen in src/cloud/mergeParts.ts);
+ * page's details detail by detail (src/cloud/mergeFields.ts), a session's Lectern combatant by combatant
+ * (src/cloud/mergeLectern.ts) and the GM's own things on a world (gmScreen) each kind on its own
+ * (mergeGmScreen in src/cloud/mergeParts.ts);
  * anything else keeps this device's value. Returns the merged row, whether both sides changed the
  * same part in a way that couldn't be merged, and which parts those were.
  */
@@ -537,6 +539,11 @@ export function mergeRows(base: Record<string, unknown>, mine: Record<string, un
         const m = mergePart(base[k], mine[k], theirs[k])
         value = m.value
         if (m.clash) clashed.push(k)
+      } else if (table === 'sessions' && k === 'lectern') {
+        // The fight and the rest of the Lectern, from both devices (src/cloud/mergeLectern.ts).
+        const m = mergeLectern(base[k], mine[k], theirs[k])
+        value = m.value
+        if (m.clash) clashed.push(k)
       } else if (table === 'worlds' && k === 'gmScreen') {
         // The GM's own things, each kind on its own (a star on the phone, a margin comment on the laptop).
         const m = mergeGmScreen(base[k], mine[k], theirs[k])
@@ -550,7 +557,7 @@ export function mergeRows(base: Record<string, unknown>, mine: Record<string, un
   return { merged, clash: clashed.length > 0, clashed }
 }
 
-/** Parts that change all the time while playing (dice, turn order): a clash there isn't worth keeping. */
+/** Parts that change all the time while playing (dice, timers): what couldn't be merged there isn't worth keeping. */
 const PASSING = new Set(['lectern', 'updatedAt'])
 /** Parts of a session, board or world in plain words, for the sync note. */
 const PART_NAMES: Record<string, string> = {
@@ -827,6 +834,21 @@ async function applyTranscript(
   return true
 }
 
+/**
+ * Keeps a row that came down (or came out of a merge), in one write that first looks whether something was
+ * saved here in the moment since it was read as `seen`: a hit in a fight, say, while the other device's hits
+ * arrive (DATASAFE-8). Then that is merged too instead of written over. A session keeps the transcripts this
+ * device has: they come and go as rows of their own.
+ */
+async function putPulled(table: SyncedTable, id: string, row: Record<string, unknown>, seen: Record<string, unknown> | undefined, base: Record<string, unknown> | undefined, theirs: Record<string, unknown>) {
+  await db.transaction('rw', tableOf(table), async () => {
+    const now = seen && ((await tableOf(table).get(id)) as Record<string, unknown> | undefined)
+    const newer = now && base && table !== 'assets' && !same(toData(table, now), toData(table, seen))
+    const kept = newer ? mergeRows(base, toData(table, now), theirs, table).merged : row
+    await tableOf(table).put(table === 'sessions' ? keepTranscripts(kept, now ?? seen) : kept)
+  })
+}
+
 /** Applies one row of the device's own tables from the cloud (applyRemote). */
 async function applyRow(
   worldId: string,
@@ -877,7 +899,7 @@ async function applyRow(
         if (clashed.some((k) => !PASSING.has(k))) keptInHistory.set(worldId, [...(keptInHistory.get(worldId) ?? []), `“${String(data.name ?? 'A page')}”`])
       } else if (clash) await keepTheirs(worldId, table, data, clashed)
       if (table === 'worlds') await db.worlds.put({ ...(merged as unknown as World), cloud: (local as unknown as World).cloud, shared: (local as unknown as World).shared })
-      else await tableOf(table).put(table === 'sessions' ? keepTranscripts(merged, local) : merged)
+      else await putPulled(table, id, merged, local, meta.base, data)
       await db.syncMeta.put({ key, worldId, hash: remoteHash, base: data })
     }
     // Deleted here but changed on another device: this device's delete wins, but keep their version
@@ -919,8 +941,7 @@ async function applyRow(
     // Never switches sync back on: a world row only arrives for a world that's syncing (or being downloaded).
     await db.worlds.put({ ...(data as unknown as World), cloud: (local as unknown as World | undefined)?.cloud })
   } else {
-    // A session keeps the transcripts this device has: they come and go as rows of their own.
-    await tableOf(table).put(table === 'sessions' ? keepTranscripts(data, local) : data)
+    await putPulled(table, id, data, local, meta?.base, data)
   }
   await db.syncMeta.put({ key, worldId, hash: remoteHash!, base: data })
   return true
