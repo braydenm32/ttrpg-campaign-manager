@@ -2525,6 +2525,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .review-step .secret-names { white-space: pre-line; }
 /* The actual words behind a line of “Players will see” (src/revealWords.tsx): a long text scrolls in its own box. */
 .goes > summary { cursor: pointer; }
+@media (pointer: coarse) { .goes > summary { padding: .85em 0; } }
 .goes-words { max-height: 30vh; overflow: auto; margin: .3em 0 .5em; padding: .5em .8em; border-left: 3px solid var(--border); background: var(--bg); border-radius: 4px; overflow-wrap: anywhere; }
 .goes-words p { margin: .25em 0; white-space: pre-line; }
 .goes-words .markdown p { white-space: normal; }
