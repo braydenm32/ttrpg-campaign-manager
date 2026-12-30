@@ -8,6 +8,19 @@
 @keyframes scene-art-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .scene-backdrop, .speaker-card { animation: none; } }
 
+/*
+ * The table screen over a picture is always dark (the veil above), and the one with touch always is, so in
+ * Parchment both take Candlelit's colours: dark ink on them could hardly be read (PAINT-1, PAINT-2). Keep in
+ * step with :root in src/index.css. :where keeps it weak, so the touch screen's own --panel still wins.
+ */
+:where(.players-screen:has(> .scene-backdrop), .master-screen) {
+  --bg: #16141a; --panel: #1d1a22; --panel-2: #26222d; --border: #36303f; --control-line: #736a80; --text: #ece6da; --muted: #a9a092;
+  --accent: #d9ad55; --accent-ink: #1b1508; --accent-text: #d9ad55; --danger: #e0625c; --danger-ink: #1b1508; --good: #6bbf73; --good-text: #6bbf73;
+  --link: #f0e0bb; --link-line: rgb(217 173 85 / .5); --heading: #ead9b4; --secret-bg: #132523; --secret-border: #2e5a55; --secret-ink: #7cc4b8; --ward: #4f9a8e;
+  --here: #4fc3f7; --sun: #e8b54a; --moon: #cfd6e6; --shadow: 0 8px 24px rgb(0 0 0 / .35);
+  color: var(--text); color-scheme: dark; accent-color: var(--accent);
+}
+
 /* Scene art in the Lectern's Show players panel. */
 .scene-art-now { gap: .6em; align-items: center; padding: .4em .5em; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: .5em; }
 .scene-art-now .grow { min-width: 0; }

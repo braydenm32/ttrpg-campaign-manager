@@ -27,6 +27,7 @@
 @media print {
   .summary-part { break-inside: auto; }
   .summary-sessions li { break-inside: avoid; }
+  .summary-glance dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 /* A fingertip's room on a touch screen: the names in the lists are what you tap. */
 @media (pointer: coarse) {

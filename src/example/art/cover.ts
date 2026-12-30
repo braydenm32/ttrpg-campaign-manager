@@ -264,13 +264,18 @@ function river(ctx: Ctx, rng: Rng): void {
 /** Lantern Hill: a long hill above the town with the Keep on top, contour-hatched down its flanks. */
 function hill(ctx: Ctx, rng: Rng): void {
   const crest: Pt[] = [[640, 650], [720, 560], [820, 470], [920, 410], [1000, 384], [1060, 380], [1140, 396], [1230, 430], [1330, 480], [1440, 540], [1560, 600], [1600, 620]]
+  // The foot of the hill thins away into the plain behind the reeds, rather than stopping in a straight line (PAINT-15).
   const region: Region = () => {
-    ctx.moveTo(600, 760)
+    ctx.moveTo(1000, 890)
+    ctx.lineTo(600, 760)
     crest.forEach((p) => ctx.lineTo(p[0], p[1]))
-    ctx.lineTo(1600, 760)
+    ctx.lineTo(1600, 890)
     ctx.closePath()
   }
-  ctx.fillStyle = '#eadcbd'
+  const pale = ctx.createLinearGradient(0, 730, 0, 890)
+  pale.addColorStop(0, '#eadcbd')
+  pale.addColorStop(1, 'rgba(234, 220, 189, 0)')
+  ctx.fillStyle = pale
   ctx.beginPath()
   region()
   ctx.fill()

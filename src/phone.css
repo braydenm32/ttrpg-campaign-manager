@@ -29,7 +29,8 @@
   /* The map's own bar is one line: its name, then Names, where the party is, the key and Layers as icons (Back is in the corner); its tools are along the foot of the map (src/mapPhoneTools.css). */
   .map-page > .map-toolbar:first-child { flex-wrap: wrap; }
   .map-page > .map-toolbar:first-child > .map-back { display: none; }
-  .map-page > .map-toolbar:first-child > .map-title { flex: 1 1 0; padding-left: .3em; font-family: var(--font-display); }
+  /* The name keeps the room it needs, so “Up to” drops to a second row before the name is cut (LOOK-9); only one longer than the phone is wide ends in “…”. */
+  .map-page > .map-toolbar:first-child > .map-title { flex: 1 1 auto; max-width: 100%; padding-left: .3em; font-family: var(--font-display); }
   .map-page > .map-toolbar:first-child > .map-quick { width: auto; flex: none; margin-left: auto; gap: 4px; }
   .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) { font-size: 0; min-width: 44px; padding: 0; justify-content: center; }
   .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) .icon { font-size: 1.25rem; }
