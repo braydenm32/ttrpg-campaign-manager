@@ -23,16 +23,16 @@
   /* On a narrow phone a long name takes two lines rather than being cut off. */
   .map-dock .map-tool .tool-word { white-space: normal; overflow-wrap: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .map-tool.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .map-tool-cell.own > .map-live-chip { border-color: var(--accent); color: var(--accent-text, var(--accent)); white-space: normal; }
+  .map-tool-cell.own > .map-live-chip { border-color: var(--accent); color: var(--accent-text); white-space: normal; }
   /* A tool that brings its own button (Show this map (live)) wraps its words inside its tile too. */
   .map-tool-cell.own > button { white-space: normal; }
   .map-dock .map-tool-cell.own > button .tool-word { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
   /* ---------- All tools ---------- */
-  .map-sheet-shade { position: absolute; inset: 0; z-index: 1150; background: rgb(0 0 0 / .35); }
+  .map-sheet-shade { position: absolute; inset: 0; z-index: 1150; background: color-mix(in srgb, var(--shade) 64%, transparent); }
   .map-all-tools {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 1200; max-height: 94%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
-    padding: 0 14px 14px; background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .4);
+    padding: 0 14px 14px; background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 40%, transparent);
   }
   .map-sheet-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .4em; min-height: 52px; padding-top: 10px; background: var(--panel); }
   .map-sheet-head::before { content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--border); }
@@ -48,14 +48,14 @@
   /* “Change the bar”: what is on the bar wears a gold ring and a tick */
   .map-tool-cell.picking { position: relative; }
   .map-tool-cell.picking.on-bar .map-tool { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .map-tool-cell.picking.on-bar::after { content: '✓'; position: absolute; top: 4px; right: 6px; font-size: .8rem; font-weight: 700; color: var(--accent-text, var(--accent)); }
+  .map-tool-cell.picking.on-bar::after { content: '✓'; position: absolute; top: 4px; right: 6px; font-size: .8rem; font-weight: 700; color: var(--accent-text); }
   .map-all-foot { margin-top: .9em; }
   .map-all-foot button { min-height: 44px; }
 
   /* ---------- The picked tool's sheet ---------- */
   .map-tool-sheet {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 1100; display: flex; flex-direction: column; box-sizing: border-box;
-    background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .35);
+    background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 35%, transparent);
     transition: height .18s ease;
   }
   .map-tool-sheet.dragging { transition: none; }

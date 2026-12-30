@@ -613,22 +613,25 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
           </fieldset>
         </div>
       </div>
-      <div className="row arms-foot">
+      {/* As every window ends: the way out, then the main button, at the right (10.3a). Taking the arms off stands apart, at the left. */}
+      <div className="row end arms-foot">
         {leaving && (
           <p className="arms-leaving" role="alert">
             These arms aren’t on the page yet. Use them, or throw them away?
           </p>
         )}
-        <button type="button" className="primary" onClick={() => onSave(arms)}>
-          Use these arms
-        </button>
+        {had && (
+          <button type="button" className="ghost arms-off" onClick={() => onSave(undefined)}>
+            Take the arms off
+          </button>
+        )}
         {leaving ? (
           <>
-            <button type="button" onClick={onClose}>
-              Throw them away
-            </button>
             <button type="button" className="ghost" onClick={() => setLeaving(false)}>
               Keep working
+            </button>
+            <button type="button" onClick={onClose}>
+              Throw them away
             </button>
           </>
         ) : (
@@ -636,11 +639,9 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
             Cancel
           </button>
         )}
-        {had && (
-          <button type="button" className="ghost" onClick={() => onSave(undefined)}>
-            Take the arms off
-          </button>
-        )}
+        <button type="button" className="primary" onClick={() => onSave(arms)}>
+          Use these arms
+        </button>
       </div>
     </Modal>,
     document.body,

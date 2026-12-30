@@ -656,10 +656,12 @@ export default function ReputationPage() {
   return (
     <div className="page rep-page">
       <header className="page-header">
-        <h1>
-          <Ico as={MegaphoneSimple} /> Reputation <Help topic="reputation" />
-        </h1>
-        <p className="muted">How far the party’s name has spread, and what people make of them.</p>
+        <div>
+          <h1>
+            <Ico as={MegaphoneSimple} /> Reputation <Help topic="reputation" />
+          </h1>
+          <p className="muted">How far the party’s name has spread, and what people make of them.</p>
+        </div>
       </header>
 
       <section className="card rep-card" aria-label="The party’s reputation">

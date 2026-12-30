@@ -411,7 +411,7 @@ function circleStore() {
 
 function CirclePreview({ store }: { store: ReturnType<typeof circleStore> }) {
   const c = useSyncExternalStore(store.listen, store.get)
-  return c ? <Circle center={c.at} radius={c.r} interactive={false} pathOptions={{ color: '#e0b354', weight: 3, dashArray: '6 8', fillOpacity: 0.12 }} /> : null
+  return c ? <Circle center={c.at} radius={c.r} interactive={false} pathOptions={{ color: 'var(--glass-accent)', weight: 3, dashArray: '6 8', fillOpacity: 0.12 }} /> : null
 }
 
 /** Hands the Leaflet map out (for the zoom, which says how far a screen pixel is on the map). */

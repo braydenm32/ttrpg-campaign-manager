@@ -1,7 +1,7 @@
 /* The timeline's Line view (src/timelineLine.tsx): ages as bands, events as dots, lasting events as bars. */
 .tl { display: flex; flex-direction: column; gap: .6em; min-width: 0; }
 .tl-tools { justify-content: space-between; gap: .6em; }
-.tl-showing { flex: 1 1 8em; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-showing { flex: 1 1 8em; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-zoom { gap: .3em; margin-left: auto; }
 .tl-zoom button { justify-content: center; min-width: 2.4em; }
 
@@ -138,6 +138,6 @@
 .tl-box :is(a, button).tl-played {
   position: absolute; z-index: 2; transform: translateX(-50%); margin: 0; padding: 1px 6px; min-height: 0; min-width: 0; height: 20px; box-sizing: border-box;
   display: inline-flex; align-items: center; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); border-radius: 10px;
-  background: var(--panel-2); color: var(--accent-text, var(--accent)); font: 600 12px/1 var(--font-body); text-decoration: none; white-space: nowrap; cursor: pointer;
+  background: var(--panel-2); color: var(--accent-text); font: 600 12px/1 var(--font-body); text-decoration: none; white-space: nowrap; cursor: pointer;
 }
 .tl-box :is(a, button).tl-played:is(:hover, :focus-visible, .on) { border-color: var(--accent); color: var(--heading); }

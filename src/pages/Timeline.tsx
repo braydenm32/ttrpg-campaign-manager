@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Help } from '../help'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Empty, Modal, VisibilityBadge } from '../components'
@@ -113,6 +113,7 @@ export default function Timeline() {
     ])
   }
 
+  const addOnLine = useRef<(() => void) | undefined>(undefined)
   // Today in the world, and the part of the timeline it falls in (the campaign's, in a world with a game).
   const today = world ? eventToday(world, building) : undefined
   const todayIn = (era: 'pre' | 'campaign', age?: TimelineAge) => !!today && today.eventEra === era && today.eventAge === age?.id && (era === 'campaign' || !!age || !ages.length)
@@ -158,11 +159,6 @@ export default function Timeline() {
               </option>
             ))}
         </select>
-        {isGM && view === 'list' && (
-          <button onClick={() => add()} title={today ? 'Adds an event on today’s date in the world' : undefined}>
-            + New event
-          </button>
-        )}
         {/* A player's Date and time (today, the weather, the time of day) is here and in the top bar's date (18h). */}
         {!isGM && world && !world.shared?.token && (
           <Link className="button" to={`${worldPath(world.id)}/date`}>
@@ -172,6 +168,12 @@ export default function Timeline() {
         {isGM && !world?.shared && (
           <button onClick={() => setEditingAges(true)} title="Split history into named ages, like “The Age of Kings”">
             Ages of history
+          </button>
+        )}
+        {isGM && !world?.shared && (
+          // The Line puts one where it is looking, unless today is on it (src/timelineLine.tsx); the others, on today.
+          <button className="primary" onClick={() => (view === 'line' && addOnLine.current ? addOnLine.current() : add())} title={today ? 'Adds an event on today’s date in the world' : undefined}>
+            + New event
           </button>
         )}
         </div>
@@ -184,7 +186,7 @@ export default function Timeline() {
         // A reader's world has no empty parts to show: with no event they may see (or while the pages are still coming), there is nothing to draw.
         <Empty>{stillReading(entities) ? 'Reading the timeline…' : place ? 'No events here yet.' : 'Nothing on the timeline yet.'}</Empty>
       ) : view === 'line' && world ? (
-        <TimelineLine key={place} world={world} eras={shownEras} entities={entities} canAdd={isGM && !world.shared} place={place || undefined} sessions={building ? undefined : sessions} focus={params.get('event') ?? undefined} />
+        <TimelineLine addRef={addOnLine} key={place} world={world} eras={shownEras} entities={entities} canAdd={isGM && !world.shared} place={place || undefined} sessions={building ? undefined : sessions} focus={params.get('event') ?? undefined} />
       ) : view === 'month' && world?.calendar ? (
         <MonthGrid
           world={world}

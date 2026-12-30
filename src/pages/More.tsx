@@ -1,3 +1,4 @@
+import { DotsThreeOutline, Toolbox as ToolboxIcon } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -54,7 +55,7 @@ export default function More() {
       <header className="page-header">
         <div>
           <h1>
-            More <Help topic="more" />
+            <Ico as={DotsThreeOutline} /> More <Help topic="more" />
           </h1>
           <p className="lead">{gm ? 'Tools and settings you need now and then.' : 'Everything else you can open.'}</p>
         </div>
@@ -157,8 +158,13 @@ function Toolbox({ world, counts }: { world: World; counts: Record<string, strin
       <header className="page-header">
         <div>
           <h1>
-            <span className="not-phone">Toolbox</span>
-            <span className="phone-only">More</span> <Help topic="more" />
+            <span className="not-phone">
+              <Ico as={ToolboxIcon} /> Toolbox
+            </span>
+            <span className="phone-only">
+              <Ico as={DotsThreeOutline} /> More
+            </span>{' '}
+            <Help topic="more" />
           </h1>
           <p className="lead">
             Every tool in the app, and where it lives.<span className="not-phone"> Star the ones you use most: they stay in the sidebar.</span>

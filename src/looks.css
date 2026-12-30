@@ -1,0 +1,244 @@
+/*
+ * The looks: every colour, face and ornament the app wears. ONE block for each look, named by what is
+ * written on the page (<html data-theme="candlelit">, set by public/look.js before anything is drawn and
+ * by src/theme.tsx after). A new look is one more block here and one line in src/looks.ts. The rules for
+ * whoever adds one, and what each variable is for, are in docs/notes/looks.md.
+ *
+ * A block may sit on any element, not only on <html>: the look picker's small cards wear theirs, and the
+ * screens that are always dark wear Candlelit. So blocks hold variables and color-scheme only. The one web
+ * page (src/export/wikiShell.ts) takes its two looks from this very file: keep each block free of { } inside.
+ *
+ * This file is brought in at the top of index.css, so its order there never changes.
+ */
+
+/* ---------- Worked out from the look, unless the look says otherwise ---------- */
+:root, [data-theme], .print-sheet, :where(.players-screen:has(> .scene-backdrop), .master-screen) {
+  /* The ring round what the keyboard is on, and an optional second ring outside it. */
+  --focus: var(--accent);
+  --focus-halo: 0 0 #0000;
+  /* The half of GM | Player that is chosen, in the sidebar. */
+  --chrome-pick: var(--accent);
+  --chrome-pick-ink: var(--accent-ink);
+}
+:root, [data-theme], .print-sheet {
+  /* How thick the edge of a button or a box is, and how round a card's corners are. */
+  --edge-w: 1px;
+  --radius: 10px;
+  /* Faces: titles, long text, everything else, and typed code. --font-title is the face of the smaller headings. */
+  --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-book: 'EB Garamond', Georgia, 'Times New Roman', serif;
+  --font-body: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, Menlo, monospace;
+  /* (Cinzel turns small letters into small capitals, so the smaller headings use the book face instead.) */
+  --font-title: var(--font-book);
+  /* The headings' sizes were chosen for those small capitals: a face with real small letters needs about 1.1. Never under 1, or the smallest fall under 12 px. */
+  --heading-scale: 1;
+  --heading-weight: 600;
+  --heading-spacing: normal;
+  /* Ornaments, all off: under a page's title, in place of the leaf at its end, and at two corners of a page and of the windows. How to turn one on is in docs/notes/looks.md. */
+  --ornament-title-on: none;
+  --ornament-title: none;
+  --ornament-title-h: 12px;
+  --ornament-end: none;
+  --ornament-end-h: auto;
+  --ornament-end-letter: 1.1rem;
+  --ornament-corner-1: none;
+  --ornament-corner-2: none;
+}
+
+/* ---------- The same in every look: things laid over a picture or a map ---------- */
+:root {
+  /* Dark glass: the table screen's boxes, live maps' chips, the touch table screen. Pale words need their own dark ground over any picture, so glass stays dark whatever the look. */
+  --glass: rgb(13 13 18 / .88);
+  --glass-chip: rgb(20 18 26 / .92);
+  --glass-solid: rgb(26 23 32 / .97);
+  --glass-thin: rgb(0 0 0 / .55);
+  --glass-ink: #f3e7cc;
+  --glass-muted: #d8ccb3;
+  --glass-heading: #f0d79c;
+  --glass-raised: rgb(255 255 255 / .08);
+  --glass-line: rgb(255 255 255 / .18);
+  --glass-accent: #e0b354;
+  --glass-accent-ink: #1b1508;
+  --glass-good: #8fe39a;
+  --glass-bad: #ff9b8f;
+  --glass-shadow: rgb(0 0 0 / .45);
+  /* The ground of a map or picture that fills a whole screen (the table screens, a player's full-screen map). */
+  --stage: #0d0d12;
+  /* Marks on a map: what is picked (edged dark, for pale maps), the GM's own brushes and outlines, taking away. */
+  --pick: #ffd36b;
+  --pick-edge: #1b1508;
+  --gm-mark: #e0b354;
+  --cut-mark: #d0604a;
+  --hide-mark: #9aa4b4;
+  /* Pins, tokens and names on a map. */
+  --pin-edge: #1b1508;
+  --pin-shadow: rgb(0 0 0 / .5);
+  --tag-bg: rgb(251 247 238 / .94);
+  --tag-ink: #2b2420;
+  --paper-white: #fbf7ee;
+  --party: #4fc3f7;
+  --party-ink: #06202c;
+  --on-picture: #fff;
+  --cover-ink: #f3e9d6;
+  --token-ground: #1a1612;
+  --hp-unhurt: #b9d8b0;
+  --hp-hurt: #ecd49a;
+  --hp-bloodied: #f2a99f;
+  --hp-down: #c9c3bb;
+  --hp-temp: #9fd8cf;
+  /* A handout or a page laid out as a sheet of paper. */
+  --paper: #ede3cf;
+  --paper-ink: #2b2420;
+  --paper-muted: #6d5d47;
+  --paper-link: #4a3010;
+}
+
+/* ---------- Candlelit (dark, the default): the ink of the logo tile, matte gold from the compass, verdigris for wards ---------- */
+/* Also worn, whatever the look, by the table screen over a picture and by the one with touch (docs/notes/master-screen.md): both are always dark (PAINT-1, PAINT-2). :where keeps it weak there, so the touch screen's own --panel wins. */
+:root, [data-theme='candlelit'], :where(.players-screen:has(> .scene-backdrop), .master-screen) {
+  color-scheme: dark;
+  --bg: #16141a;
+  --panel: #1d1a22;
+  --panel-2: #26222d;
+  --border: #36303f;
+  /* The edge of a text box, drop-down or button: 3:1 against the page and panels (POLISH-6). */
+  --control-line: #736a80;
+  --text: #ece6da;
+  --muted: #a9a092;
+  --accent: #d9ad55;
+  --accent-ink: #1b1508;
+  /* The accent, and good, as words: a pale look needs a darker shade for them. */
+  --accent-text: #d9ad55;
+  --danger: #e0625c;
+  /* Words on a button filled with that red (the X-card): dark on Candlelit's soft red, white on Parchment's deep one (PAINT-13). */
+  --danger-ink: #1b1508;
+  /* The "not saved" bar: a deep red that shouts in every look. */
+  --danger-solid: #8f1d17;
+  --danger-solid-ink: #fff;
+  --good: #6bbf73;
+  --good-text: #6bbf73;
+  /* The same two on a chip tinted with their own colour. */
+  --accent-on-tint: color-mix(in srgb, var(--accent) 80%, var(--text));
+  --good-on-tint: color-mix(in srgb, var(--good) 75%, var(--text));
+  --warn: #d9a441;
+  --link: #f0e0bb;
+  --link-line: rgb(217 173 85 / .5);
+  --heading: #ead9b4;
+  --secret-bg: #132523;
+  --secret-border: #2e5a55;
+  --secret-ink: #7cc4b8;
+  --ward: #4f9a8e;
+  --map-bg: #0e0d11;
+  /* The blue of "here" and of "what players see", as an edge and as words. */
+  --here: #4fc3f7;
+  --side-pc: #5b9bd5;
+  --sun: #e8b54a;
+  --moon: #cfd6e6;
+  /* Under a card; the colour of the shadow under anything that floats; the dimming behind a window. */
+  --shadow: 0 8px 24px rgb(0 0 0 / .35);
+  --cast: #000;
+  --shade: rgb(0 0 0 / .55);
+  --speaker-0: #e0a96d; --speaker-1: #7fb7e6; --speaker-2: #9fd18b; --speaker-3: #d98fd0; --speaker-4: #e6d36f; --speaker-5: #8fd9cf;
+  /* The frame round a world: the top bar, the sidebar, the bar along a phone's foot. */
+  --chrome: #1a171f; --chrome-side: #19161d; --chrome-ink: #ece6da; --chrome-muted: #a9a092; --chrome-on: #2c2733; --chrome-search: #26222d; --chrome-line: #36303f; --chrome-accent: #d9ad55; --chrome-accent-ink: #1b1508;
+  --chrome-good: #b9d8b0; --chrome-warn: #ecd49a; --chrome-bad: #f2a99f; --chrome-cool: #9fd8cf;
+}
+
+/* ---------- Parchment (light): warm paper inside a dark leather frame; flat colours, gold used sparingly ---------- */
+[data-theme='parchment'] {
+  color-scheme: light;
+  --bg: #efe2c6;
+  --panel: #f8efdc;
+  --panel-2: #f1e3c7;
+  --border: #dcc69e;
+  --control-line: #8f7a52;
+  --text: #33241a;
+  --muted: #6e5943;
+  --accent: #a35618;
+  --accent-ink: #fff8ee;
+  --accent-text: #764219;
+  --danger: #a83f26;
+  --danger-ink: #fff;
+  --danger-solid: #8f1d17;
+  --danger-solid-ink: #fff;
+  --good: #436b2b;
+  --good-text: #405d28;
+  --accent-on-tint: var(--accent-text);
+  --good-on-tint: var(--good-text);
+  --warn: #a8690c;
+  --link: #8a4515;
+  --link-line: rgb(138 69 21 / .4);
+  --heading: #4a2c18;
+  --secret-bg: #e3ead6;
+  --secret-border: #b7c79c;
+  --secret-ink: #4b6630;
+  --ward: #4b6630;
+  /* A map lies on a darker sheet, not on a black slab. */
+  --map-bg: #d9c8a2;
+  --here: #1b6286;
+  --side-pc: #1b6286;
+  --sun: #a8690c;
+  --moon: #4f6285;
+  --shadow: 0 2px 0 #e2cfa8, 0 10px 24px rgb(80 50 20 / .1);
+  --cast: #000;
+  --shade: rgb(0 0 0 / .55);
+  --speaker-0: #a5621f; --speaker-1: #2f6b9a; --speaker-2: #3f7a2c; --speaker-3: #8d3f85; --speaker-4: #7a6a10; --speaker-5: #2b7a70;
+  --chrome: #3b2619; --chrome-side: #3b2619; --chrome-ink: #f7e8cc; --chrome-muted: #cdb08a; --chrome-on: #573a27; --chrome-search: #4d3324; --chrome-line: #573a27; --chrome-accent: #e7a14a; --chrome-accent-ink: #2a1608;
+  --chrome-good: #b9d8b0; --chrome-warn: #ecd49a; --chrome-bad: #f2a99f; --chrome-cool: #9fd8cf;
+  /* The chosen half of GM | Player is cream on the dark leather. */
+  --chrome-pick: #f8efdc;
+  --chrome-pick-ink: #33241a;
+}
+
+/* ---------- Paper: a printed sheet, whatever look is worn (its faces are the usual ones, above). Every colour a look sets is set here too, or a look's pale greens and names would print on white. ---------- */
+.print-sheet {
+  color-scheme: light;
+  --bg: #fffdf8;
+  --panel: #fffdf8;
+  --panel-2: #f3eee4;
+  --border: #d8cfbf;
+  --control-line: #8d8271;
+  --text: #231c16;
+  --muted: #62574b;
+  --accent: #8a6418;
+  --accent-ink: #fff;
+  --accent-text: #6f5010;
+  --danger: #a3261c;
+  --danger-ink: #fff;
+  --danger-solid: #8f1d17;
+  --danger-solid-ink: #fff;
+  --good: #2f6a37;
+  --good-text: #2f6a37;
+  --warn: #8a6418;
+  --link: #231c16;
+  --link-line: transparent;
+  --heading: #2f2218;
+  --secret-bg: #f1f4ef;
+  --secret-border: #9bb3a6;
+  --secret-ink: #2d5a50;
+  --ward: #2d5a50;
+  --map-bg: #fffdf8;
+  --here: #1b6286;
+  --side-pc: #1b6286;
+  --sun: #a8690c;
+  --moon: #4f6285;
+  --cast: #0000;
+  --speaker-0: #8a4f14; --speaker-1: #28598a; --speaker-2: #34661f; --speaker-3: #7a3473; --speaker-4: #5f520c; --speaker-5: #1f6058;
+}
+@media print {
+  /* (twice over, so it outweighs the look worn; pure white and black, as a printer wants) */
+  :root:root, .print-sheet.print-sheet {
+    color-scheme: light;
+    --bg: #fff; --panel: #fff; --panel-2: #f3f3f3; --border: #bbb; --control-line: #888; --text: #000; --muted: #555; --heading: #000; --link: #000; --link-line: transparent;
+    --accent: #7a5712; --accent-ink: #fff; --accent-text: #5f430d; --danger: #a3261c; --danger-ink: #fff; --good: #2f6a37; --good-text: #2f6a37; --warn: #7a5712;
+    --secret-bg: #f4f4f4; --secret-border: #888; --secret-ink: #2d5a50; --ward: #2d5a50; --map-bg: #fff; --here: #1b6286; --side-pc: #1b6286; --sun: #a8690c; --moon: #4f6285;
+    --shadow: none; --cast: #0000;
+    --speaker-0: #8a4f14; --speaker-1: #28598a; --speaker-2: #34661f; --speaker-3: #7a3473; --speaker-4: #5f520c; --speaker-5: #1f6058;
+  }
+}
+
+/* Never an ornament on the working screens, whose windows stand on the page's body: the Lectern, maps, the table screens. (Tables have no place for one.) */
+body:has(.lectern-page, .map-page, .players-screen, .master-screen, .live-map-layer) {
+  --ornament-title-on: none; --ornament-end: none; --ornament-corner-1: none; --ornament-corner-2: none;
+}

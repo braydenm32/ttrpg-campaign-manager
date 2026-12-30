@@ -2,18 +2,18 @@
 .tonight-page { display: flex; flex-direction: column; gap: .8em; }
 .tonight-page > * { margin-top: 0; margin-bottom: 0; }
 .tonight-head { display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
-.tonight-head h1 { margin: 0; font-size: 1.6rem; }
+.tonight-head h1 { margin: 0; }
 .tonight-head .grow { flex: 1; }
 
 /* The bar: find, roll or ask. */
 .tonight-answer-wrap { position: relative; z-index: 60; }
-.tonight-answer { display: flex; align-items: center; gap: .6em; padding: .45em .8em; background: var(--panel); border: 1px solid var(--control-line, var(--border)); border-radius: var(--radius); }
+.tonight-answer { display: flex; align-items: center; gap: .6em; padding: .45em .8em; background: var(--panel); border: 1px solid var(--control-line); border-radius: var(--radius); }
 .tonight-answer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 .tonight-answer input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 .tonight-answer input { flex: 1; min-width: 0; border: none; background: none; box-shadow: none; margin: 0; font-size: 1.05rem; }
 .tonight-answer input:focus, .tonight-answer input:focus-visible { outline: none; box-shadow: none; border: none; }
 .tonight-enter { flex: none; white-space: nowrap; }
-.tonight-answers { position: absolute; left: 0; right: 0; top: calc(100% + .3em); display: flex; flex-direction: column; gap: .3em; padding: .5em; max-height: min(65vh, 40em); overflow-y: auto; box-shadow: 0 10px 24px rgb(0 0 0 / .35); margin: 0; }
+.tonight-answers { position: absolute; left: 0; right: 0; top: calc(100% + .3em); display: flex; flex-direction: column; gap: .3em; padding: .5em; max-height: min(65vh, 40em); overflow-y: auto; box-shadow: 0 10px 24px color-mix(in srgb, var(--cast) 35%, transparent); margin: 0; }
 .tonight-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2em; }
 .tonight-lines > li > button { display: block; width: 100%; text-align: left; color: inherit; text-decoration: none; padding: 0; border-radius: var(--radius); }
 .tonight-lines > li.active > button { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
@@ -36,9 +36,9 @@
 .tonight-more { position: relative; }
 .tonight-more > summary { list-style: none; cursor: pointer; }
 .tonight-more > summary::-webkit-details-marker { display: none; }
-.tonight-more-list { position: absolute; z-index: 70; top: calc(100% + .3em); left: 0; display: flex; flex-direction: column; min-width: 16em; padding: .3em; margin: 0; box-shadow: 0 10px 24px rgb(0 0 0 / .35); }
+.tonight-more-list { position: absolute; z-index: 70; top: calc(100% + .3em); left: 0; display: flex; flex-direction: column; min-width: 16em; padding: .3em; margin: 0; box-shadow: 0 10px 24px color-mix(in srgb, var(--cast) 35%, transparent); }
 .tonight-more-list button { justify-content: flex-start; text-align: left; }
-.tonight-more-list button.on { color: var(--accent-text, var(--accent)); }
+.tonight-more-list button.on { color: var(--accent-text); }
 .tonight-more-list hr { width: 100%; margin: .3em 0; border: none; border-top: 1px solid var(--border); }
 .tonight-more-list > .help-button, .tonight-more-list > .help-wrap { align-self: flex-start; margin-left: .6em; }
 
@@ -74,7 +74,7 @@
 .tonight-clue { gap: .5em; align-items: center; }
 
 /* The drawer: one panel at a time, at the side on a laptop, the scene still in view beside it. */
-.tonight-drawer { position: fixed; z-index: 850; top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)); right: 0; bottom: 0; width: min(500px, 44vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgb(0 0 0 / .35); }
+.tonight-drawer { position: fixed; z-index: 850; top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)); right: 0; bottom: 0; width: min(500px, 44vw); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 24px color-mix(in srgb, var(--cast) 35%, transparent); }
 .tonight-drawer:focus { outline: none; }
 .tonight-drawer[hidden], .tonight-drawer-panel[hidden] { display: none; }
 /* A dialog a panel opens (Show players' reveal review, “Show this map?”, Loot's review) is drawn inside the
@@ -134,7 +134,7 @@
   .tonight-page > .tonight-answer-wrap { order: 3; }
   .tonight-page > .tonight-panels { order: 4; }
   .tonight-page > .tonight-main { order: 5; }
-  .tonight-head h1 { font-size: 1.3rem; }
+  .tonight-head h1 { font-size: calc(1.4rem * var(--heading-scale)); }
   .tonight-head .grow { display: none; }
   .tonight-head .play-status { margin-left: auto; }
   /* The answers come in the page's flow, under the bar. */
@@ -159,7 +159,7 @@
   .tonight-where select { min-height: 44px; }
   .tonight-awards li button, .tonight-award-list button { min-width: 44px; min-height: 44px; }
   /* The drawer comes up from the foot, standing on the quick note's bar, the scene above it. */
-  .tonight-drawer { top: auto; left: 0; width: auto; bottom: calc(var(--keyboard-h, var(--bottombar-h, 0px)) + var(--tonight-note-h, 3.4em)); max-height: min(62dvh, calc(100dvh - var(--topbar-h) - var(--bottombar-h, 0px) - 8em)); border-left: none; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .35); }
+  .tonight-drawer { top: auto; left: 0; width: auto; bottom: calc(var(--keyboard-h, var(--bottombar-h, 0px)) + var(--tonight-note-h, 3.4em)); max-height: min(62dvh, calc(100dvh - var(--topbar-h) - var(--bottombar-h, 0px) - 8em)); border-left: none; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 35%, transparent); }
   .tonight-drawer-close { min-width: 44px; min-height: 44px; }
   .lectern-to-tonight { min-height: 44px; }
   /* The two-minute box comes up from the foot too. */

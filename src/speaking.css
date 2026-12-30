@@ -9,17 +9,11 @@
 @media (prefers-reduced-motion: reduce) { .scene-backdrop, .speaker-card { animation: none; } }
 
 /*
- * The table screen over a picture is always dark (the veil above), and the one with touch always is, so in
- * Parchment both take Candlelit's colours: dark ink on them could hardly be read (PAINT-1, PAINT-2). Keep in
- * step with :root in src/index.css. :where keeps it weak, so the touch screen's own --panel still wins.
+ * The table screen over a picture is always dark (the veil above), and the one with touch always is, whatever
+ * look is worn: both wear Candlelit, whose block in src/looks.css names them. What they take from the page
+ * around them (the ordinary ink, the ticks) is said again here.
  */
-:where(.players-screen:has(> .scene-backdrop), .master-screen) {
-  --bg: #16141a; --panel: #1d1a22; --panel-2: #26222d; --border: #36303f; --control-line: #736a80; --text: #ece6da; --muted: #a9a092;
-  --accent: #d9ad55; --accent-ink: #1b1508; --accent-text: #d9ad55; --danger: #e0625c; --danger-ink: #1b1508; --good: #6bbf73; --good-text: #6bbf73;
-  --link: #f0e0bb; --link-line: rgb(217 173 85 / .5); --heading: #ead9b4; --secret-bg: #132523; --secret-border: #2e5a55; --secret-ink: #7cc4b8; --ward: #4f9a8e;
-  --here: #4fc3f7; --sun: #e8b54a; --moon: #cfd6e6; --shadow: 0 8px 24px rgb(0 0 0 / .35);
-  color: var(--text); color-scheme: dark; accent-color: var(--accent);
-}
+:where(.players-screen:has(> .scene-backdrop), .master-screen) { color: var(--text); accent-color: var(--accent); }
 
 /* Scene art in the Lectern's Show players panel. */
 .scene-art-now { gap: .6em; align-items: center; padding: .4em .5em; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: .5em; }
@@ -48,14 +42,14 @@
 
 /* Who's speaking, as players see it. */
 .speaker-card { display: flex; align-items: center; gap: .8em; padding: .6em .8em; margin: .4em 0; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); background: color-mix(in srgb, var(--panel) 88%, transparent); animation: speaker-in .35s ease-out both; }
-.speaker-face { flex: none; width: 3.4em; height: 3.4em; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #0b0a0e; color: #5d5668; font-size: 1.1em; }
+.speaker-face { flex: none; width: 3.4em; height: 3.4em; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--stage); color: #5d5668; font-size: 1.1em; }
 .speaker-face img { width: 100%; height: 100%; object-fit: cover; }
 .speaker-card.shadow .speaker-face { box-shadow: inset 0 0 1.2em #000; }
 .speaker-card.shadow .speaker-face svg { filter: blur(.5px); opacity: .8; }
 .speaker-words { display: flex; flex-direction: column; min-width: 0; }
 .speaker-name { font-family: var(--font-book); font-weight: 600; font-size: 1.15em; color: var(--heading); }
 .speaker-line { font-style: italic; overflow-wrap: anywhere; }
-.players-screen .speaker-card.big { position: fixed; z-index: 5; left: 50%; bottom: clamp(1em, 4cqh, 3em); transform: translateX(-50%); width: min(70cqw, 60rem); margin: 0; font-size: clamp(1rem, .6rem + 1.4cqw, 2.2rem); background: rgb(13 13 18 / .9); color: #f3e7cc; border-color: rgb(217 173 85 / .6); }
+.players-screen .speaker-card.big { position: fixed; z-index: 5; left: 50%; bottom: clamp(1em, 4cqh, 3em); transform: translateX(-50%); width: min(70cqw, 60rem); margin: 0; font-size: clamp(1rem, .6rem + 1.4cqw, 2.2rem); background: var(--glass); color: var(--glass-ink); border-color: color-mix(in srgb, var(--glass-accent) 60%, transparent); }
 /* Beside the turn order and the timers, not under them; and the clock in a corner at the foot stands above the card (MAPSPLAY-6). */
 @container (min-width: 761px) and (min-aspect-ratio: 1/1) {
   .players-screen:has(.screen-table:not(.alone)) .speaker-card.big { left: calc((100cqw - clamp(15rem, 24cqw, 30rem) - 1rem) / 2); width: min(70cqw, 60rem, 100cqw - clamp(15rem, 24cqw, 30rem) - 4rem); }
@@ -65,7 +59,7 @@
 .players-screen:has(.speaker-card.big) .screen-clock-full { margin-bottom: calc(clamp(1em, 4cqh, 3em) + 8.5 * clamp(1rem, .6rem + 1.4cqw, 2.2rem)); }
 .players-screen:has(.speaker-card.big) .title-card .title-cover { max-height: 34cqh; }
 .players-screen:has(.speaker-card.big) .title-card { padding-bottom: calc(6 * clamp(1rem, .6rem + 1.4cqw, 2.2rem)); }
-.players-screen .speaker-card.big .speaker-name { color: #f0d79c; }
+.players-screen .speaker-card.big .speaker-name { color: var(--glass-heading); }
 .players-screen .speaker-card.big .speaker-face { width: 4em; height: 4em; }
 @keyframes speaker-in { from { opacity: 0; transform: translateY(.5em); } to { opacity: 1; transform: none; } }
 .players-screen .speaker-card.big { animation-name: speaker-in-big; }

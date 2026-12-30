@@ -292,7 +292,7 @@ test('Ages of history fits its dialog; a dated event sits in the age of its date
     const sec = page.locator('section.timeline-era', { has: page.getByRole('link', { name: ev.name, exact: true }) })
     await expect(sec.locator('h2')).toContainText('Ashen')
     await open(page, `/w/${world.slug}/timeline`)
-    await page.locator('.tl-tools').getByRole('button', { name: '+ New event' }).click()
+    await page.locator('.page-header').getByRole('button', { name: '+ New event' }).click()
     await expect(page.locator('form.editor')).toBeVisible()
     const d = await page.locator('form.editor label', { hasText: 'Date on the calendar' }).getByLabel('Year').inputValue()
     expect(d).toBe('3011')

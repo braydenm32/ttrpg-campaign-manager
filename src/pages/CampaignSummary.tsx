@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Copy, Eye, Flag, Lock, Printer } from '@phosphor-icons/react'
+import { Copy, Eye, Flag, Lock, Notebook, Printer } from '@phosphor-icons/react'
 import { db, type Campaign, type World } from '../db'
 import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
@@ -61,7 +61,7 @@ export default function CampaignSummary() {
       <header className="page-header">
         <div>
           <h1>
-            {campaigns.length === 1 && campaign ? `Summary of ${campaign.name}` : 'Campaign summary'} <Help topic="campaignSummary" />
+            <Ico as={Notebook} /> {campaigns.length === 1 && campaign ? `Summary of ${campaign.name}` : 'Campaign summary'} <Help topic="campaignSummary" />
           </h1>
           <p className="muted">{isGM ? 'The whole campaign in one place: what happened, who mattered and what’s still open.' : 'The whole campaign so far, as your GM has shared it.'}</p>
         </div>

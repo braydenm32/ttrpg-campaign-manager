@@ -1,3 +1,4 @@
+import { MarkLine } from './markLine'
 import L from 'leaflet'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Marker, Polygon, Polyline, Tooltip } from 'react-leaflet'
@@ -44,7 +45,7 @@ export function PinLine({
   if (path.length < 2) return null
   return (
     <>
-      <Polyline positions={path} interactive={false} pathOptions={{ color: selected ? '#ffd36b' : haloOf(colour), weight: weight + (selected ? 9 : 3), opacity: (selected ? 0.6 : 0.45) * seen, lineCap: 'round', lineJoin: 'round' }} />
+      <Polyline positions={path} interactive={false} pathOptions={{ color: selected ? 'var(--pick)' : haloOf(colour), weight: weight + (selected ? 9 : 3), opacity: (selected ? 0.6 : 0.45) * seen, lineCap: 'round', lineJoin: 'round' }} />
       <Polyline positions={path} interactive={false} pathOptions={{ color: colour, weight, opacity: seen, dashArray: lineDash(pin), lineCap: 'round', lineJoin: 'round' }} />
       {interactive && (
         <Polyline positions={path} className="line-pin" pathOptions={{ color: colour, weight: Math.max(20, weight + 12), opacity: 0 }} eventHandlers={handlers}>
@@ -206,7 +207,7 @@ export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [numbe
   const preview = drag ? [pts[closed ? (drag.i - 1 + pts.length) % pts.length : drag.i - 1], drag.at, pts[closed ? (drag.i + 1) % pts.length : drag.i + 1]].filter((p): p is [number, number] => !!p) : []
   return (
     <>
-      {preview.length > 1 && <Polyline positions={preview} interactive={false} pathOptions={{ color: '#fff', weight: 2, dashArray: '4 4' }} />}
+      {preview.length > 1 && <MarkLine positions={preview} weight={2} dash="4 4" />}
       {Array.from({ length: spans }, (_, i) => (
         <Marker
           key={`add-${i}`}

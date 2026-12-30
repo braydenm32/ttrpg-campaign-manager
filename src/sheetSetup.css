@@ -269,7 +269,7 @@
 }
 
 .sheet-slot .date-slot button.on {
-  color: var(--accent-text, var(--accent));
+  color: var(--accent-text);
 }
 
 .sheet-slot .check-slot {

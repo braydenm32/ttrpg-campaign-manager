@@ -128,11 +128,12 @@ export default function Generators() {
       )}
 
       <section className="gen-section" id="tables">
-        <h2>
-          <Ico as={Table} /> Your tables <Help topic="randomTables" />
-          <span className="grow" />
+        <div className="section-header">
+          <h2>
+            <Ico as={Table} /> Your tables <Help topic="randomTables" />
+          </h2>
           {world && <NewPageButton world={world} type="table" className="small" />}
-        </h2>
+        </div>
         {tables.length ? (
           <>
             <TableRoller tables={tables} worldId={worldId} entities={entities} showSecrets />

@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookmarkSimple, Books, PushPin, X } from '@phosphor-icons/react'
+import { Archive, BookmarkSimple, PushPin, X } from '@phosphor-icons/react'
 import { db, newId, type Entity, type GmScreen, type World } from './db'
 import { AskWorld } from './ai/Archivist'
 import type { MyRolls } from './diceRoller'
@@ -61,7 +61,7 @@ export function BookmarksPanel({ world, entities }: { world: World; entities: En
             <Ico as={PushPin} /> Pinned
           </button>
           <button className={tab === 'ask' ? 'on' : ''} aria-pressed={tab === 'ask'} onClick={() => setTab('ask')}>
-            <Ico as={Books} /> Ask
+            <Ico as={Archive} /> Ask
           </button>
         </div>
       )}

@@ -20,7 +20,7 @@ import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { SessionScheduler } from '../players/Schedule'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
-import { Compass, FlagCheckered, ListChecks, Microphone, Notebook, Play, Shield } from '@phosphor-icons/react'
+import { Compass, Flag, FlagCheckered, ListChecks, Microphone, Notebook, Play, Shield } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { canSeeSession, nextSessions } from '../threads'
 import { StageChip, usePlayingNow } from '../stage'
@@ -69,11 +69,14 @@ export default function CampaignPage() {
           {isGM ? (
             <>
               <h1 className="sr-only">{campaign.name}</h1>
-              <DraftText className="title-input" value={campaign.name} aria-label="Campaign name" onCommit={(name) => update({ name })} />
+              <div className="title-with-icon">
+                <Ico as={Flag} />
+                <DraftText className="title-input" value={campaign.name} aria-label="Campaign name" onCommit={(name) => update({ name })} />
+              </div>
             </>
           ) : (
             <h1>
-              {campaign.name} <Help topic="campaign" />
+              <Ico as={Flag} /> {campaign.name} <Help topic="campaign" />
             </h1>
           )}
           <div className="muted">
@@ -126,7 +129,7 @@ export default function CampaignPage() {
             </Link>
           )}
           {playOn && sessions.length > 0 && (
-            <button onClick={() => newSession()}>
+            <button className="primary" onClick={() => newSession()}>
               + New session
             </button>
           )}

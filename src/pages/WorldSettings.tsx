@@ -25,22 +25,23 @@ import { DiscordSettings } from '../discord'
 import { ImportPages } from '../ImportPages'
 import { Ico, PageIcon } from '../icons'
 import {
+  Blueprint,
   CalendarBlank,
   DownloadSimple,
   FileArrowUp,
   GearSix,
-  PuzzlePiece,
   GlobeHemisphereWest,
   Info,
   MagnifyingGlass,
   Monitor,
   Notebook,
-  Ruler,
+  PuzzlePiece,
   ToggleRight,
   Trash,
+  type Icon as PhosphorIcon,
   UserCircle,
   UsersThree,
-  type Icon as PhosphorIcon,
+  SlidersHorizontal,
 } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { exampleOf, exampleUpdated, resetExampleWorld } from '../example/load'
@@ -176,7 +177,7 @@ export default function WorldSettings() {
         <header className="page-header">
           <div>
             <h1>
-              World settings <Help topic="settings" />
+              <Ico as={SlidersHorizontal} /> World settings <Help topic="settings" />
             </h1>
             <p className="lead">Pick what you want to change. Each one opens a short screen of its own.</p>
           </div>
@@ -200,7 +201,7 @@ export default function WorldSettings() {
 
   const heading = (
     <h1>
-      {screen.label} <Help topic={HELP_FOR[screen.id] ?? 'settings'} />
+      <Ico as={ICONS[screen.id]} /> {screen.label} <Help topic={HELP_FOR[screen.id] ?? 'settings'} />
     </h1>
   )
   const body = (
@@ -646,7 +647,7 @@ function Templates({ world, building }: { world: World; building: boolean }) {
   return (
     <div>
       <h3>
-        <Ico as={Ruler} /> Templates <Help topic="templates" />
+        <Ico as={Blueprint} /> Templates <Help topic="templates" />
       </h3>
       {templates.length === 0 ? (
         <>

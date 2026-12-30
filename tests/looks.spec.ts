@@ -10,7 +10,7 @@ import { patchRecord, putBack, type Row } from './lib/records'
  */
 test.beforeEach(({ device }) => test.skip(device !== 'laptop', 'each test sets its own size'))
 
-const look = (page: Page, theme: 'light' | 'dark' | 'system') => page.addInitScript((t) => localStorage.setItem('theme', t), theme)
+const look = (page: Page, theme: string) => page.addInitScript((t) => localStorage.setItem('theme', t), theme)
 
 /** How strongly two colours stand apart (1 to 21), read from what the browser worked out. */
 const contrast = (a: string, b: string) => {
@@ -43,15 +43,23 @@ const overlaps = (page: Page, row: string) =>
     return out
   }, row)
 
-for (const [theme, system, want] of [['light', 'dark', 'light'], ['dark', 'light', 'dark'], ['system', 'light', null]] as const)
-  test(`the chosen look (${theme}) is on the page before the app's own code runs`, async ({ page }) => {
+// 'light' and 'dark' are how the two looks were kept before they had names of their own: still read, for good.
+for (const [theme, system, want] of [
+  ['light', 'dark', 'parchment'],
+  ['dark', 'light', 'candlelit'],
+  ['parchment', 'dark', 'parchment'],
+  ['system', 'light', 'parchment'],
+  ['system', 'dark', 'candlelit'],
+  ['no-such-look', 'light', 'candlelit'],
+] as const)
+  test(`the chosen look (${theme}, on a ${system} device) is on the page before the app's own code runs`, async ({ page }) => {
     await look(page, theme)
     await page.emulateMedia({ colorScheme: system })
     // The app itself never arrives: only the page and the little script that sets the look.
     await page.route(/\/assets\/.*\.js/, (r) => r.abort())
     await page.goto('/')
     expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(want)
-    expect(await page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute('content'))).toBe(want === 'dark' ? '#16141a' : '#f3ecdd')
+    expect(await page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute('content'))).toBe(want === 'candlelit' ? '#16141a' : '#efe2c6')
   })
 
 for (const theme of ['dark', 'light'] as const)

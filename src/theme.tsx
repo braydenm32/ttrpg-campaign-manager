@@ -1,33 +1,37 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { useLocation } from 'react-router-dom'
+import { LOOKS, lookColour, readChoice, wornLook, type LookChoice } from './looks'
 
 /**
- * Dark ("candlelit", the default) or light ("parchment"), or follow the device. The choice is per
- * device and lives in localStorage, like the help-tips switch; it isn't synced or put in backups.
+ * The look worn on this device: one of src/looks.ts, or whichever suits the device's own light or dark
+ * setting. The choice is per device and lives in localStorage, like the help-tips switch; it isn't
+ * synced or put in backups.
  */
-export type ThemeChoice = 'system' | 'dark' | 'light'
-
 const KEY = 'theme'
 const listeners = new Set<() => void>()
+const deviceLight = window.matchMedia('(prefers-color-scheme: light)')
 
-function read(): ThemeChoice {
+function read(): LookChoice {
   try {
-    const v = localStorage.getItem(KEY)
-    return v === 'system' || v === 'light' ? v : 'dark'
+    return readChoice(localStorage.getItem(KEY))
   } catch {
-    return 'dark'
+    return 'candlelit'
   }
 }
 
-/** Puts the choice on <html> so the CSS can follow it, and colours the phone's status bar to match. public/look.js does the same before the app has loaded: change the two together. */
-export function applyTheme(choice = read()) {
-  const root = document.documentElement
-  if (choice === 'system') delete root.dataset.theme
-  else root.dataset.theme = choice
-  const light = choice === 'light' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches)
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f3ecdd' : '#16141a')
+/** The phone's status bar takes the colour of what is under it: the world's top bar, or the page where there is none (FRAME-45). */
+function paintStatusBar() {
+  const colour = lookColour(document.querySelector('.app-shell') ? '--chrome' : '--bg')
+  if (colour) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colour)
 }
 
-export function setTheme(choice: ThemeChoice) {
+/** Writes the look's real name on <html>, also for “match this device”, so the styles hold one block for each look. public/look.js does the same before the app has loaded: change the two together. */
+export function applyTheme(choice = read()) {
+  document.documentElement.dataset.theme = wornLook(choice, deviceLight.matches)
+  paintStatusBar()
+}
+
+export function setTheme(choice: LookChoice) {
   try {
     localStorage.setItem(KEY, choice)
   } catch {
@@ -42,38 +46,49 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l)
 }
 
+/** The looks as small cards, each wearing its own colours: a page with a bar beside it, a heading, a line of words and a button. */
 export function ThemePicker() {
   const choice = useSyncExternalStore(subscribe, read)
-  const options: [ThemeChoice, string][] = [
-    ['system', 'Match this device'],
-    ['dark', 'Candlelit (dark)'],
-    ['light', 'Parchment (light)'],
-  ]
+  const options: { id: LookChoice; name: string; line: string }[] = [{ id: 'system', name: 'Match this device', line: 'Light or dark, as your device is' }, ...LOOKS]
   return (
     <div className="theme-picker">
-      <span className="label">Look</span>
-      <div className="segmented" role="radiogroup" aria-label="Look">
-        {options.map(([v, label]) => (
+      <span className="label" id="look-label">Look</span>
+      <div className="look-cards" role="radiogroup" aria-labelledby="look-label">
+        {options.map(({ id, name, line }) => (
           <button
-            key={v}
+            key={id}
             type="button"
             role="radio"
-            aria-checked={choice === v}
-            tabIndex={choice === v ? 0 : -1}
-            className={choice === v ? 'on' : ''}
-            onClick={() => setTheme(v)}
+            aria-checked={choice === id}
+            tabIndex={choice === id ? 0 : -1}
+            className={choice === id ? 'look-card on' : 'look-card'}
+            onClick={() => setTheme(id)}
             onKeyDown={(e) => {
               // A radio group is one Tab stop; the arrow keys move the choice.
               const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
               if (!step) return
               e.preventDefault()
-              const at = options.findIndex(([x]) => x === v)
-              const next = options[(at + step + options.length) % options.length][0]
-              setTheme(next)
-              ;(e.currentTarget.parentElement?.querySelectorAll('button')[options.findIndex(([x]) => x === next)] as HTMLElement | undefined)?.focus()
+              const at = options.findIndex((x) => x.id === id)
+              const next = (at + step + options.length) % options.length
+              setTheme(options[next].id)
+              ;(e.currentTarget.parentElement?.querySelectorAll('button')[next] as HTMLElement | undefined)?.focus()
             }}
           >
-            {label}
+            <span className="look-samples" aria-hidden="true">
+              {(id === 'system' ? LOOKS.filter((l) => l.id === wornLook('system', true) || l.id === wornLook('system', false)).map((l) => l.id) : [id]).map((look) => (
+                <span key={look} className="look-sample" data-theme={look}>
+                  <span className="look-sample-bar" />
+                  <span className="look-sample-page">
+                    <b />
+                    <i />
+                    <i />
+                    <em />
+                  </span>
+                </span>
+              ))}
+            </span>
+            <span className="look-name">{name}</span>
+            <span className="look-line muted">{line}</span>
           </button>
         ))}
       </div>
@@ -81,8 +96,20 @@ export function ThemePicker() {
   )
 }
 
-/** Keeps the status-bar colour right when the device switches between light and dark. */
+/** Follows the device when it switches between light and dark. */
 export function watchSystemTheme() {
   applyTheme()
-  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme())
+  deviceLight.addEventListener('change', () => applyTheme())
+}
+
+/** Keeps the status bar's colour right between the front page and a world. */
+export function StatusBarColour() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    paintStatusBar()
+    // (a world's frame is drawn a moment after its address is there)
+    const t = setTimeout(paintStatusBar, 600)
+    return () => clearTimeout(t)
+  }, [pathname])
+  return null
 }

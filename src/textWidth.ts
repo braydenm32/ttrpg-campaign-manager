@@ -3,11 +3,14 @@
  * (the timeline's Line, the relationship web). Measured once each and kept.
  */
 const known = new Map<string, number>()
+// Another look can have letters of its own, which arrive after it is put on: what was measured before no longer holds.
+if (typeof document !== 'undefined') document.fonts?.addEventListener?.('loadingdone', () => known.clear())
 let pen: CanvasRenderingContext2D | null | undefined
 
 /** `font` is a weight and size with the face it uses: `textWidth('Today', '500 12px', 'body')`. */
 export function textWidth(text: string, font: string, face: 'body' | 'display' = 'body') {
-  const key = `${font}|${face}|${text}`
+  const look = typeof document === 'undefined' ? '' : document.documentElement.dataset.theme
+  const key = `${look}|${font}|${face}|${text}`
   const seen = known.get(key)
   if (seen !== undefined) return seen
   if (pen === undefined && typeof document !== 'undefined') pen = document.createElement('canvas').getContext('2d')

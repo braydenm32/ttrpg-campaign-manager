@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Books, PaperPlaneRight } from '@phosphor-icons/react'
+import { Archive, PaperPlaneRight } from '@phosphor-icons/react'
 import type { Entity, World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
@@ -95,7 +95,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
   return (
     <section id="settings-players-ask">
       <h2>
-        <Ico as={Books} /> Players ask the Archivist <Help topic="playersAsk" />
+        <Ico as={Archive} /> Players ask the Archivist <Help topic="playersAsk" />
       </h2>
       {!synced ? (
         <p className="muted small">Turn on cloud sync and invite {building ? 'people' : 'players'} first (World settings › {building ? 'Readers and sharing' : 'Players and sharing'}): {building ? 'they' : 'players'} ask from their Common Room.</p>
@@ -179,7 +179,7 @@ export function AskArchivistCard({ world, memberOf, entities }: { world: World; 
   return (
     <section className="card room-card" id="archivist">
       <h3 className="room-card-title">
-        <Ico as={Books} /> Ask the Archivist <Help topic="playersAsk" />
+        <Ico as={Archive} /> Ask the Archivist <Help topic="playersAsk" />
       </h3>
       {memberOf ? (
         <AskBox world={world} memberOf={memberOf} entities={entities} />

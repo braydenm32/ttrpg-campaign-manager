@@ -153,7 +153,7 @@ export default defineConfig({
       injectRegister: null,
       // A new version waits for the GM to reload (see src/appUpdate.tsx), so it never interrupts a session.
       registerType: 'prompt',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.svg', 'tab.svg', 'apple-touch-icon.png'],
       manifest: {
         id: '/',
         name: 'The Warded Atlas',
@@ -205,6 +205,8 @@ export default defineConfig({
           'assets/portrait-*.webp',
           // The fonts' letters with bars and hooks (ō, ł, š): fetched the first time a page has one, then kept (below).
           'fonts/*-latin-ext.woff2',
+          // A look's own fonts: fetched only on a device that wears that look, then kept (below; docs/notes/looks.md).
+          'fonts/looks/**',
         ],
         runtimeCaching: [
           {
@@ -217,6 +219,11 @@ export default defineConfig({
             urlPattern: /\/fonts\/[\w-]+-latin-ext\.woff2$/,
             handler: 'CacheFirst',
             options: { cacheName: 'more-letters', expiration: { maxEntries: 10, purgeOnQuotaError: true } },
+          },
+          {
+            urlPattern: /\/fonts\/looks\/[\w-]+\.woff2$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'look-letters', expiration: { maxEntries: 20, purgeOnQuotaError: true } },
           },
           {
             // The rules that come with the app: the kept copy at once, and a fresh one fetched for next time.
