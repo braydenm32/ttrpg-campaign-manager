@@ -24,7 +24,7 @@ import { useViewMode } from '../viewMode'
 import { errorText } from '../errorWords'
 import { glide } from '../jump'
 import { sure } from '../review'
-import { NotForPlayers } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
 
 const SCENES: { id: PackScene; label: string }[] = [
   { id: 'battle', label: 'Battle maps' },

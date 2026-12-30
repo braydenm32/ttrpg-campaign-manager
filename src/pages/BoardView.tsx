@@ -16,7 +16,7 @@ import { PushPin, Spiral } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { toast } from '../undo'
 import { forDevice } from '../onPhone'
-import { NotForPlayers } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
 
 const W = 2400
 const H = 1600

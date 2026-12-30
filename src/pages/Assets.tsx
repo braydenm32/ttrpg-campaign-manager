@@ -16,7 +16,7 @@ import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } f
 import { saveOnClick } from '../saveFile'
 import { useWordsHere } from '../building'
 import { sure } from '../review'
-import { NotForPlayers } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
 
 export default function Assets() {
   const { worldId } = useWorld()

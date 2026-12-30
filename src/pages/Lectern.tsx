@@ -1,6 +1,7 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
 import { HappenedChip } from '../happened/HappenedChip'
-import { NotForPlayers, NothingHere } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
+import { NothingHere } from '../NothingHere'
 import { useGameSystem, useSessionSystem } from '../gameSystem'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'

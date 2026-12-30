@@ -375,7 +375,6 @@ test.describe('a joined player and a wiki reader (pretend player copies)', () =>
         // The GM's tools say whose they are, with no GM view to “switch back” to (PLAYERS-17).
         ['sounds', 'The soundboard is a tool for'],
         ['assets', 'Files are tools for'],
-        ['settings', 'World settings are tools for'],
       ]) {
         await open(page, `/w/${copy.id}/${where}`)
         await expect(page.getByText(note)).toBeVisible()

@@ -24,7 +24,7 @@ import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
 import { describeStep, findPages, inWorldWords, markupNote, pageByName, pageText, sessionIndex, sessionText, worldHeader, worldIndex, worldTools } from './worldText'
 import { TextArea } from '../stretch'
 import { changeOf, checkProgress, differ, fixProgress, fixInstructions, issueSettled, namedIn, pagesFirst, PART_WORDS, readFixes, targetOf, wholeOf, type Amendment, type FixRound, type Target } from './contradictionFixes'
-import { NotForPlayers } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
 
 /**
  * The Archivist: Claude, reading the GM's own world. Ask it anything about your notes, or have it

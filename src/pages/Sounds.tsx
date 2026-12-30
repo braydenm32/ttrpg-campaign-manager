@@ -13,7 +13,7 @@ import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { MusicNotes, SpeakerHigh, UploadSimple } from '@phosphor-icons/react'
 import { saveFailed, toast } from '../undo'
-import { NotForPlayers } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
 
 const GROUPS = ['Ambience', 'Music', 'Effects']
 

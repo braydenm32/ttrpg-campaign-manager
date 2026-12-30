@@ -60,7 +60,7 @@ import { AboutSettings, AccountSettings } from '../settingsAccount'
 import { AT_TAB, findSettings, sectionAs, sectionMatches, SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsTab } from '../settingsIndex'
 import { sure } from '../review'
 import { errorText } from '../errorWords'
-import { NotForPlayers } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its

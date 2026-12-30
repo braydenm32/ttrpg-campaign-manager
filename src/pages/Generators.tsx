@@ -37,7 +37,7 @@ import { useGameSystem } from '../gameSystem'
 import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { TavernMenu } from '../menu/menuPanel'
 import { menuCoinsOf } from '../menu/menuSave'
-import { NotForPlayers } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
 
 type Kind = 'tavern' | 'shop' | 'npc'
 

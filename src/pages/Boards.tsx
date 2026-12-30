@@ -12,7 +12,7 @@ import { PushPin } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { CopyBoardButton } from './CopyBoardButton'
 import { byName } from '../text'
-import { NotForPlayers } from '../NothingHere'
+import { NotForPlayers } from '../NotForPlayers'
 
 /**
  * The world's old corkboards. Corkboards are retired: no new ones are made, and More only lists
