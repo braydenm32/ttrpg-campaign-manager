@@ -16,6 +16,9 @@ anywhere: the tests run offline, against a copy of the app on your computer. To 
 through the app in a window, use `npm run test:ui`. The first time on a new computer, install the
 test browser once with `npx playwright install chromium`.
 
+GitHub also runs a small set (`smoke.spec.ts`) in Safari's engine and in Firefox. To run it yourself:
+`npx playwright install webkit firefox`, then `npx playwright test -c playwright.other-browsers.config.ts`.
+
 When something fails, `npx playwright show-report` opens a page with each failure, a screenshot and
 a step-by-step replay. On GitHub, the same report is attached to the failed check as "test-report".
 
@@ -142,6 +145,9 @@ a step-by-step replay. On GitHub, the same report is attached to the failed chec
 | `sight-answers.spec.ts` | The light a token carries, a token lent to a player as one of the party's eyes, and “They see … ft” on a map with no walls: the sums, then in the app. |
 | `small-fixes.spec.ts` | Small fixes from the December review, without a browser: a typed or pasted “−” is a minus, a new name with a “$” lands in links as typed, and a backup's pictures can't be a ZIP bomb. |
 | `notice.spec.ts` | The notice for everyone (`public/notice.json`, `src/siteNotice.tsx`), on a laptop: only plain words in date count, closing it lasts until the words change, and the table screens never show it. |
+| `smoke.spec.ts` | A small set for Safari's engine and Firefox's, which GitHub runs beside the rest (`playwright.other-browsers.config.ts`, the "other-browsers" job), and for Chromium with everything else: the main screens open, typing in the formatted editor is kept, a map draws, search works from the keyboard, a player doesn't get a GM-only passage, a backup downloads whole and reads back. Keep it small. |
+| `offline-update.spec.ts` | The kept copy of the app (the service worker, switched off in every other test), on a laptop: with no internet the front page, a world and its screens still open; and a new version is offered in an open tab, which goes on working until “Reload now” opens the new one with the work still there. |
+| `robot-check.spec.ts` | The check against robots in the sign-in box (`src/cloud/robotCheck.tsx`), on a laptop with a pretend Turnstile: nothing of it is there without a key, its answer goes with signing up, signing in and “Forgot password” (a fresh one each time), and if it can’t load the box still works. |
 | `site.spec.ts` | What the website answers before the app draws anything, on a laptop: every kind of address the app has opens it (and has a line in `public/_redirects`), a missing file or address is “not found”, and search engines get `robots.txt` and a sitemap and are kept off shared worlds. |
 | `style-order.spec.ts` | The order the app's styles load in on the built app's first page. If it fails, read the note at its top before changing the list. |
 | `table-marks.spec.ts` | Drawing on the shown map and the shared ruler (`src/tableMarks.ts`), on a laptop: every message read field by field, who may wipe what, the limits, and a GM and a phone seeing each other's lines, with “Can draw” off hiding them. |

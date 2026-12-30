@@ -49,3 +49,31 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  # The same built app in Safari's engine and Firefox's: a small set (tests/smoke.spec.ts), so a thing
+  # that only breaks there is seen before it goes out. Safari's engine on Linux isn't Safari itself, so
+  # it finds most of what goes wrong on a Mac or an iPhone, not all of it.
+  other-browsers:
+    name: other-browsers (Safari's engine and Firefox)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install the two browsers
+        run: npx playwright install --with-deps webkit firefox
+      - name: Run the small set
+        run: npx playwright test -c playwright.other-browsers.config.ts
+      - name: Keep the report when something failed
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-report-other-browsers
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14

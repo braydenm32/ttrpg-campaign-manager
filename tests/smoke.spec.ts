@@ -1,0 +1,90 @@
+import { readFile } from 'node:fs/promises'
+import { expect, open, setView, settle, test } from './fixtures'
+import { getRecord, patchRecord } from './lib/records'
+
+/**
+ * A small set for the browsers the other tests don't use (CODE-11): Safari's engine (WebKit) and
+ * Firefox's, on GitHub (the "other-browsers" job in .github/workflows/tests.yml), and Chromium with the
+ * rest. The things that differ between browsers: keeping a world on the device, typing in the formatted
+ * editor, drawing a map, saving and reading a file, and keeping a secret from players. Keep it small:
+ * how each screen works is tested in Chromium.
+ */
+
+test('the main screens open without an error', async ({ page, pageErrors, world }) => {
+  test.setTimeout(180_000)
+  await open(page, '/')
+  await expect(page.getByRole('button', { name: /New world/ })).toBeVisible()
+  const w = `/w/${world.slug}`
+  for (const path of ['', '/npcs', `/p/${world.pageSlug('Ford Street')}`, '/maps', '/timeline', '/web', '/quests', '/generators', '/settings', '/toolbox']) {
+    await open(page, `${w}${path}`)
+    await expect(page.locator('main h1, main h2').first(), path).toBeVisible()
+    await expect(page.getByText('Something went wrong'), path).toHaveCount(0)
+  }
+  expect(pageErrors).toEqual([])
+})
+
+test('words typed in the formatted editor are saved, and are still there after closing the tab', async ({ page, world, atlas }) => {
+  const place = world.page('Ford Street')
+  const address = `/w/${world.slug}/p/${world.pageSlug('Ford Street')}`
+  await open(page, `${address}?edit=1`)
+  const was = String((await getRecord(page, 'entities', place.id))!.body)
+  try {
+    const text = page.locator('.text-field').first().locator('.pm-text')
+    await text.locator(':scope > *').last().click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Smoke test words')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(async () => String((await getRecord(page, 'entities', place.id))?.body)).toContain('Smoke test words')
+    const again = await atlas.context.newPage()
+    await open(again, address)
+    await expect(again.getByRole('main').getByText('Smoke test words').first()).toBeVisible()
+    await again.close()
+  } finally {
+    await patchRecord(page, 'entities', place.id, { body: was })
+  }
+})
+
+test('a map shows its picture and its pins', async ({ page, world, pageErrors }) => {
+  const map = world.dump.maps.find((m) => world.dump.pins.some((p) => p.mapId === m.id))!
+  await open(page, `/w/${world.slug}/maps/${map.id}`)
+  await expect(page.locator('.leaflet-container')).toBeVisible()
+  await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible()
+  // The picture itself, not only its frame.
+  await expect.poll(() => page.locator('.leaflet-image-layer').first().evaluate((el) => (el instanceof HTMLImageElement ? el.complete && el.naturalWidth > 0 : true))).toBe(true)
+  expect(pageErrors).toEqual([])
+})
+
+test('search opens from the keyboard and goes to a page', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}`)
+  await page.keyboard.press('ControlOrMeta+k')
+  const search = page.getByRole('dialog', { name: 'Search' })
+  await search.locator('input').first().fill('Ford Street')
+  await search.locator('.search-results button').filter({ has: page.locator('strong', { hasText: /^\s*Ford Street\s*$/ }) }).first().click()
+  await page.waitForURL(new RegExp(`/p/${world.pageSlug('Ford Street')}`))
+  await settle(page)
+  await expect(page.getByRole('main').getByText('Ford Street').first()).toBeVisible()
+})
+
+test('a player gets a page without what only the GM may read', async ({ page, world }) => {
+  const place = world.dump.entities.find((e) => e.visibility === 'players' && /:::gm\s*\n([^\n]{40,})/.test(String(e.body)) && !(e as { template?: boolean }).template)!
+  const secret = /:::gm\s*\n([^\n]{40,})/.exec(String(place.body))![1].replace(/[[\]*_|]/g, ' ').trim().split(/\s+/).slice(0, 4).join(' ')
+  await setView(page, world, 'player')
+  await open(page, `/w/${world.slug}/p/${world.pageSlug(place.name)}`)
+  await expect(page.getByRole('main').getByText(place.name).first()).toBeVisible()
+  expect((await page.locator('body').textContent())!.replace(/\s+/g, ' ')).not.toContain(secret)
+})
+
+test('a backup downloads as a whole file, and one can be read back in', async ({ page, world }) => {
+  test.setTimeout(180_000)
+  await open(page, `/w/${world.slug}/settings?tab=data`)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download backup/ }).first().click()])
+  // A zip, with the example's pictures in it.
+  const file = await readFile(await download.path())
+  expect(file.subarray(0, 2).toString()).toBe('PK')
+  expect(file.length).toBeGreaterThan(100_000)
+  await open(page, '/')
+  await page.locator('input[type=file]').first().setInputFiles(await download.path())
+  // The world is still here, so it asks: read to the end, and understood.
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Keep both' })).toBeVisible()
+})
