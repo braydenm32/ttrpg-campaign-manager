@@ -5,6 +5,7 @@ import { WorldToday } from './calendar'
 import { db, type Campaign, type Entity, type Session, type World } from './db'
 import { Help } from './help'
 import { featuredInPlay, inHand, markPlayed, notesFromPlay, unmarkPlayed } from './sessions'
+import { dayIsOver } from './playDate'
 import { Ico } from './icons'
 import { Broadcast, CheckCircle, Eye, EyeSlash, FlagCheckered, ListChecks, Lock } from '@phosphor-icons/react'
 import { worldPath } from './paths'
@@ -81,6 +82,8 @@ export function useFinish(session: Session) {
         warnUntilClosed(`#${session.number} is marked played, but ${lost?.() || 'the rest'} wasn’t saved. (${err instanceof Error ? err.message : String(err)})`)
       }
       // The in-game clock stops with the session, so it hasn't run on for days by next time.
+      // Nor do players go on reading today as the next game (a day set on the Desk; src/playDate.ts).
+      const dayBack = await dayIsOver({ campaignId: session.campaignId, date: session.date }).catch(() => undefined)
       const paused = await pauseGameClock(session.worldId).catch(() => undefined)
       // The table is over: the last handout and the clock come off players' screens (Undo puts them back).
       // Not when the GM is only answering about a day gone by: what's up now belongs to another night.
@@ -91,6 +94,7 @@ export function useFinish(session: Session) {
       toast(`#${session.number} marked played. Next up: #${next.number} ${next.title}${brought ? `, with ${brought} carried over` : ''}.${unclear ? ' Players’ screens are clear.' : ''}${paused ? ' The time of day is paused.' : ''}${more?.words ? ` ${more.words}` : ''}`, async () => {
         await more?.undo()
         await undo()
+        await dayBack?.()
         await unclear?.()
         if (wasLive) setLiveSession(session.worldId, session.id)
       })

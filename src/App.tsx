@@ -28,7 +28,6 @@ import SharedWorld from './pages/SharedWorld'
 import JoinWorld from './pages/JoinWorld'
 import { ChooseCharacterBanner } from './players/Characters'
 import { ClaimRequestsBanner } from './players/ClaimRequests'
-import { NewsBanner } from './players/News'
 import { PreviewAsPicker } from './players/Secrets'
 import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
@@ -76,6 +75,9 @@ import { LiveMapHost } from './liveMap'
 import { PartySightHost } from './partySightHost'
 import { GameClockWatcher } from './gameClock'
 import { LiveBadge, PlayerTableLink, TableHost, TableSignals, TimerWatcher } from './atTheTable'
+// (after Safety and the table's own parts, whose styles they bring: tests/style-order.spec.ts)
+import { LiveBar, NewsOnTop } from './players/liveNow'
+import { RedHand } from './players/redHand'
 import { DowntimeToast } from './players/Downtime'
 import { NewCharacterRequestsBanner } from './players/NewCharacters'
 import Handouts from './pages/Handouts'
@@ -436,6 +438,11 @@ function WorldShell() {
             <LiveBadge world={world} />
           </Part>
         )}
+        {memberOf && (
+          <Part>
+            <RedHand world={world} />
+          </Part>
+        )}
         {isGM && ownWorld && (
           <Part>
             <ClaudeJobChips worldId={worldId} />
@@ -455,12 +462,17 @@ function WorldShell() {
           )}
           {memberOf && (
             <Part>
+              <LiveBar world={world} />
+            </Part>
+          )}
+          {memberOf && (
+            <Part>
               <ChooseCharacterBanner world={world} />
             </Part>
           )}
           {shared && (
             <Part>
-              <NewsBanner world={world} />
+              <NewsOnTop world={world} />
             </Part>
           )}
           {/* What the GM shows is for the table; a public wiki link never pops it up. */}

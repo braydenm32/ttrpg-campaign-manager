@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { appLink, cloudErrorMessage } from '../cloud/client'
 import { listAvailability, listPlayers, setAvailability, type Member } from '../cloud/players'
-import { db, newId, type Availability, type Campaign, type DateOption, type SharedInfo, type World } from '../db'
+import { db, newId, type Availability, type Campaign, type DateOption, type Session, type SharedInfo, type World } from '../db'
+import { firstUnplayed } from '../sessions'
+import { bookDate, lastPlanner, rememberPlanner, type LastPlanner } from './bookDate'
+import { onePress } from '../onePress'
 import { Help } from '../help'
 import { DiscordButton, getWebhook, postToDiscord } from '../discord'
 import { Ico } from '../icons'
@@ -20,9 +23,12 @@ import {
   fillFromUsual,
   handAnswer,
   handNames,
+  isComing,
+  isDayOnly,
   localDay,
   nextAnswer,
   setUsualDays,
+  startOf,
   stillAhead,
   stretch,
   usualDays,
@@ -54,6 +60,7 @@ const calendarLinkFor = (worldId: string) => appLink(worldPath(worldId))
  * person's time zone (with the zone named), so an online group spread across zones agrees on the hour.
  */
 export const showDate = (o: DateOption) => {
+  if (isDayOnly(o)) return showDay(o)
   const d = new Date(o.utc ?? o.at)
   if (isNaN(d.getTime())) return o.at
   return d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', ...(o.utc ? { timeZoneName: 'short' } : {}) })
@@ -61,7 +68,7 @@ export const showDate = (o: DateOption) => {
 
 /** Just the day, for the planner's rows ("Fri 8 Jan"). */
 const showDay = (o: DateOption) => {
-  const d = new Date(o.utc ?? o.at)
+  const d = new Date(startOf(o))
   return isNaN(d.getTime()) ? o.at : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 }
 const showTime = (o: DateOption) => {
@@ -73,8 +80,7 @@ const showTime = (o: DateOption) => {
 export function upcoming(campaign: Campaign) {
   const b = campaign.booked
   if (!b) return undefined
-  const t = new Date(b.utc ?? b.at).getTime()
-  return t > Date.now() - 12 * 3_600_000 ? b : undefined
+  return isComing(b) ? b : undefined
 }
 
 type Answers = NonNullable<SharedInfo['availability']>
@@ -230,12 +236,15 @@ export function SessionScheduler({
   campaign,
   isGM,
   onBook,
+  onUnbook,
   heading = 'Next session',
 }: {
   world: World
   campaign: Campaign
   isGM: boolean
-  onBook: (date: string) => Promise<void>
+  /** Once a date is booked, and once that is undone: where the GM goes. */
+  onBook?: (session: Session) => void
+  onUnbook?: (madeFor: boolean) => void
   heading?: string
 }) {
   const options = sortedDates(campaign)
@@ -273,21 +282,27 @@ export function SessionScheduler({
     offerGroupPost(world, `When can you play? Your GM has ${count === 1 ? 'a date' : `${count} dates`} on offer for ${campaign.name}: mark the ones you can make.`, 'when')
 
   const book = async (o: DateOption) => {
+    // Named, so the GM knows which session takes the date (SESSION-38): the next one not begun.
+    const next = firstUnplayed(await db.sessions.where({ campaignId: campaign.id }).toArray())
     const choice = await askFirst({
       title: `Book ${showDate(o)}?`,
-      note: 'This puts the date on your next session (making one if there is none) and clears the other dates, with everyone’s answers to them.',
+      note: `This puts the date on ${next ? `session #${next.number}` : 'a new session'} and clears the other dates, with everyone’s answers to them.${campaign.visibility === 'gm' ? '' : ' Players see it as the next game.'}`,
       confirm: 'Book it',
       others: getWebhook(world.id) ? [{ label: 'Book it and tell everyone on Discord', value: 'discord' }] : undefined,
     })
     if (!choice) return
-    await onBook(o.at.slice(0, 10))
-    const { hand: _h, ...bookedDate } = o
-    await db.campaigns.update(campaign.id, { schedule: [], booked: bookedDate })
+    const { session, made, undo } = await onePress(`book:${campaign.id}`, () => bookDate(campaign, o))
+    toast(`Booked: ${showDay(o)}, for #${session.number}.`, async () => {
+      await undo()
+      onUnbook?.(made)
+    })
+    onBook?.(session)
     if (choice === 'discord')
       postToDiscord(world.id, `Next session: ${showDate(o)}`, `${campaign.name}${o.note ? `\n${o.note}` : ''}`).catch((e) => setError((e as Error).message))
   }
 
   if (!isGM && !options.length && !upcoming(campaign)) return null
+  const plannerPeople = people.map((p) => p.name)
   const verdicts = bestDates(options, people, answerOf)
   const anyAnswer = verdicts.some((v) => v.waiting.length < people.length)
   const top = verdicts.filter((v) => v.yes.length + v.maybe.length > 0).slice(0, 3)
@@ -510,8 +525,12 @@ export function SessionScheduler({
       {isGM && (
         <OfferDates
           options={options}
-          onAdd={async (more) => {
-            await save([...options, ...more])
+          last={lastPlanner(world, campaign.id)}
+          onAdd={async (more, people) => {
+            // The same people as last time ride on the first date, as one typed in by name does.
+            const taken = new Set(plannerPeople.map((n) => n.toLowerCase()))
+            const again = people.filter((n) => !taken.has(n.toLowerCase()))
+            await save([...options, ...more.map((o, i) => (i ? o : again.reduce((x, name) => withHand(x, { name }, undefined), o)))])
             // New dates are a good moment to tell the group: the card offers it, the GM decides.
             askPlayers(ahead.length + more.length)
           }}
@@ -525,7 +544,7 @@ export function SessionScheduler({
             </button>
           )}
           {options.length > 1 && (
-            <button className="ghost small" onClick={() => removeWithUndo('Every date cleared.', () => save([]), () => save(options))}>
+            <button className="ghost small" onClick={() => removeWithUndo('Every date cleared.', async () => (await rememberPlanner(world.id, campaign.id, options), await save([])), () => save(options))}>
               Clear every date
             </button>
           )}
@@ -589,12 +608,16 @@ function AddSomeone({ taken, onAdd }: { taken: string[]; onAdd: (name: string) =
 }
 
 /** Put dates on offer: a stretch of days in one go, or one date. */
-function OfferDates({ options, onAdd }: { options: DateOption[]; onAdd: (more: DateOption[]) => unknown }) {
+function OfferDates({ options, last, onAdd }: { options: DateOption[]; last?: LastPlanner; onAdd: (more: DateOption[], people: string[]) => unknown }) {
   const lastTime = options.length ? options[options.length - 1].at.slice(11, 16) : ''
   const [from, setFrom] = useState(tomorrow)
   const [weeks, setWeeks] = useState(4)
-  const [days, setDays] = useState<number[]>([5, 6])
-  const [time, setTime] = useState(lastTime || '19:00')
+  // Last time's days, hour and people, so most groups only press Offer (SESSION-46).
+  const [days, setDays] = useState<number[]>(() => (last?.days.length ? last.days : [5, 6]))
+  const [time, setTime] = useState(lastTime || last?.time || '19:00')
+  const [same, setSame] = useState(true)
+  const people = !options.length ? (last?.people ?? []) : []
+  const again = same ? people : []
   const [one, setOne] = useState('')
   const [note, setNote] = useState('')
   const coming = stretch({ from, weeks, days, time, have: options })
@@ -606,7 +629,7 @@ function OfferDates({ options, onAdd }: { options: DateOption[]; onAdd: (more: D
         onSubmit={(e) => {
           e.preventDefault()
           if (!coming.length) return
-          onAdd(coming)
+          onAdd(coming, again)
           toast(`${coming.length === 1 ? 'One date' : `${coming.length} dates`} on offer.`)
         }}
       >
@@ -628,6 +651,12 @@ function OfferDates({ options, onAdd }: { options: DateOption[]; onAdd: (more: D
             at <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
           </label>
         </div>
+        {people.length > 0 && (
+          <label className="inline-check same-people">
+            <input type="checkbox" checked={same} onChange={(e) => setSame(e.target.checked)} />
+            <span>With the same people as last time: {people.length > 1 ? `${people.slice(0, -1).join(', ')} and ${people[people.length - 1]}` : people[0]}</span>
+          </label>
+        )}
         <div className="row wrap">
           <div className="segmented day-pick" role="group" aria-label="Days of the week to offer">
             {[1, 2, 3, 4, 5, 6, 0].map((d) => (
@@ -653,7 +682,7 @@ function OfferDates({ options, onAdd }: { options: DateOption[]; onAdd: (more: D
           e.preventDefault()
           if (!one) return
           const utc = new Date(one)
-          onAdd([{ id: newId(), at: one, ...(isNaN(utc.getTime()) ? {} : { utc: utc.toISOString() }), ...(note.trim() ? { note: note.trim() } : {}) }])
+          onAdd([{ id: newId(), at: one, ...(isNaN(utc.getTime()) ? {} : { utc: utc.toISOString() }), ...(note.trim() ? { note: note.trim() } : {}) }], again)
           setOne('')
           setNote('')
         }}

@@ -26,12 +26,13 @@ import {
 import { useCharacterOwners } from './players/owners'
 import { playingUnsaved, usePlaying } from './sound/player'
 import { Ico } from './icons'
-import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Path, ShoppingBag, Sparkle, Sword, Timer } from '@phosphor-icons/react'
+import { Broadcast, Coffee, DiceFive, HandWaving, MapTrifold, Megaphone, Path, ShoppingBag, Sparkle, Sword, Timer } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { askQuestion, claimedCharacters } from './cloud/players'
 import { priceOf } from './shopStock'
 import { conditionsFor } from './sheetSetup'
 import { fightForPlayers } from './mapTokens.ts'
+import { isLiveMap, SEE_THE_MAP } from './liveMap'
 import { systemOf } from './gameSystem'
 import { plainLinks } from './text'
 import { stripForTable } from './Markdown'
@@ -382,6 +383,17 @@ function YourTurn({ world, cloudId }: { world: World; cloudId: string }) {
     <div className="your-turn" role="alert">
       <Ico as={Sword} /> <strong>Your turn, {name.split(' ')[0]}!</strong>
       <span className="muted small">Round {combat!.round}</span>
+      {/* A map is up: where the turn is played (LIVE-14). */}
+      {!world.spread && isLiveMap(world.showing) && (
+        <button
+          onClick={() => {
+            setClosed(key)
+            window.dispatchEvent(new Event(SEE_THE_MAP))
+          }}
+        >
+          <Ico as={MapTrifold} /> See the map
+        </button>
+      )}
       <button onClick={() => setClosed(key)}>OK</button>
     </div>
   )

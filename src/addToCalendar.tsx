@@ -4,6 +4,7 @@ import { Help } from './help'
 import { Ico } from './icons'
 import { useMenu } from './components'
 import { saveFile } from './saveFile'
+import { isDayOnly } from './players/datePlanner'
 
 /**
  * Add to calendar: the booked date of the next session, as a calendar file (Apple Calendar, Outlook,
@@ -22,11 +23,19 @@ function stamp(d: Date, utc: boolean) {
 }
 
 function times(at: DateOption) {
+  // No hour: the whole day (it ends, as calendars count, at the start of the next).
+  if (isDayOnly(at)) {
+    const day = new Date(`${at.at}T12:00`)
+    if (isNaN(day.getTime())) return undefined
+    const next = new Date(day)
+    next.setDate(day.getDate() + 1)
+    return { start: stamp(day, false).slice(0, 8), end: stamp(next, false).slice(0, 8), whole: true }
+  }
   const utc = !!at.utc
   const start = new Date(at.utc ?? at.at)
   if (isNaN(start.getTime())) return undefined
   const end = new Date(start.getTime() + HOURS * 3_600_000)
-  return { start: stamp(start, utc), end: stamp(end, utc) }
+  return { start: stamp(start, utc), end: stamp(end, utc), whole: false }
 }
 
 /** Calendar text: commas, semicolons and new lines are written out, and long lines folded. */
@@ -46,8 +55,8 @@ export function icsFile({ title, at, details, link }: { title: string; at: DateO
     'BEGIN:VEVENT',
     `UID:${at.id}@wardedatlas.com`,
     `DTSTAMP:${stamp(new Date(), true)}`,
-    `DTSTART:${t.start}`,
-    `DTEND:${t.end}`,
+    `DTSTART${t.whole ? ';VALUE=DATE' : ''}:${t.start}`,
+    `DTEND${t.whole ? ';VALUE=DATE' : ''}:${t.end}`,
     `SUMMARY:${esc(title)}`,
     desc && `DESCRIPTION:${esc(desc)}`,
     link && `URL:${link}`,

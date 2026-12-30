@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useSyncExternalStore } from 'react'
 import { HandWaving, X } from '@phosphor-icons/react'
 import { Ico } from '../icons'
 import { onPhone } from '../onPhone'
-import { worldPath } from '../paths'
 
 /**
  * A first word for someone new to a world (the owner's 18d, PLAYERS-7): what the place is and what
@@ -22,37 +20,41 @@ const seen = (worldId: string) => {
     return false
   }
 }
+/** Closed or opened here this visit, for a browser that keeps nothing. */
+const thisVisit = new Map<string, boolean>()
+const listeners = new Set<() => void>()
+const listen = (l: () => void) => (listeners.add(l), () => void listeners.delete(l))
+const isOpen = (worldId: string) => thisVisit.get(worldId) ?? !seen(worldId)
+
+/** Whether a world's welcome is up on this device (Now is laid out for someone new while it is). */
+export const useWelcomeOpen = (worldId: string) => useSyncExternalStore(listen, () => isOpen(worldId), () => false)
+
+function setOpen(worldId: string, open: boolean) {
+  thisVisit.set(worldId, open)
+  try {
+    if (open) localStorage.removeItem(key(worldId))
+    else localStorage.setItem(key(worldId), '1')
+  } catch {
+    // A private window, or storage blocked: until the page is left.
+  }
+  for (const l of listeners) l()
+}
 
 /** Shows the welcome again (the link at the foot of Now, or of a public link's front page). */
 export function showWelcomeAgain(worldId: string) {
-  try {
-    localStorage.removeItem(key(worldId))
-  } catch {
-    // Storage blocked: it shows until the page is left anyway.
-  }
+  setOpen(worldId, true)
   window.dispatchEvent(new CustomEvent(AGAIN, { detail: worldId }))
 }
 
-export function RoomWelcome({ worldId, worldName, reader, noCharacter }: { worldId: string; worldName: string; reader?: boolean; noCharacter?: boolean }) {
-  const [hidden, setHidden] = useState(() => seen(worldId))
+export function RoomWelcome({ worldId, worldName, reader }: { worldId: string; worldName: string; reader?: boolean }) {
+  const open = useWelcomeOpen(worldId)
   useEffect(() => {
-    const again = (e: Event) => {
-      if ((e as CustomEvent).detail !== worldId) return
-      setHidden(false)
-      window.scrollTo(0, 0)
-    }
+    const again = (e: Event) => (e as CustomEvent).detail === worldId && window.scrollTo(0, 0)
     window.addEventListener(AGAIN, again)
     return () => window.removeEventListener(AGAIN, again)
   }, [worldId])
-  if (hidden) return null
-  const close = () => {
-    try {
-      localStorage.setItem(key(worldId), '1')
-    } catch {
-      // A private window: hidden until the next visit.
-    }
-    setHidden(true)
-  }
+  if (!open) return null
+  const close = () => setOpen(worldId, false)
   const phone = onPhone()
   return (
     <section className="card room-welcome" aria-labelledby="room-welcome-title">
@@ -95,11 +97,6 @@ export function RoomWelcome({ worldId, worldName, reader, noCharacter }: { world
               <b>{phone ? 'World' : 'The World'}</b>: the places, people, maps and history your GM has revealed.
             </li>
           </ul>
-          {noCharacter && (
-            <p>
-              First, <Link to={`${worldPath(worldId)}?tab=me`}>choose your character</Link>.
-            </p>
-          )}
         </>
       )}
       <button type="button" className="small" onClick={close}>

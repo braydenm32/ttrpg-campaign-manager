@@ -141,7 +141,7 @@
   --shade: rgb(0 0 0 / .55);
   --speaker-0: #e0a96d; --speaker-1: #7fb7e6; --speaker-2: #9fd18b; --speaker-3: #d98fd0; --speaker-4: #e6d36f; --speaker-5: #8fd9cf;
   /* The frame round a world: the top bar, the sidebar, the bar along a phone's foot. */
-  --chrome: #1a171f; --chrome-side: #19161d; --chrome-ink: #ece6da; --chrome-muted: #a9a092; --chrome-on: #2c2733; --chrome-search: #26222d; --chrome-line: #36303f; --chrome-accent: #d9ad55; --chrome-accent-ink: #1b1508;
+  --chrome: #1a171f; --chrome-side: #19161d; --chrome-ink: #ece6da; --chrome-muted: #a9a092; --chrome-danger: #ec7368; --chrome-on: #2c2733; --chrome-search: #26222d; --chrome-line: #36303f; --chrome-accent: #d9ad55; --chrome-accent-ink: #1b1508;
   --chrome-good: #b9d8b0; --chrome-warn: #ecd49a; --chrome-bad: #f2a99f; --chrome-cool: #9fd8cf;
 }
 
@@ -184,7 +184,7 @@
   --cast: #000;
   --shade: rgb(0 0 0 / .55);
   --speaker-0: #a5621f; --speaker-1: #2f6b9a; --speaker-2: #3f7a2c; --speaker-3: #8d3f85; --speaker-4: #7a6a10; --speaker-5: #2b7a70;
-  --chrome: #3b2619; --chrome-side: #3b2619; --chrome-ink: #f7e8cc; --chrome-muted: #cdb08a; --chrome-on: #573a27; --chrome-search: #4d3324; --chrome-line: #573a27; --chrome-accent: #e7a14a; --chrome-accent-ink: #2a1608;
+  --chrome: #3b2619; --chrome-side: #3b2619; --chrome-ink: #f7e8cc; --chrome-muted: #cdb08a; --chrome-danger: #ec7368; --chrome-on: #573a27; --chrome-search: #4d3324; --chrome-line: #573a27; --chrome-accent: #e7a14a; --chrome-accent-ink: #2a1608;
   --chrome-good: #b9d8b0; --chrome-warn: #ecd49a; --chrome-bad: #f2a99f; --chrome-cool: #9fd8cf;
   /* The chosen half of GM | Player is cream on the dark leather. */
   --chrome-pick: #f8efdc;

@@ -12,6 +12,7 @@ import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
 import { changeCollector, type Changes } from './changes'
 import { partyPictures, pictureWait } from './pictureHold'
+import { SHOWN, shownChanged } from './shown'
 import {
   TRANSCRIPTS,
   cleanTranscript,
@@ -1090,6 +1091,8 @@ async function planPush(worldId: string, look?: Changes) {
   /** Files that couldn't upload before and haven't changed since, by their sync key. */
   const failed = new Map<string, string>()
   let forPlayers = false
+  // What's on players' screens is different now: they're told so at once (src/cloud/shown.ts).
+  let shown = false
   let pictures: Set<string> | undefined
   const pictureForPlayers = (id: string) => (pictures ??= picturesForPlayers(rows)).has(id)
   const faces = mapFacesForPlayers(rows)
@@ -1132,6 +1135,7 @@ async function planPush(worldId: string, look?: Changes) {
       meta: { key, worldId: r.table === TRANSCRIPTS ? TW(worldId) : worldId, hash, base: r.data },
       label: r.table === TRANSCRIPTS ? `the transcript of ${labelOf('sessions', sessionsHere.get(r.data.sessionId as string), r.id)}` : labelOf(r.table, r.data, r.id),
     }
+    if (r.table === 'worlds' && shownChanged(meta && !meta.deleted ? meta.base : undefined, r.data)) shown = true
     // A row synced before this device kept its last version can't be compared, so count it.
     if (!forPlayers)
       forPlayers =
@@ -1178,7 +1182,7 @@ async function planPush(worldId: string, look?: Changes) {
     await quietly(async () => {
       for (const m of putBack) await setTranscript(worldId, m.base!.sessionId as string, m.base!.assetId as string, transcriptOf(m.base!))
     })
-  return { records, files, failed, missing, forPlayers, looked: rows.length }
+  return { records, files, failed, missing, forPlayers, shown, looked: rows.length }
 }
 
 /** Remembers rows just sent, so their Realtime echoes are recognised. */
@@ -1347,9 +1351,9 @@ async function sendTranscripts(worldId: string, records: Send[]) {
  * copy, and a map's picture never changes in place while the cloud still tells players it's theirs
  * (adding the first secret to a shown map, say).
  */
-async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: number; forPlayers: boolean; failed: string[]; missing: number; looked: number }> {
+async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: number; forPlayers: boolean; shown: boolean; failed: string[]; missing: number; looked: number }> {
   let plan = await planPush(worldId, look)
-  const forPlayers = plan.forPlayers
+  const { forPlayers, shown } = plan
   let looked = plan.looked
   const started = Date.now()
   const firsts = plan.files.filter((f) => f.first)
@@ -1398,7 +1402,7 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
   for (const [k, v] of [...plan.failed, ...failures]) failed.set(k, v)
   failedBefore.set(worldId, failed)
   if (!look) missingBefore.set(worldId, plan.missing)
-  return { sent, forPlayers: forPlayers || plan.forPlayers, failed: [...new Set(failed.values())], missing: missingBefore.get(worldId) ?? plan.missing, looked }
+  return { sent, forPlayers: forPlayers || plan.forPlayers, shown: shown || plan.shown, failed: [...new Set(failed.values())], missing: missingBefore.get(worldId) ?? plan.missing, looked }
 }
 
 // ---------- engine ----------
@@ -1692,13 +1696,13 @@ async function syncAll() {
         // (One waiting for room in the cloud is looked at again on the next whole read, not every sync.)
         const retrying = [...(failedBefore.get(id) ?? [])].some(([key, text]) => !text.includes(TOO_BIG) && !waitsForRoom(text) && (uploadTries.get(key) ?? 0) < UPLOAD_TRIES)
         const look = whole || retrying || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
-        const { forPlayers, failed, missing, looked: rows } = await pushWorld(id, look)
+        const { forPlayers, shown, failed, missing, looked: rows } = await pushWorld(id, look)
         scanned.set(id, look ? last! : readAt)
         looked.rows += rows
         if (!look) looked.whole++
         gotSomewhere()
         // Players only refresh when something they can see changed. Telling them doesn't hold up the next world.
-        if (forPlayers) void notifyShareViewers(id).catch(() => {})
+        if (forPlayers) void notifyShareViewers(id, shown).catch(() => {})
         const waiting = failed.filter(waitsForRoom)
         const others = failed.filter((f) => !waitsForRoom(f))
         if (waiting.length) {
@@ -1826,20 +1830,25 @@ async function subscribeRealtime(worldIds: string[]) {
   }
 }
 
-/** Tells anyone viewing this world's share link, and any players who joined it, to refresh. */
-async function notifyShareViewers(worldId: string) {
+/**
+ * Tells anyone viewing this world's share link, and any players who joined it, to refresh. When what is
+ * on players' screens changed (`shown`), the players' apps are told in the GM's room first, and fetch at once.
+ */
+async function notifyShareViewers(worldId: string, shown: boolean) {
+  const push = shown ? newId() : undefined
+  if (push) void sendOnce(`table:${worldId}`, SHOWN, { push })
+  await broadcastChanged(`members:${worldId}`, push)
   const { data } = await supabase.from('cloud_worlds').select('share_token').eq('id', worldId).maybeSingle()
   const token = data?.share_token as string | undefined
-  const names = [`members:${worldId}`, ...(token ? [`share:${token}`] : [])]
-  await Promise.all(names.map(broadcastChanged))
+  if (token) await broadcastChanged(`share:${token}`)
 }
 
 /** Tells the players who joined a world to refresh their copy (after the GM answers a question, say). */
 export const tellPlayers = (worldId: string) => broadcastChanged(`members:${worldId}`)
 
-async function broadcastChanged(name: string) {
+async function broadcastChanged(name: string, push?: string) {
   // Never wait more than a few seconds: a lost connection must not hold up syncing.
-  await sendOnce(name, 'changed')
+  await sendOnce(name, 'changed', push ? { push } : {})
 }
 
 /** Starts background syncing. Safe to call more than once. */

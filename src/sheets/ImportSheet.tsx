@@ -263,12 +263,14 @@ function SheetPreview({
   const [error, setError] = useState('')
   const gear = gearOf(sheet)
   const words = useWordsHere()
+  // Ticked, as a character named by hand starts visible; a worldbuilding world's pages start Private.
+  const [visible, setVisible] = useState(!words.building)
 
   const save = async () => {
     if (onSheet) return (onSheet(sheet), onClose())
     setBusy(true)
     try {
-      const id = await applySheet(worldId, sheet, chosen || undefined)
+      const id = await applySheet(worldId, sheet, chosen || undefined, { visible })
       onClose()
       if (id !== into?.id) navigate(pagePath(worldId, id))
     } catch (e) {
@@ -320,7 +322,7 @@ function SheetPreview({
         <label>
           Put it on
           <select value={chosen} onChange={(e) => setTarget(e.target.value)}>
-            <option value="">A new character page ({words.hidden} until you {words.building ? 'make it Public' : 'reveal it'})</option>
+            <option value="">A new character page</option>
             {characters.map((c) => (
               <option key={c.id} value={c.id}>
                 Update {c.name}
@@ -328,6 +330,21 @@ function SheetPreview({
             ))}
           </select>
         </label>
+      )}
+      {!chosen && !onSheet && (
+        <>
+          <label className="inline-check sheet-visible">
+            <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} aria-describedby="sheet-visible-note" />
+            {words.building ? 'Can readers see it?' : 'Can players see it?'}
+          </label>
+          <p className="muted small" id="sheet-visible-note">
+            {visible
+              ? words.building
+                ? 'The page and its gear start Public. Your Private notes on it stay hidden.'
+                : 'The player can find and claim it, and everyone can read the sheet and its gear. Your GM notes on it stay hidden.'
+              : `It starts ${words.hidden}, with its gear, until you ${words.building ? 'make it Public' : 'reveal it'}.`}
+          </p>
+        </>
       )}
       {chosen && !onSheet && (
         <p className="muted small">

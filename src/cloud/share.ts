@@ -5,6 +5,7 @@ import { askRoomsAgain, JOINED, joinRoom, REFUSED, sendOnce } from './live'
 import { stableStringify } from './sync'
 import { copyTail } from '../paths'
 import { cleanWorld } from '../incoming'
+import { pushIn, SHOWN, SHOWN_GAP } from './shown'
 import { loadMemberWorld } from './players'
 
 /**
@@ -453,7 +454,45 @@ export function watchPlayerCopy(info: SharedInfo, onError?: (e: Error) => void, 
   if (info.memberOf) fetchNow.set(info.memberOf, now)
   const name = info.token ? `share:${info.token}` : `members:${info.memberOf}`
   const room = joinRoom(name)
-  room.on('changed', refresh)
+  // One push of the GM's that changed what's on players' screens is told twice, in the GM's room (`shown`:
+  // fetch now) and here (`changed`: at the next turn), with one id: whichever comes second needs nothing
+  // more, unless it is `shown` and no fetch has begun since (src/cloud/shown.ts). Players can speak in
+  // this room but not in the GM's, so an id said here never makes an app fetch sooner.
+  const told = new Map<string, number>()
+  const note = (push: string | undefined) => {
+    if (!push) return
+    told.set(push, Date.now())
+    if (told.size > 20) told.delete(told.keys().next().value!)
+  }
+  const shownPushes = new Set<string>()
+  room.on('changed', (p) => {
+    const push = pushIn(p)
+    if (push && shownPushes.has(push)) return
+    note(push)
+    refresh()
+  })
+  let soon: ReturnType<typeof setTimeout> | undefined
+  const table = info.memberOf ? joinRoom(`table:${info.memberOf}`) : undefined
+  table?.on(SHOWN, (p) => {
+    const push = pushIn(p)
+    if (push) {
+      if (shownPushes.has(push)) return
+      shownPushes.add(push)
+      if (shownPushes.size > 20) shownPushes.delete(shownPushes.values().next().value!)
+      const heard = told.get(push)
+      if (heard !== undefined && last >= heard) return
+    }
+    // Nobody is looking: it's there when they come back.
+    if (document.hidden) {
+      missed = true
+      return
+    }
+    if (soon) return
+    soon = setTimeout(() => {
+      soon = undefined
+      now()
+    }, Math.max(0, last + SHOWN_GAP - Date.now()))
+  })
   // The live link coming back (after the phone slept, say) may have missed a "changed" while it was away.
   room.on(JOINED, catchUp)
   // Let in before and not now: taken out of the world, or the link turned off. The copy says which.
@@ -481,6 +520,8 @@ export function watchPlayerCopy(info: SharedInfo, onError?: (e: Error) => void, 
   return () => {
     stopped = true
     clearTimeout(timer)
+    clearTimeout(soon)
+    table?.leave()
     if (info.memberOf && fetchNow.get(info.memberOf) === now) fetchNow.delete(info.memberOf)
     room.leave()
     clearInterval(poll)

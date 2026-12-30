@@ -732,6 +732,8 @@ test('a character brought in GM only is said to be hidden, not visible, in Getti
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify({ name: 'Sheet Wren', ancestry: 'Halfling', class: 'Thief', level: 2, title: 'Footpad', alignment: 'Neutral', stats: { STR: 8, DEX: 16, CON: 12, INT: 10, WIS: 11, CHA: 13 }, maxHitPoints: 7, armorClass: 14, gear: [], bonuses: [], goldRemaining: 0 })),
     })
+    // It asks (question 5): unticked, so this one starts GM only.
+    await dialog.getByRole('checkbox', { name: 'Can players see it?' }).uncheck()
     await page.getByRole('button', { name: 'Add the character' }).click()
     await expect(page.getByRole('heading', { name: 'Sheet Wren', level: 1 })).toBeVisible()
     await open(page, `${w}?start=1`)

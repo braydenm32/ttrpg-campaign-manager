@@ -620,6 +620,12 @@ export interface GmScreen {
    */
   brought?: Record<string, Brought>
   /**
+   * For each campaign, by its id: who was typed into its date planner by name, and which days and hour
+   * were on offer, the last time a date was booked (src/playDate.ts), so the next one starts from them.
+   * Here and not on the campaign, which a public link gets.
+   */
+  planners?: Record<string, { people: string[]; days: number[]; time: string }>
+  /**
    * “Something happened…” (src/happened/): for each page something happened to, by its id, what it
    * was and the ids the “Still says…” cards need (the timeline event, the new holder or place, the
    * lines dealt with by page id and a fingerprint of their words). Never a quote: the lines are found
@@ -1058,7 +1064,7 @@ export interface Keepsake extends KeepsakeWords {
 
 export interface DateOption {
   id: string
-  /** The GM's local date and time, "2026-11-02T19:00". */
+  /** The GM's local date and time, "2026-11-02T19:00"; a day set on the Desk has no hour, "2026-11-02" (`isDayOnly`). */
   at: string
   /** The same moment as a full timestamp, so players in other time zones see it in their own time. */
   utc?: string

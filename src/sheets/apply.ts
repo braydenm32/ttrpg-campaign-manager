@@ -170,10 +170,15 @@ async function fetchPortrait(worldId: string, url: string, name: string) {
   }
 }
 
-/** The GM's import: a new character page (GM only, like every import), or an update to one. Returns its id. */
-export async function applySheet(worldId: string, sheet: Sheet, intoId?: string): Promise<string> {
+/**
+ * The GM's import: a new character page, or an update to one. Returns its id. A new one is as visible as
+ * the GM answered (“Can players see it?”, FIRSTRUN-15), and so is its gear; an update never changes who
+ * can see the page.
+ */
+export async function applySheet(worldId: string, sheet: Sheet, intoId?: string, { visible = false }: { visible?: boolean } = {}): Promise<string> {
   const existing = intoId ? await db.entities.get(intoId) : undefined
   const e: Entity = existing ? structuredClone(existing) : blankEntity(worldId, 'pc', sheet.name)
+  if (!existing && visible) e.visibility = 'players'
   e.summary = sheet.summary || e.summary
   e.fields = mergeFields(e.fields, sheet.fields)
   e.body = withSheet(e.body, sheet)

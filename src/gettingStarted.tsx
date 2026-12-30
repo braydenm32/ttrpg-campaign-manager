@@ -155,12 +155,12 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
   const toolbox = toolboxName() === 'More' ? 'More' : 'the Toolbox'
   // The campaign the party and the first session go in: the first one being run, else the first.
   const campaign = campaigns.find(isRunning) ?? campaigns[0]
-  // A character brought in from a sheet starts GM only, unlike one named here: said while any still is (JOURNEYS-18).
+  // A character can be brought in GM only (from notes, or a sheet with “Can players see it?” unticked): said while any still is (JOURNEYS-18).
   const unseen = pages.filter((e) => e.type === 'pc' && e.visibility !== 'players' && !e.revealedTo?.length)
   const partyText =
     unseen.length > 0
       ? `Your players’ characters. ${unseen.length === 1 ? `${unseen[0].name} is` : `${unseen.length} of them are`} still GM only, so ${unseen.length === 1 ? 'no player can find or claim that one' : 'players can’t find or claim them'} yet: open ${unseen.length === 1 ? 'the' : 'each'} page and press Reveal when you’re ready.`
-      : 'Your players’ characters, one name a line. The ones you add here start visible, so each player can find and claim their own; one brought in from a character sheet starts GM only.'
+      : 'Your players’ characters, one name a line. They start visible, so each player can find and claim their own.'
   const importStep: Step = {
     id: 'import',
     icon: UploadSimple,

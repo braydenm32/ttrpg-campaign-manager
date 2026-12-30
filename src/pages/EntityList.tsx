@@ -14,6 +14,7 @@ import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { PageTree, PartOfLine } from '../nestingUi'
 import { hasNesting } from '../nesting'
 import { NewPageButton } from '../NewPage'
+import { ImportSheetButton } from '../sheets/ImportSheetButton'
 import { EmptyList } from '../emptyList'
 import { listedEntries } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -135,7 +136,13 @@ export default function EntityList() {
           {isGM && t === 'quest' && !words.building && <p className="muted small">Players see this under Leads, once you reveal a quest.</p>}
         </div>
         {/* An empty list offers its first page inside the box instead (FIRSTRUN-11). */}
-        {isGM && world && (t !== 'custom' || kind) && (stillReading(all) || ofKind.length > 0) && <NewPageButton world={world} type={t} customType={kind} />}
+        {isGM && world && (t !== 'custom' || kind) && (stillReading(all) || ofKind.length > 0) && (
+          <span className="row wrap list-makes">
+            {/* A character with a sheet somewhere else comes in here, not only from the Import and export page (PLAYERS-14). */}
+            {t === 'pc' && <ImportSheetButton worldId={worldId} system={world.system} label="Import a character sheet" />}
+            <NewPageButton world={world} type={t} customType={kind} />
+          </span>
+        )}
       </header>
       {isGM && ofType.length > 0 && (
         <p className="muted small list-seen">

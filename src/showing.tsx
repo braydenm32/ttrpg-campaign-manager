@@ -7,13 +7,14 @@ import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
 import { dropRevealDays } from './revealDates'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
-import { A_MAP, isLiveMap, LiveMap, useShownMap } from './liveMap'
+import { A_MAP, isLiveMap, LiveMap, SEE_THE_MAP, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
 import { Ico } from './icons'
 import { ArrowSquareOut, Cards, CaretLeft, Clock, DeviceMobile, DeviceTablet, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
 import { playerLabel, useWorldPlayers } from './players/Secrets'
+import { RedHand } from './players/redHand'
 import { Modal, useDialog } from './components'
 import { masterPath, screenPath, worldPath } from './paths'
 import { useBuilding } from './building'
@@ -851,6 +852,16 @@ export function ShowingPopup({ world }: { world: World }) {
   useEffect(() => {
     if (memberOf) forShowing(memberOf, liveId, liveMapId)
   }, [memberOf, liveId, liveMapId])
+  // “See the map” on “Your turn!” (src/atTheTable.tsx): straight to the map, whatever was picked before.
+  useEffect(() => {
+    if (!liveId) return
+    const see = () => {
+      setJump({ key: liveId, now: true })
+      setSeen('')
+    }
+    window.addEventListener(SEE_THE_MAP, see)
+    return () => window.removeEventListener(SEE_THE_MAP, see)
+  }, [liveId])
   // Several at once: seen once its handouts were, so moving them about on the TV doesn't pop it up again.
   const now = world.spread
     ? items.length
@@ -898,7 +909,7 @@ export function ShowingPopup({ world }: { world: World }) {
           </button>
         </div>
       )
-    return <LiveMapLayer showing={liveMap} worldId={world.id} onBack={close} />
+    return <LiveMapLayer showing={liveMap} world={world} onBack={close} />
   }
   return (
     <ShowingModal title={now.title} close={close}>
@@ -914,7 +925,8 @@ export function ShowingPopup({ world }: { world: World }) {
  * help tip pinned open, which it closes first). It takes the focus (on Back) while it's open and gives
  * it back to where it was when it closes.
  */
-function LiveMapLayer({ showing, worldId, onBack }: { showing: Showing; worldId: string; onBack: () => void }) {
+function LiveMapLayer({ showing, world, onBack }: { showing: Showing; world: World; onBack: () => void }) {
+  const worldId = world.id
   const back = useRef(onBack)
   const backButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -939,8 +951,11 @@ function LiveMapLayer({ showing, worldId, onBack }: { showing: Showing; worldId:
           <Ico as={CaretLeft} /> Back
         </button>
         <h2>{showing.title}</h2>
-        <span className="live-map-live" title="Your GM is showing this map now. It changes as they uncover it.">
-          <span className="live-dot" /> Live
+        <span className="live-map-end">
+          <span className="live-map-live" title="Your GM is showing this map now. It changes as they uncover it.">
+            <span className="live-dot" /> Live
+          </span>
+          <RedHand world={world} />
         </span>
       </header>
       <LiveMap showing={showing} worldId={worldId} play />
