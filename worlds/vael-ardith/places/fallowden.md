@@ -2,7 +2,7 @@
 type: location
 name: Fallowden
 players: true
-summary: Fat market town north-east of the capital, on the road to the Ashenreach. Wine, wool, and the road to the Ashenreach that nobody takes any more.
+summary: Fat market town north-east of the capital. Wine, wool, and a road to the Ashenreach that nobody takes any more.
 parent: regency
 tags: [ town ]
 fields:

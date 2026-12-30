@@ -1,5 +1,5 @@
 ---
-version: 1 # raise by one when the kit's content changes
+version: 2 # raise by one when the kit's content changes
 name: The Restless Heron
 system: Any system
 color: "#2f5d6b"

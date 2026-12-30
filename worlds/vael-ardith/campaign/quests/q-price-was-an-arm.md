@@ -78,7 +78,7 @@ Forty soldiers stop drinking to listen. Hennet asks for a day, which the clerks 
 
 **How it ends.**
 - **Kept and certified:** the second hole in session 7, after [[The Original Treaty]]'s page seven. Hennet does not rub anything out. She chalks PAID under each PC's name, the only PAID on the slate in nine years, and the company comes in for a week to look at it.
-- **Sold to Pennamund:** every tab on the slate cleared in new Sevenhaven coin; a night at the Candle the company will talk about for years (roll back the Mutiny clock one segment: someone fed the company). Pennamund becomes a grateful and useful ally against the Grandmother. Hennet serves the party and never calls them by their tab again, because they have none, and it is the coldest thing she knows how to do. A year on, in the epilogue, Tollamund loses her chair at the Table.
+- **Sold to Pennamund:** every tab on the slate cleared in new Sevenhaven coin; a night at the Candle the company will talk about for years (roll back the Mutiny clock one slice: someone fed the company). Pennamund becomes a grateful and useful ally against the Grandmother. Hennet serves the party and never calls them by their tab again, because they have none, and it is the coldest thing she knows how to do. A year on, in the epilogue, Tollamund loses her chair at the Table.
 - **Burned (by Hennet or by Mote):** nothing, and Hennet's silence.
 :::
 

@@ -11,7 +11,7 @@ fields:
   Voice: Talks fast when frightened, which is now
 ---
 
-[[Nell Cotter]] has driven the Old Road for fifteen years. Two nights ago, at the stream crossing below the watchtower, masked people stepped out of the gorse, cut the mule loose and took everything. They walked a day and a half to reach [[Thornwick]].
+[[Nell Cotter]] has driven the Old Road for fifteen years. This morning, at the stream crossing below the watchtower, masked people stepped out of the gorse, cut the mule loose and took everything. They walked half a day in the rain to reach [[Thornwick]].
 
 :::gm
 ### What they saw

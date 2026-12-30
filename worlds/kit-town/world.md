@@ -1,5 +1,5 @@
 ---
-version: 1 # raise by one when the kit's content changes
+version: 2 # raise by one when the kit's content changes
 name: Thornwick
 system: Any system
 color: "#5b6b3a"

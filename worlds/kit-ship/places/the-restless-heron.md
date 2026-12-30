@@ -1,7 +1,7 @@
 ---
 type: location
 name: The Restless Heron
-summary: A small two-masted trader with a crew of eight, three days out of Gullhaven, bound for Cold Harbour.
+summary: A small two-masted trader with a crew of eight, making the three-day run from Gullhaven to Cold Harbour.
 tags: [ ship ]
 fields:
   Crew: Eight, and a cabin boy
