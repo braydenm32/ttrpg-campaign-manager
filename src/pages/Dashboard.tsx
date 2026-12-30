@@ -18,7 +18,7 @@ import { BackupButton, useBackupDue, useRecordingsOnlyHere } from '../BackupRemi
 import WikiHome from './WikiHome'
 import CommonRoom, { ago } from './CommonRoom'
 import { BestDateSoFar, showDate, upcoming } from '../players/Schedule'
-import { stillAhead } from '../players/datePlanner'
+import { dayOf, stillAhead } from '../players/datePlanner'
 import { ClockFace, clockReach } from '../clocks'
 import { approveClaimLater } from '../players/inboxActions'
 import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
@@ -53,6 +53,7 @@ import {
 } from '@phosphor-icons/react'
 import { pagePath, worldPath } from '../paths'
 import { createNextSession, isOverdue, isPlayed, localDate, partyOf, sessionStage, type SessionStage } from '../sessions'
+import { datePlayersSee, setPlayDate } from '../playDate'
 import { StartPlayingButton } from '../startPlaying'
 import { StageChip, usePlayingNow } from '../stage'
 import { detailOf } from '../partyGlance'
@@ -427,7 +428,7 @@ function NewPageMenu({ world, building }: { world: World; building?: boolean }) 
 /** A session's date in words: the booked time if there is one, else its day, else nothing. */
 function whenOf(campaign: Campaign, session: Session) {
   const booked = upcoming(campaign)
-  if (booked) return showDate(booked)
+  if (booked && (!session.date || dayOf(booked) === session.date)) return showDate(booked)
   if (!session.date) return ''
   const d = new Date(`${session.date}T12:00`)
   return isNaN(d.getTime()) ? session.date : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
@@ -995,6 +996,7 @@ function recapRow(world: World, sessions: Session[], inHand: InHand | undefined,
 function SetDate({ session, label = 'Set the play date' }: { session: Session; label?: string }) {
   const [open, setOpen] = useState(false)
   const [min] = useState(() => localDate())
+  const campaign = useLiveQuery(() => db.campaigns.get(session.campaignId), [session.campaignId])
   if (!open)
     return (
       <button className="small" onClick={() => setOpen(true)}>
@@ -1002,19 +1004,27 @@ function SetDate({ session, label = 'Set the play date' }: { session: Session; l
       </button>
     )
   return (
-    <input
-      type="date"
-      autoFocus
-      min={min}
-      aria-label={`Date of #${session.number}`}
-      onChange={async (e) => {
-        const date = e.target.value
-        if (!date || date < min) return
-        const before = session.date
-        await db.sessions.update(session.id, { date })
-        toast(`#${session.number} is on ${new Date(`${date}T12:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}.`, () => db.sessions.update(session.id, { date: before }))
-      }}
-    />
+    <span className="set-date">
+      <input
+        type="date"
+        autoFocus
+        min={min}
+        aria-label={`Date of #${session.number}`}
+        aria-describedby={`set-date-${session.id}`}
+        onChange={async (e) => {
+          const date = e.target.value
+          if (!date || date < min) return
+          const undo = await setPlayDate(session, date)
+          // Said from what is there now: another game sooner than this one is what players read first.
+          const [now, c] = await Promise.all([db.sessions.get(session.id), db.campaigns.get(session.campaignId)])
+          const seen = now && c && datePlayersSee(now, c) === 'yes'
+          toast(`#${session.number} is on ${new Date(`${date}T12:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}.${seen ? ' Players see this date.' : ''}`, undo)
+        }}
+      />
+      <small className="muted" id={`set-date-${session.id}`}>
+        {campaign?.visibility === 'gm' ? 'Players can’t see this campaign yet, so they won’t see the date.' : 'Players see this date.'}
+      </small>
+    </span>
   )
 }
 

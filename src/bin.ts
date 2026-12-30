@@ -5,6 +5,7 @@ import type { Table } from 'dexie'
 import { toast } from './undo'
 import { sightWrite } from './partySight'
 import { changeBrought } from './sessions'
+import { dayIsBack, dayIsOver } from './playDate'
 import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type Pin, type Recording, type Session, type Sound, type WorldMap } from './db'
 
 /**
@@ -43,10 +44,13 @@ export async function binSession(id: string) {
   const s = await db.sessions.get(id)
   if (!s) return
   const recordings = present(await db.assets.bulkGet(s.recordings.map((r) => r.assetId)))
-  return moveToBin(s.worldId, 'session', `#${s.number} ${s.title}`.trim(), [
+  const bin = await moveToBin(s.worldId, 'session', `#${s.number} ${s.title}`.trim(), [
     { table: 'sessions', rows: [s] },
     { table: 'assets', rows: recordings },
   ])
+  // Players don't go on reading the day of a game that isn't there.
+  await dayIsOver(s)
+  return bin
 }
 
 export async function binCampaign(id: string) {
@@ -224,6 +228,7 @@ export async function restoreFromBin(id: string): Promise<'no map' | 'map gone' 
     if (mapId) return sightWrite(mapId, () => putBack(item), BIN_TABLES)
   }
   await putBack(item)
+  if (item.kind === 'session') for (const r of item.rows) if (r.table === 'sessions') for (const s of r.rows as Session[]) await dayIsBack(s)
 }
 
 /** Puts a bin item's rows (and links) back, in one write. */

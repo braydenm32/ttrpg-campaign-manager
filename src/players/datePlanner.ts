@@ -30,6 +30,15 @@ export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /** The local calendar day of a date option ("2027-01-08"). */
 export const dayOf = (o: DateOption) => o.at.slice(0, 10)
 
+/** A date with no hour (a day set on the Desk, src/playDate.ts): the same day for everyone, wherever they are. */
+export const isDayOnly = (o: DateOption) => !o.at.includes('T')
+
+/** The moment a date begins, on the reader's clock: its hour, or the start of its day. NaN when it can't be read. */
+export const startOf = (o: DateOption) => new Date(isDayOnly(o) ? `${o.at}T00:00` : (o.utc ?? o.at)).getTime()
+
+/** Whether a booked date is still to come: until half a day after its hour, or for all of its day when it has none. */
+export const isComing = (o: DateOption, now = Date.now()) => (isDayOnly(o) ? o.at >= localDay(new Date(now)) : startOf(o) > now - 12 * 3_600_000)
+
 /** "2027-01-08" for a Date, in the device's own time. */
 export function localDay(d: Date) {
   const p = (n: number) => String(n).padStart(2, '0')

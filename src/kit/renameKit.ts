@@ -1,6 +1,7 @@
 import { db, keepVersion, type Campaign, type Entity, type KitCardNames, type Pin, type Session, type World, type WorldMap } from '../db'
 import { setPages } from '../paths'
 import { partyPages } from '../addParty'
+import { setPlayDate } from '../playDate'
 import { firstNamePair, swapDeep, swapNames } from './kitNames'
 
 /** What the card asks for in one go. */
@@ -147,7 +148,9 @@ export async function applyKitNames(worldId: string, answer: KitAnswer) {
     if (answer.date && sessions[0]) {
       const s = before.sessions.find((x) => x.id === sessions[0].id) ? undefined : sessions[0]
       if (s) before.sessions.push(s)
-      await db.sessions.update(sessions[0].id, { date: answer.date })
+      const c = await db.campaigns.get(sessions[0].campaignId)
+      if (c && !before.campaigns.some((x) => x.id === c.id)) before.campaigns.push(c)
+      await setPlayDate(sessions[0], answer.date)
     }
   })
   setPages(worldId, await db.entities.where({ worldId }).toArray())

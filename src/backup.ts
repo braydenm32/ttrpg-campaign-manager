@@ -345,6 +345,8 @@ export async function importWorld(
         hooks: byNewIds(b.world.gmScreen.hooks),
         // What a new session brought from the last one, by the session (the plan's own ids stay).
         brought: byNewIds(b.world.gmScreen.brought),
+        // Who and when the date planner offered last, by the campaign.
+        planners: byNewIds(b.world.gmScreen.planners),
         // The GM's written summary of each campaign, by the campaign.
         campaignSummaries: byNewIds(b.world.gmScreen.campaignSummaries),
         // The GM's draft of each campaign's keepsake, by the campaign, and each epilogue in it by the character's page (DATASAFE-4).

@@ -1,6 +1,7 @@
 import type { Campaign, DateOption, Session } from '../db'
 import { bySessionOrder } from '../threads'
 import { localDate } from '../sessions'
+import { isComing, startOf } from './datePlanner'
 
 /**
  * Where the players are between one game night and the next, for the Common Room's Now tab:
@@ -32,8 +33,7 @@ export type NextSession =
 const bookedTime = (c: Campaign, now: number) => {
   const b = c.booked
   if (!b) return undefined
-  const t = new Date(b.utc ?? b.at).getTime()
-  return t > now - 12 * 3_600_000 ? t : undefined
+  return isComing(b, now) ? startOf(b) : undefined
 }
 
 /**
