@@ -192,7 +192,9 @@ test.describe('invite and wiki links', () => {
           const lines = (n: Node) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()] }
           const [icon, help] = [h.querySelector('svg')!.getBoundingClientRect(), h.querySelector('.help-button')!.getBoundingClientRect()]
           const last = words.flatMap(lines).at(-1)!
-          return { icon: icon.top < lines(words.find((w) => /You/.test(w.textContent!))!)[0].bottom && icon.bottom > lines(words.find((w) => /You/.test(w.textContent!))!)[0].top, help: help.top < last.bottom && help.bottom > last.top && help.left >= last.right - 1 }
+          // By its middle: on a phone the 44 px a finger gets reaches a little over the word beside it.
+          const middle = { x: (help.left + help.right) / 2, y: (help.top + help.bottom) / 2 }
+          return { icon: icon.top < lines(words.find((w) => /You/.test(w.textContent!))!)[0].bottom && icon.bottom > lines(words.find((w) => /You/.test(w.textContent!))!)[0].top, help: middle.y > last.top && middle.y < last.bottom && middle.x > last.right }
         })
         expect(at, world).toEqual({ icon: true, help: true })
       }
