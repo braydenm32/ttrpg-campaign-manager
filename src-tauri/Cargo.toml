@@ -1,5 +1,5 @@
 [package]
-name = "campaign-codex"
+name = "warded-atlas"
 version = "0.1.0"
 description = "GM-focused campaign and world manager"
 authors = ["Brayden"]
