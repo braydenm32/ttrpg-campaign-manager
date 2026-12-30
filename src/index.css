@@ -142,7 +142,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .title-input { font-family: var(--font-display); font-size: calc(1.6rem * var(--heading-scale)); font-weight: 600; background: transparent; border-color: transparent; padding-left: 0; }
 /* (a name typed in place, with the page's icon before it as in every other heading: docs/notes/looks.md) */
 .title-with-icon { display: flex; align-items: center; gap: .3em; font: var(--heading-weight) calc(1.9rem * var(--heading-scale))/1.2 var(--font-display); color: var(--text); }
-.title-with-icon .title-input { flex: 1; min-width: 0; font-size: 1em; padding-top: 0; padding-bottom: 0; }
+/* (!important: a touch screen's boxes are all 16px. On a phone it is a size smaller, so a long name isn't cut.) */
+.title-with-icon .title-input { flex: 1; min-width: 0; font-size: 1em !important; padding-top: 0; padding-bottom: 0; }
+@media (max-width: 800px) { .title-with-icon { font-size: calc(1.4rem * var(--heading-scale)); } }
 .title-input:hover { border-color: var(--border); }
 .editor .title-input { border-color: var(--control-line); padding-left: .45em; }
 .editor .title-block > .aliases { margin-top: 6px; }
@@ -2195,7 +2197,7 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
   .jump-row.phone-only[data-cut~='right']::after { right: -1em; }
   .session-strip { padding: .7em .8em; }
   /* (the title's own “?” beside it, not alone on the next line) */
-  .session-title { font-size: calc(1.4rem * var(--heading-scale)); flex: 1 1 calc(100% - 4em); }
+  .session-title { font-size: calc(1.25rem * var(--heading-scale)); flex: 1 1 calc(100% - 4em); }
   .strip-facts > .primary, .strip-facts > .button.primary { flex: 1 1 100%; justify-content: center; min-height: 48px; }
   .plan-item { grid-template-columns: 44px minmax(0, 1fr); }
   .plan-actions { grid-column: 2; justify-self: end; margin-top: -.3em; }
