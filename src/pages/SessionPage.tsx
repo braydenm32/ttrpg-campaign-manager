@@ -728,7 +728,7 @@ export function Recorder({ session, inPanel }: { session: Session; /** Inside a 
           You'll be asked what to share. Pick the browser tab or screen with your call, and turn on "Share audio".
         </p>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {session.recordings.map((r) => (
         <Playback key={r.assetId} sessionId={session.id} recording={r} />
       ))}

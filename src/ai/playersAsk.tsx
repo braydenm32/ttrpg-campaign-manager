@@ -102,7 +102,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
       ) : !user ? (
         <p className="muted small">Sign in to set this up.</p>
       ) : error ? (
-        <p className="error small">{error}</p>
+        <p className="error small" role="alert">{error}</p>
       ) : !settings ? (
         <p className="muted small">Loading…</p>
       ) : (
@@ -157,7 +157,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
               </select>
             </label>
           </div>
-          {saveError && <p className="error small">{saveError}</p>}
+          {saveError && <p className="error small" role="alert">{saveError}</p>}
           <p className="muted small">
             {month ? `This month: ${month.questions} question${month.questions === 1 ? '' : 's'}, about US$${month.spent.toFixed(2)} of US$${settings.monthly_cap.toFixed(2)}.` : ''} {status}
           </p>
@@ -250,7 +250,7 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) ask()
         }}
       />
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       <div className="row spread">
         {turns.length > 0 ? (
           <button className="ghost small" disabled={busy} onClick={() => setTurns([])}>

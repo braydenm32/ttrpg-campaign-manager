@@ -1649,7 +1649,7 @@ export function PicturePicker({
           <input
             type="file"
             accept="image/*"
-            hidden
+            className="sr-only"
             onChange={async (e) => {
               const f = e.target.files?.[0]
               if (!f) return

@@ -88,7 +88,7 @@ export function OneFilePanel({ world }: { world: World }) {
           </>
         )}
       </button>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {made && (
         <p role="status" className="one-file-done">
           Saved <b>{made.name}</b> ({formatBytes(made.file.size)}): {many(made.counts.pages, 'page')}, {many(made.counts.maps, 'map')}

@@ -234,7 +234,7 @@ function GmInbox({ world }: { world: World }) {
         </h1>
         <button onClick={() => inbox.reload()}>↻ Refresh</button>
       </header>
-      {inbox.error && <p className="error">{inbox.error}</p>}
+      {inbox.error && <p className="error" role="alert">{inbox.error}</p>}
       {items.length > 0 ? (
         <>
           <p className="muted inbox-lead" data-inbox-count={items.length}>
@@ -367,7 +367,7 @@ function QuestionItem({
             Delete
           </button>
         </div>
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
       </form>
       {dialog}
     </div>

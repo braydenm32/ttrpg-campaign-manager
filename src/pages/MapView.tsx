@@ -102,10 +102,11 @@ import { TheySeeBox, UncoverChoice } from '../partyView'
 import { uncoveringOf } from '../mapSight'
 import { doorsOf, fileWallsOf } from '../mapDoors'
 import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
+import { usePinKeys } from '../mapPinKeys'
 import { carriedLights, carriedOf, lit, type LightKind } from '../mapLight'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
-import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
+import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOUR_NAMES, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
 import { LayersBar, LayersPanel } from '../mapLayers'
 import { hiddenLayers, layerOf, layersElsewhere, layersOf, NO_LAYER } from '../mapLayerList'
 import { useWords } from '../building'
@@ -311,6 +312,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       },
       { replace: true },
     )
+  // The card beside the map, and the pins' way into it from the keyboard.
+  const card = useRef<HTMLElement>(null)
+  const pinKeys = usePinKeys({ selectedId, card, onClose: () => select() })
   // Layers: the GM's own list for this map (order, ones that start hidden) and the layers the pins in view are on.
   const ownWorld = isGM && world && !world.shared ? world : undefined
   // This map is the one being shown live to players.
@@ -1376,7 +1380,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     />
   )
   const panel = panelOn && (
-    <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`}>
+    <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`} ref={card} tabIndex={-1} onKeyDown={pinKeys.onCardKey}>
       {showSettings && isGM ? (
         <MapSettings
           map={map}
@@ -1577,6 +1581,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           <div className="segmented">
             <button
               className={tool === 'measure' ? 'on' : ''}
+              aria-pressed={tool === 'measure'}
               onClick={() => {
                 setMeasure([])
                 setTool(tool === 'measure' ? 'select' : 'measure')
@@ -1586,12 +1591,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={Ruler} /> Ruler
             </button>
             {isGM && !world?.shared && (
-              <button className={tool === 'trip' ? 'on' : ''} onClick={() => (tool === 'trip' ? setTool('select') : startTrip())} title="Plan a trip: tap the stops, see the arrival date, then Set out or Skip to arrival">
+              <button className={tool === 'trip' ? 'on' : ''} aria-pressed={tool === 'trip'} onClick={() => (tool === 'trip' ? setTool('select') : startTrip())} title="Plan a trip: tap the stops, see the arrival date, then Set out or Skip to arrival">
                 <Ico as={Path} /> Trip
               </button>
             )}
             {cloudId && (
-              <button className={tool === 'ping' ? 'on' : ''} onClick={() => setTool(tool === 'ping' ? 'select' : 'ping')} title="Click the map to point at a spot for everyone looking at this map">
+              <button className={tool === 'ping' ? 'on' : ''} aria-pressed={tool === 'ping'} onClick={() => setTool(tool === 'ping' ? 'select' : 'ping')} title="Click the map to point at a spot for everyone looking at this map">
                 <Ico as={Crosshair} /> Ping
               </button>
             )}
@@ -1616,6 +1621,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             {canShape && (
               <button
                 className={tool === 'shape' ? 'on' : ''}
+                aria-pressed={tool === 'shape'}
                 onClick={() => {
                   setShapeStart(undefined)
                   setTool(tool === 'shape' ? 'select' : 'shape')
@@ -1703,7 +1709,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {/* Build | Play (11c): the GM's tools one side at a time; a player, and a worldbuilding world, have every tool here at once */}
           {sides && <MapSideSwitch side={side} onChange={pickSide} />}
           {sides && showPlay && (
-            <button className={tool === 'select' && !seeShown ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
+            <button className={tool === 'select' && !seeShown ? 'on' : ''} aria-pressed={tool === 'select' && !seeShown} onClick={() => setTool('select')} title="Select and move">
               <Ico as={HandPalm} /> Select
             </button>
           )}
@@ -1714,14 +1720,15 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {isGM && showBuild && (
             <>
             <div className="segmented">
-              <button className={tool === 'select' && !seeShown ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
+              <button className={tool === 'select' && !seeShown ? 'on' : ''} aria-pressed={tool === 'select' && !seeShown} onClick={() => setTool('select')} title="Select and move">
                 <Ico as={HandPalm} /> Select
               </button>
-              <button className={tool === 'pin' ? 'on' : ''} onClick={() => setTool('pin')} title="Click the map to drop a pin">
+              <button className={tool === 'pin' ? 'on' : ''} aria-pressed={tool === 'pin'} onClick={() => setTool('pin')} title="Click the map to drop a pin">
                 <Ico as={MapPin} /> Pin
               </button>
               <button
                 className={tool === 'region' ? 'on' : ''}
+                aria-pressed={tool === 'region'}
                 onClick={() => {
                   setDraft([])
                   setTool('region')
@@ -1732,6 +1739,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               </button>
               <button
                 className={tool === 'line' ? 'on' : ''}
+                aria-pressed={tool === 'line'}
                 onClick={() => {
                   setDraft([])
                   setTool('line')
@@ -1742,7 +1750,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               </button>
               {/* Not in a worldbuilding world: left out, as on a phone (a `hidden` mark loses to the button's own style). */}
               {!building && (
-                <button className={tool === 'party' ? 'on' : ''} onClick={pickParty} title="Click the map where the party is: the party marker goes (or moves) there">
+                <button className={tool === 'party' ? 'on' : ''} aria-pressed={tool === 'party'} onClick={pickParty} title="Click the map where the party is: the party marker goes (or moves) there">
                   <Ico as={Flag} /> Party
                 </button>
               )}
@@ -1761,7 +1769,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={DownloadSimple} /> Export
             </button>
             {hx && ownWorld && (
-              <button className={tool === 'hex' ? 'on' : ''} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
+              <button className={tool === 'hex' ? 'on' : ''} aria-pressed={tool === 'hex'} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
                 <Ico as={Hexagon} /> Hexes
               </button>
             )}
@@ -1884,6 +1892,15 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 select(p.id)
               },
             }
+            // Its name, and Enter or Space (A11Y-1). They press the pin at its own spot, whatever tool is in hand.
+            const spot = pinSpot(p)
+            Object.assign(
+              handlers,
+              pinKeys.keys(p.id, p.party ? (isGM ? PARTY_LABEL : 'You are here') : label, {
+                open: tool === 'select' ? () => select(p.id) : undefined,
+                press: (ev) => spot && handlers.click({ ...ev, latlng: { lat: spot[0], lng: spot[1] } } as L.LeafletMouseEvent),
+              }),
+            )
             // a linked piece on a drawn map: the piece itself is what you click, so only its outline shows,
             // faintly for the GM and on hover for players
             const pieceKey = nameKey(p.label || entity?.name || '')
@@ -1951,7 +1968,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   zIndexOffset={500}
                   draggable={isGM && tool === 'select'}
                   eventHandlers={{
-                    click: handlers.click,
+                    ...handlers,
                     dragend: async (ev) => {
                       const ll = (ev.target as L.Marker).getLatLng()
                       const undo = await putParty(map, [ll.lat, ll.lng])
@@ -2441,10 +2458,10 @@ function FogBar({
         <>
           <span className="see-row">
             <span className="segmented">
-              <button className={mode === 'reveal' ? 'on' : ''} onClick={() => setMode('reveal')}>
+              <button className={mode === 'reveal' ? 'on' : ''} aria-pressed={mode === 'reveal'} onClick={() => setMode('reveal')}>
                 <Ico as={Sun} /> Uncover
               </button>
-              <button className={mode === 'hide' ? 'on' : ''} onClick={() => setMode('hide')}>
+              <button className={mode === 'hide' ? 'on' : ''} aria-pressed={mode === 'hide'} onClick={() => setMode('hide')}>
                 <Ico as={CloudFog} /> Cover
               </button>
             </span>
@@ -2457,17 +2474,17 @@ function FogBar({
           </span>
           <span className="see-row">
             <span className="segmented">
-              <button className={tool === 'fog-circle' ? 'on' : ''} onClick={() => setTool(tool === 'fog-circle' ? 'select' : 'fog-circle')} title="Click the map">
+              <button className={tool === 'fog-circle' ? 'on' : ''} aria-pressed={tool === 'fog-circle'} onClick={() => setTool(tool === 'fog-circle' ? 'select' : 'fog-circle')} title="Click the map">
                 <Ico as={Circle_} /> Circle
               </button>
-              <button className={tool === 'fog-rect' ? 'on' : ''} onClick={() => setTool(tool === 'fog-rect' ? 'select' : 'fog-rect')} title="Click two corners">
+              <button className={tool === 'fog-rect' ? 'on' : ''} aria-pressed={tool === 'fog-rect'} onClick={() => setTool(tool === 'fog-rect' ? 'select' : 'fog-rect')} title="Click two corners">
                 <Ico as={Rectangle} /> Box
               </button>
-              <button className={tool === 'fog-shape' ? 'on' : ''} onClick={() => setTool(tool === 'fog-shape' ? 'select' : 'fog-shape')} title="Click points round the area">
+              <button className={tool === 'fog-shape' ? 'on' : ''} aria-pressed={tool === 'fog-shape'} onClick={() => setTool(tool === 'fog-shape' ? 'select' : 'fog-shape')} title="Click points round the area">
                 <Ico as={PolygonIcon} /> Shape
               </button>
               {rooms && (
-                <button className={tool === 'fog-room' ? 'on' : ''} onClick={() => setTool(tool === 'fog-room' ? 'select' : 'fog-room')} title="Click inside a room to uncover just that room (walls and closed doors stop it)">
+                <button className={tool === 'fog-room' ? 'on' : ''} aria-pressed={tool === 'fog-room'} onClick={() => setTool(tool === 'fog-room' ? 'select' : 'fog-room')} title="Click inside a room to uncover just that room (walls and closed doors stop it)">
                   <Ico as={DoorOpen} /> Room
                 </button>
               )}
@@ -3068,8 +3085,8 @@ function PinEditor({
           kept={[...(fogNote(pin) ?? []), ...(keptBack(pin, calendar).marked ? [`The dates and later ${pin.kind === 'point' ? 'spots' : 'shapes'} you marked ${words.building ? 'Private' : 'GM only'} under “Through time”`] : [])]}
         />
         <div className="swatches" hidden={!!pin.pieceId}>
-          {COLORS.map((c) => (
-            <button key={c} className={`swatch ${c === pin.color ? 'on' : ''}`} style={{ background: c }} onClick={() => update({ color: c })} aria-label={`Colour ${c}`} />
+          {COLORS.map((c, i) => (
+            <button key={c} className={`swatch ${c === pin.color ? 'on' : ''}`} aria-pressed={c === pin.color} style={{ background: c }} onClick={() => update({ color: c })} aria-label={`Colour: ${PIN_COLOUR_NAMES[i]}`} />
           ))}
         </div>
       </div>

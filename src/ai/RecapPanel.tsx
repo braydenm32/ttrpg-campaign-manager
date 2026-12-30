@@ -176,7 +176,7 @@ function RecapPanelWithAi({ world, session, entities }: { world: World; session:
           </div>
         </div>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </section>
   )
 }

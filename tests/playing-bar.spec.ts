@@ -57,6 +57,29 @@ async function playing(page: Page, world: Parameters<Parameters<typeof test>[2]>
 
 const lecternOf = async (page: Page, id: string) => ((await getRecord(page, 'sessions', id)) as unknown as { lectern: Lectern; happened: string })
 
+test('a page edited while playing keeps its Save on top of the playing bar, and the turn is said aloud', async ({ page, world, device }) => {
+  const { done } = await playing(page, world)
+  try {
+    await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}`)
+    if (device === 'laptop') {
+      const bar = page.getByRole('region', { name: 'Playing bar' })
+      await bar.getByRole('button', { name: /^Next/ }).click()
+      await expect(bar.locator('.sr-only[role="status"]').first()).toHaveText('ZZGlass-spider’s turn, round 2')
+    }
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
+    const save = page.locator('.editor-bar').getByRole('button', { name: /^Save/ }).first()
+    await expect(save).toBeVisible()
+    // What is really on top at the middle of Save is Save itself.
+    expect(await save.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    })).toBe(true)
+    await page.locator('.editor-bar').getByRole('button', { name: 'Cancel' }).click()
+  } finally {
+    await done()
+  }
+})
+
 test('the playing bar follows the GM off the Lectern: whose turn, Next, a quick note and Back to Play', async ({ page, world, device }) => {
   const { s1, done } = await playing(page, world)
   try {

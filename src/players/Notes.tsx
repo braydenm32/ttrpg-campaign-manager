@@ -50,10 +50,10 @@ function MemberNotes({ world, memberOf, entityId, entities, big, start }: { worl
         </h2>
       )}
       <div className="tabs segmented">
-        <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>
+        <button className={tab === 'mine' ? 'on' : ''} aria-pressed={tab === 'mine'} onClick={() => setTab('mine')}>
           My notes
         </button>
-        <button className={tab === 'group' ? 'on' : ''} onClick={() => setTab('group')}>
+        <button className={tab === 'group' ? 'on' : ''} aria-pressed={tab === 'group'} onClick={() => setTab('group')}>
           Group notes{group?.body ? ' •' : ''}
         </button>
       </div>

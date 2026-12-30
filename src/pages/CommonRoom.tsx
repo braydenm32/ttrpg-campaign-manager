@@ -21,6 +21,7 @@ import { HP_KEY, keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { phoneSheet } from '../sheetSetup'
 import { isRunning, useCampaigns, useWorldSessions } from '../threads'
 import { partyOf } from '../sessions'
+import { Said } from '../said'
 import { StatusBadge } from '../status'
 import { TodayInWorld } from '../calendar'
 import { hasSafety, openLeads, partyLoot, quantityLabel, useVisibleHandouts } from '../counts'
@@ -304,6 +305,10 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
           </span>
         )}
       </TabHead>
+      <Said
+        at={world.spread ? `spread ${world.spread.at}` : world.showing ? `${world.showing.id} ${world.showing.at}` : ''}
+        text={world.spread ? `On the table now: ${world.spread.title?.trim() || 'several handouts'}` : world.showing ? `On the table now: ${world.showing.title}` : ''}
+      />
       <SignedOutCard world={world} />
       {/* A first word on what the room and its tabs are, once per world on this device (18d). */}
       {memberOf && <RoomWelcome worldId={worldId} worldName={world.name} noCharacter={!ctx.mine.length} />}

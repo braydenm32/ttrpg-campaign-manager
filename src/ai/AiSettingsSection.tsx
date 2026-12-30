@@ -1,5 +1,5 @@
 import { VoiceSettings } from './ReadAloud'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Help } from '../help'
 import { DEVICE_MODELS, setAiSettings, useAiSettings } from './settings'
 import { Ico } from '../icons'
@@ -140,19 +140,23 @@ function KeyField({
   help: React.ReactNode
 }) {
   const [show, setShow] = useState(false)
+  // The box by its name alone, with the paragraph under it as its description, not all of it as the name (A11Y-19).
+  const about = useId()
   return (
     <label>
       {label}
       <div className="row">
         <input
           type={show ? 'text' : 'password'}
+          aria-label={label}
+          aria-describedby={about}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
         />
-        <button type="button" className="ghost small" onClick={() => setShow(!show)}>
+        <button type="button" className="ghost small" onClick={() => setShow(!show)} aria-label={`${show ? 'Hide' : 'Show'} the ${label.replace(/ \(.*$/, '')}`}>
           {show ? 'Hide' : 'Show'}
         </button>
         {value && (
@@ -169,7 +173,7 @@ function KeyField({
           </button>
         )}
       </div>
-      <span className="muted small">{help}</span>
+      <span className="muted small" id={about}>{help}</span>
     </label>
   )
 }

@@ -131,7 +131,7 @@ export function ImportSheet({
               Pick a file
               <input
                 type="file"
-                hidden
+                className="sr-only"
                 accept=".json,.pdf,.xml,.por,.txt,.htm,.html,application/json,application/pdf,application/xml,text/xml"
                 onChange={(e) => (e.target.files?.[0] && readFile(e.target.files[0]), (e.target.value = ''))}
               />

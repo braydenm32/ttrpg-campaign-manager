@@ -28,6 +28,8 @@ import { openQuests } from '../counts'
 import { useViewMode } from '../viewMode'
 import { LecternPrep, runEncounter } from '../prep'
 import { Soundboard } from '../sound/Soundboard'
+import { keepFocus } from '../keepFocus'
+import { Said } from '../said'
 import { StatusBadge } from '../status'
 import { ShowPanel } from '../showing'
 import { TvControls } from '../tvScreen'
@@ -1238,7 +1240,12 @@ function Initiative({
       {parsed && <p className="muted small smart-add-preview">Adds {fighterLineWords(parsed)}.</p>}
       {world && <AddFromRules worldId={world.id} system={system} edit={edit} />}
       {pcs.length > 0 && (
-        <button onClick={() => edit((l) => addCombatants(l, pcs.map(fromEntity)))}>
+        <button
+          onClick={() => {
+            keepFocus(() => document.querySelector<HTMLElement>('#lectern-initiative .fighter-name'))
+            void edit((l) => addCombatants(l, pcs.map(fromEntity)))
+          }}
+        >
           <Ico as={Shield} /> Add the party ({pcs.length})
         </button>
       )}
@@ -1582,7 +1589,19 @@ const SHOW_KEYS = 'lectern-show-keys'
  * it sticks at the top with the jump row (10b); on a laptop it sticks under the top bar from the first
  * combatant on, so Next stays in one place under the pointer through the whole fight (SESSION-1).
  */
-function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
+function FightBar(props: PanelProps & { system: string }) {
+  const { round, activeId, combatants } = props.lectern.combat
+  const turn = combatants.find((c) => c.id === activeId)
+  // (the words are said from outside the bar, which is made again when the fight starts: the first turn is said too)
+  return (
+    <>
+      <Said at={turn ? `${round} ${turn.id}` : ''} text={turn ? `${turn.name}’s turn, round ${round}` : ''} />
+      <FightBarRow {...props} />
+    </>
+  )
+}
+
+function FightBarRow({ lectern, edit, system }: PanelProps & { system: string }) {
   const { round, activeId } = lectern.combat
   const turn = lectern.combat.combatants.find((c) => c.id === activeId)
   const fighters = lectern.combat.combatants
@@ -1590,12 +1609,20 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
   // is already there when Start combat is pressed and nothing moves down under the pointer then.
   if (!turn && fighters.length)
     return (
-      <div className="fight-bar fight-bar-waiting" role="toolbar" aria-label="Combat">
+      <div key="waiting" className="fight-bar fight-bar-waiting" role="toolbar" aria-label="Combat">
         <span className="fight-bar-turn">
           <span className="muted">Fight · </span>
           {fighters.length} in it, not started
         </span>
-        <button className="primary" onClick={() => stepTurn(edit, 1, system)} disabled={!fighters.some((c) => !c.defeated)}>
+        <button
+          className="primary"
+          onClick={() => {
+            // (this bar is swapped for the one with Next)
+            keepFocus(() => document.querySelector<HTMLElement>('.fight-bar .primary'))
+            void stepTurn(edit, 1, system)
+          }}
+          disabled={!fighters.some((c) => !c.defeated)}
+        >
           Start combat ▶
         </button>
       </div>
@@ -1606,7 +1633,7 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
     row?.scrollIntoView({ behavior: glide(), block: 'center' })
   }
   return (
-    <div className="fight-bar" role="toolbar" aria-label="Combat">
+    <div key="on" className="fight-bar" role="toolbar" aria-label="Combat">
       <button className="ghost" onClick={() => stepTurn(edit, -1, system)} aria-label="Back a turn" title="Back a turn">
         ◀
       </button>

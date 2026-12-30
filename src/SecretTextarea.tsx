@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react'
 import { Help } from './help'
 import { findLinkPages, GM_PLACEHOLDER, shortNames, useLinkPages } from './linkPages'
 import { saveFileAsAsset } from './hooks'
@@ -35,6 +35,7 @@ export function SecretTextarea({
   const pages = useLinkPages(worldId)
   const pcs = pages.filter((p) => p.type === 'pc')
   const [active, setActive] = useState(0)
+  const hitsId = useId()
   const [dismissed, setDismissed] = useState<number | null>(null)
 
   // Use first names ("Wren") unless two characters share one.
@@ -151,6 +152,9 @@ export function SecretTextarea({
       <TextArea
         ref={ref}
         {...rest}
+        // The page suggestions' lit line, for a screen reader: the focus stays in the text (A11Y-7).
+        aria-controls={pageHits.length ? hitsId : undefined}
+        aria-activedescendant={pageHits.length ? `${hitsId}-${Math.min(active, pageHits.length - 1)}` : undefined}
         value={value}
         onChange={(e) => {
           onChange(e.target.value)
@@ -191,11 +195,12 @@ export function SecretTextarea({
         }}
       />
       {pageHits.length > 0 && (
-        <div className="name-suggestions page-suggestions" role="listbox" aria-label="Link to a page">
+        <div className="name-suggestions page-suggestions" role="listbox" id={hitsId} aria-label="Link to a page">
           <span className="small muted">Link to:</span>
           {pageHits.map((p, i) => (
             <button
               key={p.id}
+              id={`${hitsId}-${i}`}
               type="button"
               role="option"
               aria-selected={i === Math.min(active, pageHits.length - 1)}
@@ -212,7 +217,7 @@ export function SecretTextarea({
         </div>
       )}
       {suggestions.length > 0 ? (
-        <div className="name-suggestions" role="listbox" aria-label="Characters">
+        <div className="name-suggestions" role="group" aria-label="Characters">
           <span className="small muted">Who is it for?</span>
           {suggestions.map((s) => (
             <button key={s.label} type="button" className="chip" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s.insert)}>
@@ -269,7 +274,7 @@ export function SecretTextarea({
             type="file"
             accept="image/*"
             multiple
-            hidden
+            className="sr-only"
             onChange={(e) => {
               addPictures([...(e.target.files ?? [])])
               e.target.value = ''

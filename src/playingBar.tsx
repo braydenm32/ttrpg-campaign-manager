@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { BookOpenText, CaretDown, CaretUp, Eye, Toolbox } from '@phosphor-icons/react'
 import { blankLectern, ENTITY_LABELS, type Combatant, type Entity, type LecternState, type Session, type World } from './db'
-import { DiceRoller, RollResult } from './diceRoller'
+import { DiceRoller, RollResult, SaidRoll } from './diceRoller'
 import { useGameSystem, useSessionSystem } from './gameSystem'
 import { Help } from './help'
 import { Ico, TypeIcon } from './icons'
+import { byKeyboard } from './keepFocus'
 import { pagePath, worldPath } from './paths'
+import { Said } from './said'
 import { addNoteLine, editLectern, lastNoteLines, noteDraftKey, rollOnLectern, sendRoll, stepTurn, turnNow } from './playing'
 import { useLiveSession } from './cloud/table'
 import { useVisibleEntities } from './hooks'
@@ -66,6 +68,17 @@ function Bar({ world, session }: { world: World; session: Session }) {
   const turn = turnNow(lectern, system)
   const play = `${worldPath(world.id)}/s/${session.id}/lectern`
 
+  // The kit stands before the bar, so opened from the keyboard it takes the focus; folded from inside, its button gets it back.
+  const dock = useRef<HTMLDivElement>(null)
+  const [byKeys, setByKeys] = useState(false)
+  useEffect(() => {
+    if (open && byKeys) dock.current?.querySelector<HTMLElement>('.table-kit')?.focus()
+  }, [open, byKeys])
+  const fold = () => {
+    if (dock.current?.querySelector('.table-kit')?.contains(document.activeElement)) dock.current.querySelector<HTMLElement>('.play-kit')?.focus()
+    setOpen(false)
+  }
+
   // On a phone the kit covers the page, so it folds away once you've gone where it sent you.
   useEffect(() => {
     if (isPhone()) setOpen(false)
@@ -78,7 +91,7 @@ function Bar({ world, session }: { world: World; session: Session }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select')) return
-      setOpen(false)
+      fold()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -89,13 +102,14 @@ function Bar({ world, session }: { world: World; session: Session }) {
   return (
     <>
       {open && <button type="button" className="kit-backdrop phone-only" aria-label="Fold the table kit away" tabIndex={-1} onClick={() => setOpen(false)} />}
-      <div className={`playing-dock ${open ? 'kit-open' : ''}`}>
-        {open && <TableKit world={world} session={session} lectern={lectern} play={play} onFold={() => setOpen(false)} />}
+      <div className={`playing-dock ${open ? 'kit-open' : ''}`} ref={dock}>
+        {open && <TableKit world={world} session={session} lectern={lectern} play={play} onFold={fold} />}
         <section className="playing-bar" aria-label="Playing bar">
           <Link className="button play-back" to={play} title={`Back to the Lectern for #${session.number} ${session.title}`} aria-label="Back to Play">
             <Ico as={BookOpenText} /> <span className="play-back-words">Back to Play</span>
             <span className="play-back-short">Play</span>
           </Link>
+          <Said at={turn ? `${turn.round} ${turn.now.id}` : ''} text={turn ? `${turn.now.name}’s turn, round ${turn.round}` : ''} />
           <div className="play-turn">
             {turn ? (
               <>
@@ -129,7 +143,10 @@ function Bar({ world, session }: { world: World; session: Session }) {
             aria-expanded={open}
             aria-label={open ? 'Fold the table kit away' : 'Pop up the table kit'}
             title={open ? 'Fold the table kit away' : 'The turn order, dice, notes so far and Bookmarks, all at once'}
-            onClick={() => setOpen(!open)}
+            onClick={(e) => {
+              setByKeys(byKeyboard(e))
+              setOpen(!open)
+            }}
           >
             <Ico as={open && isPhone() ? CaretDown : Toolbox} className="play-kit-icon" />
             <span className="play-kit-words">Table kit</span>
@@ -185,7 +202,7 @@ function TableKit({ world, session, lectern, play, onFold }: { world: World; ses
   const entities = useVisibleEntities(world.id)
   const system = useGameSystem(world, session.campaignId)
   return (
-    <aside className="table-kit" aria-label="Table kit">
+    <aside className="table-kit" aria-label="Table kit" tabIndex={-1}>
       <div className="kit-head not-phone">
         <h2>
           <Ico as={Toolbox} /> Table kit <Help topic="tableKit" />
@@ -274,6 +291,7 @@ function KitDice({ world, session, lectern }: { world: World; session: Session; 
     <section className="kit-part kit-dice">
       <h3 className="kit-label">Dice</h3>
       <DiceRoller system={system} log={[]} big={false} className="kit-roller" onRoll={(r) => void rollOnLectern(edit, r, shareTo)} />
+      <SaidRoll r={last} />
       {last && (
         <div className="kit-roll">
           <RollResult r={last} />

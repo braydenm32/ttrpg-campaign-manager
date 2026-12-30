@@ -7,7 +7,7 @@ import { history, redo, redoDepth, undo, undoDepth } from 'prosemirror-history'
 import type { Node as PMNode } from 'prosemirror-model'
 import { type Command, EditorState, NodeSelection, Plugin, TextSelection } from 'prosemirror-state'
 import { EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view'
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { db } from '../db'
 import { Help } from '../help'
@@ -425,6 +425,20 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
     }
   }
   const hits = suggest.current?.hits ?? []
+  // Which page suggestion is lit, told to a screen reader on the text itself: the focus stays there (A11Y-7).
+  const hitsId = useId()
+  const litHit = hits.length ? `${hitsId}-${Math.min(active, hits.length - 1)}` : ''
+  useEffect(() => {
+    const dom = view.current?.dom
+    if (!dom) return
+    if (litHit) {
+      dom.setAttribute('aria-controls', hitsId)
+      dom.setAttribute('aria-activedescendant', litHit)
+    } else {
+      dom.removeAttribute('aria-controls')
+      dom.removeAttribute('aria-activedescendant')
+    }
+  }, [litHit, hitsId])
   const empty = !!state && state.doc.childCount === 1 && state.doc.firstChild!.type === N.paragraph && state.doc.firstChild!.content.size === 0
 
   const applyLink = () => {
@@ -496,7 +510,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
             type="file"
             accept="image/*"
             multiple
-            hidden
+            className="sr-only"
             disabled={code}
             onChange={(e) => {
               void addPictures([...(e.target.files ?? [])])
@@ -630,10 +644,10 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         </div>
       )}
       {hits.length > 0 && (
-        <div className="name-suggestions page-suggestions" role="listbox" aria-label="Link to a page">
+        <div className="name-suggestions page-suggestions" role="listbox" id={hitsId} aria-label="Link to a page">
           <span className="small muted">Link to:</span>
           {hits.map((p, i) => (
-            <button key={p.id} type="button" role="option" aria-selected={i === Math.min(active, hits.length - 1)} className={`chip ${i === Math.min(active, hits.length - 1) ? 'on' : ''}`} {...keep} onClick={() => suggest.current?.pick(p.link)}>
+            <button key={p.id} id={`${hitsId}-${i}`} type="button" role="option" aria-selected={i === Math.min(active, hits.length - 1)} className={`chip ${i === Math.min(active, hits.length - 1) ? 'on' : ''}`} {...keep} onClick={() => suggest.current?.pick(p.link)}>
               <TypeIcon type={p.type} /> {p.name}
               {/* Found by another name: say which. */}
               {p.alias && <span className="muted"> ({p.alias})</span>}

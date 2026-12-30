@@ -262,7 +262,7 @@ function TranscriptPanelWithAi({
           <Link to={`${worldPath(worldId)}/settings?tab=device`}>AssemblyAI key</Link> (AssemblyAI is in the United States).
         </p>
         {note && <p className="notice small">{note}</p>}
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
       </div>
     )
 
@@ -554,7 +554,7 @@ function VoicesPanel({ sessionId, worldId, recording, transcript: t, onDone }: {
           <Ico as={UsersThree} /> Tell {voices} voices apart
         </button>
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }

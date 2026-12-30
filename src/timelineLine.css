@@ -45,8 +45,8 @@
 .tl-ev:hover .tl-name { color: var(--link); }
 .tl-ev.on .tl-dot { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
 .tl-ev.on .tl-name { color: var(--heading); font-weight: 600; }
-/* GM only (Private): verdigris, like every other secret. No date of its own: a hollow dot. */
-.tl-ev.gm .tl-dot { background: var(--secret-ink); }
+/* GM only (Private): verdigris, like every other secret, and square, for eyes that don't tell the colours apart (A11Y-16). No date of its own: a hollow dot. */
+.tl-ev.gm .tl-dot { background: var(--secret-ink); border-radius: 2px; }
 .tl-ev.guess .tl-dot { background: var(--panel); border: 2px solid var(--accent); box-sizing: border-box; }
 .tl-ev.gm.guess .tl-dot { border-color: var(--secret-ink); }
 /* Name on the left, at the far end of the line. */

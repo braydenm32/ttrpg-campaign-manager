@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { db, newId, type Entity, type Relation } from './db'
 import { Ico, TypeIcon } from './icons'
+import { byKeyboard, keepFocus } from './keepFocus'
 import { CaretDown, Graph } from '@phosphor-icons/react'
 import { kindsToMake } from './pickerMake'
 import { toast } from './undo'
@@ -126,6 +127,12 @@ async function changeRelations(entityId: string, fn: (list: Relation[]) => Relat
 export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Entity; entities: Entity[]; isGM: boolean; worldId: string }) {
   const links = linksOf(entity, entities)
   const [adding, setAdding] = useState(false)
+  // Opened from the keyboard, the form takes the focus (its button is gone by then).
+  const [toBox, setToBox] = useState(false)
+  const open = (ev: React.MouseEvent) => {
+    setToBox(byKeyboard(ev))
+    setAdding(true)
+  }
   const words = useWordsHere()
   // The form often opens below the screen: bring it into sight with the cursor in its first box, or the button seems dead.
   const box = useRef<HTMLElement>(null)
@@ -138,7 +145,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
   if (!links.length && !isGM) return null
   if (!links.length && !adding)
     return (
-      <button className="add-extra" onClick={() => setAdding(true)}>
+      <button className="add-extra" data-add-relation onClick={open}>
         <Ico as={Graph} /> + Relationship
       </button>
     )
@@ -152,7 +159,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
           <Link className="small" to={`${worldPath(worldId)}/web?focus=${entity.id}`}>
             See the web
           </Link>
-          {isGM && !adding && <button onClick={() => setAdding(true)}>+ Relationship</button>}
+          {isGM && !adding && <button data-add-relation onClick={open}>+ Relationship</button>}
         </div>
       </div>
       {links.length > 0 && (
@@ -197,7 +204,14 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
                       className="ghost small"
                       title="Remove this link"
                       aria-label={`Remove “${said}”`}
-                      onClick={async () => {
+                      onClick={async (ev) => {
+                        // The keyboard goes on to the next link's ×, or to + Relationship after the last.
+                        const rows = ev.currentTarget.closest('ul')
+                        const at = rows ? [...rows.children].indexOf(ev.currentTarget.closest('li')!) : 0
+                        keepFocus(() => {
+                          const left = rows?.isConnected ? [...rows.querySelectorAll<HTMLElement>('.relation-tools > button')] : []
+                          return left[Math.min(at, left.length - 1)] ?? document.querySelector<HTMLElement>('[data-add-relation]')
+                        })
                         const twin = l.alsoOn && l.alsoRel ? { on: l.alsoOn.id, rel: l.alsoRel } : undefined
                         await changeRelations(owner.id, (list) => list.filter((r) => r.id !== rel.id))
                         if (twin) await changeRelations(twin.on, (list) => list.filter((r) => r.id !== twin.rel.id))
@@ -216,7 +230,10 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
           })}
         </ul>
       )}
-      {isGM && adding && <AddRelation entity={entity} entities={entities} onDone={() => setAdding(false)} />}
+      {isGM && adding && <AddRelation entity={entity} entities={entities} focusFirst={toBox} onDone={() => {
+        keepFocus(() => document.querySelector<HTMLElement>('[data-add-relation]'))
+        setAdding(false)
+      }} />}
     </section>
   )
 }
@@ -230,7 +247,7 @@ const needsIs = (kind: string) => {
 }
 
 /** The add form, for a page's Relationships box and the web's side panel. */
-export function AddRelation({ entity, entities, onDone }: { entity: Entity; entities: Entity[]; onDone: () => void }) {
+export function AddRelation({ entity, entities, onDone, focusFirst }: { entity: Entity; entities: Entity[]; onDone: () => void; /** The Relationship box takes the focus as the form opens. */ focusFirst?: boolean }) {
   const words = useWordsHere()
   const [kind, setKind] = useState('')
   const [to, setTo] = useState('')
@@ -268,6 +285,7 @@ export function AddRelation({ entity, entities, onDone }: { entity: Entity; enti
         {needsIs(kind) && ' is'}
       </span>
       <RelationKindPicker
+        autoFocus={focusFirst}
         value={kind}
         onChange={setKind}
         entities={entities}
@@ -297,7 +315,9 @@ function RelationKindPicker({
   onChange,
   entities,
   onChosen,
+  autoFocus,
 }: {
+  autoFocus?: boolean
   value: string
   onChange: (kind: string) => void
   entities: Entity[]
@@ -337,9 +357,11 @@ function RelationKindPicker({
       <input
         role="combobox"
         aria-label="Relationship"
+        autoFocus={autoFocus}
         aria-autocomplete="list"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listId : undefined}
+        aria-activedescendant={isOpen && shown[active] ? `${listId}-${active}` : undefined}
         autoComplete="off"
         value={value}
         placeholder="Relationship, e.g. friend of"
@@ -384,9 +406,9 @@ function RelationKindPicker({
         <Ico as={CaretDown} />
       </button>
       {isOpen && (
-        <ul className="page-picker-list kind-picker-list" role="listbox" id={listId} aria-label="Relationships">
+        <ul className="page-picker-list kind-picker-list" role="listbox" id={listId} tabIndex={-1} aria-label="Relationships">
           {shown.map((k, i) => (
-            <li key={k} className={i === active ? 'active' : ''}>
+            <li key={k} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}>
               <button
                 type="button"
                 tabIndex={-1}

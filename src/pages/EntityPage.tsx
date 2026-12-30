@@ -218,7 +218,12 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
       if (document.querySelector('dialog[open], [role="dialog"]')) return
       setMoreOpen(false)
     }
-    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && !document.querySelector('dialog[open], [role="dialog"]') && setMoreOpen(false)
+    const esc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape' || document.querySelector('dialog[open], [role="dialog"]')) return
+      // The focus goes back to the button from a line inside, which is about to go.
+      if (moreMenu.current?.contains(document.activeElement)) moreMenu.current.parentElement?.querySelector<HTMLElement>('.page-more-toggle')?.focus()
+      setMoreOpen(false)
+    }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc)
     // One of its windows (History, Merge, Delete…) has opened at the top of the page: the menu has done its job.
@@ -1593,7 +1598,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <input
                   type="file"
                   accept="image/*"
-                  hidden
+                  className="sr-only"
                   onChange={async (ev) => {
                     const f = ev.target.files?.[0]
                     if (!f) return

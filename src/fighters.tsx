@@ -364,7 +364,7 @@ export function Fighter({
   }
   const nudge = (d: number) => changeHp((x) => (d < 0 ? hurt(x, -d) : heal(x, d)), true)
   return (
-    <li className={`combatant side-${c.side} ${active ? 'active' : ''} ${c.hp === 0 || heldDown ? 'down' : ''} ${heldDown ? 'held-down' : ''}`}>
+    <li className={`combatant side-${c.side} ${active ? 'active' : ''} ${c.hp === 0 || heldDown ? 'down' : ''} ${heldDown ? 'held-down' : ''}`} aria-current={active ? 'true' : undefined}>
       <div className="fighter-line">
         {/* On a laptop the initiative is a box at the start of the row, typed straight into, Tab to the next (SESSION-6). */}
         {numbered && (
@@ -410,7 +410,7 @@ export function Fighter({
         )}
         {c.ac && (
           <span className="field-chip" title="Armour class / defence">
-            <Ico as={Shield} /> {c.ac}
+            <Ico as={Shield} /> <span className="sr-only">Armour </span>{c.ac}
           </span>
         )}
         {line?.map((x) => (
@@ -425,6 +425,7 @@ export function Fighter({
                 <span style={{ width: `${pct * 100}%` }} className={pct <= 0.25 ? 'low' : pct <= 0.5 ? 'mid' : ''} />
               </span>
               <span className="small">
+                <span className="sr-only">Hit points </span>
                 {c.hp ?? '?'}
                 {c.maxHp != null && <span className="muted">/{c.maxHp}</span>}
                 {!!c.tempHp && <span className="temp-chip" title={`${c.tempHp} temporary hit points`}> +{c.tempHp}</span>}

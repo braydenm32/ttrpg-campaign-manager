@@ -219,7 +219,7 @@ function ClaudeJobWithAi({
           </div>
         </div>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {cost && <p className="muted small">{cost}</p>}
     </div>
   )

@@ -141,7 +141,7 @@ export function AddFromRules({ worldId, system, edit }: { worldId: string; syste
         </button>
         <Help topic="fromRules" keep />
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {hits && !hits.length && !error && <p className="muted small">Nothing by that name in the rules.</p>}
       {!!hits?.length && (
         <ul className="rules-hits">

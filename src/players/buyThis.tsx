@@ -87,7 +87,7 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
           <Ico as={ShoppingBag} /> {state === 'buying' ? 'Buying…' : 'Buy'}
         </button>
       )}
-      {error && <div className="error small">{error}</div>}
+      {error && <div className="error small" role="alert">{error}</div>}
     </>
   )
 }

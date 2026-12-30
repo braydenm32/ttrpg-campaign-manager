@@ -38,6 +38,8 @@ export const REALM_LAYER = 'Realms'
 
 /** Colours offered for pins, regions and lines. */
 export const PIN_COLOURS = ['#e0b354', '#d9534f', '#5bc0de', '#5cb85c', '#a678de', '#f0f0f0', INK]
+/** What each of them is called, in the same order. */
+export const PIN_COLOUR_NAMES = ['Gold', 'Red', 'Blue', 'Green', 'Purple', 'White', 'Dark brown']
 
 const COLOUR = /^#[0-9a-f]{3,8}$/i
 /** Only a plain colour code is used: a synced or imported pin could hold anything. */

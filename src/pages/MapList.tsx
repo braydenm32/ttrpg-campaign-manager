@@ -100,7 +100,7 @@ export default function MapList() {
             <input
               type="file"
               accept="image/*,.dd2vtt,.uvtt,.df2vtt"
-              hidden
+              className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 // the same file can be picked again after Cancel

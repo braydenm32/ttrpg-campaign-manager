@@ -269,7 +269,7 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
               <input type="checkbox" checked={showDc} onChange={(e) => setShowDc(e.target.checked)} /> {under ? 'Tell them the number' : 'Tell them the DC'}
             </label>
           </div>
-          {problem && <p className="error small">{problem}</p>}
+          {problem && <p className="error small" role="alert">{problem}</p>}
         </>
       )}
     </LecternPanel>

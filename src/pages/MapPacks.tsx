@@ -220,14 +220,14 @@ function Upload({ packs, into, setInto }: { packs: MapPack[]; into: string; setI
         <div className="row">
           <label className="button">
             Choose pictures or a ZIP
-            <input type="file" multiple hidden accept="image/png,image/webp,image/jpeg,image/gif,image/avif,.zip,application/zip" onChange={(e) => void read([...(e.target.files ?? [])]).then(() => (e.target.value = ''))} />
+            <input type="file" multiple className="sr-only" accept="image/png,image/webp,image/jpeg,image/gif,image/avif,.zip,application/zip" onChange={(e) => void read([...(e.target.files ?? [])]).then(() => (e.target.value = ''))} />
           </label>
           <label className="button">
             Choose a folder
             <input
               type="file"
               multiple
-              hidden
+              className="sr-only"
               ref={(el) => {
                 if (el) el.setAttribute('webkitdirectory', '')
               }}
@@ -238,7 +238,7 @@ function Upload({ packs, into, setInto }: { packs: MapPack[]; into: string; setI
         <span className="muted small">Folders become groups. tree-1, tree-2 become versions of one piece. “2x3” in a name makes it 2 squares by 3.</span>
       </div>
       {busy && <p className="muted" role="status">{busy}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
 
       {drafts.length > 0 && (
         <>
@@ -486,7 +486,7 @@ function PieceEditor({ piece, onClose }: { piece: PackPiece; onClose: () => void
           <input
             type="file"
             multiple
-            hidden
+            className="sr-only"
             accept="image/png,image/webp,image/jpeg,image/gif,image/avif"
             onChange={async (e) => {
               const files = [...(e.target.files ?? [])].slice(0, 8)

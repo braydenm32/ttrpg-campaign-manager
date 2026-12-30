@@ -720,7 +720,7 @@ function WorldLook({ world, update }: { world: World; update: (patch: Partial<Wo
             <input
               type="file"
               accept="image/*"
-              hidden
+              className="sr-only"
               onChange={async (e) => {
                 const f = e.target.files?.[0]
                 if (!f) return
@@ -741,7 +741,7 @@ function WorldLook({ world, update }: { world: World; update: (patch: Partial<Wo
 function CoverThumb({ asset, on, onPick }: { asset: Asset; on: boolean; onPick: () => void }) {
   const url = useBlobUrl(asset)
   return (
-    <button type="button" className={`show-thumb ${on ? 'on' : ''}`} title={asset.name} onClick={onPick}>
+    <button type="button" className={`show-thumb ${on ? 'on' : ''}`} aria-pressed={on} title={asset.name} onClick={onPick}>
       {url && <img src={url} alt={asset.name} />}
     </button>
   )

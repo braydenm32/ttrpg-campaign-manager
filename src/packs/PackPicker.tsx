@@ -154,7 +154,7 @@ export function PackPicker({ drawing, words, pool, state, onPick }: { drawing: D
           </div>
         </details>
       ))}
-      {failed && <p className="error small">{failed}</p>}
+      {failed && <p className="error small" role="alert">{failed}</p>}
       {!words.length && (
         <p className="muted small pack-foot">
           {here} of {inPack.length} on this device.{' '}

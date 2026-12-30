@@ -385,7 +385,7 @@ test('a player can’t take a name someone else in the world has', async ({ page
   try {
     await open(page, `/w/${copy.id}?tab=me`)
     await page.getByRole('button', { name: 'Change my name' }).click()
-    const box = page.getByLabel('Your name')
+    const box = page.getByLabel('Your name', { exact: true })
     // Ash is in the world already (any capitals, any spacing, any characters that don't show).
     for (const same of ['  ASH ', 'As\u034fh', 'Ash\u{e0100}']) {
       await box.fill(same)

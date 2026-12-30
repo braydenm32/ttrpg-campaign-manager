@@ -217,7 +217,7 @@ export function XCardButton({ cloudId, small }: { cloudId: string; small?: boole
       </button>
       {!small && <Help topic="xcard" />}
       {state === 'sent' && <span className="small">Sent to your GM. They’ll see it as soon as they look at the app. Thank you.</span>}
-      {state && state !== 'sending' && state !== 'sent' && <span className="error small">{state}</span>}
+      {state && state !== 'sending' && state !== 'sent' && <span className="error small" role="alert">{state}</span>}
     </div>
   )
 }

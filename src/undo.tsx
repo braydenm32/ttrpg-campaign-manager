@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowCounterClockwise, Check } from '@phosphor-icons/react'
 import { Ico } from './icons'
+import { keepFocus } from './keepFocus'
 
 /**
  * Two quiet signs that the app did what you asked, shared by every screen:
@@ -159,6 +160,15 @@ export function ToastHost() {
   const [busy, setBusy] = useState(false)
   // Hovering or focusing it keeps it up, so Undo doesn't vanish under your finger.
   const [held, setHeld] = useState(false)
+  // Where the focus was before it came to the note: it goes back there when the note goes (A11Y-13).
+  const from = useRef<HTMLElement | null>(null)
+  const back = () =>
+    keepFocus(() => {
+      if (from.current?.isConnected) return from.current
+      const heading = document.querySelector<HTMLElement>('main h1')
+      heading?.setAttribute('tabindex', '-1')
+      return heading
+    })
   // Leaving the world's screens carries out what's waiting, as the note's timer would have.
   useEffect(() => () => letGo(current), [])
   useEffect(() => {
@@ -178,7 +188,10 @@ export function ToastHost() {
         className={`undo-toast${t.undo && (t.undoLabel?.length ?? 0) > 10 ? ' long-action' : ''}`}
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
-        onFocus={() => setHeld(true)}
+        onFocus={(e) => {
+          setHeld(true)
+          if (!e.currentTarget.contains(e.relatedTarget)) from.current = e.relatedTarget as HTMLElement | null
+        }}
         onBlur={() => setHeld(false)}
       >
         <span>{t.text}</span>
@@ -187,6 +200,7 @@ export function ToastHost() {
             className="undo-button"
             disabled={busy}
             onClick={async () => {
+              back()
               setBusy(true)
               try {
                 await t.undo!()
@@ -200,7 +214,14 @@ export function ToastHost() {
             <Ico as={ArrowCounterClockwise} /> {t.undoLabel ?? 'Undo'}
           </button>
         )}
-        <button className="ghost undo-close" aria-label="Close" onClick={() => dismissToast(t.id)}>
+        <button
+          className="ghost undo-close"
+          aria-label="Close"
+          onClick={() => {
+            back()
+            dismissToast(t.id)
+          }}
+        >
           ✕
         </button>
       </div>

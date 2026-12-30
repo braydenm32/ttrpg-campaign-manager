@@ -82,7 +82,13 @@ export function PinRealm({
       className="realm-pin"
       pathOptions={{ color: colour, weight: realmWeight(pin) + (selected ? 1 : 0), opacity: faint ? FAINT + 0.15 : 1, dashArray: lineDash(pin, '9 6'), fillColor: colour, fillOpacity: (selected ? 0.3 : 0.14) * (faint ? 0.6 : 1), lineJoin: 'round' }}
       // under every line and plain region, whenever it's drawn
-      eventHandlers={{ ...handlers, add: (e) => (e.target as L.Path).bringToBack() }}
+      eventHandlers={{
+        ...handlers,
+        add: (e) => {
+          ;(e.target as L.Path).bringToBack()
+          handlers?.add?.(e)
+        },
+      }}
     >
       {children}
     </Polygon>

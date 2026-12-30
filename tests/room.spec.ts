@@ -124,6 +124,33 @@ test('while the GM runs a session live, the scene, dice and a word to the GM com
   }
 })
 
+test('what the GM puts up is said to a screen reader by its title alone; what waits behind the curtain or goes to one player is never said', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const was = await patchRecord(page, 'worlds', world.id, {})
+  const said = page.locator('[role=status]', { hasText: 'On the table now' })
+  try {
+    await open(page, w)
+    await expect(answers(page)).toBeVisible()
+    await expect(said).toHaveCount(0)
+    const card = { kind: 'text', text: 'Three rings, then silence.', at: Date.now() }
+    await patchRecord(page, 'worlds', world.id, {
+      showing: { ...card, id: 'a11y-shown', title: 'The drowned bell' },
+      showingFor: { ...card, id: 'a11y-one', title: 'Quillsecret for one', to: ['someone-else'] },
+      gmScreen: { ...(was.gmScreen as object | undefined), held: { showing: { ...card, id: 'a11y-held', title: 'Quillsecret behind the curtain' } } },
+    })
+    // Written behind the app's back, so it is told the way another tab tells it.
+    await page.evaluate(() => {
+      const all = { from: -Infinity, to: [[]] }
+      dispatchEvent(new CustomEvent('x-storagemutated-1', { detail: { 'idb://ttrpg-campaign-manager/worlds/': all } }))
+    })
+    await expect(said).toHaveText('On the table now: The drowned bell')
+    expect((await page.locator('[role=status]').allTextContents()).join(' ')).not.toContain('Quillsecret')
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+  }
+})
+
 test('“Leads” is one list: Now, the Journal and the leads page agree, and Back steps back', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   await open(page, `${w}?tab=journal`)

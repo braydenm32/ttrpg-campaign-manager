@@ -227,11 +227,11 @@ export function ExportMap({
           <div className="label">
             <span>Which copy</span>
             <div className="segmented">
-              <button type="button" className={copy === 'players' ? 'on' : ''} onClick={() => setCopy('players')}>
+              <button type="button" className={copy === 'players' ? 'on' : ''} aria-pressed={copy === 'players'} onClick={() => setCopy('players')}>
                 {yours ? 'Players’ copy' : 'The map'}
               </button>
               {yours && (
-                <button type="button" className={copy === 'gm' ? 'on' : ''} onClick={() => setCopy('gm')}>
+                <button type="button" className={copy === 'gm' ? 'on' : ''} aria-pressed={copy === 'gm'} onClick={() => setCopy('gm')}>
                   Your copy
                 </button>
               )}
@@ -239,6 +239,7 @@ export function ExportMap({
                 <button
                   type="button"
                   className={fogged ? 'on' : ''}
+                  aria-pressed={fogged}
                   disabled={format === 'vtt' || !foggedPicture}
                   title={format === 'vtt' ? 'Only for a picture, not a tabletop file' : !foggedPicture ? 'The players’ picture is still being made' : undefined}
                   onClick={() => setCopy('fogged')}
@@ -323,7 +324,7 @@ export function ExportMap({
             In Foundry, open the file with the Universal Battlemap Importer module. In Roll20 (Pro), use the UniversalVTTImporter script, and download the picture at the same size. Fantasy Grounds and others read it as well.
           </p>
         )}
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="row end">
           <button type="button" onClick={onClose}>
             Cancel

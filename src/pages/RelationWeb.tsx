@@ -4,6 +4,7 @@ import { Empty, Skeleton } from '../components'
 import { ENTITY_LABELS, type Entity } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
+import { byKeyboard, keepFocus } from '../keepFocus'
 import { AddRelation, familyOf, linksOf, toneOf } from '../relations'
 import { familyTie } from '../familyWords'
 import { PagePicker } from '../PagePicker'
@@ -111,10 +112,10 @@ export default function RelationWeb() {
         </h1>
         <div className="row wrap web-controls">
           <div className="segmented">
-            <button className={mode === 'web' ? 'on' : ''} onClick={() => setParam('view', '')}>
+            <button className={mode === 'web' ? 'on' : ''} aria-pressed={mode === 'web'} onClick={() => setParam('view', '')}>
               Web
             </button>
-            <button className={mode === 'family' ? 'on' : ''} onClick={() => setParam('view', 'family')}>
+            <button className={mode === 'family' ? 'on' : ''} aria-pressed={mode === 'family'} onClick={() => setParam('view', 'family')}>
               <Ico as={TreeStructure} /> Family tree
             </button>
           </div>
@@ -196,11 +197,19 @@ export default function RelationWeb() {
 
 /** "+ Relationship" in the side panel: the page's own add form, for the page in focus (the owner's answer 16g). */
 function WebAdd({ focused, entities }: { focused: Entity; entities: Entity[] }) {
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<false | 'mouse' | 'keys'>(false)
   return adding ? (
-    <AddRelation entity={focused} entities={entities} onDone={() => setAdding(false)} />
+    <AddRelation
+      entity={focused}
+      entities={entities}
+      focusFirst={adding === 'keys'}
+      onDone={() => {
+        keepFocus(() => document.querySelector<HTMLElement>('[data-add-relation]'))
+        setAdding(false)
+      }}
+    />
   ) : (
-    <button className="small" onClick={() => setAdding(true)}>
+    <button className="small" data-add-relation onClick={(e) => setAdding(byKeyboard(e) ? 'keys' : 'mouse')}>
       + Relationship
     </button>
   )

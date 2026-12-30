@@ -173,7 +173,7 @@ export default function Lookup() {
             {askable.length > 1 && (
               <div className="segmented" role="group" aria-label="Where to look">
                 {askable.map((s) => (
-                  <button key={s.id} className={s.id === source?.id ? 'on' : ''} onClick={() => pickSource(s.id)} title={s.blurb}>
+                  <button key={s.id} className={s.id === source?.id ? 'on' : ''} aria-pressed={s.id === source?.id} onClick={() => pickSource(s.id)} title={s.blurb}>
                     {s.name}
                   </button>
                 ))}
@@ -476,7 +476,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
         )}
       </div>
       <h2>{found?.title ?? hit.title}</h2>
-      {current?.error && <p className="error">{current.error}</p>}
+      {current?.error && <p className="error" role="alert">{current.error}</p>}
       {!current && <p className="muted">Reading it…</p>}
       {found && (
         <>
@@ -534,7 +534,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
                   ? 'These words are the app’s own, so they are yours to change. The line at the bottom says where to read more.'
                   : 'The line saying where it came from stays at the bottom: the licence asks for it if you share the page.'}
               </p>
-              {error && <p className="error small">{error}</p>}
+              {error && <p className="error small" role="alert">{error}</p>}
               <div className="row end">
                 <button className="primary" disabled={saving} onClick={save}>
                   {target ? 'Add it to the page' : 'Make the page'}
