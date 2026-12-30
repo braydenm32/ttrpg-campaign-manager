@@ -32,6 +32,6 @@
 /* A fingertip's room on a touch screen: the names in the lists are what you tap. */
 @media (pointer: coarse) {
   /* The link stays part of its line (as a block of its own it broke the line round it, CAMPAIGN-20): the room is above and below the words, and the lines stand that far apart. */
-  .summary-part li a, .summary-session-head a, .summary-glance dd a { padding-block: .75em; }
-  .summary-part li { margin: 0; padding-block: .55em; }
+  .summary-part li a, .summary-session-head a, .summary-glance dd a { padding-block: .85em; }
+  .summary-part li { margin: 0; padding-block: .65em; }
 }
