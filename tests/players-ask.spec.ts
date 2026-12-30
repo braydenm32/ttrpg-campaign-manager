@@ -96,6 +96,15 @@ test('a player asks from the Journal: only the question and the conversation go,
     await expect(card.locator('.ask-a').getByRole('link', { name: shown.name })).toBeVisible()
     expect(sent[0]).toEqual({ world: 'testcopy', question: 'Where have we been?', history: [], auth: expect.stringMatching(/^Bearer \S+$/) })
     if (SHOTS) await card.screenshot({ path: `${SHOTS}/players-ask-card.png` })
+    // An answer can be reported, with what it said only if the box is left ticked (tests/reports.spec.ts has the form itself).
+    await card.getByRole('button', { name: 'Report this answer' }).click()
+    const form = page.getByRole('dialog', { name: 'Report this answer' })
+    await form.getByText('Everything that is sent').click()
+    await expect(form.locator('.report-sent')).toContainText(`You visited [[${shown.name}]].`)
+    await form.getByRole('checkbox', { name: /Send the answer too/ }).uncheck()
+    await expect(form.locator('.report-sent')).not.toContainText('You visited')
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/report-answer.png` })
+    await page.keyboard.press('Escape')
 
     // A follow-up carries the conversation; a refusal is said as the server says it.
     reply = { status: 429, body: { error: 'That’s all your questions for today. Ask again tomorrow.', why: 'daily' } }
