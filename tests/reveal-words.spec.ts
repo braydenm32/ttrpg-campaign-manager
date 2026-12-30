@@ -49,6 +49,9 @@ test('lines marked as secret by hand are found, and ordinary words are not', () 
   expect(handMarked([`gm notes: ${MARK}`])).toHaveLength(1)
   // One in a real GM-only passage is hidden already.
   expect(handMarked([`:::gm\nGM: ${MARK}\n:::`])).toEqual([])
+  // The app's own mark, typed where it is no mark (S2): in the middle of a line, or with no space after it.
+  for (const line of [`Pours ale :::gm ${MARK}:::`, `Pours ale. ::: GM ${MARK} :::`, `He nods :::for Wren: ${MARK}:::`, `- :::gm ${MARK}`, `::gm ${MARK}`, `:::gmonly ${MARK}`]) expect(handMarked([line]), line).toEqual([line])
+  expect(handMarked([`:::gm ${MARK}:::`, `:::for Wren\n${MARK}\n:::`, 'Ratio 2::1, format ::: done, C::format.'])).toEqual([])
   expect(handMarked(['The gm rolled well. The OGM: a clerk. Ask the DM about it.'])).toEqual([])
 })
 
@@ -111,6 +114,20 @@ test('a reveal shows the actual words that go out, not the ones that stay, and w
     await expect(page.locator('main')).not.toContainText(/HIDDEN(PASSAGE|DETAIL|NOTES)|Rumours/)
   } finally {
     await clear(page, 'rw-page', 'rw-secret')
+  }
+})
+
+test('a “:::gm” typed in the middle of a line is quoted in the review, which says where it has to stand (S2)', async ({ page, world }) => {
+  await page.goto('/')
+  await plant(page, [row(world.id, 'rw-mid', { name: 'Ale Jen', summary: `Pours ale :::gm ${MARK}:::`, body: 'She hums.' })])
+  try {
+    await open(page, `/w/${world.slug}/p/rw-mid`)
+    await page.locator('.vis-control').first().click()
+    const warn = page.getByRole('dialog').locator('.secret-names')
+    await expect(warn).toContainText(`“Pours ale :::gm ${MARK}:::”`)
+    await expect(warn).toContainText('only at the start of a line')
+  } finally {
+    await clear(page, 'rw-mid')
   }
 })
 

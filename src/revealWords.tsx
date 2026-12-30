@@ -87,8 +87,14 @@ export const textOf = (e: Pick<Entity, 'worldId' | 'type' | 'customType'>, body:
 
 // ---------- marks typed by hand ----------
 
+/**
+ * The app's own mark where it is none: “:::gm” or “:::for Wren” in the middle of a line (a passage only opens
+ * at the start of one), or miswritten (“::gm”, “:::gmonly”). Real passages are out before this is asked.
+ */
+const MISPLACED = /:{3,}[ \t]*(?:gm|for(?!m))|::[ \t]*gm/i
+
 /** "[!secret]" (Obsidian's box), "GM:", "**GM only:**", "DM notes:" anywhere in capitals, or at the start of a line in any. */
-const MARKS = [/\[!(?:secret|gm|spoiler)\b/i, /(?<![\p{L}\p{N}])(?:GM|DM)(?:[ -](?:only|notes?))?[*_]*[ \t]*[:：]/u, /^[^\p{L}\p{N}]*(?:gm|dm)(?:[ -](?:only|notes?))?[*_]*[ \t]*[:：]/iu]
+const MARKS = [MISPLACED, /\[!(?:secret|gm|spoiler)\b/i, /(?<![\p{L}\p{N}])(?:GM|DM)(?:[ -](?:only|notes?))?[*_]*[ \t]*[:：]/u, /^[^\p{L}\p{N}]*(?:gm|dm)(?:[ -](?:only|notes?))?[*_]*[ \t]*[:：]/iu]
 
 /**
  * The lines in these texts marked as secret by hand, in a way that hides nothing in this app (the owner's
@@ -110,5 +116,5 @@ export function markedWords(lines: string[], building: boolean) {
   const short = (l: string) => `“${l.length > 90 ? `${l.slice(0, 89).trimEnd()}…` : l}”`
   const shown = lines.slice(0, 3).map(short).join(', ')
   const more = lines.length > 3 ? ` and ${lines.length - 3} more` : ''
-  return `${lines.length === 1 ? 'A line is' : `${lines.length} lines are`} marked as secret by hand, which hides nothing here, so ${building ? 'readers' : 'players'} will read ${lines.length === 1 ? 'it' : 'them'}: ${shown}${more}. To keep ${lines.length === 1 ? 'it' : 'them'} yours, make ${lines.length === 1 ? 'it' : 'them'} a ${building ? 'private' : 'GM-only'} passage first.`
+  return `${lines.length === 1 ? 'A line is' : `${lines.length} lines are`} marked as secret by hand, which hides nothing here, so ${building ? 'readers' : 'players'} will read ${lines.length === 1 ? 'it' : 'them'}: ${shown}${more}. To keep ${lines.length === 1 ? 'it' : 'them'} yours, make ${lines.length === 1 ? 'it' : 'them'} a ${building ? 'private' : 'GM-only'} passage first.${lines.some((l) => MISPLACED.test(l)) ? ' “:::gm” and “:::for” work only at the start of a line of their own.' : ''}`
 }
