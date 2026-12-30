@@ -1328,10 +1328,14 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 /* The month has the longest words: each box keeps room for what it holds, and the year drops to a second line where there isn't room for all three. */
 .cal-input > select { flex: 1 1 4.6em; min-width: 4.6em; }
 .cal-input > select + select { flex: 3 1 8.5em; min-width: 8.5em; }
-.cal-input > input.year-input { flex: 0 1 6.5em; min-width: 6em; }
+/* (the year and its ending, “3011 AW”, go to that line together, never the ending alone) */
+.cal-year { display: inline-flex; align-items: center; gap: .5em; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+.cal-input .cal-year > input.year-input { flex: 1 1 auto; width: 5.2em; min-width: 5.2em; max-width: 6.5em; }
+.cal-input > select:first-child { padding-inline: .55em .3em; }
 .year-input, .calendar-editor input.year-input { width: 6.5em; flex: none; }
 .calendar-editor details { margin: .25em 0; }
-.calendar-editor details > .inline-check { flex-wrap: wrap; }
+.calendar-editor details > .inline-check { flex-wrap: wrap; margin: .5em 1em .5em 0; }
+.calendar-editor details > .inline-check > select { width: auto; max-width: 100%; }
 /* A month, holiday, season or moon: its name always has room, and what doesn't fit beside it goes on the next line. On a phone each is a card, the name and its × on top. */
 .calendar-editor .cal-row > input:first-child { flex: 1 1 11em; min-width: 9em; width: auto; }
 .calendar-editor .cal-row > select { flex: 0 1 auto; width: auto; min-width: 0; }

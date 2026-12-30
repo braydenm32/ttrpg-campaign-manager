@@ -396,16 +396,18 @@ export function CalDateInput({
           ) : null,
         )}
       </select>
-      {sayYear && <span className="muted">year</span>}
-      <input
-        type="number"
-        className="year-input"
-        value={shown.year ?? ''}
-        placeholder="Year"
-        onChange={(e) => (e.target.value === '' ? clear('year') : pick({ year: Math.round(Number(e.target.value)) }, true))}
-        aria-label="Year"
-      />
-      {calendar.era && <span className="muted">{calendar.era}</span>}
+      <span className="cal-year">
+        {sayYear && <span className="muted">year</span>}
+        <input
+          type="number"
+          className="year-input"
+          value={shown.year ?? ''}
+          placeholder="Year"
+          onChange={(e) => (e.target.value === '' ? clear('year') : pick({ year: Math.round(Number(e.target.value)) }, true))}
+          aria-label="Year"
+        />
+        {calendar.era && <span className="muted">{calendar.era}</span>}
+      </span>
       {!value && !onPart && Object.keys(draft).length > 0 && <span className="muted small">Pick the day, the month and the year.</span>}
     </span>
   )
