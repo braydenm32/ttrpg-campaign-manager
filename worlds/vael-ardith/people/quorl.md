@@ -9,7 +9,7 @@ image: sil:quorl
 status: alive
 statusKnown: true
 fields:
-  AC: 16
+  AC: 17
   HP: 9
   Ancestry: Raveler
   Role: Local hire, undertaker and chaplain
@@ -21,7 +21,10 @@ fields:
   Passive Perception: 13
   Spell save DC: 13
 gmFields:
-  5e: "Chain shirt and shield. STR 10, DEX 14, CON 12, INT 12, WIS 16, CHA 11. Life Domain (reskinned as the Doors): Disciple of Life. Cantrips spare the dying, thaumaturgy, guidance; bless, cure wounds, healing word. Raveler mimicry (repeats any voice he has heard, perfectly)."
+  5e: "Chain shirt and shield. STR 10, DEX 14, CON 12, INT 12, WIS 16, CHA 11. Proficiency bonus +2. Saves: WIS +5, CHA +2. Skills: Deception +2, History +3, Insight +5, Investigation +3, Medicine +5, Performance +2, Persuasion +2, Religion +6 (Thaumaturge counted); calligrapher's supplies, for the ledger."
+  Attacks: "Sacred flame, 60 ft, DEX save or 1d8 radiant. Guiding bolt +5, 4d6 radiant, 120 ft. Mace +2, 1d6 bludgeoning."
+  Spells: "Spell attack +5; two 1st-level slots. Cantrips guidance, sacred flame, spare the dying, thaumaturgy; light and mending (from Magic Initiate). Prepared bless, cure wounds (2d8+3), healing word (bonus action, 2d4+3), sanctuary. Guiding bolt is always prepared (from Magic Initiate): once per long rest without a slot, or with one."
+  Features: "Divine Order: Thaumaturge (one more cantrip, and +3 on Arcana and Religion checks). The Doors (the Life domain, reskinned) open to him at level 3. Acolyte: Magic Initiate (Cleric). Human: Resourceful (Heroic Inspiration after each long rest); Skilful (Performance, for the voices); Versatile (the Skilled feat: Deception, History, Investigation). Raveler mimicry (repeats any voice he has heard, perfectly)."
 relations:
   - to: f-ninth-lantern
     kind: serves

@@ -10,7 +10,7 @@ status: alive
 statusKnown: true
 fields:
   AC: 12
-  HP: 7
+  HP: 8
   Ancestry: Vesh
   Role: Recruit, apprentice lantern-keeper
   Class: Wizard
@@ -18,10 +18,13 @@ fields:
   Background: Sage
   Initiative: "+2"
   Speed: 30 ft
-  Passive Perception: 11
+  Passive Perception: 13
   Spell save DC: 13
 gmFields:
-  5e: Mage armour makes AC 15. STR 8, DEX 14, CON 13, INT 16, WIS 12, CHA 10. Cantrips fire bolt, light, mage hand; prepared magic missile, shield, detect magic, find familiar (a lantern-beetle called Wick). Arcane Recovery; Vesh ward-sight (sees where a ward runs thin, 60 ft).
+  5e: "No armour; mage armour makes AC 15. STR 8, DEX 14, CON 14, INT 16, WIS 13, CHA 10. Proficiency bonus +2. Saves: INT +5, WIS +3. Skills: Arcana +5, History +5, Investigation +5, Perception +3, Religion +5; calligrapher's supplies. Darkvision 120 ft."
+  Attacks: "Fire bolt +5, 1d10 fire, 120 ft. Magic missile, three darts of 1d4+1 force. Dagger +4, 1d4+2 piercing, thrown 20/60 ft."
+  Spells: "Spell attack +5; two 1st-level slots. Cantrips fire bolt, light, mage hand; mending and prestidigitation (from Magic Initiate); dancing lights (Vesh). Prepared burning hands, feather fall, magic missile, shield. Also in her book, cast as rituals without preparing them: detect magic, find familiar (a lantern-beetle called Wick). Mage armour is always prepared (from Magic Initiate): once per long rest without a slot, or with one."
+  Features: "Arcane Recovery (one 1st-level slot back on a short rest, once per long rest); Ritual Adept. Sage: Magic Initiate (Wizard). Vesh, on the elf's numbers with the drow lineage: Fey Ancestry (advantage on saves against being charmed); Keen Senses (Perception); no Trance; Vesh ward-sight (sees where a ward runs thin, 60 ft)."
 relations:
   - to: f-ninth-lantern
     kind: serves

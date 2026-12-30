@@ -16,12 +16,14 @@ fields:
   Role: Local hire, sapper
   Class: Rogue
   Level: 1
-  Background: Urchin
-  Initiative: "+3"
+  Background: Criminal (street child)
+  Initiative: "+5"
   Speed: 30 ft
-  Passive Perception: 11
+  Passive Perception: 13
 gmFields:
-  5e: Leather armour. STR 10, DEX 16, CON 13, INT 15, WIS 12, CHA 10. Sneak Attack 1d6; Expertise in tinker's tools and Stealth; Thieves' Cant; Hollowborn dead-sight (left eye sees spirits and the recently dead, 30 ft). Carries 2 flasks of alchemist's fire and 1 "Tick special" (DEX save DC 12, 2d6 fire in a 5 ft radius, loud).
+  5e: "Leather armour. STR 10, DEX 16, CON 13, INT 15, WIS 12, CHA 10. Proficiency bonus +2. Saves: DEX +5, INT +4. Skills: Acrobatics +5, Deception +2, Investigation +4, Medicine +3, Perception +3, Persuasion +2, Sleight of Hand +7, Stealth +7; thieves' tools, tinker's tools, alchemist's supplies."
+  Attacks: 'Two daggers +5, 1d4+3 piercing, thrown 20/60 ft, Nick (the second dagger comes with the first and needs no bonus action, for 1d4). Shortbow +5, 1d6+3 piercing, 80/320 ft, Vex (a hit gives advantage on his next attack against the same target). Sneak Attack 1d6, once a turn. Carries 2 flasks of alchemist''s fire (thrown 20 ft in place of an attack; DEX save DC 13 or 1d4 fire and burning) and 1 "Tick special" (DEX save DC 12, 2d6 fire in a 5 ft radius, loud).'
+  Features: "Expertise in Sleight of Hand and Stealth; Thieves' Cant; Weapon Mastery (dagger and shortbow). Human: Resourceful (Heroic Inspiration after each long rest); Skilful (Medicine, from his grandmother); Versatile (the Skilled feat: tinker's tools, alchemist's supplies, Persuasion). Criminal, for growing up on the streets of the Smokes: Alert (his proficiency bonus on Initiative, already counted; he can swap places in the order with a willing ally). Hollowborn dead-sight (left eye sees spirits and the recently dead, 30 ft)."
 relations:
   - to: f-ninth-lantern
     kind: serves
