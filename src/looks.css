@@ -177,6 +177,7 @@
   --glass-heading: #f0d79c;
   --glass-raised: rgb(255 255 255 / .08);
   --glass-line: rgb(255 255 255 / .18);
+  --glass-rim: #3a3343; /* (the edge of a button on the touch table screen) */
   --glass-accent: #e0b354;
   --glass-accent-ink: #1b1508;
   --glass-good: #8fe39a;
@@ -693,6 +694,7 @@
   --down-cross: '';
   --glass-edge: 2px solid var(--glass-ink);
   --glass-line: rgb(243 231 204 / .75);
+  --glass-rim: var(--glass-ink);
   --cover-dim: rgb(0 0 0 / .5);
 }
 
@@ -819,6 +821,7 @@
   --down-cross: '';
   --glass-edge: 2px solid var(--glass-ink);
   --glass-line: rgb(243 231 204 / .75);
+  --glass-rim: var(--glass-ink);
   --cover-dim: rgb(0 0 0 / .5);
 }
 

@@ -3008,8 +3008,7 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
   )
 }
 
-/** The outline of a room while it's being dragged out: gold to dig, red to fill in. */
-/** The room being drawn. One that fills rock back in is crossed out, so its red isn't all that tells it from one that digs. */
+/** The outline of a room while it's being dragged out: gold to dig; red and crossed out to fill in, so colour isn't all that tells them apart. */
 function RoomPreview({ room, upp }: { room: RoomStroke; upp: number }) {
   const colour = room.mode === 'dig' ? 'var(--gm-mark)' : 'var(--cut-mark)'
   const fill = room.mode === 'dig' ? 'color-mix(in srgb, var(--gm-mark) 25%, transparent)' : 'color-mix(in srgb, var(--cut-mark) 25%, transparent)'

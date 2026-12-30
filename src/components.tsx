@@ -30,9 +30,8 @@ export function VisibilityBadge({ value }: { value: Visibility }) {
   // (“Private” in a worldbuilding world, and said to a screen reader too)
   const words = useWordsHere()
   return value === 'gm' ? (
-    <span className="badge gm" title={words.hidden}>
+    <span className="badge gm" role="img" aria-label={words.hidden} title={words.hidden}>
       <Ico as={Lock} />
-      <span className="sr-only"> {words.hidden}</span>
     </span>
   ) : null
 }

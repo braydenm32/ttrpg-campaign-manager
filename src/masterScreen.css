@@ -7,7 +7,7 @@
   --gold: var(--glass-accent);
   --ink: var(--glass-ink);
   --panel: rgb(24 21 30 / .94);
-  --line: #3a3343;
+  --line: var(--glass-rim);
   --glass-muted: #cfc5b2;
   --edge: 16px;
   /* What the dock takes along its edge (64 px buttons in an 8 px bar, and the gap round it). */

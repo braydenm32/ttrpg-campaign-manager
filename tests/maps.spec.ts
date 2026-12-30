@@ -218,6 +218,21 @@ test('rooms can be picked, changed and erased, Ctrl+Z works after a slider, and 
     await dragMap(page, [700, 140], [1050, 490])
     await expect.poll(async () => (await mapNamed(page, name))?.drawing.rooms?.length).toBe(2)
 
+    // While it is dragged out, a room that fills rock back in is crossed out; one that digs isn't.
+    for (const [way, crosses] of [['Fill in', 1], ['Dig', 0]] as const) {
+      await tool(page, 'Rooms').click()
+      await panel(page).getByRole('button', { name: way }).click()
+      const [a, b] = [await onScreen(page, [210, 560]), await onScreen(page, [490, 700])]
+      await page.mouse.move(a.x, a.y)
+      await page.mouse.down()
+      await page.mouse.move(b.x, b.y, { steps: 5 })
+      await expect(page.locator('.room-cross')).toHaveCount(crosses)
+      if (crosses) await shot(page, 'maps-room-filling')
+      await page.mouse.up()
+      await page.keyboard.press('Control+z')
+      await expect.poll(async () => (await mapNamed(page, name))?.drawing.rooms?.length).toBe(2)
+    }
+
     // Each tool has a key, and Esc goes back to Select.
     await page.keyboard.press('e')
     await expect(page.locator('.builder-tools button.on')).toContainText('Erase')
