@@ -3,7 +3,7 @@ import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { foeSeenBy, isFoe, latticeOf, ownView, partyView } from '../mapSight'
 import { nowDay, pinAt, playersPin } from '../mapTime'
-import { lentTo, liveHealth, moversOf, namedForPage, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
+import { lentTo, liveHealth, moversOf, namedForPage, nameNow, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
 import { sightNow } from '../sightNow'
 import { ownAfterJoin, ownAfterPart, ownAfterRules, ownMessage, type OwnHeard, type OwnKept, type OwnOut, type OwnPart } from '../ownView'
@@ -96,7 +96,8 @@ export interface LiveMapState {
  * `more` (the GM's app only, for the live link): `loans`, the tokens the GM lent to players
  * (gmScreen.tokenLoans), who may move them too; and `fight`, the fight players are told about
  * (fightPlayersSee), for a foe's rough health word and a played character's hit points (liveHealth).
- * None of it is ever on a pin.
+ * None of it is ever on a pin. `showNames`: the session in hand names foes and allies, so a token still
+ * called "Enemy 1" goes by its page's name once that page is revealed, as in the turn order (nameNow).
  *
  * Tokens come first, so a map with more pins than a message carries (PINS_MAX) never loses one.
  */
@@ -104,7 +105,7 @@ export async function pinsForPlayers(
   map: WorldMap | null | undefined,
   players?: ReadonlyMap<string, readonly string[]>,
   claimed?: ReadonlySet<string>,
-  more: { loans?: TokenLoans; fight?: Pick<LecternState['combat'], 'combatants'> } = {},
+  more: { loans?: TokenLoans; fight?: Pick<LecternState['combat'], 'combatants'>; showNames?: boolean } = {},
 ): Promise<LivePin[]> {
   if (!map || map.visibility !== 'players') return []
   const fog = map.fog?.on ? map.fog : undefined
@@ -143,7 +144,9 @@ export async function pinsForPlayers(
     const page = p.entityId ? byId.get(p.entityId) : undefined
     return page && (pages.has(page.id) || (page.type === 'pc' && !!players?.get(page.id)?.some((u) => movers.includes(u)))) ? page : undefined
   }
-  const out = tokensFirst(pins, isToken).map((p) => {
+  const campaigns = more.showNames && pins.some(isToken) ? await db.campaigns.where({ worldId: map.worldId }).toArray() : undefined
+  const out = tokensFirst(pins, isToken).map((q) => {
+    const p = isToken(q) && more.showNames ? { ...q, label: nameNow(q, q.entityId ? byId.get(q.entityId) : undefined, { campaigns, fighters: more.fight?.combatants }) } : q
     const movers = isToken(p) ? moversOf(p, players, more.loans) : []
     return {
       id: p.id,

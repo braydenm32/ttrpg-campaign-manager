@@ -17,7 +17,7 @@ encounters:
   - name: The Cold Captain of the Seventh
     notes: "Wight, scaled for level 1. Speed 30. One attack a turn: lantern-pole +4, 1d8+2 bludgeoning; or Life Drain +4, 1d6+2 necrotic, Con DC 11 or hit-point maximum reduced by the damage until a long rest. Resists necrotic and cold; vulnerable to fire. Non-aggressive: he sits until something is lifted from the ring round his chair, then stands and fights only to put it back; set it down and step out of the ring and he stops. Shown a lit wick-lamp or a company token, he stops for a round and asks 'Which lantern is lit?'; the answer 'the Ninth' makes him sit, and he does not rise again for this party. Lantern flame makes him recoil: disadvantage on his attacks against anyone holding a lit wick-lamp. Each spell cast in the Barrow after the first gives him +5 hp (max +10). He never leaves the Cold Room. Built for five level-1 PCs who fight him: an easy-to-medium fight on paper (about 200 XP), nastier than it looks because Life Drain takes hit-point maximum, and meant to be avoided. Answered rightly, it never happens."
     foes:
-      - { name: The Cold Captain of the Seventh, count: 1, hp: 30, ac: "13", side: foe }
+      - { name: The Cold Captain, count: 1, hp: 30, ac: "13", side: foe }
 lectern:
   scene: lantern-hill
   present: [ ilse-marrow, mirrel-vosk, fennick, garrick-sallow, brother-tallow ]

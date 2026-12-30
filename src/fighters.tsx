@@ -285,6 +285,7 @@ export function Fighter({
   thresholds,
   heldDown,
   unseen,
+  shownAnyway,
 }: {
   c: Combatant
   active: boolean
@@ -316,6 +317,8 @@ export function Fighter({
    * knows; the words themselves are in the line under the list too, where a tablet can read them.
    */
   unseen?: string
+  /** Players can't see its token, and the GM ticked "Show in players' order anyway" (Combatant.anyway): where that token is and why, in the same words. */
+  shownAnyway?: string
 }) {
   const tracked = c.hp != null || c.maxHp != null
   const pct = c.maxHp ? Math.max(0, Math.min(1, (c.hp ?? 0) / c.maxHp)) : 1
@@ -441,6 +444,24 @@ export function Fighter({
           </>
         )}
       </div>
+      {/* The way round the safe rule (the owner's 1.2): a foe the table knows, whose token players can't see. */}
+      {(unseen !== undefined || shownAnyway !== undefined) && (
+        <label className="inline-check small anyway-tick" title={`${(unseen ?? shownAnyway)!.replace(/^./, (x) => x.toUpperCase())}.`}>
+          <input
+            type="checkbox"
+            checked={shownAnyway !== undefined}
+            onChange={(e) => {
+              const on = e.target.checked
+              change(c.id, (x) => {
+                if (on) x.anyway = true
+                else delete x.anyway
+              })
+            }}
+            aria-label={`Show ${c.name} in players’ order anyway`}
+          />{' '}
+          Show in players’ order anyway
+        </label>
+      )}
       {c.conditions.length > 0 && !open && (
         <div className="tags fighter-conds small">
           {c.conditions.map((k) => (

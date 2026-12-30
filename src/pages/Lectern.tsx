@@ -947,14 +947,15 @@ function Initiative({
   // The foes and allies left out of the turn order players get, because players can't see their tokens
   // (the same sum the phones and the table screen are sent by): each row says so. Looked at again when
   // who is in the fight (or what one of them is called) changes or a token or map does, never for a turn or a hit.
-  const fightKey = lectern.combat.combatants.map((c) => `${c.id}:${c.entityId ?? ''}:${c.side}:${c.name}`).join(',')
+  const fightKey = lectern.combat.combatants.map((c) => `${c.id}:${c.entityId ?? ''}:${c.side}:${c.name}:${c.anyway ? 1 : 0}`).join(',')
   const worldId = world?.id
-  const unseen = useLiveQuery(
-    async () => (worldId && fightKey ? (await fightForPlayers({ worldId, lectern })).unseen : undefined),
+  const seenNow = useLiveQuery(
+    async () => (worldId && fightKey ? await fightForPlayers({ worldId, lectern }) : undefined),
     // (the fight's own list is in the key)
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [worldId, fightKey],
   )
+  const unseen = seenNow?.unseen
   const up = list.filter((c) => !c.defeated)
   // Why each is left out, in words under the list (a tablet shows no hover text): the map by name and
   // the true reason, those with the same reason on one line.
@@ -1155,6 +1156,7 @@ function Initiative({
             c={c}
             heldDown={steady.held.has(c.id)}
             unseen={c.defeated || !unseen?.has(c.id) ? undefined : unseenWords(unseen.get(c.id)!)}
+            shownAnyway={c.defeated || !seenNow?.anyway.has(c.id) ? undefined : unseenWords(seenNow.anyway.get(c.id)!)}
             active={c.id === activeId}
             open={opened.has(c.id)}
             onToggle={() => setOpened((o) => (o.has(c.id) ? new Set([...o].filter((x) => x !== c.id)) : new Set([...o, c.id])))}
@@ -1176,7 +1178,7 @@ function Initiative({
         <div className="muted small unseen-note">
           <p>
             <Ico as={EyeSlash} /> Marked “Players don’t see”: players can’t see its token, so it is left out of the turn order they get until they can. While it is its turn their screens mark nobody as “now” or “next”, so they can
-            tell a turn is passing but not whose.
+            tell a turn is passing but not whose. For one the table knows is there, tick “Show in players’ order anyway” on its row.
           </p>
           <ul>
             {unseenLines.map(([words, names]) => (

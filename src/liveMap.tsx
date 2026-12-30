@@ -108,8 +108,8 @@ const WHO_PLAYS_EVERY = 60_000
  * for foes' health words and played characters' hit points.
  */
 async function liveMore(worldId: string, from: FightFrom = 'live') {
-  const { fight, world: w } = await fightFor(worldId, from)
-  return { loans: w?.gmScreen?.tokenLoans, fight }
+  const { fight, world: w, showNames } = await fightFor(worldId, from)
+  return { loans: w?.gmScreen?.tokenLoans, fight, showNames }
 }
 
 /** Whether a shown map is in Each their own as players' apps are told (src/ownView.ts): a map players can see, in it, and not in a worldbuilding world. */
@@ -726,8 +726,9 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // and a foe's health word comes from the fight the table screen follows, as players are told of it)
   const liveId = useLiveSession(worldId)
   const ownPins = useLiveQuery(async () => {
-    const fight = own ? fightPlayersSee(await ownTableSession(worldId, liveId), await db.worlds.get(worldId)) : undefined
-    return pinsForPlayers(map, undefined, own ? claimedCharacters(worldId) : undefined, { fight })
+    const session = own ? await ownTableSession(worldId, liveId) : undefined
+    const fight = own ? fightPlayersSee(session, await db.worlds.get(worldId)) : undefined
+    return pinsForPlayers(map, undefined, own ? claimedCharacters(worldId) : undefined, { fight, showNames: !!session && !session.lectern?.share?.hideNames })
   }, [map, own, worldId, liveId])
   const livePins = live?.pins
   const allPins = useMemo(() => livePins ?? ownPins ?? [], [livePins, ownPins])

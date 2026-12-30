@@ -839,8 +839,11 @@ button.social.facebook .social-icon { background: #1877f2; }
 .fighter-name[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
 /* A foe or ally left out of the turn order players get, because they can't see its token (MAPSPLAY-1): the row says so, and a line under the list says why. */
 .unseen-tag { flex: none; color: var(--muted); }
+.anyway-tick { align-self: flex-start; padding-left: .3em; color: var(--muted); }
+.anyway-tick input { flex: none; margin: 0; }
+@media (pointer: coarse) { .anyway-tick { min-height: 44px; } }
 .unseen-note { margin: .5em 0 0; }
-.unseen-note p { margin: 0 0 .3em; }
+.unseen-note p { margin: 0 0 .3em; font-size: .8rem; }
 .unseen-note ul { margin: 0 0 .3em; padding-left: 1.4em; }
 @media (max-width: 800px) { .fighter-name:has(.unseen-tag) { flex-wrap: wrap; row-gap: .1em; } }
 .init-chip svg { margin-left: .15em; font-size: max(.8rem, .85em); vertical-align: -2px; opacity: .8; }
