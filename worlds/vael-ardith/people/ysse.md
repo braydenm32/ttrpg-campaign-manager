@@ -9,11 +9,11 @@ image: sil:ysse
 status: alive
 statusKnown: true
 fields:
+  HP: 7
   Ancestry: Vesh
   Role: Recruit, apprentice lantern-keeper
   Class (5e): Wizard
   Level: 1
-  HP: 7
   Background: Sage
 gmFields:
   5e: AC 12 (15 with mage armour). STR 8, DEX 14, CON 13, INT 16, WIS 12, CHA 10. Cantrips fire bolt, light, mage hand; prepared magic missile, shield, detect magic, find familiar (a lantern-beetle called Wick). Arcane Recovery; Vesh ward-sight (sees where a ward runs thin, 60 ft).

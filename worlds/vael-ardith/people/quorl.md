@@ -9,11 +9,11 @@ image: sil:quorl
 status: alive
 statusKnown: true
 fields:
+  HP: 9
   Ancestry: Raveler
   Role: Local hire, undertaker and chaplain
   Class (5e): Cleric
   Level: 1
-  HP: 9
   Background: Acolyte
 gmFields:
   5e: "AC 16 (chain shirt, shield). STR 10, DEX 14, CON 12, INT 12, WIS 16, CHA 11. Life Domain (reskinned as the Doors): Disciple of Life. Cantrips spare the dying, thaumaturgy, guidance; bless, cure wounds, healing word. Raveler mimicry (repeats any voice he has heard, perfectly)."

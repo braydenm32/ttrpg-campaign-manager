@@ -9,11 +9,11 @@ image: sil:varra
 status: alive
 statusKnown: true
 fields:
+  HP: 12
   Ancestry: Orc
   Role: Recruit, heavy infantry
   Class (5e): Fighter
   Level: 1
-  HP: 12
   Background: Soldier
 gmFields:
   5e: AC 16 (chain mail). STR 16, DEX 12, CON 15, INT 8, WIS 13, CHA 10. Greatsword 2d6+3. Second Wind (bonus action, 1d10+1 HP); Great Weapon Fighting; orc Relentless Endurance (drop to 1 HP instead of 0, once per long rest).
