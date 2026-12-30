@@ -20,6 +20,6 @@ relations:
 
 The League never called itself a kingdom and never had a king. It had nine Weir-lords, one for each mill on the Upper Mead, who met at [[Three Bridges]] and voted by the weight of grain each had ground that year. Its law was [[The Weir-Lords' Charter]]. Its creed was that a thing which could not be weighed did not exist, and it held honey, memory and the Heronfolk all to be in that class.
 
-For its first seventy years it was good at what it did. It fed the vale. It built the bridges, the mills, [[The Toll Keep]] and [[The Great Weir]], drained [[The Heron Fens]] and founded Millward on the new ground. It also introduced paper.
+For its first seventy years it was good at what it did. It fed the vale. It built the bridges, [[The Toll Keep]] and [[The Great Weir]], drained [[The Heron Fens]] and founded Millward on the new ground. It also introduced paper.
 
 Then the Weir broke ([[The Drowning of Millward]]). The League lost its best land, a sixth of its people and all of its nerve in one night, and spent the next seventy years ([[The Toll Years]]) squeezing what was left until [[The Barley Rising]] finished it.
