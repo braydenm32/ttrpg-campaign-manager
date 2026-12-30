@@ -48,6 +48,35 @@ test('the players’ printed copy of a session has its highlights and a date in 
   }
 })
 
+/** A GM-only page's name behind a link's own words, and a GM-only passage: neither may be on paper handed to players. */
+const hiding = (words: string) => `${words} [[ZZHIDDEN Lord Vexis|the Stranger]]\n:::gm\nZZHIDDEN passage\n:::`
+const pageRow = (worldId: string, id: string, more: Record<string, unknown>) =>
+  ({ id, worldId, type: 'npc', name: id, summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: 1, updatedAt: 1, ...more }) as Row
+
+test('the players’ printed copy of a page, a table and a story leaves out what is hidden in a summary, a detail or a line; the GM’s own copy keeps it', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}`)
+  const vexis = pageRow(world.id, 'zz-print-vexis', { name: 'ZZHIDDEN Lord Vexis', visibility: 'gm' })
+  const shown = pageRow(world.id, 'zz-print-shown', { name: 'ZZ Shown', summary: hiding('Friend of'), body: 'Hello body', fields: [{ key: 'Job', value: hiding('Clerk to') }, { key: 'Quiet', value: ':::gm\nZZHIDDEN value\n:::' }] })
+  const table = pageRow(world.id, 'zz-print-table', { type: 'table', name: 'ZZ Table', entries: ['A visit from [[ZZHIDDEN Lord Vexis|the Stranger]]', 'Rain'] })
+  const story = pageRow(world.id, 'zz-print-story', { type: 'custom', customType: 'story', name: 'ZZ Story', summary: hiding('The tale of') })
+  const all = [vexis, shown, table, story]
+  await putBack(page, 'entities', all.map((r) => [r.id, r] as [string, Row]))
+  const paper = page.locator('article')
+  try {
+    for (const [at, words] of [[`e/${shown.id}`, ['Hello body', 'Friend of the Stranger', 'Clerk to the Stranger']], [`e/${table.id}`, ['A visit from the Stranger', 'Rain']], [`b/${story.id}`, ['The tale of the Stranger']]] as const) {
+      await open(page, `/w/${world.slug}/print/${at}?copy=players`)
+      for (const w of words) await expect(paper).toContainText(w)
+      expect(await page.locator('body').innerText()).not.toMatch(/ZZHIDDEN|\[\[|:::/)
+      await expect(paper).not.toContainText('Quiet')
+    }
+    await open(page, `/w/${world.slug}/print/e/${shown.id}`)
+    await expect(paper).toContainText('ZZHIDDEN value')
+    await expect(paper).toContainText('Friend of [[ZZHIDDEN Lord Vexis|the Stranger]]')
+  } finally {
+    await putBack(page, 'entities', all.map((r) => [r.id, null] as [string, null]))
+  }
+})
+
 test('a new world’s empty panels have a heading, say what they are for and lead to where it is made (SESSION-7)', async ({ page, world }) => {
   const id = 'e0000000-0000-4000-8000-0000000e3b70'
   await open(page, `/w/${world.slug}`)

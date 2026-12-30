@@ -10,7 +10,7 @@ import { asPlayerSees, useAssetUrl, useStoryPages, useVisibleEntities, useWorld 
 import { chaptersOf, chapterTitle, fontOf, inBook, isPart, isStory, pageOf, partLabel, placesOf } from './story'
 import { authorOf } from './storyActions'
 import './story.css'
-import { Markdown } from './Markdown'
+import { Markdown, stripSecrets } from './Markdown'
 import { PrintKeepsake } from './keepsakePrint'
 import { PrintSummary } from './summaryPrint'
 import { listedEntries } from './tables'
@@ -140,6 +140,12 @@ function PrintBody({ world }: { world: World }) {
   )
 }
 
+/**
+ * A summary, a detail or a table's line as a players' copy prints it: without GM-only passages, and with a
+ * link's own words, never the page behind them (the server does the same: public.player_text, player_links).
+ */
+const forPlayers = (text = '') => linkWordsOnly(stripSecrets(text)).trim()
+
 /** A story as a book: a title page, then each chapter on a new page. Only what the viewer may read, without private passages. */
 function PrintStory({ world, id }: { world: World; id: string }) {
   const pages = useStoryPages(world.id)
@@ -166,7 +172,7 @@ function PrintStory({ world, id }: { world: World; id: string }) {
       )}
       <section className="print-book-title">
         <h1>{story.name || 'Untitled story'}</h1>
-        {story.summary && <p className="lead">{linkWordsOnly(story.summary)}</p>}
+        {forPlayers(story.summary) && <p className="lead">{forPlayers(story.summary)}</p>}
         {author && <p className="print-book-author">{author}</p>}
         <p className="muted small">{world.name}</p>
       </section>
@@ -200,7 +206,7 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
   if (!stored || stored.worldId !== world.id) return <Missing world={world}>Page not found. It may have been deleted.</Missing>
   if (!isGM && !canSeeEntity(stored)) return <Missing world={world}>This page is GM only, so a players’ copy would be empty. Reveal it first, or print your copy.</Missing>
   const seen = new Set(entities.map((x) => x.id))
-  const e: Entity = isGM ? stored : { ...asPlayerSees(stored), fields: playersDetails(stored.fields, (x) => seen.has(x)) }
+  const e: Entity = isGM ? stored : { ...asPlayerSees(stored), summary: forPlayers(stored.summary), fields: playersDetails(stored.fields, (x) => seen.has(x)).map((f) => ({ ...f, key: forPlayers(f.key), value: forPlayers(f.value) })) }
   return (
     <article>
       <div className="muted">
@@ -208,13 +214,13 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
       </div>
       <h1>{e.name}</h1>
       <StatusBadge entity={e} />
-      {e.summary && <p className="lead">{isGM ? e.summary : linkWordsOnly(e.summary)}</p>}
+      {e.summary && <p className="lead">{e.summary}</p>}
       {image && <img className="print-image" src={image} alt={e.name} />}
       <Markdown text={e.body} entities={entities} worldId={world.id} showSecrets={isGM} stillLinks />
       {e.type === 'table' && (
         <ol className="table-entries">
           {listedEntries(e, isGM, entities).map((x, i) => (
-            <li key={i}>{x}</li>
+            <li key={i}>{isGM ? x : forPlayers(x)}</li>
           ))}
         </ol>
       )}
@@ -223,7 +229,7 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
           {e.fields.filter((f) => f.value.trim()).map((f, i) => (
             <div key={i}>
               <dt>{f.key}</dt>
-              <dd>{isGM ? f.value : linkWordsOnly(f.value)}</dd>
+              <dd>{f.value}</dd>
             </div>
           ))}
         </dl>
@@ -244,7 +250,7 @@ function PrintSession({ world, id }: { world: World; id: string }) {
   if (s === undefined) return null
   if (!s || s.worldId !== world.id) return <Missing world={world}>Session not found. It may have been deleted.</Missing>
   if (!canSee(s.visibility)) return <Missing world={world}>This session is GM only, so a players’ copy would be empty. Reveal it first, or print your copy.</Missing>
-  const featured = entities.filter((e) => s.entityIds.includes(e.id))
+  const featured = entities.filter((e) => s.entityIds.includes(e.id)).map((e) => (isGM ? e : { ...e, summary: forPlayers(e.summary) }))
   return (
     <article>
       <div className="muted">{world.name}</div>
