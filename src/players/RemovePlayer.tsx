@@ -13,14 +13,17 @@ const GOES =
 /** What a removal has to say once it is done. */
 export function removedNote(name: string, how: Awaited<ReturnType<typeof blockPlayer>>) {
   if (how === 'blocked') return `${name} is out, and that account can’t join this world again.`
+  if (how === 'blocked-new-link') return `${name} is out, that account can’t join this world again, and the old invite link no longer works. Send the new link above to anyone still to join, and not to ${name}.`
+  if (how === 'blocked-old-link') return `${name} is out, and that account can’t join this world again. The invite link couldn’t be changed just now, so the old one still works for others: press “New link” above.`
   if (how === 'new-link') return `${name} is out, and the invite link they had no longer works. Send the new link above to anyone still to join, and not to ${name}.`
   return `${name} is out. Invites are off, so there is no link they could come back with.`
 }
 
 /**
  * Beside each player in World settings: Remove, “Remove and block”, and a report to whoever runs the
- * app (LAUNCH-4). `canBlock` is false while the server has no list of blocked accounts: the button then
- * makes a new invite link instead (when there is one), and the question says that is what it does.
+ * app (LAUNCH-4). “Remove and block” makes a new invite link too, when there is one, and the question and
+ * its button say so. `canBlock` is false while the server has no list of blocked accounts: the button then
+ * makes the new link instead of the block, and the question says that is what it does.
  */
 export function RemovePlayer({ world, member, canBlock, hasLink, busy, run, onRemoved }: { world: World; member: Member; canBlock: boolean; hasLink: boolean; busy: boolean; run: (fn: () => Promise<unknown>) => Promise<unknown>; onRemoved: (note: string) => void }) {
   const remove = async () =>
@@ -34,11 +37,15 @@ export function RemovePlayer({ world, member, canBlock, hasLink, busy, run, onRe
     (await sure({
       title: `Remove and block ${member.name}?`,
       note: canBlock
-        ? `${GOES} Their account can’t join this world again, with the link they have or a new one. They aren’t told they are blocked: the link just doesn’t work for them. You can unblock them later.`
+        ? `${GOES} Their account can’t join this world again. They aren’t told they are blocked: links just don’t work for them. You can unblock them later. ${
+            hasLink
+              ? 'This also makes a new invite link: the one you sent stops working for everyone, so send the new one to anyone still to join. Players who already joined stay in.'
+              : 'Invites are off, so there is no old link to worry about.'
+          }`
         : !hasLink
           ? `${GOES} Blocking an account isn’t switched on yet, but invites are off, so there is no link they could come back with. When you make a new one, keep it from them.`
           : `${GOES} Blocking an account isn’t switched on yet, so this makes a new invite link instead: the one they have stops working, and they can’t come back unless someone gives them the new one. Send the new link to anyone still to join.`,
-      confirm: 'Remove and block',
+      confirm: hasLink ? 'Remove and block, and make a new link' : 'Remove and block',
       danger: true,
     })) &&
     onePress(`block ${member.userId}`, () => run(async () => onRemoved(removedNote(member.name, await blockPlayer(world.id, member.userId)))))

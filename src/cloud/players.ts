@@ -253,17 +253,28 @@ export async function listBlocked(worldId: string): Promise<Blocked[] | undefine
 }
 
 /**
- * Takes someone out of the world and keeps their account from joining again. On a server that can't
- * block yet it does the next best thing: a new invite link, so the one they have stops working, then
- * the removal ('new-link'; 'removed' when invites were off, so there was no link to replace). The link
- * comes first: if that fails nobody has been removed and it can simply be pressed again.
+ * Takes someone out of the world, keeps their account from joining again, and makes a new invite link:
+ * signed out, or with another account, the old link would still have named the world to them. The block
+ * comes first, since having them out matters most; if the link then can't be changed, that is said
+ * ('blocked-old-link'), as nobody is left to press it for again. 'blocked' is with invites off, so there
+ * was no link to replace.
+ *
+ * On a server that can't block yet it does the next best thing: a new invite link, so the one they have
+ * stops working, then the removal ('new-link'; 'removed' when invites were off). There the link comes
+ * first: if that fails nobody has been removed and it can simply be pressed again.
  */
-export async function blockPlayer(worldId: string, userId: string): Promise<'blocked' | 'new-link' | 'removed'> {
+export async function blockPlayer(worldId: string, userId: string): Promise<'blocked' | 'blocked-new-link' | 'blocked-old-link' | 'new-link' | 'removed'> {
   const { error } = await supabase.rpc('block_player', { wid: worldId, uid: userId })
   if (!error) {
     // Their app leaves the table at once, as after an ordinary Remove.
     tellRemoved(worldId, userId)
-    return 'blocked'
+    try {
+      if (!(await getInviteToken(worldId))) return 'blocked'
+      await createInviteLink(worldId)
+      return 'blocked-new-link'
+    } catch {
+      return 'blocked-old-link'
+    }
   }
   if (!notThere(error)) throw error
   const had = await getInviteToken(worldId)
