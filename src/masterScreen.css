@@ -70,7 +70,21 @@
 .master-card-turn svg { flex: none; color: var(--here); font-size: 1.3em; }
 .master-full {
   flex: none; display: inline-grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 12px;
-  background: rgb(255 255 255 / .06); color: var(--ink); border: 1px solid var(--line); font-size: 1.3rem;
+  background: rgb(255 255 255 / .06); color: var(--ink); border: 1px solid var(--control-line); font-size: 1.3rem;
+}
+
+/* On a phone the two buttons stand one over the other, and a card at the top takes the whole width (nothing else is up there), so whose turn it is has room for its words. */
+@media (max-width: 520px) {
+  .master-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px .8em; }
+  .master-card-words { grid-row: 1 / 3; }
+  .master-card:is(.at-top-left, .at-top-right) { max-width: calc(100vw - 2 * var(--edge)); }
+}
+/* There the bar of buttons along the foot or the top is two rows, so all of it is on the screen, and the GM button stands clear above it. */
+@media (max-width: 520px) {
+  .master-screen { --dock-room: 188px; }
+  :is(.edge-bottom, .edge-top) > .master-dock { flex-wrap: wrap; justify-content: center; width: max-content; max-width: 312px; }
+  .master-screen.on-map.dock-bottom { --corner-b: calc(var(--room-b) + 80px); }
+  .master-screen.on-map.dock-bottom .gm-corner-buttons { bottom: var(--room-b); }
 }
 
 /* ---------- the dock ---------- */
@@ -87,7 +101,7 @@
 .edge-left > .master-dock, .edge-right > .master-dock { flex-direction: column; }
 .master-dock-button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  width: 76px; min-height: 64px; padding: 6px 4px; border-radius: 14px; border: 1px solid var(--line);
+  width: 76px; min-height: 64px; padding: 6px 4px; border-radius: 14px; border: 1px solid var(--control-line);
   background: rgb(255 255 255 / .05); color: var(--ink); font-size: .95rem; font-weight: 600; line-height: 1.1;
 }
 .master-dock-button svg { font-size: 1.6rem; }
@@ -137,7 +151,7 @@
 .gm-corner.at-bottom-left .gm-corner-buttons { left: var(--edge); }
 .gm-corner-button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  width: 72px; height: 72px; padding: 0; border-radius: 50%; border: 2px solid var(--line);
+  width: 72px; height: 72px; padding: 0; border-radius: 50%; border: 2px solid var(--control-line);
   background: var(--panel); color: var(--glass-muted); font-size: .85rem; font-weight: 700; box-shadow: 0 6px 20px rgb(0 0 0 / .5);
 }
 .gm-corner-button svg { font-size: 1.5rem; }
