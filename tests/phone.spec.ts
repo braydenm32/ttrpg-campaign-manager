@@ -67,7 +67,8 @@ test('the map builder takes the whole screen, with the tools at the bottom and t
   // The tool's options: one line until opened, then above the tools and scrolling inside themselves.
   const handle = page.locator('.sheet-handle')
   await page.getByRole('button', { name: 'Place', exact: true }).click()
-  await expect(handle).toContainText('Place')
+  // (folded, it shows the piece in hand: its picture and its name)
+  await expect(handle.locator('.sheet-piece canvas, .sheet-piece img').first()).toBeVisible()
   await expect(handle).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByPlaceholder(/Find a piece/)).toBeHidden()
   await handle.click()
