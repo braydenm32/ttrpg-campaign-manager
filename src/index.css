@@ -1750,6 +1750,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .you-hp { font-weight: 700; font-variant-numeric: tabular-nums; }
 .table-screen-link { margin-left: auto; gap: .3em; }
 .ask-initiative { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; margin: .4em 0; }
+.no-number-line { margin: .4em 0; }
 .room-turn.yours b { color: var(--accent-text, var(--accent)); }
 .room-live-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1em; }
 @media (min-width: 800px) {

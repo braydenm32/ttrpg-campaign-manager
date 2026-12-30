@@ -4,6 +4,8 @@ import { addHappened } from './sessions'
 import { onPhone } from './onPhone'
 import { toast } from './undo'
 import { fightLine } from './fightLine'
+import { BIN_TABLES, binPin, restoreFromBin } from './bin'
+import { fighterOf, healthOf, sideOf } from './mapTokens'
 
 /**
  * The Lectern's fight on a laptop, the parts that keep it steady under the pointer (round 3,
@@ -12,29 +14,77 @@ import { fightLine } from './fightLine'
  */
 
 /**
- * End fight: clears the fight and adds its line to “What happened” in one write, with one Undo that
- * puts the fight back and takes the line out again (if it is still there as written).
+ * The tokens of the foes who fell in this fight (8.2): ones that stand for a foe marked defeated or at 0
+ * hit points. A token made for a combatant is found on any map of the world; one tied to its page only
+ * (fighterOf) counts just on the map players are shown, as the same person's token elsewhere is not this
+ * fight's. Characters and allies who are down stay where they lie: what becomes of them is the table's to say.
+ */
+async function fallenTokens(worldId: string, combat: LecternState['combat']) {
+  const fallen = combat.round > 0 ? combat.combatants.filter((c) => c.side === 'foe' && healthOf(c) === 'down') : []
+  if (!fallen.length) return []
+  const ids = new Set(fallen.map((c) => c.id))
+  const shown = (await db.worlds.get(worldId))?.showing?.mapId
+  return (await db.pins.where({ worldId }).toArray()).filter((p) => {
+    if (!p.token || p.party || p.kind !== 'point' || sideOf(p.token.side) !== 'foe') return false
+    if (p.token.fighter) return ids.has(p.token.fighter)
+    return p.mapId === shown && ids.has(fighterOf(p, combat.combatants)?.id ?? '')
+  })
+}
+
+/**
+ * Takes the fallen foes' tokens off their maps (with the fight gone players would see them standing
+ * again, JOURNEYS-5). Each goes to the recycle bin as “Take off the map” sends it. Only inside endFight's
+ * one write: a combatant whose hidden token goes while the fight still stands would be named to the
+ * table (wouldBeNamed in src/mapTokens.ts). Answers with how many went, and the way back.
+ */
+async function takeFallenOff(sessionId: string) {
+  const s = await db.sessions.get(sessionId)
+  const bins: string[] = []
+  if (s?.lectern)
+    for (const p of await fallenTokens(s.worldId, s.lectern.combat)) {
+      const gone = await binPin(p.id)
+      if (gone) bins.push(gone.bin)
+    }
+  return {
+    count: bins.length,
+    back: async () => {
+      for (const b of bins) await restoreFromBin(b)
+    },
+  }
+}
+
+/**
+ * End fight: takes the fallen foes off the map, clears the fight and adds its line to “What happened”,
+ * with one Undo that puts the fight and the tokens back and takes the line out again (if it is still
+ * there as written).
  */
 export async function endFight(sessionId: string, time = new Date()) {
   let before: LecternState['combat'] | undefined
   let line = ''
   let count = 0
-  await db.sessions
-    .where('id')
-    .equals(sessionId)
-    .modify((s) => {
-      if (!s.lectern) return
-      before = s.lectern.combat
-      count = before.combatants.length
-      const words = fightLine(before)
-      line = words && `- ${time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ${words}`
-      s.lectern = { ...s.lectern, combat: { round: 0, combatants: [] } }
-      if (line) addHappened(s, line)
-    })
+  const fallen = await db.transaction('rw', BIN_TABLES, async () => {
+    const off = await takeFallenOff(sessionId)
+    await db.sessions
+      .where('id')
+      .equals(sessionId)
+      .modify((s) => {
+        if (!s.lectern) return
+        before = s.lectern.combat
+        count = before.combatants.length
+        const words = fightLine(before)
+        line = words && `- ${time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ${words}`
+        s.lectern = { ...s.lectern, combat: { round: 0, combatants: [] } }
+        if (line) addHappened(s, line)
+      })
+    return off
+  })
   if (!before) return
   const back = before
-  toast(line ? `Fight ended (${count} cleared). A line about it is in What happened.` : `Fight ended (${count} cleared).`, () =>
-    db.sessions
+  const off = fallen.count === 1 ? ' The fallen foe is off the map.' : fallen.count ? ` The ${fallen.count} fallen foes are off the map.` : ''
+  toast(`Fight ended (${count} cleared).${off}${line ? ' A line about it is in What happened.' : ''}`, async () => {
+    // The tokens first: a fight back without its hidden foe's token would name that foe to the table.
+    await fallen.back()
+    await db.sessions
       .where('id')
       .equals(sessionId)
       .modify((s) => {
@@ -47,8 +97,8 @@ export async function endFight(sessionId: string, time = new Date()) {
           lines.splice(at, 1)
           s.happened = lines.join('\n')
         }
-      }),
-  )
+      })
+  })
 }
 
 /**

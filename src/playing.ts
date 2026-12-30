@@ -2,7 +2,7 @@ import { blankLectern, db, newId, type LecternState } from './db'
 import { roll, type Roll } from './dice'
 import { tickConditions } from './fighters'
 import { initiativeOrder } from './encounters'
-import { fightRule, foesWinTies } from './initiativeRules'
+import { fightRule, foesWinTies, numbered } from './initiativeRules'
 import { addHappened, timedLine } from './sessions'
 import { shareRoll } from './cloud/table'
 import { toast } from './undo'
@@ -28,9 +28,32 @@ export const editLectern =
       .modify((s) => {
         s.lectern = { ...blankLectern(), ...s.lectern }
         fn(s.lectern)
+        settleOpening(s.lectern.combat)
         const fresh = s.lectern.presentIds.filter((id) => !s.entityIds.includes(id))
         if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
       })
+
+/**
+ * Who in a running fight has no number yet, by name, in the order the list shows them (8.1): a fight
+ * may start before everyone has rolled, and the screens that run it say who is missing. Nobody in a way
+ * of playing without numbers (spotlight, free order), or before the fight starts.
+ */
+export function noNumberYet(combat: LecternState['combat'], system?: string): string[] {
+  if (!combat.activeId || !numbered(fightRule(combat, system))) return []
+  return combat.combatants.filter((c) => !c.defeated && c.init === null).map((c) => c.name)
+}
+
+/**
+ * A fight started before everyone had a number (`combat.opening`): until the first Next, each number that
+ * comes in puts the marker back at the top of the order, so the turn begins with whoever rolled highest and
+ * not with whoever happened to be first in the list. Once the turn has moved in any other way it is left alone.
+ */
+function settleOpening(combat: LecternState['combat']) {
+  if (!combat.opening) return
+  const top = combat.activeId === combat.opening ? initiativeOrder(combat.combatants, foesWinTies(combat)).find((c) => !c.defeated) : undefined
+  if (top) combat.activeId = combat.opening = top.id
+  else delete combat.opening
+}
 
 /**
  * Passes the turn on (1) or back (-1), counting rounds, skipping anyone who is down; on a fight that
@@ -51,9 +74,18 @@ export async function stepTurn(edit: Edit, dir: 1 | -1, /** The campaign's game:
     if (i < 0) {
       l.combat.activeId = order[0].id
       l.combat.round = Math.max(1, l.combat.round)
-      // Starting the fight closes "Ask for initiative": phones stop offering the roll.
-      if (l.rollCall?.initiative) l.rollCall = undefined
+      // Started before everyone had a number (8.1): the marker waits at the top for the numbers still to come.
+      if (noNumberYet(l.combat, system).length) l.combat.opening = l.combat.activeId
+      // Starting the fight closes "Ask for initiative" (phones stop offering the roll), unless someone asked has yet to answer.
+      const call = l.rollCall?.initiative ? l.rollCall : undefined
+      const missing = call && l.combat.combatants.some((c) => !c.defeated && c.init === null && c.entityId && call.to.includes(c.entityId))
+      if (call && !missing) l.rollCall = undefined
       return
+    }
+    // The first Next: the order stands from here, and nobody is asked for a number any more.
+    if (dir === 1 && l.combat.opening) {
+      delete l.combat.opening
+      if (l.rollCall?.initiative) l.rollCall = undefined
     }
     const had = [...order[i].conditions]
     const roundWas = l.combat.round

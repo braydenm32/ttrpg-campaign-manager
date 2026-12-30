@@ -63,6 +63,7 @@ import {
   sideOf,
   speedOf,
   tallyMove,
+  untallyMove,
   tokenFor,
   tokenGround,
   tokenPatch,
@@ -79,7 +80,8 @@ import { GM_COLOUR, insidePicture, markBy, RULER_AGAIN, rulerShared, rulerWords,
 import { useAuthSession } from '../cloud/auth'
 import { isLiveMap } from '../liveMap'
 import { AllToolsSheet, MapDock, ToolSheet, useMapBar, useNarrow, type MapTool } from '../mapPhoneTools'
-import { fightPlayersSee } from '../tokenMoves'
+import { fightPlayersSee, sameSpot } from '../tokenMoves'
+import { moveToken } from '../tableReferee'
 import { useCharacterOwners } from '../players/owners'
 import { isTurnOf, TokensLayer, tokenView } from '../mapTokens.tsx'
 import { CanDrawSwitch, TokenRulesSwitches, TokensBar, TokensMore, TokensPanel, type Armed } from '../mapTokensPanel'
@@ -87,6 +89,7 @@ import { fightFromTokens } from '../tokensFight'
 import { AsPlayersSwitch, AsPlayersView } from '../asPlayers'
 import { partyOf } from '../sessions'
 import { editLectern, stepTurn } from '../playing'
+import { NoNumberLine } from '../noNumber'
 import { initiativeOrder } from '../encounters'
 import { fightRule } from '../initiativeRules'
 import { feetToPixels, Pings, SHAPE_KINDS, ShapesLayer, shapeColour, shapeName, snapShape } from '../mapShapes'
@@ -1459,22 +1462,25 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           sessionHome={`${worldPath(worldId)}/session`}
           more={
             ownWorld && (
-              <TokensMore
-                map={map}
-                startHidden={startHidden}
-                setStartHidden={setStartHidden}
-                doors={doorList.length > 0 ? <DoorsNote /> : undefined}
-                onUncover={() => toggleSee(true)}
-                // Players move their own tokens through the live link, so only in a world they've joined (synced).
-                players={
-                  ownWorld.cloud?.enabled ? (
-                    <>
-                      <TokenRulesSwitches worldId={ownWorld.id} rules={ownWorld.gmScreen?.tokenRules} />
-                      {shownNow && <WipeDrawingsButton source={marks} mapId={gmMapId} by={asGM} small />}
-                    </>
-                  ) : undefined
-                }
-              />
+              <>
+                <NoNumberLine combat={fight} system={system} loose={!!fight?.activeId && fightSession?.id !== liveId && !!ownWorld.cloud?.enabled && shownNow && !ownWorld.gmScreen?.tokenRules?.anyTurn} />
+                <TokensMore
+                  map={map}
+                  startHidden={startHidden}
+                  setStartHidden={setStartHidden}
+                  doors={doorList.length > 0 ? <DoorsNote /> : undefined}
+                  onUncover={() => toggleSee(true)}
+                  // Players move their own tokens through the live link, so only in a world they've joined (synced).
+                  players={
+                    ownWorld.cloud?.enabled ? (
+                      <>
+                        <TokenRulesSwitches worldId={ownWorld.id} rules={ownWorld.gmScreen?.tokenRules} />
+                        {shownNow && <WipeDrawingsButton source={marks} mapId={gmMapId} by={asGM} small />}
+                      </>
+                    ) : undefined
+                  }
+                />
+              </>
             )
           }
           onClose={() => {
@@ -2069,13 +2075,23 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 isGM
                   ? (id, at, via) => {
                       const p = tokenPins.find((x) => x.id === id)
+                      const move = newId()
                       // In its own turn in the fight, the move counts toward its speed for the rest of the turn (the chip adds it up).
                       if (p?.position && fightTurn && fight && fighterOf(p, fight.combatants)?.id === fight.activeId) {
                         const feet = feetOf(ground, [p.position, ...via, at], p.token?.size)
-                        setTally((t) => tallyMove(t, fightTurn, { id: newId(), pin: id, feet }))
+                        setTally((t) => tallyMove(t, fightTurn, { id: move, pin: id, feet }))
                       }
                       // (on a Party's view map a foe no character sees there goes out of sight in the same write)
-                      void sightWrite(map.id, () => db.pins.update(id, tokenPatch(p ?? {}, { position: at })))
+                      const from = p?.position
+                      void sightWrite(map.id, () => db.pins.update(id, tokenPatch(p ?? {}, { position: at }))).then(() => {
+                        if (!from || sameSpot(from, at, 1e-6)) return
+                        toast(`“${realName(p, byId, fightOrder)}” moved.`, async () => {
+                          setTally((t) => untallyMove(t, move))
+                          // Back by the same kind of write; one moved again since (by its player, or from another screen) stays where it is now.
+                          const now = await db.pins.get(id)
+                          if (now?.token && now.mapId === map.id && now.position && sameSpot(now.position, at, 1e-6)) await moveToken(map.id, now, from)
+                        })
+                      })
                     }
                   : undefined
               }
