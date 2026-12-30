@@ -11,6 +11,17 @@ fields:
   Reward: A round at the Last Candle, on the sergeant (allegedly)
 gmFields:
   Sessions: 1
+steps:
+  - Answer the bell at the ford.
+  - Hear what he says, if he says anything.
+  - Follow the river back to where it carried him from.
+gmSteps:
+  - Find his stash in the Barrow, and the cut tin of oil with it.
+  - Lay him to rest with the proper words said, or he will be up again at the next full Ember.
+rewards:
+  - A round at the Last Candle, on the sergeant
+gmRewards:
+  - Spoons forgives the 11 silver Dannic owed him
 relations:
   - to: dannic-rook
     kind: concerns

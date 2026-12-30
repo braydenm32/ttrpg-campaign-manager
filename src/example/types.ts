@@ -12,9 +12,18 @@ import type { Drawing } from '../mapDrawing'
 /** A picture drawn when the world loads (see art/). */
 export type ArtKey = string
 
+/**
+ * Kinds of page a file can name as its `type` beside the app's own: a story and its chapters (the
+ * Stories screen, src/story.ts), and the two ready-made kinds a world can add (src/beasts.ts,
+ * src/families.ts). In the app all four are pages of type 'custom'.
+ */
+export type ExKind = 'story' | 'chapter' | 'beast' | 'family'
+
 export interface ExPage {
   key: string
   type: EntityType
+  /** Set when the file's type is one of ExKind (then `type` is 'custom'). */
+  kind?: ExKind
   name: string
   summary?: string
   /** Markdown. :::gm … ::: for GM secrets, :::for Name … ::: for one character's player. */
@@ -49,7 +58,7 @@ export interface ExPage {
   until?: CalDate
   /** Events: when, in words ("0 AW", "the night of the Battle of Cinders"). */
   date?: string
-  /** Events: order within their section, smallest first. Defaults to the order written. */
+  /** Events: order within their section, smallest first. Defaults to the order written. Chapters: their place in the story. */
   order?: number
   /** Quests: the stage (open is a hook). */
   questStatus?: Entity['questStatus']
@@ -57,6 +66,14 @@ export interface ExPage {
   /** Quests: the session number that raised it, and the one it ended in. */
   raisedIn?: number
   tiedOffIn?: number
+  /** Quests: the steps to finish it that players know, one line each, and the GM's own (Entity.objectives). */
+  steps?: string[]
+  gmSteps?: string[]
+  /** Quests: what players know is on offer, one line each, and what only the GM knows (Entity.rewards). Coins in the words go to the purse. */
+  rewards?: string[]
+  gmRewards?: string[]
+  /** Chapters: the session number it draws on, which only the writer sees (gmScreen.storyNotes). */
+  session?: number
   /** Random tables: one entry per line. */
   entries?: string[]
   /** Items: a page key or 'party'. */
@@ -140,7 +157,7 @@ export interface ExWorld {
   safety?: Safety
   partyCoin?: { name: string; amount: number }[]
   /**
-   * The sheet for each kind of page (a page type): which details are links, dates, pick-lists, tick
+   * The sheet for each kind of page (a page type, or `beast` or `family`): which details are links, dates, pick-lists, tick
    * boxes or headings. Private to the world's owner, like any sheet.
    */
   sheets?: Record<string, SheetField[]>

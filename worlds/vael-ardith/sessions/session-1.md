@@ -285,6 +285,34 @@ Optional, a few minutes each. Use [[Street Events in Cinderford]] for any walk t
 ### Loose ends to carry into session 2
 The wagon that should have come behind the notice, and turned off "by the mill". Sallow's new silver, and the same coin in Hennet's cup. The pay-chit with a seal nobody knows. The moth in the grey wax, and Hesk's order-book. The clerk Dannic didn't like. Spoons's pool. Fennick's fiddled ledger. The cold under the glass. Session 2 starts at dawn, with the Assessor at the gate.
 
+== What happened ==
+
+An example, written up the way one table might have played it, so you can see what notes like these do for you later: “From your sessions” in Stories picks from them. Running this session yourself? Clear this box first.
+
+The letter said nothing. Marrow read it twice and told the yard, "Good news. We've been paid." Varra laughed first, and then nobody did.
+
+Sallow bought a round at the Last Candle with silver so new it squeaked. Tick put one of the coins in his pocket "for later". Hennet saw, and added it to his tab.
+
+Bray picked on Borrin, who let him. Varra did not. Two rounds of it, a bench, somebody's tooth, and Hennet ended it with the ladle.
+
+Three and three on the Treaty Bell at noon. Dannic Rook sat up on the shingle with an eel in his collar. It took all five of them, and Gerda bellowing about the lamps, to put him down.
+
+Quorl knelt by him and said the rhyme. "It's cold," Dannic told him. "It's cold under the glass." Quorl wrote it down and did not read it back to anyone.
+
+Tick kept looking at the third pier. He would not say at what.
+
+They went in by the culvert at dusk. Ada Pennock had asked them about a tin, and they came out without it. They mean to go back.
+
+The Glass Chapel. Quorl took the words of all forty at once and had to be helped to a pew. He still has not told the others what they said.
+
+Down the cold stair, a captain on a stone chair asked which lantern is lit. Ysse held hers up in both hands and said, "The Ninth." He sat down again. Nobody drew a blade.
+
+A tin with a grey wax moth on it. When Ysse lifted it, the room got warmer, and all of them wished it hadn't.
+
+Halfway up the hill the lantern went blue, and then it went out. One breath. All five of their lamps went with it. Then it came back, and Tallow was holding the bars with both hands.
+
+"Someone has been feeding my flame ash," he said, and he looked at Ysse when he said it.
+
 == Strong start ==
 
 The handbell on Lantern Hill clanks for muster, dented and tinny, the way it has every morning for nine years. Ash is coming down soft as the first snow of winter, settling on helmets and shoulders and on the iron cage high in its niche on the Keep's east wall, where a small flame burns behind the bars without a flicker.

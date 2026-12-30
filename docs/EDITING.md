@@ -11,7 +11,7 @@ The one-page version for Vael Ardith is [worlds/vael-ardith/README.md](../worlds
 3. [The routine: edit offline, send later](#3-the-routine-edit-offline-send-later)
 4. [Where Vael Ardith lives](#4-where-vael-ardith-lives)
 5. [How a page file works](#5-how-a-page-file-works)
-6. [Recipes](#6-recipes): fix text, add a page, secrets, links, timeline, sessions and quests, tables, pictures, maps
+6. [Recipes](#6-recipes): fix text, add a page, secrets, links, timeline, sessions and quests, tables, pictures, maps, stories, beasts and families
 7. [Checking and previewing your work](#7-checking-and-previewing-your-work)
 8. [Getting it to everyone](#8-getting-it-to-everyone)
 9. [When something goes wrong](#9-when-something-goes-wrong)
@@ -228,7 +228,7 @@ Only `type` and `name` are required. Leave out anything you don't need.
 
 | Setting | What it does | Example |
 | --- | --- | --- |
-| `type` | What kind of page: `location`, `npc`, `pc`, `faction`, `item`, `event`, `quest`, `shop`, `deity`, `lore`, `table`, `custom` | `type: shop` |
+| `type` | What kind of page: `location`, `npc`, `pc`, `faction`, `item`, `event`, `quest`, `shop`, `deity`, `lore`, `table`, `custom`, and `story`, `chapter`, `beast`, `family` (see [stories, beasts and families](#6j-stories-beasts-and-families)) | `type: shop` |
 | `name` | The page's title | `name: The Last Candle` |
 | `players` | `true` reveals it to every player. Without it, the page is GM only | `players: true` |
 | `summary` | The one-line description under the title | `summary: A tavern with one candle.` |
@@ -248,10 +248,13 @@ Only `type` and `name` are required. Leave out anything you don't need.
 | `when` | Events: the date, as day, month name, year | `when: 14 Ashfall 3011` |
 | `until` | Events that lasted a while: the day they ended (needs a `when`). The timeline draws these as bars | `until: 7 Frostcall 2994` |
 | `date` | Events: the date in words, shown as written | `date: The night of the Battle of Cinders` |
-| `order` | Events: the order within their age, smallest first | `order: 120` |
+| `order` | Events: the order within their age, smallest first. Chapters: their place in the story | `order: 120` |
 | `questStatus` | Quests: the stage, `open` (a hook), `active` (in play), `done`, `failed` or `dropped` | `questStatus: active` |
 | `threadUrgency` | Quests: how pressing it is, `low`, `normal` or `high` | `threadUrgency: high` |
 | `raisedIn` / `tiedOffIn` | Quests: the session number that raised it, and the one it ended in | `raisedIn: 1` |
+| `steps` / `gmSteps` | Quests: the steps to finish it, one per line starting with `- ` (the Objectives box on the quest's page). Players see `steps`; `gmSteps` are yours until you let them know | see `campaign/quests/q-kettles-cargo.md` |
+| `rewards` / `gmRewards` | Quests: what is on offer, one per line starting with `- `, for players and for you alone (the Rewards box). An amount of coin in the words (`20 silver`) goes to the purse when you hand it over | see `campaign/quests/q-kettles-cargo.md` |
+| `session` | Chapters: the number of the session the chapter draws on. Only you see it | `session: 1` |
 | `heldBy` | Items: who has it, by key, or `party` | `heldBy: party` |
 | `quantity` | Items: how many | `quantity: 3` |
 | `shopOpen` | Shops: `true` ticks "Players can buy here", so players who joined the world buy what the shop holds themselves, paid from the party's purse. What it holds are items with `heldBy:` the shop's key and a `Price` detail (`Price: 4 cp`) | `shopOpen: true` |
@@ -458,7 +461,7 @@ What the Lectern shows as the current scene.
 ```
 
 - `players: true` means the session has been played and players can see it (and its recap).
-- The main text is the session's **Plan**: what you wrote before the game. `== What happened ==` is the second notes box, for what happened at the table. Both are GM only; players never get either. None of the eight sessions uses `== What happened ==` yet.
+- The main text is the session's **Plan**: what you wrote before the game. `== What happened ==` is the second notes box, for what happened at the table. Both are GM only; players never get either. Session 1 has one, written up as an example (its first line says to clear it before running the session); the others don't yet. A session with a `== What happened ==` and no `== Recap ==` still counts as not played.
 - `pages` are the pages involved, by key.
 - Each foe needs a `name`, a `count` and a `side` (`foe`, `ally` or `pc`). `hp`, `ac` and `page` (the foe's page, by key) are optional. `ac` can be a number or text like `"15 (chain)"`.
 - **Scene cards.** The lines indented two spaces under a scene are its scene card: what **▶ Start**, **First scene** and **Next scene** at the Lectern put on screen. Each one is optional, and a scene with nothing under it is just a line in the plan, as before.
@@ -509,6 +512,8 @@ Vael Ardith's people have painted portraits. Everything else (crests, holy symbo
 | `item:<anything>` | An item sketch, chosen by words in the name (sword, coin, letter, bottle, key, lantern, stone, map…) | **Yes**, if the name has one of those words: `item:silver-dagger` |
 | `crest:…`, `holy:…`, `handout:…`, `cover` | Faction crests, holy symbols, handouts, the world cover | No: each is drawn by its own code. Reuse an existing one, or ask Claude for a new one |
 
+The portraits in that folder are brightened copies. The paintings as they were given are in `art-originals/portraits/` and are never changed. If a new painting is as dark as those, put it there instead and run `python3 scripts/brighten-portraits.py`, which makes the copies the app uses (or ask Claude to).
+
 ### 6i. Maps
 
 Vael Ardith's five maps are drawn by code when the world loads, one file each in `src/example/maps/`: `continent.ts`, `ashenreach.ts`, `cinderford.ts`, `lip-of-rent.ts` (a battle map) and `glass-barrow.ts` (the dungeon, with the party's tokens down).
@@ -552,6 +557,40 @@ partyView: true,
 Leave both out and the map has no tokens and no fog, as before. `npm run check` checks the keys, the sides and the names.
 
 Meridew's two maps (`src/example/meridew/maps/vale.ts` and `combe.ts`) work the same way, and use two more settings. `layers:` is the map's list of layers in order, and `{ name: 'Secrets', hidden: true }` starts a layer switched off. `secret: true` on a pin keeps that one pin Private (GM only) even though its page and its map are not.
+
+### 6j. Stories, beasts and families
+
+Four values of `type` make pages that have a screen or a sheet of their own in the app. They are written like any other page.
+
+**A story** and its **chapters** show on the Stories screen. The story is one file and each chapter is another, with the story's key as its `parent` and its place in the book as its `order`:
+
+```
+---
+type: story
+name: The Lamp on the Stair
+players: true
+summary: Who put out the light in 183.
+---
+```
+
+```
+---
+type: chapter
+name: The Girl with the Pail
+players: true
+parent: s-lamp
+order: 1
+---
+
+The chapter's text.
+```
+
+- A story and each chapter are yours alone until they say `players: true`, like any page. Readers see a chapter only when the story says it too.
+- `session: 1` on a chapter says which session it draws on. Only the writer sees that.
+
+**A beast** (`type: beast`) and **a family** (`type: family`) are the two ready-made kinds a world can add with one button. When a world has a page of one of them, the app adds the kind, its sheet and its template by itself. Their details are written under `fields:` as always (a beast's are `Kind`, `Found in`, `Stands for`, `Weakness`, `Good for`; a family's are `Seat`, `Head of the family`, `Words`, `Founded`, `Sworn to`, `Standing`), and a `sheets:` block in `world.md` can have a `beast:` or `family:` sheet of your own instead.
+
+A family's tree is drawn from the relationships on people's own pages, not from the family's page. The words that count are `parent of`, `child of`, `married to` and `sibling of` (and mother, father, son, daughter, wife, husband, brother, sister). `ancestor of` does not count. See `worlds/meridew/people/`.
 
 ---
 

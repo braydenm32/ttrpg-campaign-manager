@@ -18,6 +18,7 @@ The full step-by-step guide is [docs/EDITING.md](../../docs/EDITING.md).
 | Quests (hooks and loose threads too), handouts, endings, campaign events | `campaign/` |
 | The eight sessions (the plan, what happened, recap, prep, fights (`encounters`), Lectern) | `sessions/` |
 | The GM's guides (Start Here, Running The Lantern Gutters, The Clocks) and the Player's Guide | `guides/` |
+| Stories and their chapters | `stories/` |
 | Page templates | `templates/` |
 | Maps (drawn by code; pins point at pages by key; the Glass Barrow's tokens and fog) | `src/example/maps/` |
 
@@ -52,7 +53,7 @@ Notes players never see.
 - Pages are **GM only** unless they say `players: true`.
 - Secrets go in a `:::gm` block (closed with `:::`) or under `== GM notes ==`. **Rumour lists are player-visible**: write the rumours plain and put the truth key in a `:::gm` block straight after the list ("Which are true: 1. … 2. …").
 - A link from player text to a GM-only page shows players a locked name. Use it only for places they will find; otherwise write the name as plain text.
-- `type` is one of: location, npc, pc, faction, item, event, quest, shop, deity, lore, table, custom.
+- `type` is one of: location, npc, pc, faction, item, event, quest, shop, deity, lore, table, custom, story, chapter, beast, family.
 
 A few settings show off newer parts of the app (the full table is in [docs/EDITING.md](../../docs/EDITING.md#every-setting)):
 
@@ -60,6 +61,8 @@ A few settings show off newer parts of the app (the full table is in [docs/EDITI
 - `Dress:` under `fields:`, naming a period or a people (`Dress: Landsknecht`), links to what was worn then (the Ninth Lantern and the Church of the Unburnt Saint).
 - `shopOpen: true` on a shop lets players buy what it holds (items with `heldBy:` the shop and a `Price:` detail) from the party's purse. Hesk's Chandlery is open.
 - `hooks:` and `gmHooks:` on a player character are their wants and hooks: the first list players know, the second is yours alone. Varra has both.
+- `steps:` and `gmSteps:`, `rewards:` and `gmRewards:` on a quest fill its Objectives and Rewards boxes: the first of each pair players know, the second is yours alone (`campaign/quests/q-kettles-cargo.md`, `q-drowned-man.md`, `q-payday.md`).
+- `type: story` and `type: chapter` make a book on the Stories screen (`stories/`). [How they work](../../docs/EDITING.md#6j-stories-beasts-and-families).
 
 ## The faction sheet
 
