@@ -5,7 +5,8 @@
 .game-dial .tick { stroke: var(--muted); stroke-width: 1.5; }
 .game-dial .tick.big { stroke: var(--text); stroke-width: 3; }
 .game-dial .dial-num { fill: var(--heading); font-family: var(--font-display); font-size: 22px; }
-.game-dial .hand { stroke: var(--text); stroke-linecap: round; }
+/* (a little see-through, so the sun shows behind the hour hand at 6 and the 12 behind the minute hand: PAINT-18) */
+.game-dial .hand { stroke: var(--text); stroke-linecap: round; opacity: .72; }
 .game-dial .hand.hour { stroke-width: 7; }
 .game-dial .hand.minute { stroke-width: 4; }
 .game-dial .dial-pin { fill: var(--accent); }
