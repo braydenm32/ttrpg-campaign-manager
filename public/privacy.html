@@ -20,6 +20,10 @@
   .muted { color: var(--muted); font-size: 14px; }
   nav { margin-top: 24px; font-size: 14px; }
   nav a { margin-right: 16px; }
+  article { overflow-wrap: break-word; }
+  li { margin: 4px 0; }
+  @media (max-width: 480px) { article { padding: 20px 18px; } ul { padding-left: 22px; } }
+  @media (pointer: coarse) { header a, nav a { display: inline-flex; align-items: center; min-height: 44px; } }
 </style>
 </head>
 <body>
@@ -27,88 +31,173 @@
   <header><img src="icon-512.png" alt=""><a href="./">The Warded Atlas</a></header>
   <article>
     <h1>Privacy policy</h1>
-    <p class="muted">Last updated 3 December 2026</p>
-    <p>The Warded Atlas is a tool for running tabletop roleplaying games, made by Brayden (“we”, “us”) in Australia. This policy explains what information the app handles, where it goes, how long it’s kept and the choices you have. We have tried to keep it short and plain.</p>
+    <p class="muted">Last updated 30 December 2026</p>
+    <p>The Warded Atlas is run by Brayden Moran, Australia. On this page, “we”, “us” and “our” mean Brayden. The Warded Atlas is a tool for building worlds and running tabletop roleplaying games. This page says what information it handles, where that goes, how long it is kept and what you can do about it.</p>
 
     <h2>The short version</h2>
     <ul>
-      <li>Without an account, everything you make stays on your own device. We never see it.</li>
-      <li>With an account, the worlds you choose to sync are stored in our cloud database (in Sydney) so they can reach your other devices and your players.</li>
-      <li>Nothing goes to an AI company unless a game master adds their own key and presses the button for it. Then what that job needs goes to Anthropic (Claude) or AssemblyAI, both in the United States.</li>
-      <li>We don’t sell your information, show ads, or use tracking or analytics.</li>
-      <li>You can delete your account and cloud data at any time.</li>
+      <li>Without an account, the worlds you make stay on your own device. We never see them.</li>
+      <li>With an account, the worlds you choose to sync are stored in our cloud database in Sydney, so they can reach your other devices and your players.</li>
+      <li>Nothing goes to an AI company unless a person presses a button for it. Players can ask an AI about a world only if its game master has switched that on.</li>
+      <li>We don’t sell your information. There are no ads, no tracking and no analytics.</li>
+      <li>You can delete your account and your cloud data at any time.</li>
+      <li>Questions? Write to <a href="mailto:support@wardedatlas.com">support@wardedatlas.com</a>.</li>
     </ul>
 
-    <h2>What we collect</h2>
-    <p><strong>Account details.</strong> If you make an account we store your email address and a securely hashed password. If you sign in with Google, we receive your name, email address and profile picture link from Google. We don’t receive your Google password, contacts or anything else in your Google account. For each device you’re signed in on, our database keeps a sign-in record (when, your IP address and your browser) until you sign out or delete your account.</p>
-    <p><strong>Content you sync.</strong> When you turn on sync for a world, its pages, maps, images, sessions, notes and settings are stored in the cloud, and so are any map packs you upload.</p>
-    <p><strong>What players add to a world.</strong> If you join someone else’s world, we store your display name with it, and what you add there: the characters you claim and what you write on them (their summary, details and your own description, and a portrait picture if you upload one), edits you suggest to the world’s pages, your notes, the questions you ask, group notes and party items, your answers to scheduling polls, your stars and wishes about a session (with your name), your downtime plans and any new-character requests. The game masters of that world can read all of it except your own notes (“My notes”), which only you can see. When someone uses the X-card safety tool, we only record that it was tapped and when, not who tapped it.</p>
-    <p><strong>Session recordings and transcripts.</strong> Recordings capture the voices of everyone at the table, so game masters must ask everyone before recording, and get a parent’s OK for anyone under 18 (see our <a href="terms.html">terms</a>). New recordings stay on the device that made them. (Recordings made before 26 October 2026 in a synced world may also be in the cloud; deleting them in the app removes them.) A transcript names who said what. Like recap drafts, it syncs with the world if sync is on, and every game master of that world can read it, but players can’t. If the game master uses cloud transcription or asks Claude for a recap, the recording or transcript goes to AssemblyAI or Anthropic (see <a href="#ai">AI features</a>).</p>
-    <p><strong>AI keys, if you choose to save them.</strong> If you tick “Save my keys to my account”, your AssemblyAI and Anthropic API keys are stored in our cloud database with your account so your other devices can use them. The database’s rules stop every other user from reaching them, and they are never part of a world, a backup or anything shared with players or co-GMs. They are stored as plain text, though, so Brayden (who looks after the database) and our database provider could technically read them. We never do, but please set a monthly spending limit with Anthropic and AssemblyAI so a lost key can’t cost you much. Untick it, or delete your account, to remove them.</p>
-    <p><strong>Information about real people in your notes.</strong> If you write about real people in your world (for example players’ names or how to reach them), you’re responsible for having their OK, and you can delete it at any time.</p>
-    <p><strong>Basic technical records.</strong> Our hosting providers (Supabase and Cloudflare) keep standard logs of requests, such as IP address, browser type and time, for security and to keep the service running. They keep them for a limited time set by their own policies, and we don’t use them to profile you.</p>
-    <p><strong>Things that stay on your device.</strong> Worlds you don’t sync, new session recordings, and any API keys, tokens or webhook links you enter (for AssemblyAI, Anthropic, Syrinscape or Discord) are kept only in your browser or desktop app, unless you choose to save your AI keys to your account (above). Keys are never included in backups. On a shared device the app keeps each person’s AI keys apart: signing in only adds keys to your account that you typed or say are yours, and signing out puts back the keys the device had before. Still, anyone who uses your device and browser profile can see what’s stored there, so use a device only you use, or sign out and clear the site’s data on a shared one.</p>
+    <h2 id="device">What stays on your device</h2>
+    <p>The app keeps these in your browser’s own storage, or in the app’s storage on your phone or computer:</p>
+    <ul>
+      <li>your worlds, with their pictures, maps and sounds, and the session recordings you make;</li>
+      <li>copies of worlds you have joined or opened through a link;</li>
+      <li>your settings, and your sign-in, so you don’t have to sign in every time;</li>
+      <li>any keys, tokens and webhook links you type in for Anthropic, AssemblyAI, Syrinscape or Discord;</li>
+      <li>voice prints, if you use “Tell voices apart” (see <a href="#recordings">Recordings</a>);</li>
+      <li>the app itself, so it works offline.</li>
+    </ul>
+    <p>The app needs these to work. It sets no advertising or tracking cookies, so it doesn’t ask you about cookies. Cloudflare, which delivers the website, may set a cookie of its own to tell people from robots.</p>
+    <p>Keys, tokens and webhook links are never put in a world or a backup file. Anyone who uses your device and browser can see what is kept there. On a shared device, press your email address on the first page and choose <strong>Sign out and remove all worlds and keys from this device</strong>. If you clear the site’s data in your browser, worlds you never synced or backed up are gone.</p>
+
+    <h2 id="collect">What we collect if you have an account</h2>
+    <p><strong>Your account.</strong> We store your email address and a scrambled form of your password that can’t be turned back into the password. If you sign in with Google, Google gives us your name, email address and a link to your profile picture. We don’t get your Google password, your contacts or anything else. For each device you are signed in on, we keep a sign-in record: when, from which internet (IP) address, and with which browser.</p>
+    <p><strong>Worlds you sync.</strong> When you turn on sync for a world, its pages, maps, pictures, files, sounds, sessions, transcripts, notes and settings are stored in the cloud. So are any map packs you upload.</p>
+    <p><strong>What you add to someone else’s world.</strong> If you join a world as a player, we store the name you choose to go by there and what you add:</p>
+    <ul>
+      <li>the characters you claim, what you write on them, and a portrait if you upload one;</li>
+      <li>your notes, and the notes and items your group shares;</li>
+      <li>questions for the game master, page edits you suggest and requests for a new character;</li>
+      <li>your answers about dates, your stars and wishes after a session, and your downtime plans.</li>
+    </ul>
+    <p><strong>The X-card.</strong> If someone taps this safety card during a game, we store that it was tapped and when, not who tapped it.</p>
+    <p><strong>What happens live at the table.</strong> Dice rolls, pings, drawings on a map and whose turn it is pass through our cloud to the other people at the table. They are not stored there.</p>
+    <p><strong>AI keys, only if you choose.</strong> If you tick “Save my keys to my account”, your Anthropic and AssemblyAI keys are stored with your account so your other devices can use them. No other user can reach them. They are stored as plain text, though, so Brayden and our database provider could technically read them. We don’t. Set a monthly spending limit with Anthropic and AssemblyAI, so a lost key can’t cost you much. Untick the box, or delete your account, and they are removed.</p>
+    <p><strong>Reports.</strong> If you use a Report form in the app, we store what you wrote, what it is about (the world, page or person), your account, the app’s version and the kind of device you use. If you report an answer from the Archivist, its words are stored too if you leave that ticked. We keep reports so we can act on them. The app doesn’t tell the person you reported, or the game master, who sent it.</p>
+    <p><strong>Blocks.</strong> If a game master removes and blocks you, the world keeps your account number and the name you used there, so you can’t join it again. Only that world’s owner can see it.</p>
+    <p><strong>Emails to us.</strong> If you write to us, we get your address and what you wrote.</p>
+    <p><strong>Ordinary technical records.</strong> The companies that run our website and database (Cloudflare and Supabase) keep logs of requests, such as the IP address, the browser and the time. They do this whether or not you have an account, to keep the service safe and working. We don’t use the logs to build a picture of you.</p>
+    <p><strong>Real people in your notes.</strong> If you write about real people, such as your players’ names or phone numbers, ask them first.</p>
+
+    <h2 id="see">Who can see what</h2>
+    <ul>
+      <li><strong>Your synced worlds:</strong> you, and the people you invite.</li>
+      <li><strong>Co-GMs</strong> you invite can see and change the whole world, secrets and transcripts included.</li>
+      <li><strong>Players</strong> get only what the game master has shown them. Our server takes the secrets out before anything is sent to them.</li>
+      <li><strong>Anyone with a public link</strong> you make can see what you have shown to players, without an account. You can turn the link off. Someone who already opened it may still have a copy on their device.</li>
+      <li><strong>If you are a player,</strong> the game masters can see everything you add to their world except “My notes”, which only you can see in the app. The other players can see the name you go by, which characters you claimed, your answers about dates, and your group’s shared notes. What is written on a page the game master shows them, such as your character’s, they can see too. Other players can’t see your questions, wishes, downtime plans or requests.</li>
+      <li><strong>Us:</strong> only Brayden has the keys to the database, and so could technically open what is stored there, “My notes” included. We look inside a world only when you ask for help, when someone reports something in it, when we have to keep the service safe, or when the law makes us.</li>
+    </ul>
+
+    <h2 id="recordings">Recordings and transcripts</h2>
+    <p>A recording holds the voices of everyone at the table. The game master must ask everyone first, and a parent or guardian of anyone under 18 (see our <a href="terms.html">terms</a>).</p>
+    <p>New recordings stay on the device that made them. (Recordings made before 26 October 2026 in a synced world may also be in the cloud. Deleting them in the app removes them.) A transcript is the recording as text, with who said what. It syncs with the world if sync is on. Every game master of that world can read it. Players can’t.</p>
+    <p>There are two ways to make a transcript:</p>
+    <ul>
+      <li><strong>On the device.</strong> The sound never leaves it. The first time, the app downloads the speech model and its software from Hugging Face and jsDelivr. “Tell voices apart” works the same way. When the game master names a voice, the device keeps a voice print under that name: a list of numbers that describes how the person sounds. Voice prints are never in the world, a backup or the cloud. “Forget them”, under Name speakers, deletes them.</li>
+      <li><strong>In the cloud.</strong> The whole recording goes to AssemblyAI in the United States, using the game master’s own AssemblyAI account. The app first asks whether everyone agreed. Once the transcript is saved, the app deletes AssemblyAI’s copy, unless the game master chose to keep it, and tries again if that fails.</li>
+    </ul>
 
     <h2 id="ai">AI features</h2>
-    <p>Some tools use Claude, an AI from Anthropic, and cloud transcription uses AssemblyAI. Both companies are in the United States. Nothing is sent to them unless a game master adds their own API key and presses the button for that tool. It then goes straight from the game master’s device to that company, using the game master’s own account and under that company’s terms and privacy policy. We never see it.</p>
+    <p>Some tools use Claude, an AI made by Anthropic, a company in the United States. The first time on each device, the app says what will be sent and to whom, and sends nothing unless you say OK. You can take that OK back later.</p>
+    <p><strong>When a game master presses a Claude button.</strong> It works with the game master’s own Anthropic key. What the tool needs goes straight from their device to Anthropic, and doesn’t pass through us. That can be:</p>
     <ul>
-      <li><strong>AssemblyAI</strong> gets the whole recording when the game master chooses “Transcribe in the cloud”. The first time on a device, the app asks whether everyone recorded agreed. Once the transcript is saved, the app deletes AssemblyAI’s copy (unless the game master chooses to keep one there), and keeps trying if that fails.</li>
-      <li><strong>Claude</strong> gets what the chosen tool needs: the pages it’s about, including the game master’s secret notes; character pages, including what players wrote on them; session notes, bookmarks and transcripts (everyone’s words, with who said what) for recaps and highlights; photos or text of notes and character sheets the game master imports; and players’ stars and wishes, but only if the game master ticks “Include players’ feedback” when planning a session. Players’ own notes, questions and downtime plans are never sent.</li>
-      <li><strong>“Open in Claude”</strong> and <strong>“Open in ChatGPT”</strong> send the same text a different way: they open a new chat on claude.ai or chatgpt.com (or the Claude or ChatGPT app) with the text typed in, or copied for the game master to paste when it’s long. This uses the game master’s own Claude or ChatGPT account, its settings and that company’s privacy policy (ChatGPT is made by OpenAI, also in the United States). A short text travels in the web address, so that site receives it as the chat opens (ChatGPT may send it straight away) and it can appear in the browser’s history; a long one goes only when the game master pastes it in. “Copy” only copies.</li>
+      <li>the pages it is about, secret notes included;</li>
+      <li>characters’ pages, with what players wrote on them;</li>
+      <li>session notes, marked moments and transcripts, with who said what;</li>
+      <li>photos or text of notes and character sheets the game master brings in;</li>
+      <li>players’ stars and wishes, only if the game master ticks “Include players’ feedback”.</li>
     </ul>
-    <p>Claude’s answers are only drafts. Nothing in a world, or about a person, changes unless a game master reads it and chooses to keep it, so no decisions about anyone are made automatically. Players: the stars-and-wishes form tells you that your game master may share it with Claude. If you’d rather your words stayed out, tell your game master.</p>
-    <p>Transcribing on the device instead keeps the audio there. The first time, the app downloads the speech model and the software that runs it (about 80 to 250 MB) from Hugging Face and jsDelivr. They see your IP address, but your audio never leaves the device. “Tell voices apart” works the same way: the first time, it downloads a voice model from Hugging Face, then sorts the transcript’s lines by voice on the device. When the game master names a voice, the device keeps a voice print (a list of numbers that describes how that person sounds) under that name, so it can name them in the next transcript. Voice prints stay on that device only: they are never in the world, a backup or the cloud, and we never see them. “Forget them”, under Name speakers, deletes them.</p>
-
-    <h2>How we use it</h2>
-    <p>Only to run the app: signing you in, syncing your worlds between your devices, showing players what the game master has chosen to share with them, sending account emails (like confirming your address or resetting your password), and keeping the service secure. We handle your account and synced worlds because you asked us to provide this service, and keep basic logs because we need them to keep it safe. We don’t send marketing emails, and we don’t use your worlds to train AI.</p>
-
-    <h2>Who can see your content</h2>
-    <p>Your synced worlds are private to you and anyone you invite. Co-GMs you invite can see and edit the whole world, including GM notes and transcripts. Players you invite only see what you reveal to them. Anyone with a share link you create can see what you’ve revealed through that link, until you turn it off.</p>
-
-    <h2>Services we rely on</h2>
+    <p>Players’ own notes, their questions for the game master and their downtime plans are not sent.</p>
+    <p><strong>When a player asks the Archivist.</strong> A game master can let players ask an AI, called the Archivist, about the world. It is off until they switch it on, and they can switch it off again. This one does go through our server:</p>
     <ul>
-      <li><strong>Supabase</strong> stores accounts and synced data. The Warded Atlas’s servers there are in Sydney, Australia, but Supabase is a US company and its staff may access the service to support it.</li>
-      <li><strong>Cloudflare</strong> serves the website at wardedatlas.com and the map pieces that come with the app. <strong>GitHub Pages</strong> serves the old address, braydenm32.github.io, which forwards there. The app’s fonts are part of it, so opening the app doesn’t contact Google.</li>
-      <li><strong>Google</strong>, only if you choose to sign in with it.</li>
-      <li><strong>Resend</strong>, our email provider, sends account emails.</li>
-      <li><strong>Anthropic</strong> and <strong>AssemblyAI</strong>, only as described under <a href="#ai">AI features</a>.</li>
-      <li><strong>Hugging Face</strong> and <strong>jsDelivr</strong>, only the first time someone transcribes or tells voices apart on a device, to supply the speech and voice models and their software. Your IP address reaches them; your audio never does.</li>
-      <li><strong>Discord</strong>, only if a game master adds a Discord webhook and chooses to post something (like a recap) to their own server.</li>
-      <li><strong>Syrinscape</strong>, only if you add your Syrinscape token on the Soundboard. The app sends it to Syrinscape to play your sounds.</li>
-      <li><strong>D&amp;D Beyond</strong> and <strong>Pathbuilder</strong>, only if you import a character from a link. The app asks them for that character.</li>
-      <li><strong>Google Calendar</strong>, only if you press “Add to Google Calendar”. The session’s name, time and details go to Google in that link.</li>
+      <li>Our server sends Anthropic the player’s question, up to six of their earlier questions with the answers, and what it needs from the parts of the world that player can already read. That can include what other players wrote on characters’ pages. It uses the key the game master saved to their account, and never shows the key to anyone.</li>
+      <li>Nothing the game master has kept secret from that player is sent, and neither is the player’s name or email address, unless it is written in the question or on a page.</li>
+      <li>We don’t store the question or the answer. We store one line for each question: which player asked, when, which AI model answered and what it cost. That keeps the spending under the game master’s limit. The app shows the world’s owner the month’s total, and the owner’s account is allowed to read the lines.</li>
+      <li>The conversation stays in the player’s own browser tab until they close it or start again.</li>
     </ul>
-    <p>Your account and synced worlds are stored in Australia. Most of these companies are based in the United States or elsewhere overseas, and may process the data they handle there or in other countries. We choose providers with strong security practices, but overseas laws may give different protections from Australian law.</p>
+    <p>The Archivist is an AI, not a person, and it can be wrong. Please don’t type private things about yourself or anyone else into it.</p>
+    <p><strong>“Open in Claude” and “Open in ChatGPT”.</strong> These open a new chat on claude.ai or chatgpt.com, in your own account there, with the text filled in or copied for you to paste. A short text travels in the web address, so that site gets it as the page opens, and it can stay in your browser’s history. ChatGPT is made by OpenAI, also in the United States. “Copy” only copies.</p>
+    <p>What Anthropic, AssemblyAI and OpenAI do with what they get, and how long they keep it, is in their own privacy policies. We don’t use your worlds to train AI. An AI’s answer is only a draft or a reply: nothing about a person is decided by it.</p>
 
-    <h2>How we keep it safe</h2>
+    <h2 id="services">Other companies the app uses</h2>
+    <p>Any website your device contacts sees your IP address and the time. These are all the ones the app contacts, and when.</p>
+    <p><strong>To run the service</strong></p>
     <ul>
-      <li>Everything sent between the app and our servers is encrypted (HTTPS), and our database and file storage are encrypted at rest by Supabase.</li>
-      <li>Passwords are stored only as secure hashes. We never see them.</li>
-      <li>Database rules check every request, so people can only reach worlds they own or were invited to, and players only ever receive what the game master has revealed to them. Game master notes and secret passages are removed on our server before anything is sent to players.</li>
-      <li>Uploaded files are private, and are only handed out after a check that the person asking is allowed to see them.</li>
-      <li>Only Brayden has administrator access to the database, and we don’t look at your worlds or saved keys unless you ask us to help with a problem.</li>
+      <li><strong>Supabase</strong> stores accounts and synced worlds. Our database there is in Sydney. Supabase is a US company.</li>
+      <li><strong>Cloudflare</strong> delivers the website and the map pieces that come with the app. Its robot check, Turnstile, runs when you make an account, and may run when you sign in or ask for a new password. It looks at technical signs from your browser and your IP address to tell people from robots.</li>
+      <li><strong>Resend</strong> sends our account emails, so it gets your email address.</li>
+      <li><strong>Google</strong>, only if you sign in with Google.</li>
+      <li><strong>GitHub</strong>, if you use the app on a computer: it asks GitHub whether there is a new version. GitHub also runs our old address, braydenm32.github.io, which only forwards you here.</li>
+      <li><strong>The app stores.</strong> If you get the app from Google Play or the App Store, that store knows you have it and follows its own privacy policy. It may show us totals and crash reports that don’t name you.</li>
+    </ul>
+    <p><strong>Only when someone uses the feature</strong></p>
+    <ul>
+      <li><strong>Anthropic</strong>, <strong>AssemblyAI</strong> and <strong>OpenAI</strong>, as <a href="#ai">AI features</a> and <a href="#recordings">Recordings</a> describe.</li>
+      <li><strong>Hugging Face</strong> and <strong>jsDelivr</strong>, for the speech and voice models. They never get your sound.</li>
+      <li><strong>Look it up:</strong> the words you search for go to the place you pick: <strong>Open5e</strong>, <strong>Wikipedia</strong>, <strong>PathfinderWiki</strong>, <strong>StarfinderWiki</strong>, a <strong>Fandom</strong> wiki, or the <strong>Fashion History Timeline</strong> of the Fashion Institute of Technology.</li>
+      <li><strong>Find a real object:</strong> the words you search for go to <strong>The Metropolitan Museum of Art</strong> or the <strong>Smithsonian</strong>, and their pictures load from them.</li>
+      <li><strong>Searches that open in a new tab.</strong> Some links open another site with your search words filled in, such as DuckDuckGo, D&amp;D Beyond, Archives of Nethys, The Medieval Bestiary or Medieval Cookery. Nothing goes there until you press the link.</li>
+      <li><strong>D&amp;D Beyond</strong>, <strong>Pathbuilder</strong> and <strong>DiceCloud</strong>, when you import a character by its link. They learn which character. The character’s portrait may load from there too, or from <strong>The Forge</strong>.</li>
+      <li><strong>Discord</strong>, if a game master adds a webhook link and posts something to their own server.</li>
+      <li><strong>Syrinscape</strong>, if you add your Syrinscape token. The app sends it to Syrinscape to play your sounds.</li>
+      <li><strong>Google Calendar</strong>, if you press “Add to Google Calendar”. The session’s name, time and details go in that link.</li>
+      <li><strong>Reading aloud</strong> uses the voices of your device or browser. Some browsers make some of their voices online, so the text may go to the browser’s maker.</li>
+    </ul>
+    <p><strong>Pictures from other websites.</strong> A page in a world can show a picture straight from another website. Whoever opens that page then contacts that website, which sees their IP address and the time. The game master chooses those pictures, not us.</p>
+
+    <h2 id="where">Where your information is handled</h2>
+    <p>Accounts and synced worlds are stored in Sydney, Australia. Most of the companies above are in the United States or other countries, and may handle what they get there. A request to our server, such as a player’s question to the Archivist, may be handled in a country nearer to you on its way. Laws in other countries may protect you differently from Australian law.</p>
+
+    <h2 id="use">What we use it for</h2>
+    <p>Only to run the Warded Atlas: to sign you in, sync your worlds, show players what the game master has shared, send account emails, answer you, act on reports, and keep the service safe. We don’t send marketing emails.</p>
+
+    <h2 id="long">How long we keep it</h2>
+    <ul>
+      <li><strong>Your account and synced worlds:</strong> until you delete them. Deleting a world’s cloud copy removes it and its files.</li>
+      <li><strong>Sign-in records:</strong> until you sign out on that device or delete your account.</li>
+      <li><strong>Who asked the Archivist, and what it cost:</strong> until the world’s cloud copy is deleted. If you delete your account, your account is taken off those lines.</li>
+      <li><strong>Reports and emails to us:</strong> as long as we need them to deal with the problem and to notice if it happens again. Then we delete them.</li>
+      <li><strong>Blocks:</strong> until the world’s owner unblocks you, the world’s cloud copy is deleted, or you delete your account.</li>
+      <li><strong>Backups:</strong> our database provider may keep backups so that a mistake can be put right. What you delete can stay in one for about a week.</li>
+      <li><strong>Technical logs:</strong> for a limited time set by Cloudflare and Supabase.</li>
     </ul>
 
-    <h2>If something goes wrong</h2>
-    <p>If we learn of a data breach that could seriously harm you, we’ll tell you by email as soon as we can, explain what happened and what to do, and notify the Office of the Australian Information Commissioner (OAIC) where the law requires it.</p>
+    <h2 id="delete">Deleting your account</h2>
+    <p>On the first page of the app, press <strong>your email address</strong>, then <strong>Delete my account</strong>. <a href="data-deletion.html">Delete your data</a> has every step, and what to do if you can’t sign in.</p>
+    <p><strong>It deletes</strong> your account, your saved AI keys, the cloud copies and files of the worlds you own, and what you added to other people’s worlds: your own notes, questions, stars and wishes, downtime plans, answers about dates, requests, suggested edits and your claims on characters.</p>
+    <p><strong>Some things stay</strong> in the game master’s world because they have become part of it: group notes you helped write, what you wrote on a character’s page, a portrait you uploaded, a character made from your request, and anything you added as a co-GM. Your name can also stay in their pages and transcripts, and in copies and backups on their own devices, which we can’t reach. Clear what you can first, or ask the game master.</p>
+    <p>A report you sent stays, without your account on it. A report about you stays while we need it. Worlds saved on your own device stay there until you delete them.</p>
 
-    <h2>How long we keep it</h2>
-    <p>We keep your account and synced worlds until you delete them. Deleting a cloud copy of a world removes it and its files from our database. Sign-in records last until you sign out or delete your account. Backups held by our providers are cleared on their normal schedule.</p>
-    <p>Deleting your account removes your account, your saved AI keys, the worlds you own and their files, and what you added to other people’s worlds: your notes, questions, stars and wishes, downtime plans, poll answers, new-character requests, suggested edits and your claim on characters. Some things stay in the game master’s world because they’ve become part of it: group notes you helped write, a character you asked for that the game master added, what you wrote on a character’s page (its summary, details and your own description), and a portrait picture you uploaded for a character (it stays in the world’s files until the game master deletes the world’s cloud copy). Clear what you can yourself before you delete your account, or ask the game master. Your name may also stay in the game master’s own pages, transcripts and recaps, and in copies or backups they’ve saved on their devices, which we can’t reach; ask them to remove it.</p>
+    <h2 id="rights">Your choices and rights</h2>
+    <p>You can use the app without an account, turn sync off for any world, and save a backup file of a world at any time. You can ask us for a copy of your information, ask us to correct or delete it, or tell us you object to how we use it. Email <a href="mailto:support@wardedatlas.com">support@wardedatlas.com</a> from the address on your account. Within 7 days we’ll reply to say we have your request and to check it is really you. We’ll give you a full answer within 30 days. It costs nothing.</p>
 
-    <h2>Your choices and rights</h2>
-    <p>You can use the app without an account, turn sync off for any world, delete cloud copies, and export your data as a backup file at any time. You can delete your account yourself in the app (☁️ your account → Delete my account). See <a href="data-deletion.html">how to delete your data</a>.</p>
-    <p>To ask for a copy of your information, to correct it, or to complain about how we’ve handled it, email us from the address on your account. Within 7 days we’ll reply to that address to say we have your request and to check it’s really you, and we’ll give you a full answer within 30 days. A copy comes as files you can open, such as the app’s backup file or plain text. If you’re not happy with our answer, you can complain to the Office of the Australian Information Commissioner (<a href="https://www.oaic.gov.au/">oaic.gov.au</a>) or, if you live elsewhere (for example in the EU or the UK), to your local privacy regulator.</p>
-    <p>Brayden, in Australia, is responsible for your information under this policy (the “controller”, in the words of the GDPR).</p>
+    <h2 id="complain">How to complain</h2>
+    <p>If you think we have handled your information badly, write to <a href="mailto:support@wardedatlas.com">support@wardedatlas.com</a> and say what happened. The same times apply: a reply within 7 days, a full answer within 30. If you’re not happy with it, or hear nothing within 30 days, you can complain to the Office of the Australian Information Commissioner at <a href="https://www.oaic.gov.au/privacy/privacy-complaints">oaic.gov.au</a>. We follow the Australian Privacy Principles.</p>
 
-    <h2>Children</h2>
-    <p>The Warded Atlas is for people aged 13 and up. If you’re under 18, check with a parent or guardian before you make an account or join a world. Game masters must get a parent’s OK before recording anyone under 18. We don’t knowingly collect information from children under 13. If you think a child under 13 has made an account, contact us and we’ll delete it.</p>
+    <h2 id="eu">If you live in the EU or the UK</h2>
+    <p>Brayden Moran is the “controller” of your information: the person who decides how it is used. We are allowed to use it for these reasons:</p>
+    <ul>
+      <li><strong>You asked us for the service:</strong> your account, the worlds you sync and what you add to other people’s worlds.</li>
+      <li><strong>You said yes:</strong> what is sent to an AI company. You can change your mind at any time. That doesn’t undo what was already sent.</li>
+      <li><strong>We have a fair reason that doesn’t outweigh your rights:</strong> security logs, the robot check, reports and blocks, which keep people and the service safe.</li>
+    </ul>
+    <p>You can ask to see, correct, delete, limit or move your information, or object to its use, in the way described above. Your information is stored outside the EU and the UK, in Australia. You can complain to the privacy regulator in the country where you live.</p>
 
-    <h2>Changes</h2>
-    <p>If we change this policy we’ll update the date above, and for big changes we’ll let account holders know.</p>
+    <h2 id="children">Children and teenagers</h2>
+    <p>The Warded Atlas is for people aged 13 and over. If you’re under 18, talk to a parent or guardian before you make an account or join a world. In some countries, including parts of Europe, you need their OK until you are older than 13, up to 16. If you live in one of them, get it first.</p>
+    <p>We don’t knowingly collect information from children under 13. If you think a child under 13 has an account, tell us and we’ll delete it.</p>
 
-    <h2>Contact</h2>
-    <p>Questions or requests: <a href="mailto:brayden.m.32@gmail.com">brayden.m.32@gmail.com</a></p>
+    <h2 id="safe">How we keep it safe</h2>
+    <ul>
+      <li>What travels between the app and our server is encrypted, and so are our database and file storage.</li>
+      <li>The database checks every request, so people reach only their own worlds and the ones they were invited to.</li>
+      <li>Uploaded files are private. They are handed out only after a check that the person asking may see them.</li>
+    </ul>
+    <p>No system is perfectly safe. If a leak could seriously harm you, we’ll email you as soon as we can to say what happened and what to do, and tell the Office of the Australian Information Commissioner where the law says so.</p>
+
+    <h2 id="changes">Changes to this page</h2>
+    <p>When we change this page, we change the date at the top. For a big change, such as sending your information somewhere new, we’ll tell people with an account by email or with a note in the app before it starts.</p>
+
+    <h2 id="contact">Contact</h2>
+    <p>Brayden Moran, Australia: <a href="mailto:support@wardedatlas.com">support@wardedatlas.com</a></p>
   </article>
   <nav><a href="./">Open the app</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a><a href="data-deletion.html">Delete your data</a></nav>
 </main>
