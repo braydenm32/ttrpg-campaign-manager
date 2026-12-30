@@ -124,6 +124,21 @@ const BOX = 'input:not([type="hidden"]), select, textarea'
 const HEADING = 'h1, h2, h3, h4, h5, h6, legend, summary, [role=heading]'
 
 /**
+ * A “?” is never left alone at the start of a line, its word on the line above (LOOK-15). The space
+ * a screen writes before its tip (“Backups <Help />”) becomes one that doesn't break, here on the page
+ * itself so that no screen has to remember it; `.help.tied` in src/index.css does the rest (a joiner
+ * before the button, which a browser would otherwise break before whatever the space). React writes
+ * the words again only when they change, and then this runs again with the tip.
+ */
+function tieToWord(help: HTMLElement) {
+  const before = help.previousSibling
+  if (before?.nodeType !== Node.TEXT_NODE) return
+  const text = before.nodeValue ?? ''
+  const tied = text.replace(/[ \t\n]+$/, '\u00a0')
+  if (tied !== text) before.nodeValue = tied
+}
+
+/**
  * What a screen reader gets for a “?” (A11Y-10): its button is read with what it is about (“What’s
  * this? Status”: a description, so that it never answers to the name of the box or button beside it), the heading it stands in is read without it, and a label it stands in belongs to the
  * label's own box, by name and by a click on its words, not to the “?” (the first button in a label
@@ -295,8 +310,10 @@ export function Help({ topic, text, keep, words }: { topic?: HelpTopic; text?: s
   // The names round it follow what the screen says, so they are read again whenever it draws.
   const unname = useRef<() => void>(undefined)
   useEffect(() => {
-    if (ref.current?.hidden === false) unname.current = nameAround(ref.current)
-    else {
+    if (ref.current?.hidden === false) {
+      unname.current = nameAround(ref.current)
+      if (!words) tieToWord(ref.current)
+    } else {
       unname.current?.()
       unname.current = undefined
     }
@@ -313,7 +330,8 @@ export function Help({ topic, text, keep, words }: { topic?: HelpTopic; text?: s
   return (
     <span
       ref={ref}
-      className="help"
+      // (tied: a plain “?” keeps to the word before it, see tieToWord)
+      className={words ? 'help' : 'help tied'}
       data-topic={topic}
       data-tip={id}
       // (pinned open: a full-screen layer leaves Escape to it, LiveMapLayer in src/showing.tsx)
