@@ -2625,6 +2625,8 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .entity-head { margin-bottom: .6em; }
 /* A look's own line under a page's title (and under a list's heading), and at two corners of its text (docs/notes/looks.md): all off until a look turns them on. */
 .entity-head::after, .page > .page-header:first-child::after { content: var(--ornament-title-on); display: block; flex: 0 0 100%; height: var(--ornament-title-h); margin-top: -.5em; background: var(--ornament-title); }
+/* (on a phone a heading's buttons stand between the two: room enough that the line isn't taken for the button's own) */
+@media (max-width: 800px) { .page > .page-header:first-child:has(> :nth-child(2))::after { margin-top: 0; } }
 .entity-main { background: var(--ornament-corner-1), var(--ornament-corner-2), var(--page-ground); }
 .page-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; padding: .55em 0; margin-bottom: 1.2em; border-top: 1px solid var(--strip-line); border-bottom: 1px solid var(--border); }
 .page-facts { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .7em; min-width: 0; }
