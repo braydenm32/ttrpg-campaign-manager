@@ -112,6 +112,13 @@ function usePlannerAnswers(world: World) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
   }, [load])
+  // Back at the front: ask again, as the Inbox does, so an answer a player gave meanwhile is here without “Refresh answers” (LIVE-5).
+  useEffect(() => {
+    if (!synced) return
+    const onVisible = () => !document.hidden && void load()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [synced, load])
   const shared = world.shared
   const players = shared ? (shared.members ?? []).filter((m) => m.role === 'player') : members
   const all: Answers = shared ? (shared.availability ?? []) : answers
