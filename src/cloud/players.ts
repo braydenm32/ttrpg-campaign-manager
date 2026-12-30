@@ -3,6 +3,7 @@ import { tellPlayers } from './sync'
 import { appLink, supabase } from './client'
 import { downloadFiles, storePlayerCopy, tellOtherPlayers, type MyChange, type SharedPayload } from './share'
 import { copyTail } from '../paths'
+import { softFor } from '../softWords'
 
 /**
  * Players joining a world. The GM makes an invite link; a player opens it, signs in, and gets a
@@ -124,8 +125,10 @@ async function fetchPlayers(worldId: string): Promise<{ members: Member[]; claim
   ])
   if (m.error) throw m.error
   if (c.error) throw c.error
+  // A coarse word in someone's name is dots on every screen that shows it, unless the GM switched that off.
+  const soft = await softFor(await db.worlds.get(worldId))
   return {
-    members: m.data.map((r) => ({ userId: r.user_id, name: r.display_name || UNNAMED, role: r.role, joinedAt: r.created_at })),
+    members: m.data.map((r) => ({ userId: r.user_id, name: soft(r.display_name) || UNNAMED, role: r.role, joinedAt: r.created_at })),
     claims: c.data.map((r) => ({ entityId: r.entity_id, userId: r.user_id, notes: r.player_notes, approved: r.approved !== false, createdAt: r.claimed_at ?? '' })),
   }
 }
@@ -201,6 +204,48 @@ export async function removePlayer(worldId: string, userId: string) {
   if (error) throw error
 }
 
+// ---- Remove and block (owner only; 20261230100000_block_players.sql) ----
+
+/** Someone whose account may not join a world: the name they went by there. */
+export interface Blocked {
+  userId: string
+  name: string
+  since: string
+}
+
+/** The server hasn't the thing asked for: no such function (PGRST202), or no such table (PGRST205; 42P01 from an older server). */
+const notThere = (error: { code?: string } | null) => !!error && ['PGRST202', 'PGRST205', '42P01'].includes(error.code ?? '')
+
+/** Who is blocked from a world, or undefined while the server has no such list yet: then a removal makes a new invite link instead. */
+export async function listBlocked(worldId: string): Promise<Blocked[] | undefined> {
+  const { data, error } = await supabase.from('world_blocks').select('user_id, display_name, created_at').eq('world_id', worldId).order('created_at')
+  if (notThere(error)) return undefined
+  if (error) throw error
+  const soft = await softFor(await db.worlds.get(worldId))
+  return data.map((r) => ({ userId: r.user_id, name: soft(r.display_name) || UNNAMED, since: r.created_at }))
+}
+
+/**
+ * Takes someone out of the world and keeps their account from joining again. On a server that can't
+ * block yet it does the next best thing: a new invite link, so the one they have stops working, then
+ * the removal ('new-link'; 'removed' when invites were off, so there was no link to replace). The link
+ * comes first: if that fails nobody has been removed and it can simply be pressed again.
+ */
+export async function blockPlayer(worldId: string, userId: string): Promise<'blocked' | 'new-link' | 'removed'> {
+  const { error } = await supabase.rpc('block_player', { wid: worldId, uid: userId })
+  if (!error) return 'blocked'
+  if (!notThere(error)) throw error
+  const had = await getInviteToken(worldId)
+  if (had) await createInviteLink(worldId)
+  await removePlayer(worldId, userId)
+  return had ? 'new-link' : 'removed'
+}
+
+export async function unblockPlayer(worldId: string, userId: string) {
+  const { error } = await supabase.from('world_blocks').delete().eq('world_id', worldId).eq('user_id', userId)
+  if (error) throw error
+}
+
 // ---- Player side ----
 
 /** A player changes the name others in the world see them by. `me` is their user id (the world's shared.me); the server checks it's really them. */
@@ -269,11 +314,14 @@ export async function loadMemberWorld(cloudId: string, mine?: MyChange): Promise
   const { data: session } = await supabase.auth.getSession()
   const access = session.session?.access_token
   const p = data as SharedPayload & Pick<SharedInfo, 'me' | 'members' | 'claims' | 'notes' | 'availability' | 'questions'>
+  // Everyone's name but your own, which you see as you typed it.
+  const soft = await softFor(p.world)
+  const members = p.members?.map((m) => (m.userId === p.me || !m.name ? m : { ...m, name: soft(m.name) }))
   return storePlayerCopy(
     p,
     memberWorldId(cloudId),
     copyTail({ memberOf: cloudId }),
-    { memberOf: cloudId, me: p.me, members: p.members, claims: p.claims, notes: p.notes, availability: p.availability, questions: p.questions },
+    { memberOf: cloudId, me: p.me, members, claims: p.claims, notes: p.notes, availability: p.availability, questions: p.questions },
     (ids) => downloadFiles({ world: cloudId }, ids, access),
     mine,
   )
