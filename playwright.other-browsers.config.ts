@@ -11,6 +11,8 @@ import type { Device } from './tests/lib/server'
  */
 export default defineConfig<{ device: Device }>({
   ...base,
+  // Stops, and says what failed so far, before GitHub's own limit for the job (25 minutes) cuts it off without a word.
+  globalTimeout: 18 * 60_000,
   // PW_CHROMIUM names a Chromium, so it means nothing here.
   use: { ...base.use, launchOptions: {} },
   projects: (['webkit', 'firefox'] as const).map((browserName) => ({

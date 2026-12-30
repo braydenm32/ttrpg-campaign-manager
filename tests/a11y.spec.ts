@@ -77,8 +77,9 @@ test('every upload and import button is reached with Tab, and none is switched o
   await page.keyboard.press('Enter')
   await expect(file).toHaveAttribute('data-pressed', 'yes')
   await open(page, `/w/${world.slug}/maps`)
+  // (The gold button is last in a header since the house style, so the upload is the stop before it.)
   await page.getByRole('button', { name: /Draw a new map/ }).focus()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
   await expect(page.locator('label.button', { hasText: 'Upload map image' }).locator('input')).toBeFocused()
 
   // In the code: a file box inside a label is never `hidden` (a real button that opens one may keep it so).

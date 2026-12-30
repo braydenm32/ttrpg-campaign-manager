@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { expect, mapTool, open, test } from './fixtures'
+import { closeNote, expect, mapTool, open, test } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, type Row } from './lib/records'
@@ -139,10 +139,6 @@ const settled = async (p: Page) => {
   return picture(p)
 }
 const near = (a: { x: number; y: number; width: number }, b: { x: number; y: number; width: number }, by = 3) => Math.abs(a.x - b.x) <= by && Math.abs(a.y - b.y) <= by && Math.abs(a.width - b.width) <= by
-const shutNote = async (p: Page) => {
-  const x = p.locator('.undo-toast .undo-close')
-  if (await x.isVisible()) await x.click()
-}
 const onMap = async (p: Page, [x, y]: XY) => {
   const b = await picture(p)
   return { x: b.x + (x / W) * b.width, y: b.y + (y / H) * b.height }
@@ -341,7 +337,7 @@ test('8.1a on the map: the Tokens panel says who has no number, and that players
   await inWorld(browser, 'Test loose', { session: { combat: { round: 1, activeId: 'c-gob', combatants } }, pins: [{ id: 'ma-t-gob', label: 'Goblin', position: pt([315, 315]), token: { side: 'foe', fighter: 'c-gob' } }] }, async ({ page, wid }) => {
     await (await mapTool(page, 'Show this map (live)')).click()
     await expect.poll(async () => !!((await getRecord(page, 'worlds', wid)) as unknown as WorldRow).showing).toBe(true)
-    await shutNote(page)
+    await closeNote(page)
     await (await mapTool(page, 'Tokens')).click()
     const line = page.locator('.tokens-panel .no-number-line')
     await expect(line).toContainText('No number yet: Wren.')
@@ -569,7 +565,7 @@ test('6.3a: a live map on a phone has one slim line and no gap over the playing 
     await page.locator('.map-all-tools').getByRole('button', { name: /Show this map/ }).click()
     const line = page.locator('.showing-banner.slim')
     await expect(line).toHaveText(/Live\s*Stop/)
-    await shutNote(page)
+    await closeNote(page)
     if (await page.locator('.map-all-tools').isVisible()) await page.locator('.map-all-tools .map-sheet-x').click()
     await expect(names).toHaveCount(0)
     expect((await line.boundingBox())!.height).toBeLessThan(50)

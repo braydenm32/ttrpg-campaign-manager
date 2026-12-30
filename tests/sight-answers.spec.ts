@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { expect, open, test, mapTool } from './fixtures'
+import { closeNote, expect, open, test, mapTool } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { drawn } from './lib/frames'
 import { fakeRealtime } from './lib/realtime'
@@ -688,7 +688,7 @@ async function onGmScreen(p: Page, [x, y]: XY) {
 /** The GM drags a token on their map from one picture point to another. */
 async function gmDrag(p: Page, from: XY, to: XY) {
   // (a note, such as the one that the map is on players' screens, can sit over the foot of the map)
-  if (await p.locator('.undo-toast').isVisible()) await p.locator('.undo-toast .undo-close').click()
+  await closeNote(p)
   const a = await onGmScreen(p, from)
   const b = await onGmScreen(p, to)
   await p.mouse.move(a.x, a.y)

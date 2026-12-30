@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { expect, open, test, mapTool } from './fixtures'
+import { closeNote, expect, open, test, mapTool } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
@@ -1108,7 +1108,7 @@ test('in the app: a foe put where no character sees it never reaches players the
     // The GM drags Enemy 1 behind the short wall: out of sight in the same write.
     await (await mapTool(host, 'Tokens')).click()
     // (the note that the map is on players' screens can sit over the foe at the foot of the map)
-    if (await host.locator('.undo-toast').isVisible()) await host.locator('.undo-toast .undo-close').click()
+    await closeNote(host)
     await settled()
     let from = gm.sent.length
     const wrote = (await pinWrites(host)).length
