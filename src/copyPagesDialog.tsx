@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useWords } from './building'
+import { isBuilding } from './building'
 import { Modal } from './components'
 import { copyPagesTo } from './copyPages'
 import { db, type Entity } from './db'
@@ -18,9 +19,11 @@ import './pageTable.css'
  * copyPages.ts says what comes along). The copies start GM only; the note afterwards has an Undo.
  */
 export function CopyPagesDialog({ pages, worldId, onClose, onDone }: { pages: Entity[]; worldId: string; onClose: () => void; onDone?: () => void }) {
-  const words = useWords()
   const worlds = useLiveQuery(async () => (await db.worlds.toArray()).filter((w) => !w.shared && w.id !== worldId).sort((a, b) => a.name.localeCompare(b.name)), [worldId])
   const [to, setTo] = useState('')
+  // The copies wear the words of the world they land in: Private in a worldbuilding world, GM only in one with a game.
+  const theirCampaigns = useLiveQuery(() => (to ? db.campaigns.where({ worldId: to }).count() : 0), [to])
+  const startsAs = isBuilding(worlds?.find((w) => w.id === to), theirCampaigns) ? 'Private' : 'GM only'
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ world: string; id: string; copied: number; skipped: string[] }>()
   const [error, setError] = useState('')
@@ -47,7 +50,7 @@ export function CopyPagesDialog({ pages, worldId, onClose, onDone }: { pages: En
         {done ? (
           <>
             <p role="status">
-              {done.copied === 0 ? 'Nothing was copied.' : `${done.copied} ${done.copied === 1 ? 'page is' : 'pages are'} now in ${done.world}, ${words.building ? 'Private' : 'GM only'} until you say otherwise there.`}
+              {done.copied === 0 ? 'Nothing was copied.' : `${done.copied} ${done.copied === 1 ? 'page is' : 'pages are'} now in ${done.world}, ${startsAs} until you say otherwise there.`}
             </p>
             {done.skipped.length > 0 && (
               <p className="small muted">
@@ -67,7 +70,7 @@ export function CopyPagesDialog({ pages, worldId, onClose, onDone }: { pages: En
           </>
         ) : worlds && worlds.length === 0 ? (
           <>
-            <p>You have no other world on this device to copy into. Make one from the front page, then come back.</p>
+            <p>You have no other world on this device to copy into. Make one from Your worlds, then come back.</p>
             <div className="row end wrap review-step-buttons">
               <button type="button" onClick={onClose}>
                 Close
@@ -90,7 +93,7 @@ export function CopyPagesDialog({ pages, worldId, onClose, onDone }: { pages: En
               </select>
             </label>
             <p className="small muted">
-              Everything written on {n === 1 ? 'the page' : 'each page'} comes along, with its picture, and so does whatever ties the copied pages to each other. The copies start {words.building ? 'Private' : 'GM only'}. This world doesn’t change.
+              Everything written on {n === 1 ? 'the page' : 'each page'} comes along, with its picture, and so does whatever ties the copied pages to each other. The copies start {startsAs}. This world doesn’t change.
             </p>
             {error && (
               <p className="error small" role="alert">
@@ -120,7 +123,7 @@ export function CopyToWorldButton({ entity, className = 'ghost' }: { entity: Ent
       <button type="button" className={className} onClick={() => setOpen(true)}>
         <Ico as={Copy} /> Copy to another world…
       </button>
-      {open && <CopyPagesDialog pages={[entity]} worldId={entity.worldId} onClose={() => setOpen(false)} />}
+      {open && createPortal(<CopyPagesDialog pages={[entity]} worldId={entity.worldId} onClose={() => setOpen(false)} />, document.body)}
     </>
   )
 }

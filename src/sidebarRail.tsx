@@ -76,6 +76,19 @@ export function RailToggle({ open, onToggle }: { open: boolean; onToggle: () => 
   )
 }
 
+/**
+ * A star or bookmark taken off its line with the keyboard: the focus goes to the line after it (or
+ * before it, or the part's own fold button), so the keyboard keeps its place (FRAME-29). A click with
+ * the mouse moves nothing. Called before the line goes.
+ */
+export function keepPlaceInList(e: { detail: number; currentTarget: HTMLElement }) {
+  if (e.detail) return
+  const line = e.currentTarget.closest('.sidebar-line')
+  const near = [line?.nextElementSibling, line?.previousElementSibling].find((x) => x?.matches('.sidebar-line'))
+  const to = near?.querySelector<HTMLElement>('.sidebar-line-off') ?? line?.closest('.sidebar-kept')?.querySelector<HTMLElement>('.sidebar-kept-fold')
+  to?.focus()
+}
+
 const KEPT_KEY = 'sidebar.keptFolded'
 const keptStore = (() => {
   const read = () => {

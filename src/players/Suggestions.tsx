@@ -167,7 +167,7 @@ function SuggestForm({ world, entity, onClose }: { world: World; entity?: Entity
             )}
           </>
         )}
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
         <div className="row">
           <button className="primary" disabled={busy || !changed || (!entity && !page.name.trim())}>
             {busy ? 'Sending…' : 'Send to my GM'}

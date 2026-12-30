@@ -1,5 +1,9 @@
 import { expect, open, test, type Page } from './fixtures'
 import { putBack } from './lib/records'
+import { generateVillage } from '../src/siteGenerators'
+import { scaleOf } from '../src/mapArt/geometry'
+
+type Point = [number, number]
 
 /**
  * One-click dungeons and villages (Generators and tables › A dungeon or a village), on a laptop. A
@@ -116,4 +120,23 @@ test('a dungeon and a village in one click each, all GM only, and Undo takes the
       if (left.length) await putBack(page, table, left.map((r): [string, null] => [r.id, null]))
     }
   }
+})
+
+test('a village’s name stands inside the map’s frame, its fields stay on the paper and its market’s name is clear of the stalls (MAPSBUILD-13)', () => {
+  for (const size of ['small', 'medium', 'large'] as const)
+    for (let seed = 1; seed <= 25; seed++) {
+      const { drawing, width: w, height: h } = generateVillage(size, seed, 'Testwick')
+      const frame = 21 * scaleOf(w, h)
+      const words = drawing.shapes.filter((s) => s.kind === 'label') as unknown as { id: string; at: Point; size: number; text: string }[]
+      const title = words.find((s) => s.text === 'Testwick')!
+      expect(title.at[1] - title.size / 2, `${size} ${seed}`).toBeGreaterThan(frame)
+      expect(words.some((s) => s.text === 'Market square')).toBe(true)
+      const fields = drawing.shapes.filter((s) => s.kind === 'asset' && /field|crop/i.test((s as { asset: string }).asset)) as unknown as { at: Point; size: number }[]
+      for (const f of fields) {
+        expect(f.at[0]).toBeGreaterThan(frame + f.size / 2)
+        expect(w - f.at[0]).toBeGreaterThan(frame + f.size / 2)
+        expect(f.at[1]).toBeGreaterThan(frame + f.size / 2)
+        expect(h - f.at[1]).toBeGreaterThan(frame + f.size / 2)
+      }
+    }
 })

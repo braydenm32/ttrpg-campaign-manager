@@ -1,6 +1,7 @@
 import logo from './assets/logo.svg'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowsOutSimple, Check, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowLeft, ArrowsOutSimple, Check, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
 import { db, newId, type ScreenLayout, type ScreenPiece, type Spot, type TableScreen, type World } from './db'
 import { useAssetUrl, useVisibleEntities } from './hooks'
 import { ForcePlayerView } from './viewMode'
@@ -16,8 +17,10 @@ import { SpeakerCard } from './speaking'
 import { partyOf } from './sessions'
 import { HP_KEY } from './players/sheetGlance'
 import { Help } from './help'
+import { useBuilding } from './building'
 import { Ico } from './icons'
 import { toast } from './undo'
+import { worldPath } from './paths'
 import './tvScreen.css'
 
 /**
@@ -110,6 +113,41 @@ async function editLayouts(worldId: string, fn: (l: ScreenLayout[]) => ScreenLay
 }
 
 // ——— The screen itself ———
+
+/**
+ * The way back from the table screen in the desktop and phone apps, where it opens in the app's own
+ * window (a web view has no tabs or back button: src/appShell.ts). It shows for a few seconds when the
+ * screen opens, is touched or the mouse moves, so it never sits over what the table is looking at;
+ * Escape does the same. In a browser the screen has a tab of its own and needs none of this.
+ */
+export function LeaveTableScreen({ worldId }: { worldId: string }) {
+  const navigate = useNavigate()
+  const [shown, setShown] = useState(true)
+  useEffect(() => {
+    let hide: ReturnType<typeof setTimeout>
+    const show = () => {
+      setShown(true)
+      clearTimeout(hide)
+      hide = setTimeout(() => setShown(false), 4000)
+    }
+    const key = (e: globalThis.KeyboardEvent) => (e.key === 'Escape' ? navigate(worldPath(worldId)) : show())
+    show()
+    window.addEventListener('pointermove', show)
+    window.addEventListener('pointerdown', show)
+    window.addEventListener('keydown', key)
+    return () => {
+      clearTimeout(hide)
+      window.removeEventListener('pointermove', show)
+      window.removeEventListener('pointerdown', show)
+      window.removeEventListener('keydown', key)
+    }
+  }, [navigate, worldId])
+  return (
+    <button type="button" className={`leave-table-screen ${shown ? '' : 'away'}`} onClick={() => navigate(worldPath(worldId))}>
+      <Ico as={ArrowLeft} /> Leave the table screen
+    </button>
+  )
+}
 
 /** The table screen: a full window of only what players may see. `copy`: the GM's small live copy at the Lectern. */
 export function PlayersScreen({ world, copy }: { world: World; copy?: boolean }) {
@@ -208,7 +246,8 @@ export function PlayersScreen({ world, copy }: { world: World; copy?: boolean })
   const clockOnly = clock && (world.gameTime!.place === 'full' || !shown)
   const top = on('title') || on('weather') || !!info.journey
   // Turn order and the timers players may see sit beside what's shown, or in the middle when nothing else is up.
-  const nothingElse = !shown && !clock && !top && !on('party')
+  // (someone speaking counts: in the middle the list lay over their name, MAPSPLAY-6)
+  const nothingElse = !shown && !clock && !top && !on('party') && !info.speaker
   return (
     <div className={`players-screen world-bare ${items.length ? 'with-spread' : ''}`}>
       <SceneBackdrop world={world} />
@@ -239,6 +278,7 @@ const sessionLine = (s: ScreenInfo['session']) => (!s ? '' : /^session \d+$/i.te
 /** `waiting`: nothing is up (not the curtain), so it says what will appear. */
 function TitleCard({ world, info, small, waiting }: { world: World; info: ScreenInfo; small?: boolean; waiting?: boolean }) {
   const cover = useAssetUrl(world.coverId)
+  const building = useBuilding(world)
   return (
     <div className={`players-screen-idle title-card ${small ? 'small' : ''}`} role="status">
       {cover ? <img className="title-cover" src={cover} alt="" /> : <img src={logo} alt="" />}
@@ -246,7 +286,7 @@ function TitleCard({ world, info, small, waiting }: { world: World; info: Screen
       {info.campaign && <p className="title-campaign">{info.campaign}</p>}
       {info.session && <p className="title-session">{sessionLine(info.session)}</p>}
       {info.scene && <p className="muted">{info.scene.name}</p>}
-      {waiting && <p className="muted">Nothing on screen yet. What your GM shows the table appears here.</p>}
+      {waiting && !info.speaker && <p className="muted">Nothing on screen yet. {building ? 'What you show appears here.' : 'What your GM shows the table appears here.'}</p>}
     </div>
   )
 }
@@ -414,7 +454,7 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
         )}
         {!arranging && (
           <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-            <Ico as={Monitor} /> {open ? 'Hide the copy' : 'Peek at the table screen'}
+            <Ico as={Monitor} /> {open ? 'Close the peek' : 'Peek at the table screen'}
           </button>
         )}
         {arranging ? (

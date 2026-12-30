@@ -403,6 +403,8 @@ test('deleting the cloud copy asks in the app’s dialog, says who loses what, a
     const worldDialog = page.getByRole('dialog', { name: 'Delete the world “The Lantern Road”?' })
     await expect(worldDialog).toContainText('Deleted from the cloud')
     await expect(worldDialog).toContainText('Everyone who joined (2 players)')
+    // Enter in the name box never downloads the backup beside it (FIRSTRUN-20).
+    await expect(worldDialog.getByRole('button', { name: /Download a backup/ })).toHaveAttribute('type', 'button')
     await page.keyboard.press('Escape')
     await expect(worldDialog).toHaveCount(0)
 

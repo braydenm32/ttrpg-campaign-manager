@@ -109,8 +109,8 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   const say = (w: string) => onProgress?.(w)
   say('Reading the world…')
   const world = await db.worlds.get(worldId)
-  if (!world) throw new Error('World not found')
-  if (world.shared) throw new Error('Only the world’s owner can save it as a file')
+  if (!world) throw new Error('This world isn’t on this device any more.')
+  if (world.shared) throw new Error('Only the world’s owner can save it as a file.')
   // A fogged map goes out as its fogged picture: make sure each one is there and up to date first.
   if (!whole) for (const m of await db.maps.where({ worldId }).toArray()) if (m.visibility === 'players' && m.fog?.on) await renderPlayerFog(m.id).catch(() => {})
   const everyPage = await db.entities.where({ worldId }).toArray()
@@ -135,7 +135,7 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   const madeAt = new Date()
   // The pages are drawn in one go, with no second look: the code that draws coats of arms has to be here first.
   if (rows.entities.some((e) => e.arms)) await loadArms()
-  const wiki = buildWiki({ rows, whole, words, canEmbed, madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
+  const wiki = await buildWiki({ rows, whole, words, canEmbed, madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
 
   // Each picture, at each size it is shown, once.
   const urls = new Map<string, string>()
@@ -174,7 +174,7 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   // picture anywhere in it means something went wrong above, and nothing is handed over.
   if (!whole) {
     const found = text.flatMap((t) => t.match(UUID) ?? []).find((id) => secret.has(id.toLowerCase()) || secret.has(id))
-    if (found) throw new Error('something private was about to go into the file, so it wasn’t made. Please report this')
+    if (found) throw new Error('The file wasn’t made, because something private was about to go into it. Please email us (the address is at the foot of the Terms of service).')
   }
 
   const safe = world.name.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^[._]+|_+$/g, '') || 'world'

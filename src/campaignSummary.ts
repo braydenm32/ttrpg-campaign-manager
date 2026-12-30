@@ -28,6 +28,9 @@ export const SUMMARY_PARTS: { id: SummaryPart; label: string }[] = [
   { id: 'best', label: 'The best bits' },
 ]
 
+/** A part's name in the GM's version or the players' (they read “Still open”, and their own story so far). */
+export const partLabel = (p: { id: SummaryPart; label: string }, gm: boolean) => (gm ? p.label : p.id === 'written' ? 'The story so far' : p.id === 'loose' ? 'Still open' : p.label)
+
 const PARTS_KEY = 'summary.parts.off'
 
 function readOff(): SummaryPart[] {
@@ -123,13 +126,20 @@ export function shortLine(text: string, max = 220) {
 
 const IN_SHORT = /^\s*[-*]\s*In short:\s*(.+)$/m
 
+/** The GM's own text with its GM-only and for-one-player passages in plain words, for a line with no boxes to draw them in (CAMPAIGN-8). */
+const secretsInWords = (text: string) =>
+  text.replace(/^[ \t]*:::[ \t]*(gm\b|for\b[^\n]*)[^\n]*\n([\s\S]*?)(?:^[ \t]*:::[ \t]*$|$(?![\s\S]))/gim, (_all, who: string, inside: string) => {
+    const words = inside.replace(/\s+/g, ' ').trim()
+    return words ? `(${/^gm/i.test(who) ? 'GM only' : who.trim().replace(/^for/i, 'For')}: ${words})\n` : ''
+  })
+
 /** The one line for a session: the GM reads their own "In short" first, players the recap. */
 export function sessionLine(s: Session, gm: boolean) {
   if (gm) {
     const short = notesFromPlay(s).match(IN_SHORT)?.[1]
     if (short?.trim()) return shortLine(short)
   }
-  const recap = gm ? s.recap : stripForTable(s.recap)
+  const recap = gm ? secretsInWords(s.recap) : stripForTable(s.recap)
   if (recap.trim()) return shortLine(recap)
   if (gm) {
     const first = notesFromPlay(s)
@@ -187,7 +197,9 @@ export function summaryFacts({ campaign, sessions, entities, calendar, gm }: { c
     if (inHand && (clues.length || scenes.length)) waiting = { session: inHand.number, clues, scenes }
   }
 
-  const lights = played.flatMap((s) => (s.highlights ?? []).map((h) => ({ ...h, session: s.number })))
+  // (for players without GM-only passages, and with a link's own words instead of the page behind it, awards too)
+  const forThem = (t: string) => plainLinks(stripForTable(t)).trim()
+  const lights = played.flatMap((s) => (s.highlights ?? []).map((h) => ({ ...h, ...(gm ? {} : { text: forThem(h.text), who: h.who && forThem(h.who) }), session: s.number })))
   const awards = new Map<string, { text: string; session: number }[]>()
   for (const h of lights)
     if (h.kind === 'award' && h.text.trim()) {
@@ -264,10 +276,10 @@ export const writtenOf = (world: Pick<World, 'gmScreen'> | undefined, campaignId
  * The summary as plain text with Markdown headings, for Copy: only the ticked parts, in the page's
  * order. `written` is the written part this version shows (the GM's summary, or the story so far).
  */
-export function summaryText({ name, facts, has, written, calendar }: { name: string; facts: SummaryFacts; has: (p: SummaryPart) => boolean; written?: string; calendar?: WorldCalendar }) {
+export function summaryText({ name, facts, has, written, calendar, gm }: { name: string; facts: SummaryFacts; has: (p: SummaryPart) => boolean; written?: string; calendar?: WorldCalendar; gm: boolean }) {
   const out: string[] = [`# ${name}`]
   const g = facts.glance
-  if (has('written') && written?.trim()) out.push('## The summary', plainLinks(written).trim())
+  if (has('written') && written?.trim()) out.push(gm ? '## The summary' : '## The story so far', plainLinks(written).trim())
   if (has('glance')) {
     const { real, world } = spanWords(g, calendar)
     const lines = [
@@ -275,7 +287,7 @@ export function summaryText({ name, facts, has, written, calendar }: { name: str
       world && `- In the world: ${world}`,
       g.party.length && `- The party: ${inWords(g.party.map((p) => (p.status && p.status !== 'alive' ? `${p.name} (${STATUS_WORD[p.status]})` : p.name)))}`,
       `- ${g.people} ${g.people === 1 ? 'person' : 'people'} met, ${g.places} ${g.places === 1 ? 'place' : 'places'} visited`,
-      `- Quests: ${g.questsDone} done, ${g.questsOpen} still open${g.questsFailed ? `, ${g.questsFailed} failed` : ''}`,
+      `- ${gm ? 'Quests' : 'Leads'}: ${g.questsDone} done, ${g.questsOpen} still open${g.questsFailed ? `, ${g.questsFailed} failed` : ''}`,
     ].filter(Boolean)
     out.push('## At a glance', lines.join('\n'))
   }
@@ -292,12 +304,12 @@ export function summaryText({ name, facts, has, written, calendar }: { name: str
   if (has('loose')) {
     const l = facts.loose
     const lines = [
-      ...l.quests.map((q) => `- Quest: ${q.name}${q.active ? ' (in play)' : ''}${q.progress ? `, ${q.progress}` : ''}`),
+      ...l.quests.map((q) => `- ${gm ? 'Quest' : 'Lead'}: ${q.name}${q.active ? ' (in play)' : ''}${q.progress ? `, ${q.progress}` : ''}`),
       ...l.clocks.map((c) => `- Clock: ${c.name} (${c.owner}), ${c.filled} of ${c.segments}`),
       ...(l.waiting?.clues ?? []).map((t) => `- Clue not found yet: ${t}`),
       ...(l.waiting?.scenes ?? []).map((t) => `- Scene not played yet: ${t}`),
     ]
-    if (lines.length) out.push('## Loose ends', lines.join('\n'))
+    if (lines.length) out.push(gm ? '## Loose ends' : '## Still open', lines.join('\n'))
   }
   if (has('cast') && (facts.cast.most.length || facts.cast.fates.length)) {
     const lines = [...facts.cast.most.map((c) => `- ${c.name}: ${c.sessions} ${c.sessions === 1 ? 'session' : 'sessions'}`), ...facts.cast.fates.map((f) => `- ${f.name} ${STATUS_WORD[f.status]}`)]

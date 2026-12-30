@@ -7,7 +7,7 @@ import { history, redo, redoDepth, undo, undoDepth } from 'prosemirror-history'
 import type { Node as PMNode } from 'prosemirror-model'
 import { type Command, EditorState, NodeSelection, Plugin, TextSelection } from 'prosemirror-state'
 import { EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view'
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { db } from '../db'
 import { Help } from '../help'
@@ -82,6 +82,27 @@ export interface FormattedEditorProps {
 
 /** Puts Markdown into the text from outside the editor. */
 export type Inserter = (markdown: string, inline?: boolean) => boolean
+
+/**
+ * How much of the window's top and bottom the bars over the text take right now: the formatting
+ * buttons (with the jump row above them) and the page editor's Save bar, when they stick. Read each
+ * time the caret moves, since on a phone the Save bar steps aside while you type.
+ */
+const clearOfBars = (host: RefObject<HTMLElement | null>) => {
+  const stuck = (el: Element | null | undefined) => (el && getComputedStyle(el).position === 'sticky' ? el.getBoundingClientRect() : undefined)
+  return {
+    left: 0,
+    right: 0,
+    get top() {
+      const r = stuck(host.current?.closest('.pm-editor')?.querySelector('.pm-top'))
+      return r && r.top < window.innerHeight / 2 ? Math.max(5, r.bottom + 5) : 5
+    },
+    get bottom() {
+      const r = stuck(host.current?.closest('form')?.querySelector('.editor-bar'))
+      return r ? Math.max(5, window.innerHeight - r.top + 5) : 5
+    },
+  }
+}
 
 /** What the blocks inside the text need from the screen around them. */
 interface Around {
@@ -168,7 +189,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       wordsGuard(() => {
         if (Date.now() - refusedAt < 4000) return
         refusedAt = Date.now()
-        toast('That would have moved words into or out of a GM-only block, so nothing was changed. Cut and paste them, or use the block’s own button.')
+        toast('That would have moved words into or out of a GM-only passage, so nothing was changed. Cut and paste them, or use the passage’s own button.')
       }),
       // The last word on secrets: a change whose text wouldn't keep every line in the block it's shown
       // in (see serializeMarkdown) isn't made at all, so the editor never holds text it can't save.
@@ -177,7 +198,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
           if (!tr.docChanged || writeOut(tr.doc).safe) return true
           if (Date.now() - refusedAt >= 4000) {
             refusedAt = Date.now()
-            toast('That change would have moved the edge of a GM-only block, so it wasn’t made. Nothing you wrote was lost. To make it anyway, switch to Markdown.')
+            toast('That change would have moved the edge of a GM-only passage, so it wasn’t made. Nothing you wrote was lost. To make it anyway, switch to Markdown.')
           }
           return false
         },
@@ -188,6 +209,9 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
     ]
     const v = new EditorView(host.current!, {
       state: EditorState.create({ doc: read(current.current), plugins }),
+      // Keep the line being typed clear of what sticks over the text: the buttons above it, the Save bar below (PAGES-6).
+      scrollThreshold: clearOfBars(host),
+      scrollMargin: clearOfBars(host),
       attributes: { class: 'pm-text markdown', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label },
       nodeViews: {
         secret: (node, pmView, getPos) => new SecretView(node, pmView, getPos, around.current),
@@ -401,6 +425,20 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
     }
   }
   const hits = suggest.current?.hits ?? []
+  // Which page suggestion is lit, told to a screen reader on the text itself: the focus stays there (A11Y-7).
+  const hitsId = useId()
+  const litHit = hits.length ? `${hitsId}-${Math.min(active, hits.length - 1)}` : ''
+  useEffect(() => {
+    const dom = view.current?.dom
+    if (!dom) return
+    if (litHit) {
+      dom.setAttribute('aria-controls', hitsId)
+      dom.setAttribute('aria-activedescendant', litHit)
+    } else {
+      dom.removeAttribute('aria-controls')
+      dom.removeAttribute('aria-activedescendant')
+    }
+  }, [litHit, hitsId])
   const empty = !!state && state.doc.childCount === 1 && state.doc.firstChild!.type === N.paragraph && state.doc.firstChild!.content.size === 0
 
   const applyLink = () => {
@@ -472,7 +510,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
             type="file"
             accept="image/*"
             multiple
-            hidden
+            className="sr-only"
             disabled={code}
             onChange={(e) => {
               void addPictures([...(e.target.files ?? [])])
@@ -606,10 +644,10 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         </div>
       )}
       {hits.length > 0 && (
-        <div className="name-suggestions page-suggestions" role="listbox" aria-label="Link to a page">
+        <div className="name-suggestions page-suggestions" role="listbox" id={hitsId} aria-label="Link to a page">
           <span className="small muted">Link to:</span>
           {hits.map((p, i) => (
-            <button key={p.id} type="button" role="option" aria-selected={i === Math.min(active, hits.length - 1)} className={`chip ${i === Math.min(active, hits.length - 1) ? 'on' : ''}`} {...keep} onClick={() => suggest.current?.pick(p.link)}>
+            <button key={p.id} id={`${hitsId}-${i}`} type="button" role="option" aria-selected={i === Math.min(active, hits.length - 1)} className={`chip ${i === Math.min(active, hits.length - 1) ? 'on' : ''}`} {...keep} onClick={() => suggest.current?.pick(p.link)}>
               <TypeIcon type={p.type} /> {p.name}
               {/* Found by another name: say which. */}
               {p.alias && <span className="muted"> ({p.alias})</span>}
@@ -690,7 +728,7 @@ class SecretView implements NodeView {
         onClose={() => act(closeSecret)}
         onShow={() => {
           act(unwrapSecret)
-          toast(this.around.secrets ? (kind === 'gm' ? 'Revealed: that passage is no longer GM only, so players can read it once the page is revealed. Undo, above the text, puts the block back.' : 'Revealed to all players: that passage is no longer for some characters only. Undo, above the text, puts the block back.') : 'The block is gone; its words stay in your notes.')
+          toast(this.around.secrets ? (kind === 'gm' ? 'Revealed: that passage is no longer GM only, so players can read it once the page is revealed. Undo, above the text, puts the passage back.' : 'Revealed to all players: that passage is no longer for some characters only. Undo, above the text, puts the passage back.') : 'The words are an ordinary part of your notes now.')
         }}
       />,
     )
@@ -768,25 +806,25 @@ function SecretHead({
                 {n} ×
               </button>
             ))}
-            {!pcs.length && !others.length && <span className="pm-secret-note">Add your players’ characters as Player Character pages to pick them here.</span>}
+            {!pcs.length && !others.length && <span className="pm-secret-note">Add your players’ characters as player character pages to pick them here.</span>}
           </>
         ) : (
           <>
             <Ico as={EyeClosed} /> <strong>Just for the player reading</strong>
           </>
         )}
-        <button type="button" className="ghost small pm-secret-show" title="Take the block away and keep its words, for everyone to read" {...keep} onClick={onShow}>
-          {around.secrets ? (kind === 'gm' ? (around.building ? 'Make public' : 'Reveal to players') : 'Reveal to all players') : 'Remove block'}
+        <button type="button" className="ghost small pm-secret-show" title="Open the passage up and keep its words, for everyone to read" {...keep} onClick={onShow}>
+          {around.secrets ? (kind === 'gm' ? (around.building ? 'Make public' : 'Reveal to players') : 'Reveal to all players') : 'Make it ordinary text'}
         </button>
       </div>
       {kind === 'for' && inGm ? (
-        <div className="pm-secret-warn">This secret is inside a GM-only block, so no player sees it. Move it out of the GM-only block to share it.</div>
+        <div className="pm-secret-warn">This secret is inside a GM-only passage, so no player sees it. Move it out of the GM-only passage to share it.</div>
       ) : kind === 'for' && !listed.length ? (
         <div className="pm-secret-warn">Nobody is picked yet, so no player sees this.</div>
       ) : null}
       {unclosed && (
         <div className="pm-secret-warn">
-          This block has no closing line (:::) in the text, so it runs to the end: everything after it is hidden too.{' '}
+          This passage has no closing line (:::) in the text, so it runs to the end: everything after it is hidden too.{' '}
           <button type="button" className="small" {...keep} onClick={onClose}>
             Close it here
           </button>

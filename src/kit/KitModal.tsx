@@ -12,6 +12,7 @@ import { toast } from '../undo'
 import { dealFreshName, NAME_MOST, nameKey, surpriseFor } from './kitNames'
 import { applyKitNames } from './renameKit'
 import { closeKitCard as close } from './cardOpen'
+import { ownWords } from '../errorWords'
 
 /**
  * “Make it yours” itself (the owner's 22b and 24c), opened from the Desk's line (src/kit/KitCard.tsx),
@@ -75,7 +76,8 @@ export default function KitModal({ world, onClose }: { world: World; onClose: ()
       ].filter(Boolean)
       toast(`${bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits.at(-1)}` : bits[0]}.`, done.undo)
     } catch (err) {
-      setProblem(`Couldn’t make the changes: ${err instanceof Error ? err.message : 'something went wrong'}. Nothing was changed.`)
+      console.warn('Make it yours failed', err)
+      setProblem(ownWords(err) ? err.message : 'Couldn’t make the changes. Nothing was changed: try again.')
     } finally {
       setBusy(false)
     }

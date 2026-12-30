@@ -195,8 +195,9 @@ export function cleanKitBackup(raw: unknown, made?: KitPart): KitBackup {
   const world = {
     ...pick(w, WORLD_KEPT),
     id: typeof w.id === 'string' ? w.id : 'kit',
-    name: str(w.name) || part.title || 'A starter world',
-    description: str(w.description),
+    // The name and the line typed when it was saved are the new world's (FIRSTRUN-5).
+    name: part.title || str(w.name) || 'A starter world',
+    description: part.line || str(w.description),
     system: str(w.system),
     coverId: typeof w.coverId === 'string' && assetIds.has(w.coverId) ? w.coverId : undefined,
     createdAt: now,

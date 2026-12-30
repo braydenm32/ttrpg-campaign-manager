@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { db, deleteWorld, type World } from './db'
 import { backupStore, recordingsOnlyHere } from './backup'
@@ -78,6 +78,7 @@ export function DeleteWorldButton({ world }: { world: World }) {
   const navigate = useNavigate()
   const { ask, dialog } = useDeleteCheck()
   const [busy, setBusy] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   const worldId = world.id
   // A recording still running would go on writing into a world that's gone.
   const recording = useLiveRecording()?.worldId === worldId
@@ -120,10 +121,11 @@ export function DeleteWorldButton({ world }: { world: World }) {
           await deleteCloudCopy(worldId)
           forGood = true
         } catch (e) {
+          console.warn('Deleting the cloud copy failed', e)
           const local = await ask({
             title: 'The cloud copy couldn’t be deleted',
             goes: ['This device’s copy of the world'],
-            stays: [`The cloud copy, and your players’ access to it (${(e as Error).message || 'something went wrong'})`],
+            stays: [`The cloud copy, and your players’ access to it (we couldn’t reach it: check you’re online, then try again)`],
             back: 'Try again later to delete the cloud copy too. Deleting only this device’s copy can’t be undone either.',
             confirm: 'Delete from this device only',
           })
@@ -137,11 +139,16 @@ export function DeleteWorldButton({ world }: { world: World }) {
       navigate('/')
     } finally {
       setBusy(false)
+      // Cancelled: the button was off while it asked, so it couldn't take the keyboard back by itself (FRAME-29).
+      setTimeout(() => {
+        const at = document.activeElement
+        if (!at || at === document.body) button.current?.focus()
+      }, 0)
     }
   }
   return (
     <>
-      <button className="danger" disabled={busy || recording} title={recording ? 'Stop the recording first' : undefined} onClick={go}>
+      <button ref={button} className="danger" disabled={busy || recording} title={recording ? 'Stop the recording first' : undefined} onClick={go}>
         Delete this world
       </button>
       {recording && <span className="muted small"> Stop the recording first.</span>}

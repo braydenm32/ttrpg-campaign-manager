@@ -8,8 +8,9 @@ import { WantThis } from './atTheTable'
 import { BuyThis } from './players/buyThis'
 import { Ico } from './icons'
 import { pagePath } from './paths'
-import { changeCoin, coinKey, readPrice, tidyPurse } from './purse'
+import { changeCoin, coinKey, purseWords, readPrice, tidyPurse } from './purse'
 import { toast } from './undo'
+import { onePress } from './onePress'
 
 /**
  * Stock: the items a shop (or any page that isn't a character) holds, with their prices, on the
@@ -32,7 +33,12 @@ const withPrice = (item: Entity, price: string): Entity => {
 }
 
 /** One of the item goes to the party stash and its price comes out of the purse; Undo puts both back. */
-async function sellToParty(item: Entity, world: World) {
+async function sellToParty(shown: Entity, shownWorld: World) {
+  // Read again as it sells (CODE-1): the row and the purse on screen are a moment old after a sale,
+  // and a second sale worked out from them gave the party an item from nothing. Gone already: nothing to sell.
+  const item = await db.entities.get(shown.id)
+  if (!item || item.heldBy !== shown.heldBy) return
+  const world = (await db.worlds.get(shownWorld.id)) ?? shownWorld
   const price = readPrice(priceOf(item))
   // Short of coin: no question first, the note says so and its Undo puts the purse back.
   const have = price ? (tidyPurse(world.partyCoin).find((c) => coinKey(c.name) === coinKey(price.coin))?.amount ?? 0) : 0
@@ -82,7 +88,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
           <Help topic="shopOpen" />
         </label>
       )}
-      {(isGM || (wants && open)) && purse.length > 0 && <p className="muted small">The party’s purse: {purse.map((c) => `${c.amount} ${c.name}`).join(', ')}</p>}
+      {(isGM || (wants && open)) && purse.length > 0 && <p className="muted small">The party’s purse: {purseWords(purse)}</p>}
       <div className="table-scroll">
         <table className="stock-table">
           <thead>
@@ -105,13 +111,15 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
                 <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => saveEntity(withPrice(i, v))} /> : priceOf(i, false) || '—'}</td>
                 {!isGM && wants && world && (
                   <td>
-                    {open && readPrice(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
+                    {i.quantity === 0 ? <span className="muted small">None left</span> : open && readPrice(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
                   </td>
                 )}
                 {isGM && (
                   <td>
-                    {world && (
-                      <button className="small" onClick={() => sellToParty(i, world)} title="Into the party stash, and the price out of the purse">
+                    {/* The last one has gone (CAMPAIGN-3): one more can't be sold until there is one. */}
+                    {i.quantity === 0 && <span className="muted small">None left</span>}
+                    {world && i.quantity !== 0 && (
+                      <button className="small" onClick={() => void onePress(`sell:${i.id}`, () => sellToParty(i, world))} title="Into the party stash, and the price out of the purse">
                         Sold to the party
                       </button>
                     )}

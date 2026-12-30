@@ -9,9 +9,9 @@
 .game-dial .hand.hour { stroke-width: 7; }
 .game-dial .hand.minute { stroke-width: 4; }
 .game-dial .dial-pin { fill: var(--accent); }
-.game-dial .dial-sun circle { fill: #e8b54a; }
-.game-dial .dial-sun line { stroke: #e8b54a; stroke-width: 2.5; stroke-linecap: round; }
-.game-dial .dial-moon path { fill: #cfd6e6; }
+.game-dial .dial-sun circle { fill: var(--sun, #e8b54a); }
+.game-dial .dial-sun line { stroke: var(--sun, #e8b54a); stroke-width: 2.5; stroke-linecap: round; }
+.game-dial .dial-moon path { fill: var(--moon, #cfd6e6); }
 
 .game-digital { font-family: var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: .04em; color: var(--heading); font-size: 2.4rem; line-height: 1; }
 .game-time { display: inline-flex; flex-direction: column; align-items: center; gap: .3em; }
@@ -26,7 +26,7 @@
 .game-clock-controls form, .game-clock-controls label { align-items: center; }
 .game-num { width: 4.5em; }
 .game-heading, .game-alarm { margin: 0; }
-.game-clock button.on, .game-clock-strip button.on { border-color: var(--accent); color: var(--accent); }
+.game-clock button.on, .game-clock-strip button.on { border-color: var(--accent); color: var(--accent-text, var(--accent)); }
 
 /* At the Lectern. */
 .game-clock-strip { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
@@ -39,6 +39,9 @@
 .game-time-words { display: flex; flex-direction: column; gap: .1em; min-width: 0; }
 .game-clock .section-header { flex-wrap: wrap; gap: .5em; }
 .game-clock select { max-width: 100%; }
+/* A choice or a box takes a line of its own rather than cutting its words. */
+.game-clock-controls select { flex: 0 0 auto; width: auto; }
+.game-clock-controls form > input:not([type='time']) { flex: 1 1 19em; min-width: min(100%, 17em); }
 
 /* The players' screen for a TV. */
 .screen-clock-corner { position: fixed; z-index: 20; padding: .5em; border-radius: 50%; }

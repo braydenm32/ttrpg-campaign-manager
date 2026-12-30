@@ -85,6 +85,23 @@ const firstLine = (md: string) => {
   return sentence.trim()
 }
 
+/**
+ * An entry of the rules that come with the app, in a line. Pathfinder's and Starfinder's open with a line
+ * saying what the thing is ("**Creature -1** · Small, Goblin, Humanoid") and then lists of numbers. That
+ * line is the summary, with the first sentence of what it does unless it is a creature: never the numbers
+ * run on after it and cut mid-word (WORLDBUILDING-8).
+ */
+export const bundledLine = (e: Pick<BundledEntry, 'k' | 'b'>) => {
+  const [head, ...rest] = e.b.split('\n')
+  if (!/^\*\*[^*]+\*\*( · .+)?$/.test(head)) return firstLine(e.b)
+  const what = head.replace(/\*/g, '')
+  if (/^(creature|hazard)$/i.test(e.k)) return what
+  const said = firstLine(rest.filter((l) => !/^(- |---|\*\*[^*]+\*\*)/.test(l)).join('\n'))
+  const whole = !said || /[.!?]$/.test(said) || said.length < 160 ? said : `${said.replace(/\s+\S*$/, '')}…`
+  // The bare kind ("Condition") is said beside it already.
+  return what.toLowerCase() === e.k.toLowerCase() ? whole || what : [what, whole].filter(Boolean).join('. ')
+}
+
 // ---------- Open5e (the D&D SRDs) ----------
 
 const OPEN5E = 'https://api.open5e.com/v2'
@@ -428,7 +445,7 @@ function item(o: Obj, fields: Found['fields']) {
   }
   if (isObj(o.armor)) {
     const a = o.armor
-    add('Armor', cap(str(a.category)))
+    add('Armour', cap(str(a.category)))
     add('AC', str(a.ac_display) || (typeof a.ac_base === 'number' ? String(a.ac_base) : ''))
     if (typeof a.strength_score_required === 'number' && a.strength_score_required > 0) add('Strength needed', String(a.strength_score_required))
     if (a.grants_stealth_disadvantage) add('Stealth', 'Disadvantage')
@@ -771,7 +788,7 @@ async function searchBundled(source: LookupSource, words: string, only?: RegExp)
       source,
       title: e.t,
       kind: e.k,
-      snippet: firstLine(e.b),
+      snippet: bundledLine(e),
       bundled: e,
       type: e.y,
     }))
@@ -782,7 +799,7 @@ async function readBundled(hit: Hit): Promise<Found> {
   const e = hit.bundled!
   return {
     title: e.t,
-    summary: firstLine(e.b),
+    summary: bundledLine(e),
     body: e.b,
     fields: e.f,
     type: e.y,
@@ -801,7 +818,7 @@ export async function browseBundled(source: LookupSource): Promise<{ kind: strin
   for (const e of rules.entries) {
     let k = kinds.find((x) => x.kind === e.k)
     if (!k) kinds.push((k = { kind: e.k, hits: [] }))
-    k.hits.push({ source, title: e.t, kind: e.k, snippet: firstLine(e.b), bundled: e, type: e.y })
+    k.hits.push({ source, title: e.t, kind: e.k, snippet: bundledLine(e), bundled: e, type: e.y })
   }
   return kinds
 }

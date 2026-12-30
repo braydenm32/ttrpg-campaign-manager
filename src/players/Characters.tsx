@@ -116,7 +116,7 @@ export function CharacterOwnerBox({ entity, world }: { entity: Entity; world: Wo
           {owner.mine ? (owner.pending ? 'Take back my request' : 'Let go of this character') : owner.pending ? 'Decline' : 'Release from this player'}
         </button>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       <MyNewCharacters world={world} compact />
     </div>
   )
@@ -187,7 +187,7 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
             <div className="label">Details (stats, class, level…)</div>
             {fields.map((f, i) => (
               <div key={i} className="row field-row">
-                <input value={f.key} placeholder="Field" aria-label={`Detail ${i + 1} name`} onChange={(e) => setFields(fields.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))} />
+                <input value={f.key} placeholder="Detail" aria-label={`Detail ${i + 1} name`} onChange={(e) => setFields(fields.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))} />
                 <input value={f.value} placeholder="Value" aria-label={`Detail ${i + 1} value`} onChange={(e) => setFields(fields.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
                 <button type="button" className="ghost" aria-label={`Remove ${f.key || `detail ${i + 1}`}`} onClick={() => setFields(fields.filter((_, j) => j !== i))}>
                   ×
@@ -202,7 +202,7 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
               <TextArea rows={8} value={playerBody} onChange={(e) => setPlayerBody(e.target.value)} placeholder="Appearance, personality, backstory, what they’re after. Links like [[Page name]] work." />
             </label>
             <p className="muted small">Anything you’d rather keep to yourself goes in My notes on the Me tab: only you see those.</p>
-            {error && <p className="error small">{error}</p>}
+            {error && <p className="error small" role="alert">{error}</p>}
             <div className="row end">
               <button type="button" onClick={() => setOpen(false)}>
                 Cancel
@@ -275,7 +275,7 @@ function OlderNotes({ entity, cloudId, notes, onMoved }: { entity: Entity; cloud
           Clear them
         </button>
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }
@@ -361,7 +361,7 @@ export function ChooseCharacter({ world, banner, onLater }: { world: World; bann
             </button>
           ))}
         </div>
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
       </div>
     )
   if (mine.length) return null
@@ -435,7 +435,7 @@ export function ChooseCharacter({ world, banner, onLater }: { world: World; bann
         </>
       )}
       {!banner && <MyNewCharacters world={world} compact />}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }
@@ -463,12 +463,12 @@ function PortraitPicker({ entity, cloudId }: { entity: Entity; cloudId: string }
     <div className="portrait-pick">
       <label className="button">
         <Ico as={UserSquare} /> {entity.imageId ? 'A new picture' : 'Add a picture'}
-        <input type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" aria-label={`Picture of ${entity.name}`} onChange={(e) => (void pick(e.target.files?.[0]), (e.target.value = ''))} />
+        <input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,image/gif" aria-label={`Picture of ${entity.name}`} onChange={(e) => (void pick(e.target.files?.[0]), (e.target.value = ''))} />
       </label>
       <Help topic="myPortrait" keep />
       {state === 'sending' && <span className="muted small"> Sending…</span>}
       {state === 'done' && <span className="small"> ✓ Your GM and the table see it now.</span>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }

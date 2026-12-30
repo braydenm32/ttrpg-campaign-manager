@@ -21,9 +21,10 @@ import { moveJob, startJob, stopJob, takeFinished, useJob } from './jobs'
 import { getKept, setKept, useKept } from './kept'
 import { useAiSettings } from './settings'
 import { copyNow, OpenedNote, OpenInChat, type Opened } from './OpenInChat'
-import { describeStep, findPages, MARKUP_NOTE, pageByName, pageText, sessionIndex, sessionText, worldHeader, worldIndex, worldTools } from './worldText'
+import { describeStep, findPages, inWorldWords, markupNote, pageByName, pageText, sessionIndex, sessionText, worldHeader, worldIndex, worldTools } from './worldText'
 import { TextArea } from '../stretch'
 import { changeOf, checkProgress, differ, fixProgress, fixInstructions, issueSettled, namedIn, pagesFirst, PART_WORDS, readFixes, targetOf, wholeOf, type Amendment, type FixRound, type Target } from './contradictionFixes'
+import { NotForPlayers } from '../NotForPlayers'
 
 /**
  * The Archivist: Claude, reading the GM's own world. Ask it anything about your notes, or have it
@@ -38,12 +39,19 @@ export default function Archivist() {
   const tab = params.get('tab') === 'check' ? 'check' : 'ask'
   const words = useWords()
   if (!world) return <Skeleton />
-  if (!isGM) return <Empty>The Archivist is a GM tool. Switch back to the GM view to use it.</Empty>
+  if (!isGM) return <NotForPlayers what="The Archivist is" />
   if (aiHidden(world))
     return (
-      <Empty>
-        AI tools are hidden in this world, so the Archivist is too. <Link to={`${worldPath(worldId)}/settings?at=ai`}>Show them again</Link> in World settings.
-      </Empty>
+      <div className="page archivist more-screen">
+        <header className="page-header">
+          <h1>
+            <Ico as={Books} /> The Archivist <Help topic="archivist" />
+          </h1>
+        </header>
+        <Empty>
+          AI tools are hidden in this world, so the Archivist is too. <Link to={`${worldPath(worldId)}/settings?at=ai`}>Show them again</Link> in World settings.
+        </Empty>
+      </div>
     )
   return (
     <div className="page archivist more-screen">
@@ -54,10 +62,10 @@ export default function Archivist() {
       </header>
       <p className="muted">Claude, reading your own world. It answers from your pages{words.building ? '' : ' and sessions'} (secrets included), and links what it mentions. Nothing changes in your world unless you change it.</p>
       <div className="segmented tabs">
-        <button className={tab === 'ask' ? 'on' : ''} onClick={() => tab !== 'ask' && setParams({})}>
+        <button className={tab === 'ask' ? 'on' : ''} aria-pressed={tab === 'ask'} onClick={() => tab !== 'ask' && setParams({})}>
           <Ico as={ChatCircleText} /> Ask your world
         </button>
-        <button className={tab === 'check' ? 'on' : ''} onClick={() => tab !== 'check' && setParams({ tab: 'check' })}>
+        <button className={tab === 'check' ? 'on' : ''} aria-pressed={tab === 'check'} onClick={() => tab !== 'check' && setParams({ tab: 'check' })}>
           <Ico as={Scales} /> Check for contradictions
         </button>
       </div>
@@ -70,17 +78,17 @@ export default function Archivist() {
 
 function askSystem(world: World, entities: Entity[], sessions: Session[], copy?: { question: string }, game?: string) {
   const found = copy ? findPages(copy.question, entities, 20) : []
-  return `You are the Archivist for a tabletop roleplaying game master's world. The GM asks you questions about their own notes.
+  return `${inWorldWords(world, "You are the Archivist for a tabletop roleplaying game master's world. The GM asks you questions about their own notes.")}
 
 How to answer:
 - Answer only from what is written in this world.${copy ? ' The pages most likely to matter are written out in full below.' : ' The index below lists every page; read the pages you need with read_pages (and search_world when the index doesn’t show where something is) before you answer. Don’t answer from the index alone.'}
 - If the notes don't say, say so plainly. You may then offer an idea that fits, clearly labelled as a suggestion.
 - Give the short answer first, then any detail. Keep it brief. Use Markdown.
 - Write the name of any page you mention exactly as listed, inside double square brackets like [[Name]], so it links.
-- Say when something is a secret the players don't know.
+- ${inWorldWords(world, "Say when something is a secret the players don't know.")}
 
 ${worldHeader(world, game)}
-${MARKUP_NOTE}
+${markupNote(world)}
 
 Every page in the world (name, kind, other names, summary):
 ${worldIndex(world, entities)}
@@ -164,7 +172,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
 
   const whole = () => {
     const q = question.trim()
-    return `${askSystem(world, entities, sessions, { question: q }, game)}\n\nThe GM asks: ${q}`
+    return `${askSystem(world, entities, sessions, { question: q }, game)}\n\n${inWorldWords(world, 'The GM asks')}: ${q}`
   }
   const onOpened = (opened: Opened) => {
     setError('')
@@ -216,7 +224,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
         </div>
       )}
       <form
-        className="ask-box"
+        className={`ask-box ${turns.length || writing ? 'asked' : ''}`}
         onSubmit={(e) => {
           e.preventDefault()
           if (key) ask(question)
@@ -287,7 +295,7 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
           </div>
         </div>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </section>
   )
 }
@@ -393,9 +401,9 @@ function Continuity({ world, entities, sessions }: { world: World; entities: Ent
 
   const build = () => {
     const pages = page ? neighbours(page, entities) : entities.filter((e) => !e.template && e.type !== 'table')
-    const system = `You check a tabletop roleplaying game master's world for continuity problems: places where the notes contradict each other.
+    const system = `${inWorldWords(world, "You check a tabletop roleplaying game master's world")} for continuity problems: places where the notes contradict each other.
 
-Look for things like: a character who is dead in one place and active in another; dates, ages or distances that don't add up; someone in two places at once; names spelled two ways for the same thing; relationships described differently on each side; a recap or session note that disagrees with a page; a quest or status that doesn't match what happened. Ignore things that are simply unknown or unwritten, deliberate mysteries, and rumours or lies that a page marks as untrue.
+Look for things like: a character who is dead in one place and active in another; dates, ages or distances that don't add up; someone in two places at once; names spelled two ways for the same thing; relationships described differently on each side; ${words.building ? 'a status' : 'a recap or session note that disagrees with a page; a quest or status'} that doesn't match what happened. Ignore things that are simply unknown or unwritten, deliberate mysteries, and rumours or lies that a page marks as untrue.
 
 Write each problem as one bullet starting with a short bold title, then say what disagrees and where, then suggest a fix, e.g.
 - **Brannoc's age**: [[Brannoc Saltash]] says he is 40, but [[The Burning of Saltmere]] has him fighting there 50 years ago. Make him older, or move the battle.
@@ -403,7 +411,7 @@ Write each problem as one bullet starting with a short bold title, then say what
 Write the name of every page you mention inside double square brackets exactly as written, so it links. Put the most serious problems first. Write nothing before or after the list. If you find none, write exactly: ${NONE}
 
 ${worldHeader(world, game)}
-${MARKUP_NOTE}`
+${markupNote(world)}`
     const prompt = page
       ? `Check ${page.name} against the pages around it.\n\n${pages.map((e) => pageText(e, world, entities)).join('\n\n---\n\n')}\n\nThe rest of the world, for reference (read any of it with read_pages if you need to):\n${worldIndex(world, entities)}`
       : `Here is the whole world.\n\n${pages.map((e) => pageText(e, world, entities)).join('\n\n---\n\n')}${sessions.length ? `\n\n---\n\nSessions:\n\n${[...sessions].sort((a, b) => a.number - b.number).map((s) => sessionText(s, world)).join('\n\n---\n\n')}` : ''}`
@@ -432,17 +440,17 @@ ${MARKUP_NOTE}`
       entities,
       sessions,
     )
-    const system = `You fix continuity problems in a tabletop roleplaying game master's world notes. A check found the contradictions below, and under some of them the GM wrote context of their own. The GM's context is the final word on what is true in their world: follow it over anything the notes say and over the fix the check suggested. Where the GM wrote nothing, fix it the way the check suggested, if the notes make clear which side is right.
+    const system = `${inWorldWords(world, `You fix continuity problems in a tabletop roleplaying game master's world notes. A check found the contradictions below, and under some of them the GM wrote context of their own. The GM's context is the final word on what is true in their world: follow it over anything the notes say and over the fix the check suggested. Where the GM wrote nothing, fix it the way the check suggested, if the notes make clear which side is right.
 
 Propose exact changes to named parts of named pages, and only when a session's own recap or notes are what's wrong, to that session as well. The GM looks over each change before anything is saved, and may edit it. Read any page you need with read_pages before changing it, and copy the wording you replace exactly as it is written.
 
-${fixInstructions()}
+${fixInstructions()}`)}
 
 ${worldHeader(world, game)}
-${MARKUP_NOTE}`
+${markupNote(world)}`
     const prompt = `The contradictions:
 
-${listed.map(({ i, n }) => `${n}. **${i.title}**: ${i.text}${context[i.id]?.trim() ? `\n   The GM's context: ${context[i.id].trim().replace(/\s*\n\s*/g, ' ')}` : ''}`).join('\n\n')}
+${listed.map(({ i, n }) => `${n}. **${i.title}**: ${i.text}${context[i.id]?.trim() ? `\n   ${inWorldWords(world, "The GM's context")}: ${context[i.id].trim().replace(/\s*\n\s*/g, ' ')}` : ''}`).join('\n\n')}
 
 The pages they name, in full:
 
@@ -518,7 +526,7 @@ ${worldIndex(world, entities)}${sessions.length ? `\n\nSessions played:\n${sessi
   return (
     <section className="continuity">
       <p className="muted small">
-        Claude reads {scope === 'all' ? 'every page and session' : 'one page and every page around it'} and lists where your notes disagree with each other, with a suggested fix. <Help topic="continuity" />
+        Claude reads {scope === 'all' ? (words.building ? 'every page' : 'every page and session') : 'one page and every page around it'} and lists where your notes disagree with each other, with a suggested fix. <Help topic="continuity" />
       </p>
       <ClaudeJob
         worldId={world.id}
@@ -568,10 +576,10 @@ ${worldIndex(world, entities)}${sessions.length ? `\n\nSessions played:\n${sessi
           </h3>
           {fixes && fixes.amendments.length > 0 && shown.length > 0 && (
             <div className="segmented small fix-look" role="group" aria-label="How changes are shown">
-              <button className={look === 'passage' ? 'on' : ''} onClick={() => pickLook('passage')}>
+              <button className={look === 'passage' ? 'on' : ''} aria-pressed={look === 'passage'} onClick={() => pickLook('passage')}>
                 Just the change
               </button>
-              <button className={look === 'whole' ? 'on' : ''} onClick={() => pickLook('whole')}>
+              <button className={look === 'whole' ? 'on' : ''} aria-pressed={look === 'whole'} onClick={() => pickLook('whole')}>
                 Whole text
               </button>
             </div>

@@ -12,6 +12,7 @@ import { ChartPieSlice } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { allClocks, clockSize, isTicking, tickingClocks } from './counts'
 import { PagePicker } from './PagePicker'
+import { sureTheyMayKnow } from './SecretNamesWarning'
 import { toast } from './undo'
 import { cleanCalendar, formatDate } from './calendar'
 import { setClockFill } from './worldDate'
@@ -85,19 +86,20 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
         </div>
         {isGM && (
           <div className="row small">
-            <button className="small" aria-label={`Take a segment off “${clock.name}”`} title="Take a segment off" onClick={() => setFilled(owner.id, clock.id, clock.filled - 1)} disabled={clock.filled <= 0}>
+            <button className="small" aria-label={`Take a slice off “${clock.name}”`} title="Take a slice off" onClick={() => setFilled(owner.id, clock.id, clock.filled - 1)} disabled={clock.filled <= 0}>
               −
             </button>
-            <button className="small" aria-label={`Fill a segment of “${clock.name}”`} title="Fill a segment" onClick={() => setFilled(owner.id, clock.id, clock.filled + 1)} disabled={!isTicking(clock)}>
+            <button className="small" aria-label={`Fill a slice of “${clock.name}”`} title="Fill a slice" onClick={() => setFilled(owner.id, clock.id, clock.filled + 1)} disabled={!isTicking(clock)}>
               +
             </button>
             <label className="inline-check" title="Players can see this clock (on pages they can see)">
               <input
                 type="checkbox"
                 checked={!!clock.known}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const known = e.target.checked
-                  changeClocks(owner.id, (l) => l.map((c) => (c.id === clock.id ? { ...c, known: known || undefined } : c)))
+                  if (known && owner.visibility === 'players' && !(await sureTheyMayKnow(worldId, clock.name))) return
+                  await changeClocks(owner.id, (l) => l.map((c) => (c.id === clock.id ? { ...c, known: known || undefined } : c)))
                 }}
               />{' '}
               Players know
@@ -283,9 +285,13 @@ export function ClocksBox({ entity, isGM, worldId, noNew }: { entity: Entity; is
 
 export function ClocksPanel({ worldId, entities }: { worldId: string; entities: Entity[] }) {
   const all = tickingClocks(entities)
-  if (!all.length) return null
   return (
     <LecternPanel id="clocks" sectionId="lectern-clocks" name="Progress clocks" keywords="clocks progress countdown plan faction" title={<><Ico as={ChartPieSlice} /> <Link to={`${worldPath(worldId)}/clocks`}>Progress clocks</Link> <Help topic="clocks" /></>}>
+      {!all.length && (
+        <p className="muted small">
+          No clocks running. A clock fills slice by slice as a plan or a threat moves on; start one on the <Link to={`${worldPath(worldId)}/clocks`}>Progress clocks</Link> page.
+        </p>
+      )}
       <div className="clock-list compact">
         {all.map(({ clock, owner }) => (
           <ClockRow key={clock.id} clock={clock} owner={owner} isGM showOwner worldId={worldId} />
@@ -326,7 +332,7 @@ export default function ClocksPage() {
       {isGM && <NewClock entities={entities} />}
       {all.length === 0 ? (
         <Empty>
-          {isGM ? 'No clocks yet. Open a faction, a villain or a thread and add one from its Clocks box.' : 'Your GM hasn’t shared any clocks.'}
+          {isGM ? 'No clocks yet. Make one with + New clock above, or from the Progress clocks box on a faction’s, a villain’s or a quest’s page.' : 'Your GM hasn’t shared any clocks.'}
         </Empty>
       ) : (
         <>

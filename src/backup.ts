@@ -5,7 +5,7 @@ import { loadInBackground } from './worldLoading'
 import { showBoardsOf } from './showBoards'
 import { packFilesFor, restorePacks, type PacksInBackup } from './packs/backup'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
-import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
+import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type KeepsakeWords, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
 import { saveFile } from './saveFile'
 import { ownView, withoutOwn } from './mapSight'
 import { carriedTo } from './mapLight'
@@ -82,7 +82,7 @@ export const backupStore = {
  */
 export async function exportWorld(worldId: string, onProgress?: (done: number, total: number) => void, { recordings = false }: { recordings?: boolean } = {}) {
   const world = await db.worlds.get(worldId)
-  if (!world) throw new Error('World not found')
+  if (!world) throw new Error('This world isn’t on this device any more.')
   const campaigns = await db.campaigns.where({ worldId }).toArray()
   const maps = await db.maps.where({ worldId }).toArray()
   const { cloud: _cloud, shared: _shared, ...plainWorld } = world
@@ -199,8 +199,8 @@ async function freeName(name: string) {
  */
 /**
  * What a backup is of, for the question before it comes in (src/restoreOver.tsx): the id and name its
- * world had, and when the backup was made. `decide` answers 'over' (take the place of the world with
- * that id here: the copy takes its name and the world as it was is renamed, never deleted), 'both' (a
+ * world had, and when the backup was made. `decide` answers { over } (take the place of the world here
+ * with that id: the copy takes its name and the world as it was is renamed, never deleted), 'both' (a
  * new world beside it, as always) or null (stop, nothing written).
  */
 export interface BackupOf {
@@ -208,17 +208,20 @@ export interface BackupOf {
   name: string
   exportedAt: string
 }
-export type RestoreAs = 'over' | 'both'
+export type RestoreAs = { over: string } | 'both'
 
-/** The name the world as it was takes when a backup is put back over it: “Name (before restoring)”, made free. */
-export const beforeRestoring = (name: string) => freeName(`${name.replace(/\s*\(\d+\)$/, '')} (before restoring)`)
+const KEPT = /\s*\(before restoring\)(\s*\(\d+\))?$/i
+/** The name a world kept “(before restoring)” had: what a backup put back over that very copy is called again (FIRSTRUN-3). */
+export const nameBeforeRestoring = (name: string) => name.replace(KEPT, '').trim() || name
+/** The name the world as it was takes when a backup is put back over it: “Name (before restoring)”, made free. One already called that keeps its name. */
+const beforeRestoring = async (name: string) => (KEPT.test(name) ? name : freeName(`${name.replace(/\s*\(\d+\)$/, '')} (before restoring)`))
 
 export async function importWorld(
   file: File,
   decide?: (of: BackupOf) => Promise<RestoreAs | null>,
   /** A kit file (src/kit/kitFile.ts): made into exactly what a kit keeps before anything is written, always as a new world. */
   opts: { kit?: boolean } = {},
-): Promise<{ id: string; name: string; copyOf?: string; over?: { id: string; name: string; keptAs: string }; exportedAt?: string } | null> {
+): Promise<{ id: string; name: string; copyOf?: string; over?: { id: string; name: string; keptAs: string }; of?: string; exportedAt?: string } | null> {
   let bytes: Uint8Array<ArrayBuffer>
   try {
     bytes = new Uint8Array(await file.arrayBuffer())
@@ -240,9 +243,11 @@ export async function importWorld(
     if (err instanceof ZipError) console.warn('Opening the backup:', err.reason)
     else if (err instanceof RangeError || /memory|allocation/i.test(String((err as Error)?.message))) throw new Error(tooBigToOpen(file))
     throw new Error(
-      isZip
+      isZip && !opts.kit
         ? 'This backup file is damaged or incomplete (it may not have finished downloading), or too big to open. Try another copy.'
-        : 'This file is not a Warded Atlas world backup.',
+        : opts.kit
+          ? 'This file is not a starter world file.'
+          : 'This file is not a Warded Atlas world backup.',
     )
   }
   if (b.format !== 'campaign-codex-world') throw new Error(opts.kit ? 'This file is not a starter world file.' : 'This file is not a Warded Atlas world backup.')
@@ -256,8 +261,8 @@ export async function importWorld(
   if (!how) return null
   // Read only for a restore, so the first page (which imports backup.ts for its reminders) doesn't carry them.
   const [{ moveHappened }, { kitNamesTo }] = await Promise.all([import('./happened/sums'), import('./kit/kitNames')])
-  const before = how === 'over' ? await db.worlds.get(b.world?.id) : undefined
-  if (how === 'over' && (!before || before.shared || before.cloud?.enabled)) throw new Error('That world can’t be put back over: it is shared or synced now. Import it as a second world instead.')
+  const before = how !== 'both' ? await db.worlds.get(how.over) : undefined
+  if (how !== 'both' && (!before || before.shared || before.cloud?.enabled)) throw new Error('That world can’t be put back over: it is shared or synced now. Import it as a second world instead.')
   // A backup can come from anyone: its world and its maps' drawings are made safe to open first.
   b.world = cleanWorld(b.world)
   b.maps = b.maps.map(cleanMap)
@@ -274,6 +279,12 @@ export async function importWorld(
   const opt = (old?: string) => (old ? id(old) : undefined)
   // Something the GM keeps by page or pin id: under the new ids (anything else in a backup's place for it: nothing).
   const byNewIds = <V,>(r: Record<string, V> | undefined) => (r && typeof r === 'object' && !Array.isArray(r) ? Object.fromEntries(Object.entries(r).map(([k, v]) => [id(k), v])) : undefined)
+  // A keepsake's epilogues are kept by the character's page: they follow it, or the keepsake comes back empty.
+  const keepsakeTo = <K extends KeepsakeWords>(k: K): K => ({ ...k, epilogues: byNewIds(k?.epilogues) ?? {} })
+  const keepsakesTo = (r: Record<string, KeepsakeWords> | undefined) => {
+    const moved = byNewIds(r)
+    return moved && Object.fromEntries(Object.entries(moved).map(([k, v]) => [k, v && typeof v === 'object' ? keepsakeTo(v) : v]))
+  }
   // Pictures in text point at files by id, and the files get new ids. Line endings come in as plain
   // \n, so a stray \r can't end a secret passage for the server and not for the app.
   const pics = <T extends string | undefined>(t: T): T =>
@@ -284,7 +295,7 @@ export async function importWorld(
   const now = Date.now()
   // Put back over a world here: the world as it was gives up its name first (renamed, never deleted).
   const keptAs = before ? await beforeRestoring(before.name) : ''
-  const name = before ? before.name : await freeName(b.world.name)
+  const name = !before ? await freeName(b.world.name) : keptAs === before.name ? await freeName(nameBeforeRestoring(before.name)) : before.name
 
   await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.boards, db.sounds, db.reputation], async () => {
     const showing = b.world.showing
@@ -336,6 +347,8 @@ export async function importWorld(
         brought: byNewIds(b.world.gmScreen.brought),
         // The GM's written summary of each campaign, by the campaign.
         campaignSummaries: byNewIds(b.world.gmScreen.campaignSummaries),
+        // The GM's draft of each campaign's keepsake, by the campaign, and each epilogue in it by the character's page (DATASAFE-4).
+        keepsakes: keepsakesTo(b.world.gmScreen.keepsakes),
         // What happened to a page (“Still says…”), by the page, with the event, the holder and the pages its lines are on.
         happened: moveHappened(b.world.gmScreen.happened, id),
         tokenDark: byNewIds(b.world.gmScreen.tokenDark),
@@ -347,7 +360,8 @@ export async function importWorld(
       },
     })
     await db.assets.bulkAdd(b.assets.flatMap(({ data: _data, ...a }) => (blobs.has(a.id) ? [{ ...a, id: id(a.id), worldId, blob: blobs.get(a.id)! }] : [])))
-    await db.campaigns.bulkAdd(b.campaigns.map((c) => ({ ...c, id: id(c.id), worldId })))
+    // A keepsake given to players holds an epilogue for each character, by the character's page.
+    await db.campaigns.bulkAdd(b.campaigns.map((c) => ({ ...c, id: id(c.id), worldId, ...(c.keepsake && typeof c.keepsake === 'object' ? { keepsake: keepsakeTo(c.keepsake) } : {}) })))
     await db.entities.bulkAdd(
       // Who each page was shown to belongs to the old world's players: a copy starts with nobody,
       // so someone who plays in both doesn't see pages the GM never chose to show them here.
@@ -478,7 +492,7 @@ export async function importWorld(
   unpackFiles(worldId, b.assets.filter((a) => !blobs.has(a.id)), id, isZip ? entry : () => undefined, b).catch((e: Error) =>
     warnUntilClosed(`The world was imported, but unpacking its files stopped. ${errorText('Import the backup again to get them all.', e)}`),
   )
-  return { id: worldId, name, copyOf: !before && name !== b.world.name ? b.world.name : undefined, over: before && { id: before.id, name: before.name, keptAs }, exportedAt: b.exportedAt }
+  return { id: worldId, name, copyOf: !before && name !== b.world.name ? b.world.name : undefined, over: before && { id: before.id, name: before.name, keptAs }, of: b.world.id, exportedAt: b.exportedAt }
 }
 
 /**
@@ -517,7 +531,7 @@ async function unpackFiles(
 /** What to say when a backup is too big for this browser to open. */
 function tooBigToOpen(file: File) {
   const size = file.size >= 1e9 ? `${(file.size / 1e9).toFixed(1)} GB` : `${Math.round(file.size / 1e6)} MB`
-  return `This backup (${size}) is too big for this browser to open: it ran out of memory. Try importing it on a computer, in Firefox or Chrome, which cope best with big files. Next time, a backup without “Include session recordings” ticked is much smaller (the recordings’ transcripts and bookmarks are still in it).`
+  return `This backup (${size}) is too big for this browser to open: it ran out of memory. Try importing it on a computer, in Firefox or Chrome, which cope best with big files. Next time, a backup without “Include session recordings” ticked is much smaller (the recordings’ transcripts and marked moments are still in it).`
 }
 
 function base64ToBlob(data: string, mime: string) {

@@ -29,7 +29,8 @@
   /* The map's own bar is one line: its name, then Names, where the party is, the key and Layers as icons (Back is in the corner); its tools are along the foot of the map (src/mapPhoneTools.css). */
   .map-page > .map-toolbar:first-child { flex-wrap: wrap; }
   .map-page > .map-toolbar:first-child > .map-back { display: none; }
-  .map-page > .map-toolbar:first-child > .map-title { flex: 1 1 0; padding-left: .3em; font-family: var(--font-display); }
+  /* The name keeps the room it needs, so “Up to” drops to a second row before the name is cut (LOOK-9); only one longer than the phone is wide ends in “…”. */
+  .map-page > .map-toolbar:first-child > .map-title { flex: 1 1 auto; max-width: 100%; padding-left: .3em; font-family: var(--font-display); }
   .map-page > .map-toolbar:first-child > .map-quick { width: auto; flex: none; margin-left: auto; gap: 4px; }
   .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) { font-size: 0; min-width: 44px; padding: 0; justify-content: center; }
   .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) .icon { font-size: 1.25rem; }
@@ -68,7 +69,12 @@
   .builder .builder-canvas { min-height: 0; }
   .builder .builder-tools { order: 3; flex: none; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; height: var(--dock-h); box-sizing: border-box; gap: 0; justify-content: flex-start; padding: 3px max(4px, env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left)); border-bottom: none; border-top: 1px solid var(--border); }
   .builder .builder-tools::-webkit-scrollbar { display: none; }
-  .builder .builder-tools > button { flex: 1 0 48px; min-width: 48px; min-height: 52px; border-radius: 10px; }
+  /* A battle map has nine tools: two rows, so the last (Erase) isn't off the edge (MAPSBUILD-5). */
+  .builder.many-tools { --dock-h: calc(116px + env(safe-area-inset-bottom, 0px)); }
+  .builder.many-tools .builder-tools { flex-wrap: wrap; overflow: visible; }
+  .builder .builder-tools > button { flex: 1 0 44px; min-width: 44px; padding-inline: 0; min-height: 52px; border-radius: 10px; }
+
+  .builder.many-tools .builder-tools > button { flex: 1 0 18%; min-height: 46px; }
 
   /* The tool's options: a sheet over the foot of the map, one line until it's opened. It scrolls inside
      itself and never moves the map or the page. */

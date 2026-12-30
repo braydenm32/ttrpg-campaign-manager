@@ -12,9 +12,10 @@ import { LecternPanel } from './lecternPanel'
 import { StatusBadge } from './status'
 import { Ico, TypeIcon } from './icons'
 import { ArrowUp, FilmSlate, MagnifyingGlass, PencilSimple, Plus, Sword, X } from '@phosphor-icons/react'
-import { removeWithUndo, toast } from './undo'
+import { removeWithUndo, saving, toast } from './undo'
 import { pagePath, worldPath } from './paths'
 import { prepCounts } from './counts'
+import { forDevice } from './onPhone'
 
 /** Changes a session's prep sheet atomically, starting from what's saved. */
 export const editPrep = (sessionId: string, fn: (p: SessionPrep) => void) =>
@@ -76,7 +77,7 @@ export function PrepSheet({ session, entities, worldId }: { session: Session; en
           <PlanList
             kind="scene"
             items={prep.scenes}
-            placeholder="Add a scene that might happen, e.g. ‘Ambush at the ford’"
+            placeholder="Add a scene that might happen, e.g. “Ambush at the ford”"
             doneLabel="Played"
             onEdit={(fn) => edit((p) => fn(p.scenes))}
             extra={{
@@ -104,7 +105,7 @@ export function PrepSheet({ session, entities, worldId }: { session: Session; en
             </h2>
             {prep.clues.length > 0 && <span className="muted small">{prepCounts(prep).clues.total}</span>}
           </div>
-          <PlanList kind="clue" items={prep.clues} placeholder="Add something the players could learn, e.g. ‘The mayor paid the bandits’" doneLabel="Found" onEdit={(fn) => edit((p) => fn(p.clues))} />
+          <PlanList kind="clue" items={prep.clues} placeholder="Add something the players could learn, e.g. “The mayor paid the bandits”" doneLabel="Found" onEdit={(fn) => edit((p) => fn(p.clues))} />
         </section>
       </div>
     </div>
@@ -165,7 +166,7 @@ function PlanList<T extends CheckItem>({
                   className="plan-tick"
                   aria-pressed={x.done}
                   aria-label={`${doneLabel}: ${shorten(x.text)}`}
-                  title={x.done ? `${doneLabel}. Click to untick` : `Tick when ${kind === 'scene' ? 'played' : 'found'}`}
+                  title={x.done ? `${doneLabel}. ${forDevice('Click')} to untick` : `Tick when ${kind === 'scene' ? 'played' : 'found'}`}
                   onClick={() => change(x.id, (y) => void (y.done = !y.done))}
                 >
                   <span>{x.done ? '✓' : kind === 'scene' ? i + 1 : ''}</span>
@@ -211,7 +212,8 @@ function PlanList<T extends CheckItem>({
           e.preventDefault()
           const t = text.trim()
           if (!t) return
-          onEdit((list) => void list.push({ id: newId(), text: t, done: false } as T))
+          // A save that fails says so, and the words go back in the box (DATASAFE-6: on a full device it did nothing and said nothing).
+          saving(onEdit((list) => void list.push({ id: newId(), text: t, done: false } as T)), () => setText((now) => now || t))
           setText('')
         }}
       >
@@ -330,7 +332,7 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
           setName('')
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New fight, e.g. ‘Bandits at the ford’" aria-label="New fight" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New fight, e.g. “Bandits at the ford”" aria-label="New fight" />
         <button disabled={!name.trim()}>
           <Ico as={Plus} /> Add
         </button>
@@ -345,7 +347,7 @@ function CopyFight({ session, onCopy }: { session: Session; onCopy: (enc: Encoun
   const earlier = useLiveQuery(
     async () =>
       (await db.sessions.where({ campaignId: session.campaignId }).toArray())
-        .filter((s) => s.id !== session.id && s.prep?.encounters.some((e) => e.foes.length))
+        .filter((s) => s.id !== session.id && s.number < session.number && s.prep?.encounters.some((e) => e.foes.length))
         .sort((a, b) => b.number - a.number),
     [session.campaignId, session.id],
   )

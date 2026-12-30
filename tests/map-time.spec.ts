@@ -196,6 +196,22 @@ test('the example’s borders move with the bar: the Regency holds the ash count
   await expect(page.locator('.leaflet-marker-icon[title*="The Rent"]')).toHaveCount(1)
   // (the timeline's events arrive a moment after the pins)
   await expect.poll(() => jumps(page)).toContain('14 Frostcall 2981 AW: The Kingslaying')
+  // The arrow keys on the bar go from change to change, as ‹ and › do, and don't stick at the first (MAPSBUILD-12).
+  {
+    const slider = bar(page).getByLabel('The date the map shows')
+    const seen = new Set<string>()
+    for (let i = 0; i < 3; i++) {
+      await slider.press('ArrowLeft')
+      await expect.poll(async () => seen.has((await bar(page).locator('.time-date').textContent()) ?? '')).toBe(false)
+      seen.add((await bar(page).locator('.time-date').textContent()) ?? '')
+    }
+    expect(seen.size).toBe(3)
+    for (let i = 0; i < 4; i++) {
+      await slider.press('ArrowRight')
+      await page.waitForTimeout(300)
+    }
+    await expect(bar(page).locator('.time-date')).toHaveText('Today, 14 Ashfall 3011 AW')
+  }
   const list = await jumps(page)
   expect(list).toContain('14 Frostcall 2981 AW: The Regency of Ardith appears')
   expect(list).toContain('14 Ashfall 3002 AW: The Rent appears')

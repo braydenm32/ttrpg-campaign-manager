@@ -1,4 +1,5 @@
 import { expect, here, open, setView, test, type Page } from './fixtures'
+import { getRecord, putBack } from './lib/records'
 
 /**
  * Scrolling and moving around on a phone (src/phone.css, src/phoneFrame.ts): the top bar slides away
@@ -284,5 +285,142 @@ test('the quest board stacks with In play above the hooks, and the top bar’s d
     expect(box.height).toBeGreaterThanOrEqual(44)
   } finally {
     await page.setViewportSize({ width: 390, height: 844 })
+  }
+})
+
+test('in the builder on a phone: all nine of a battle map’s tools are in reach, and a tap that places a town or a label leaves its question open (MAPSBUILD-2, 3, 5)', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  const w = `/w/${world.slug}`
+  await open(page, `${w}/maps/${world.map('The Glass Barrow').id}/draw`)
+  const tools = page.locator('.builder-tools > button')
+  await expect(tools).toHaveCount(9)
+  for (const tool of await tools.all()) await expect(tool).toBeInViewport({ ratio: 1 })
+
+  // A new world map, made and taken away again by hand.
+  const name = 'Test Coast (taps)'
+  await open(page, `${w}/maps`)
+  await page.getByRole('button', { name: /Draw a new map/ }).click()
+  const start = page.getByRole('dialog')
+  await start.getByLabel('Name').fill(name)
+  await start.getByRole('button', { name: 'Small', exact: true }).click()
+  await start.getByRole('button', { name: 'Start drawing' }).click()
+  await page.waitForURL(/\/draw$/)
+  const id = page.url().split('/').at(-2)!
+  try {
+    const canvas = page.locator('svg.builder-canvas')
+    await expect(canvas).toBeVisible()
+    const box = (await canvas.boundingBox())!
+    const ask = page.getByRole('dialog')
+    await page.getByRole('button', { name: 'Label', exact: true }).click()
+    // (over the whole height of the map, so the question's own buttons come up under the finger at some)
+    for (const f of [0.42, 0.5, 0.58]) {
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height * f)
+      await page.waitForTimeout(700)
+      await expect(ask).toHaveCount(1)
+      await page.keyboard.press('Escape')
+      await expect(ask).toHaveCount(0)
+    }
+    await page.getByRole('button', { name: 'Place', exact: true }).click()
+    const handle = page.locator('.sheet-handle')
+    await handle.click()
+    await page.getByPlaceholder(/Find a piece/).fill('town')
+    await page.locator('.builder-panel .stamp-grid button').first().click()
+    if ((await handle.getAttribute('aria-expanded')) === 'true') await handle.click()
+    for (const f of [0.42, 0.5, 0.58]) {
+      await page.touchscreen.tap(box.x + box.width * f, box.y + box.height * f)
+      await page.waitForTimeout(700)
+      await expect(ask.getByRole('heading', { name: /What is here/ })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(ask).toHaveCount(0)
+    }
+  } finally {
+    const map = await getRecord(page, 'maps', id)
+    await putBack(page, 'maps', [[id, null]])
+    await putBack(page, 'assets', [map?.imageId, map?.playerImageId].filter(Boolean).map((a) => [a as string, null]))
+  }
+})
+
+/** How much wider than the screen the page is. */
+const tooWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+
+test('a list as a table slides inside its own box: the page keeps the screen’s width and the bottom bar', async ({ page, world }) => {
+  // People have details only the GM sees, whose hidden words once made the page as wide as the table.
+  await open(page, `/w/${world.slug}/npcs?view=table`)
+  const table = page.getByRole('region', { name: /as a table/ })
+  await expect(table).toBeVisible()
+  expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(200)
+  expect(await tooWide(page)).toBeLessThanOrEqual(0)
+  await expect(page.locator('.bottom-bar')).toBeInViewport()
+})
+
+test('a sixty-letter word in a name, a tag, a detail, a relationship and a want never makes the page wider', async ({ page, world }) => {
+  const word = 'Vharzhulgorathmendelbrixonquathistlemurkengrommashtarilvane'
+  const now = Date.now()
+  const id = 'long-words-pc'
+  const other = world.page('Borrin Halt').id
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [
+    [id, { id, worldId: world.id, type: 'pc', name: word, summary: `The ${word} of old`, body: 'Words.', gmNotes: '', visibility: 'gm', tags: [word], fields: [{ key: word, value: word }], relations: [{ id: 'r1', to: other, kind: 'friend of', note: word }], hooks: [{ id: 'h1', text: word, known: true }], createdAt: now, updatedAt: now }],
+  ])
+  try {
+    await open(page, `/w/${world.slug}/p/${id}`)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(word)
+    expect(await tooWide(page), 'the page').toBeLessThanOrEqual(0)
+    for (const part of ['.entity-head h1', '.facts dt', '.facts dd', '.entity-side .tag', '.relation-list li', '.wants-list li'])
+      for (const b of await page.locator(part).all()) {
+        const r = await b.boundingBox()
+        if (r) expect(r.x + r.width, part).toBeLessThanOrEqual(391)
+      }
+    await open(page, `/w/${world.slug}/characters`)
+    const card = page.locator('.entity-cards > .card', { hasText: word }).first()
+    await expect(card).toBeVisible()
+    expect(await tooWide(page), 'the list').toBeLessThanOrEqual(0)
+    expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('a shop’s stock fits the screen, with its buttons whole', async ({ page, world }) => {
+  const shop = world.page("Hesk's Chandlery")
+  await open(page, `/w/${world.slug}/p/${shop.id}`)
+  const sold = page.getByRole('button', { name: 'Sold to the party' }).first()
+  await sold.scrollIntoViewIfNeeded()
+  expect(await tooWide(page)).toBeLessThanOrEqual(0)
+  const b = (await sold.boundingBox())!
+  expect(b.x + b.width).toBeLessThanOrEqual(390)
+})
+
+test('a random table’s name that takes two or three lines keeps clear of the words under it, and an age’s “+ Add here” stays beside its name', async ({ page, world }) => {
+  const now = Date.now()
+  const id = 'long-table-name'
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [
+    [id, { id, worldId: world.id, type: 'table', name: 'Names: Orcs, Dwarves, Vesh, Ravelers, Shellbacks, Iskavethi and all of the Far Peoples', summary: 'ZZ names for the company peoples.', body: '1. One\n2. Two', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now }],
+  ])
+  try {
+    await open(page, `/w/${world.slug}/generators`)
+    const line = page.locator('.gen-table-list li', { hasText: 'ZZ names for' })
+    await line.scrollIntoViewIfNeeded()
+    const gap = await line.evaluate((li) => {
+      const words = (el: Element) => {
+        const r = document.createRange()
+        r.selectNodeContents(el)
+        return r.getBoundingClientRect()
+      }
+      return { lines: Math.round(words(li.querySelector('a')!).height / 22), gap: words(li.querySelector('span')!).top - words(li.querySelector('a')!).bottom }
+    })
+    expect(gap.lines, 'the name takes more than one line').toBeGreaterThan(1)
+    expect(gap.gap, 'the words under it start below its last line').toBeGreaterThanOrEqual(-1)
+
+    await open(page, `/w/${world.slug}/timeline`)
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    const head = page.locator('.timeline-era .section-header').first()
+    const words = (await head.locator('> div').boundingBox())!
+    const add = (await head.getByRole('button', { name: '+ Add here' }).boundingBox())!
+    expect(add.x, 'beside the words, not under them').toBeGreaterThanOrEqual(words.x + words.width)
+    expect(add.y).toBeLessThan(words.y + words.height)
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
   }
 })

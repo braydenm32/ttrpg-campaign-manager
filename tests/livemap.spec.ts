@@ -505,6 +505,20 @@ test('the players’ screen shows the turn order as players know it, and the tim
     const html = await page.locator('.players-screen').innerHTML()
     for (const hiddenThing of [secret.name, helper.name, 'Assassin arrives', 'Fallen sellsword', '20/30']) expect(html).not.toContain(hiddenThing)
 
+    // “Go live to players” without Start playing: this screen is another tab than the one it was pressed in, and shows the same (MAPSPLAY-4).
+    await patchRecord(page, 'sessions', session.id, { startedAt: undefined, liveAt: Date.now() })
+    await page.reload()
+    await expect(order).toHaveText([named(pc.name), /Enemy 1/, /Ally 1/, named(known.name)])
+    for (const hiddenThing of [secret.name, helper.name, 'Assassin arrives', 'Fallen sellsword', '20/30']) expect(await page.locator('.players-screen').innerHTML()).not.toContain(hiddenThing)
+    // (neither started nor live: a fight carried on to the next session waits for that night)
+    await patchRecord(page, 'sessions', session.id, { startedAt: undefined, liveAt: undefined })
+    await page.reload()
+    await expect(page.locator('.players-screen')).toBeVisible()
+    await page.waitForTimeout(1500)
+    await expect(panel).toHaveCount(0)
+    await patchRecord(page, 'sessions', session.id, { startedAt: Date.now() })
+    await page.reload()
+
     // Once a player has claimed that character, the table knows it: it goes by its name (its page still GM only).
     await page.evaluate(({ w, id }) => localStorage.setItem(`codex.claimed.${w}`, JSON.stringify([id])), { w: world.id, id: helper.id })
     try {

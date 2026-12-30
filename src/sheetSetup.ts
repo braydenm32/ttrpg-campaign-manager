@@ -31,7 +31,8 @@ export function gameOf(system: string | undefined) {
   const s = (system ?? '').toLowerCase()
   if (/d&d|dnd|dungeons/.test(s)) return 'dnd'
   if (/pathfinder\s*2|pf2|starfinder\s*2|sf2/.test(s)) return 'pf2'
-  if (/pathfinder|pf1|starfinder|sf1/.test(s)) return 'pf1'
+  if (/starfinder|sf1/.test(s)) return 'sf1'
+  if (/pathfinder|pf1/.test(s)) return 'pf1'
   if (/cthulhu|coc/.test(s)) return 'coc'
   if (/daggerheart/.test(s)) return 'daggerheart'
   if (/shadowdark/.test(s)) return 'shadowdark'
@@ -47,7 +48,8 @@ export function gameOf(system: string | undefined) {
 export const GAME_NAMES: Record<string, string> = {
   dnd: 'D&D 5e',
   pf2: 'Pathfinder 2e and Starfinder 2e',
-  pf1: 'Pathfinder 1e and Starfinder 1e',
+  pf1: 'Pathfinder 1e',
+  sf1: 'Starfinder 1e',
   coc: 'Call of Cthulhu',
   daggerheart: 'Daggerheart',
   shadowdark: 'Shadowdark',
@@ -57,6 +59,9 @@ export const GAME_NAMES: Record<string, string> = {
 }
 
 const AC = f('AC', 'number', { group: 'Fighting', aka: ['Armor Class', 'Armour Class', 'Armor', 'Armour'], party: true, phone: true })
+/** Starfinder 1e has two armour classes, against energy and against kinetic attacks, and no plain AC or CMD (WORLDBUILDING-7). */
+const EAC = ['Energy AC', 'Energy Armor Class', 'Energy Armour Class']
+const KAC = ['Kinetic AC', 'Kinetic Armor Class', 'Kinetic Armour Class']
 const HP = f('HP', 'track', { group: 'Fighting', aka: ['Hit Points', 'Health'], party: true, phone: true })
 const LEVEL = f('Level', 'number', { aka: ['Lvl'], party: true, phone: true })
 const INIT = f('Initiative', 'text', { group: 'Fighting', aka: ['Init'] })
@@ -87,6 +92,17 @@ const PC_SHEETS: Record<string, SheetField[]> = {
     f('Wounded', 'number', { group: 'When down' }),
   ],
   pf1: [AC, HP, LEVEL, INIT, f('Perception', 'text', { group: 'Senses', party: true, turn: true }), f('CMD', 'number', { group: 'Fighting' }), SPEED],
+  sf1: [
+    f('EAC', 'number', { group: 'Fighting', aka: EAC, party: true, phone: true }),
+    f('KAC', 'number', { group: 'Fighting', aka: KAC, party: true, phone: true }),
+    HP,
+    f('Stamina', 'track', { group: 'Fighting', aka: ['Stamina Points', 'SP'], party: true, phone: true }),
+    f('Resolve', 'track', { group: 'Fighting', aka: ['Resolve Points', 'RP'], phone: true }),
+    LEVEL,
+    INIT,
+    f('Perception', 'text', { group: 'Senses', party: true, turn: true }),
+    SPEED,
+  ],
   coc: [
     f('HP', 'track', { aka: ['Hit Points'], party: true, phone: true }),
     f('Sanity', 'track', { aka: ['SAN'], party: true, phone: true }),
@@ -143,6 +159,7 @@ const NPC_SHEETS: Record<string, SheetField[]> = {
     SPEED,
   ],
   pf1: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), INIT, f('CR', 'text')],
+  sf1: [f('EAC', 'number', { aka: EAC }), f('KAC', 'number', { aka: KAC }), f('HP', 'track', { aka: HP.aka }), INIT, f('CR', 'text')],
   daggerheart: [
     f('Difficulty', 'number', { turn: true }),
     f('Thresholds', 'text', { turn: true }),
@@ -195,6 +212,8 @@ export function cleanSheet(fields: unknown): SheetField[] {
  * A sheet with its headings as rows of their own. The starter sets (and sheets saved before headings
  * were rows) name a group on each detail instead: those come out as the details with no group, then
  * each group's heading with its details under it, which is how they were always shown.
+ * Those details are copies: whoever matches fields with === (sheetMatches beside sheetGroups) must
+ * hand both the same withHeadings(sheet), or nothing matches and what is typed is never shown.
  */
 export function withHeadings(fields: SheetField[]): SheetField[] {
   if (!fields.some((x) => x.group?.trim())) return fields
@@ -472,7 +491,10 @@ export function sheetMatches(details: Detail[], sheet: SheetField[]) {
  * sheet's order under their headings, and any other detail the page has before the first heading;
  * otherwise just as the page keeps them.
  */
-export function detailsUnderHeadings(details: Detail[], sheet: SheetField[]): { name: string; gm?: boolean; details: Detail[] }[] {
+export function detailsUnderHeadings(all: Detail[], fields: SheetField[]): { name: string; gm?: boolean; details: Detail[] }[] {
+  const sheet = withHeadings(fields)
+  // One with nothing in it yet (a template's “Seat”, waiting to be filled in) is only for the editor.
+  const details = all.filter((d) => d.value.trim() || d.to)
   const groups = sheetGroups(sheet)
   if (!groups.some((g) => g.name)) return [{ name: '', details }]
   const matches = sheetMatches(details, sheet)
@@ -496,6 +518,11 @@ const CONDITION_SETS: Record<string, string[]> = {
   pf1: [
     'Bleed', 'Blinded', 'Confused', 'Dazed', 'Dazzled', 'Deafened', 'Entangled', 'Exhausted', 'Fatigued', 'Flat-footed', 'Frightened', 'Grappled', 'Helpless',
     'Invisible', 'Nauseated', 'Panicked', 'Paralyzed', 'Petrified', 'Pinned', 'Prone', 'Shaken', 'Sickened', 'Staggered', 'Stunned', 'Unconscious',
+  ],
+  sf1: [
+    'Asleep', 'Bleeding', 'Blinded', 'Burning', 'Confused', 'Cowering', 'Dazed', 'Dazzled', 'Deafened', 'Dying', 'Encumbered', 'Entangled', 'Exhausted', 'Fascinated',
+    'Fatigued', 'Flat-footed', 'Frightened', 'Grappled', 'Helpless', 'Nauseated', 'Off-kilter', 'Off-target', 'Overburdened', 'Panicked', 'Paralyzed', 'Pinned', 'Prone',
+    'Shaken', 'Sickened', 'Staggered', 'Stunned', 'Unconscious',
   ],
   daggerheart: ['Hidden', 'Restrained', 'Vulnerable', 'Unconscious'],
   coc: ['Major wound', 'Dying', 'Unconscious', 'Prone', 'Temporary insanity', 'Indefinite insanity'],

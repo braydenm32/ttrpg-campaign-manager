@@ -22,7 +22,7 @@ body:has(.playing-dock) { --playbar-h: 56px; }
 .play-note input { flex: 1; min-width: 0; padding: 0 12px; }
 .play-kit { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; white-space: nowrap; border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .play-kit-icon { color: var(--accent); }
-.play-kit.on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
+.play-kit.on { border-color: var(--accent); color: var(--accent-text, var(--accent)); background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
 .kit-backdrop, .kit-part.phone-only { display: none; }
 
 /* Room for the bar under the page, and things that float at the bottom sit above it. */
@@ -30,7 +30,11 @@ body:has(.playing-dock) { --playbar-h: 56px; }
 .app-shell:has(.playing-dock) .map-page { height: calc(100vh - var(--topbar-h) - var(--playbar-h)); }
 body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .update-banner, .undo-toast) { bottom: calc(var(--bottombar-h, 0px) + var(--playbar-h) + .75em); }
 
+/* The page editor's Save bar stands on top of it, not behind it (A11Y-14; on a phone the playing bar steps aside while editing). */
+@media (min-width: 801px) { .app-shell:has(.playing-dock) .editor-bar { bottom: var(--playbar-h); } }
+
 /* The kit. */
+.table-kit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .table-kit { position: fixed; top: var(--topbar-h); right: 0; bottom: var(--playbar-h); width: 320px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 14px; overflow-y: auto; overscroll-behavior: contain; background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 20px rgb(0 0 0 / .25); }
 .kit-head { display: flex; align-items: center; gap: 8px; }
 .kit-head h2 { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; font: 600 1rem/1.2 var(--font-display); color: var(--heading); }
@@ -43,12 +47,14 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 .kit-empty { margin: 0; }
 .kit-order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .kit-fighter { display: flex; align-items: center; gap: 8px; height: 34px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--border); font-size: .93rem; }
-.kit-fighter.side-pc { border-left-color: #5b9bd5; }
+.kit-fighter.side-pc { border-left-color: var(--here, #5b9bd5); }
 .kit-fighter.side-ally { border-left-color: var(--good); }
 .kit-fighter.side-foe { border-left-color: var(--danger); }
 .kit-fighter.now { border-color: var(--accent); border-left-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); font-weight: 600; }
 .kit-init { flex: none; width: 1.4em; font-size: max(.8rem, .87em); }
 .kit-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (the starter kits have a .kit-name too, laid out as a row, and a row cuts a long name with no “…”) */
+.kit-fighter > .kit-name { display: block; }
 .kit-hp-bar { flex: none; width: 40px; height: 6px; border-radius: 999px; overflow: hidden; background: var(--border); display: flex; }
 .kit-hp-bar span { background: var(--good); }
 .kit-hp-bar span.mid { background: var(--accent); }
@@ -73,6 +79,10 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 /* A wide window keeps the page beside the kit rather than under it. */
 @media (min-width: 1100px) {
   .app-shell:has(.playing-dock.kit-open) .content { margin-right: 320px; }
+}
+/* On a tablet the kit lies over the page: the editor's Cancel and Save move clear of it. */
+@media (min-width: 801px) and (max-width: 1099px) {
+  .app-shell:has(.playing-dock.kit-open) .editor-bar { padding-right: calc(320px - 1em); }
 }
 
 /* A tablet held upright: shorter words so everything fits beside the sidebar. */

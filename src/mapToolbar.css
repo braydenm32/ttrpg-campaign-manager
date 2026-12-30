@@ -1,8 +1,8 @@
 /* The GM's map toolbar (src/mapToolbar.tsx): "Build | Play", and the "What players see" panel beside the map. */
 
-/* Build | Play: the side showing reads as picked, apart from the gold of the tool picked beside it. */
+/* Build | Play: the side showing is filled, as in every other switch (PAINT-14). */
 .map-side { background: var(--panel-2); }
-.map-side button.on { background: var(--panel); color: var(--text); font-weight: 600; }
+.map-side button.on { font-weight: 600; }
 
 /* What players see: three parts, each a heading and its controls flowing on. */
 .players-see h2 { margin: 0 0 .4em; }

@@ -2,13 +2,13 @@ import { Help, useTips } from '../help'
 import { useFirstGame } from '../firstGame/useFirstGame'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { WorldCover } from '../WorldCover'
-import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
 import { blankEntity, BUILDING_TYPES, db, GAME_SYSTEMS, newId, PICKER_TYPES, typeLabel, type Campaign, type Entity, type Session, type World } from '../db'
 import { useCreatePage } from '../NewPage'
-import { formatBytes, stillReading, useAssetUrl, useVisibleEntities, useWorld } from '../hooks'
+import { formatBytes, stillReading, useAssetUrl, useTemplates, useVisibleEntities, useWorld } from '../hooks'
 import { initials, showDay } from '../text'
 import { useFinish } from '../EndSession'
 import { campaignsOnDesk, isRunning, nextSessions, useCampaigns, useWorldSessions } from '../threads'
@@ -25,7 +25,7 @@ import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
 import type { CharacterRequest, PageSuggestion } from '../cloud/players'
 import { ReviewSuggestion } from '../players/Suggestions'
 import { syncProblem, useFrameContext, useInbox } from '../Sidebar'
-import { MoreKinds } from '../sidebarParts'
+import { KindLine, MoreKinds } from '../sidebarParts'
 import { syncNow, syncStore } from '../cloud/sync'
 import { clockSize, isOpenQuest, prepCounts, tickingClocks } from '../counts'
 import { Ico, TypeIcon } from '../icons'
@@ -61,7 +61,7 @@ import { RecentlyOpenedRow } from '../RecentlyOpened'
 import { ExampleStartHere } from '../firstSteps'
 import { GettingStarted } from '../gettingStarted'
 import { KitCard } from '../kit/KitCard'
-import { gamesInOrder, suggestedCampaignName } from '../firstRun'
+import { gamesInOrder, notListed, suggestedCampaignName } from '../firstRun'
 import { KeepItSafe } from '../keepSafe'
 import { RestoredNote } from '../restoreOver'
 import { useBuilding } from '../building'
@@ -265,6 +265,11 @@ function BuildingDesk({ world }: { world: World }) {
   const inbox = useInbox()
   // (?campaign=start, from World settings' “Start a campaign”, opens it too, without counting as put off when cancelled.)
   const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1' || params.get('campaign') === 'start')
+  // Asked for from search while the Desk is already open: the address changes and the box opens (FRAME-14).
+  const askedStart = params.get('campaign') === 'start'
+  useEffect(() => {
+    if (askedStart) setNewCampaign(true)
+  }, [askedStart])
   const [putOff, setPutOff] = useState(() => readPutOff(worldId))
   // Only the box “Running a game in it” opened counts as put off: one opened from the quiet line
   // in a world made “Just building it for now” and cancelled leaves that world as it was.
@@ -392,6 +397,8 @@ function NewPageMenu({ world, building }: { world: World; building?: boolean }) 
   const create = useCreatePage(world)
   const menu = useMenu()
   const navigate = useNavigate()
+  // A kind with a template offers it here too, as the sidebar's New does: a phone has only this one (WORLDBUILDING-9).
+  const templates = useTemplates(world.id)
   return (
     <span className="menu-wrap new-page-menu" {...menu.wrapProps}>
       <button className="primary" {...menu.buttonProps} title={(building && BUILDING_HELP.quickAdd) || HELP.quickAdd}>
@@ -400,14 +407,14 @@ function NewPageMenu({ world, building }: { world: World; building?: boolean }) 
       {menu.open && (
         <span className="menu" {...menu.menuProps}>
           {(building ? BUILDING_TYPES : PICKER_TYPES).map((t) => (
-            <button key={t} role="menuitem" onClick={() => create(t)}>
+            <KindLine key={t} templates={templates.filter((x) => x.type === t)} close={() => menu.setOpen(false)} create={(from) => create(t, undefined, from)}>
               <TypeIcon type={t} /> {typeLabel({ type: t }, world).one}
-            </button>
+            </KindLine>
           ))}
           {world.customTypes?.map((c) => (
-            <button key={c.id} role="menuitem" onClick={() => create('custom', c.id)}>
+            <KindLine key={c.id} templates={templates.filter((x) => x.type === 'custom' && x.customType === c.id)} close={() => menu.setOpen(false)} create={(from) => create('custom', c.id, from)}>
               <TypeIcon type="custom" custom={c} /> {c.one}
-            </button>
+            </KindLine>
           ))}
           {/* The same foot as the sidebar's New (the owner's 8a): a phone has only this one. */}
           <MoreKinds world={world} close={() => menu.setOpen(false)} go={(to) => (menu.setOpen(false), navigate(to))} />
@@ -1089,6 +1096,12 @@ function DeskParty({ world, entities, campaignId }: { world: World; entities: En
   )
 }
 
+/** The first word of a character's name, past a leading “The” (“The Lantern” is Lantern). */
+const calledBy = (name: string) => {
+  const words = name.trim().split(/\s+/)
+  return words.length > 1 && /^the$/i.test(words[0]) ? words[1] : words[0]
+}
+
 function PartyMember({ world, pc }: { world: World; pc: Entity }) {
   const image = useAssetUrl(pc.imageId)
   const ac = detailOf(pc, 'AC')
@@ -1098,7 +1111,7 @@ function PartyMember({ world, pc }: { world: World; pc: Entity }) {
       <Link className="desk-pc" to={pagePath(world.id, pc.id)}>
         <span className="desk-pc-picture">{image ? <img src={image} alt="" /> : <span aria-hidden="true">{initials(pc.name)}</span>}</span>
         <span className="desk-pc-text">
-          <b>{pc.name.split(' ')[0]}</b>
+          <b>{calledBy(pc.name)}</b>
           <small className="muted">{[ac && `AC ${ac}`, hp && `HP ${hp}`].filter(Boolean).join(' · ') || typeLabel(pc, world).one}</small>
         </span>
       </Link>
@@ -1312,12 +1325,17 @@ export function NewCampaign({
           Which game?
           <select value={system} onChange={(e) => setSystem(e.target.value)}>
             {!system && <option value="">Not picked yet (no rules in particular)</option>}
+            {/* The world's own words for its game, when they aren’t on the list: what is shown is what is made (WORLDBUILDING-2, CAMPAIGN-22). */}
+            {notListed(GAME_SYSTEMS, defaultSystem).map((s) => (
+              <option key={s}>{s}</option>
+            ))}
             {gamesInOrder(GAME_SYSTEMS).map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>
         </label>
-        <p className="muted small">Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.</p>
+        {/* A second campaign is GM only, name and all: the line above says so (LIVE-10, CAMPAIGN-22). */}
+        <p className="muted small">{seen ? 'Its sessions and pages start GM only too.' : 'Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.'}</p>
         <div className="row end">
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!name.trim()}>Create</button>

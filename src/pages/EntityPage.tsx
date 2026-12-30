@@ -18,7 +18,7 @@ import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from '
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
-import { blankEntity, db, isStoryPage, type CalDate, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
+import { blankEntity, db, isStoryPage, type CalDate, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PERSON_LABEL, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -35,7 +35,7 @@ import { CopyPlayerLink } from '../players/copyLink'
 import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
-import { kindsFor, useWords } from '../building'
+import { kindsFor, useNoCampaign, useWords } from '../building'
 import { lastSeenIn, StatusBadge } from '../status'
 import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
@@ -52,7 +52,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast, warnUntilClosed } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UserCircle } from '@phosphor-icons/react'
+import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
 import { isExampleGuide } from '../firstRun'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheetButton'
@@ -73,7 +73,7 @@ import { secretNames } from '../SecretNamesWarning'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
-import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf } from '../sheetSetup'
+import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf, withHeadings } from '../sheetSetup'
 import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
 import { sheetKinds } from '../kindsOfPage'
@@ -87,6 +87,7 @@ import { TagLink } from '../tagLinks'
 import { FamilyMembers } from '../familyMembers'
 import { MergeButton } from '../mergePage'
 import { HappenedMenuLine, StillSaysLater } from '../happenedLater'
+import { forDevice } from '../onPhone'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
 // “Find a real object” (the museums' finder and its shelf of props) is fetched when it is opened.
@@ -218,10 +219,19 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
       if (document.querySelector('dialog[open], [role="dialog"]')) return
       setMoreOpen(false)
     }
-    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && !document.querySelector('dialog[open], [role="dialog"]') && setMoreOpen(false)
+    const esc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape' || document.querySelector('dialog[open], [role="dialog"]')) return
+      // The focus goes back to the button from a line inside, which is about to go.
+      if (moreMenu.current?.contains(document.activeElement)) moreMenu.current.parentElement?.querySelector<HTMLElement>('.page-more-toggle')?.focus()
+      setMoreOpen(false)
+    }
     document.addEventListener('pointerdown', away)
     document.addEventListener('keydown', esc)
+    // One of its windows (History, Merge, Delete…) has opened at the top of the page: the menu has done its job.
+    const windows = new MutationObserver(() => document.querySelector('body > .modal-backdrop') && setMoreOpen(false))
+    windows.observe(document.body, { childList: true })
     return () => {
+      windows.disconnect()
       document.removeEventListener('pointerdown', away)
       document.removeEventListener('keydown', esc)
     }
@@ -230,11 +240,14 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const mentions = allMentions ? backlinks : backlinks.slice(0, MENTIONS)
   // Back from a page you opened from here lands where you were.
   useKeepScroll(entities.length > 0)
+  // A reader of a world with no game reads Person, as on the People list (WORLDBUILDING-28).
+  const wiki = useNoCampaign() === true && !isGM
+  const kindName = wiki && e.type === 'npc' ? PERSON_LABEL : readerLabel(e, world, isGM)
 
   return (
     <div className="page entity-page" id="page-top">
       {!guide && <nav className={`runhead crumbs ${ancestors.length > 1 ? 'deep' : ''}`} aria-label="Where this page sits">
-        <Link to={typePath(worldId, e.type, e.customType)}>{readerLabel(e, world, isGM).many}</Link>
+        <Link to={typePath(worldId, e.type, e.customType)}>{kindName.many}</Link>
         {ancestors.map((a, i) => (
           <span key={a.id} className={i < ancestors.length - 1 ? 'crumb-mid' : 'crumb-last'}>
             {/* On a phone the places in between fold into "…". */}
@@ -259,16 +272,17 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               </>
             ) : (
               <>
-                <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {readerLabel(e, world, isGM).one}
+                <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} /> {kindName.one}
               </>
             )}
             {e.type === 'item' && quantityLabel(e) && ` · ${quantityLabel(e)}`}
             {e.type === 'item' && e.heldBy && ` · carried by ${e.heldBy === 'party' ? 'the party' : (entities.find((x) => x.id === e.heldBy)?.name ?? 'someone')}`}
             {e.type === 'event' &&
-              [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), e.eventDate].filter(Boolean).map((x) => ` · ${x}`)}
+              [formatSpan(world?.calendar, e.eventWhen, e.eventEnd, true), sayWhen(e, world)].filter(Boolean).map((x) => ` · ${x}`)}
             {e.type === 'event' &&
               ` · ${eventPart(e, world)}`}
-            {e.type === 'quest' && ` · ${QUEST_STAGE[stageOf(e)].label}`}
+            {/* (“Hook” is the GM's word: a lead nobody has taken up yet just says Lead) */}
+            {e.type === 'quest' && (isGM || stageOf(e) !== 'open') && ` · ${QUEST_STAGE[stageOf(e)].label}`}
             {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].label}`}
           </div>
@@ -389,9 +403,9 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               ) : (
                 <TableRoller tables={[e, ...entities.filter((x) => x.type === 'table' && x.id !== e.id)]} fixed={e} worldId={worldId} entities={entities} showSecrets={isGM} />
               )}
-              {isGM && (e.tableDie || e.tableOnce || e.playersRoll) && (
+              {isGM && (e.tableDie || e.tableOnce || (e.playersRoll && !words.building)) && (
                 <p className="small muted table-settings">
-                  {[e.tableDie && `Roll ${e.tableDie}`, e.tableOnce && 'Each line once', e.playersRoll && 'Players can roll this'].filter(Boolean).join(' · ')}
+                  {[e.tableDie && `Roll ${e.tableDie}`, e.tableOnce && 'Each line once', e.playersRoll && !words.building && 'Players can roll this'].filter(Boolean).join(' · ')}
                 </p>
               )}
               <ol className="table-entries numbered">
@@ -728,7 +742,9 @@ function clearDraft(id: string) {
 async function writeChanges(opened: Entity, d: Entity, world: World | null | undefined) {
   const before = (await db.entities.get(opened.id)) ?? null
   const current = before ?? opened
-  const mine = changes(opened, d)
+  // A detail row added and left blank isn't kept (one with only its name is: a sheet or a template to fill in).
+  const blank = (x: Detail) => !x.key.trim() && !x.value.trim() && !x.to && !x.when
+  const mine = changes(opened, d.fields.some(blank) ? { ...d, fields: d.fields.filter((x) => !blank(x)) } : d)
   const merged = { ...current, ...mine, updatedAt: Date.now() }
   if ('name' in mine) merged.name = d.name.trim() || 'Untitled'
   // A new calendar date puts the event in its place on the timeline; an unchanged one keeps its order among same-day events.
@@ -833,13 +849,15 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   // The words the date boxes wrote for a year alone, so they can be changed again as the year is typed.
   const yearWords = useRef<string | undefined>(undefined)
   const [holderPick, setHolderPick] = useState(false)
+  // The detail row just added, and which of its two boxes is ready to type in.
+  const [added, setAdded] = useState<{ i: number; part: 'key' | 'value' }>()
   const [pickImage, setPickImage] = useState(false)
   const [findObject, setFindObject] = useState(false)
   const [makeArms, setMakeArms] = useState(false)
   const campaigns = useCampaigns(worldId)
   // The sheet for this kind of page (World settings › Kinds of page): its details come first, ready to fill in.
   const system = useGameSystem(world, d.campaignId)
-  const sheet = world && !d.template ? sheetFor(world, sheetKindOf(d), system) : []
+  const sheet = world && !d.template ? withHeadings(sheetFor(world, sheetKindOf(d), system)) : []
   const onSheet = sheetMatches(d.fields, sheet)
   // The day in the world a GM-only page reveals itself on is kept with the GM's screen, never on the
   // page (players would learn it), so it is a draft of its own here: picked in the editor, written on
@@ -1157,7 +1175,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             {d.type === 'pc' && !d.template && d.name.trim() !== opened.name.trim() && <NameClashNotice clashes={nameClashes(d.name, entities, d.id)} />}
           </div>
         </header>
-        <JumpRow targets={EDIT_PARTS} label="Parts of the editor" className="edit-jumps" help="editJumps" />
+        <JumpRow targets={bearsArms(d, world) || readArms(d.arms) ? EDIT_PARTS : EDIT_PARTS.map((p) => (p.id === EDIT_IMAGE ? { ...p, label: 'Picture' } : p))} label="Parts of the editor" className="edit-jumps" help="editJumps" />
         {kept && !dirty && (
           <p className="notice">
             You have unsaved changes to this page from {new Date(kept.at).toLocaleString()}.{' '}
@@ -1356,7 +1374,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <>
               <label>
                 <span>
-                  Carried by, or sold at <Help topic="loot" />
+                  {words.building ? 'Who has it' : 'Carried by, or sold at'} <Help topic="loot" />
                 </span>
                 <select
                   value={d.heldBy === 'party' ? 'party' : d.heldBy || holderPick ? 'page' : ''}
@@ -1366,7 +1384,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                     if (v !== 'page') set('heldBy', v || undefined)
                   }}
                 >
-                  <option value="">(nobody: not in the party’s hands)</option>
+                  <option value="">{words.building ? '(nobody)' : '(nobody: not in the party’s hands)'}</option>
                   <option value="party">The party stash</option>
                   <option value="page">A character, shop or place…</option>
                 </select>
@@ -1452,9 +1470,12 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <label className="row">
               <input type="checkbox" checked={!!d.tableOnce} onChange={(ev) => set('tableOnce', ev.target.checked || undefined)} /> Use each line once <Help topic="tableOnce" />
             </label>
-            <label className="row">
-              <input type="checkbox" checked={!!d.playersRoll} onChange={(ev) => set('playersRoll', ev.target.checked || undefined)} /> Players can roll this <Help topic="playersRoll" />
-            </label>
+            {/* A world with no game has no players to roll it (WORLDBUILDING-14). */}
+            {!words.building && (
+              <label className="row">
+                <input type="checkbox" checked={!!d.playersRoll} onChange={(ev) => set('playersRoll', ev.target.checked || undefined)} /> Players can roll this <Help topic="playersRoll" />
+              </label>
+            )}
           </div>
         )}
         <label id="edit-text">
@@ -1499,14 +1520,16 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               <div key={i} className={`row field-row ${f.gm ? 'gm-field' : ''}`}>
                 <input
                   value={f.key}
-                  placeholder="Field"
+                  placeholder="Detail"
                   aria-label="Detail"
+                  autoFocus={added?.i === i && added.part === 'key'}
                   onKeyDown={noEnter}
                   onChange={(ev) => set('fields', d.fields.map((x, j) => (j === i ? { ...x, key: ev.target.value } : x)))}
                 />
                 <input
                   value={f.value}
                   placeholder="Value"
+                  autoFocus={added?.i === i && added.part === 'value'}
                   aria-label={`${f.key || 'Detail'}: value`}
                   list={isDressKey(f.key) ? 'dress-ideas' : undefined}
                   onKeyDown={noEnter}
@@ -1515,7 +1538,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <button
                   type="button"
                   className={`ghost field-lock ${f.gm ? 'on' : ''}`}
-                  title={words.building ? (f.gm ? 'Private: only you see this detail. Click to make it public with the page.' : 'Public with the page. Click to keep this detail private.') : f.gm ? 'GM only: players never see this. Click so players know it once the page is revealed.' : 'Players know this once the page is revealed. Click to make it GM only.'}
+                  title={forDevice(words.building ? (f.gm ? 'Private: only you see this detail. Click to make it public with the page.' : 'Public with the page. Click to keep this detail private.') : f.gm ? 'GM only: players never see this. Click so players know it once the page is revealed.' : 'Players know this once the page is revealed. Click to make it GM only.')}
                   aria-label={f.gm ? words.hidden : words.building ? 'Public' : 'Players know'}
                   aria-pressed={!!f.gm}
                   onClick={() => set('fields', d.fields.map((x, j) => (j === i ? { ...x, gm: !x.gm || undefined } : x)))}
@@ -1528,11 +1551,24 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               </div>
             ))}
             <div className="row wrap">
-              <button type="button" onClick={() => set('fields', [...d.fields, { key: '', value: '' }])}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdded({ i: d.fields.length, part: 'key' })
+                  set('fields', [...d.fields, { key: '', value: '' }])
+                }}
+              >
                 + Detail
               </button>
               {DRESSED.has(d.type) && !d.fields.some((f) => isDressKey(f.key)) && (
-                <button type="button" onClick={() => set('fields', [...d.fields, { key: 'Dress', value: '' }])} title="What people wear: name a period or a people and the page links to it">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdded({ i: d.fields.length, part: 'value' })
+                    set('fields', [...d.fields, { key: 'Dress', value: '' }])
+                  }}
+                  title="What people wear: name a period or a people and the page links to it"
+                >
                   + Dress
                 </button>
               )}
@@ -1559,11 +1595,11 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             {image && <img className="portrait" src={image} alt="" />}
             <div className="row wrap image-actions">
               <label className="button">
-                {d.imageId ? 'Upload a new image' : 'Upload image'}
+                <Ico as={UploadSimple} /> {d.imageId ? 'Upload a new image' : 'Upload image'}
                 <input
                   type="file"
                   accept="image/*"
-                  hidden
+                  className="sr-only"
                   onChange={async (ev) => {
                     const f = ev.target.files?.[0]
                     if (!f) return
@@ -1744,10 +1780,17 @@ function AddInside({ parent }: { parent: Entity }) {
         navigate(`${pagePath(parent.worldId, child.id)}`)
       }}
     >
-      <input value={name} onChange={(ev) => setName(ev.target.value)} placeholder={`Add a place inside ${parent.name}, e.g. a district or building`} />
+      <input value={name} onChange={(ev) => setName(ev.target.value)} placeholder="e.g. a district or building" aria-label={`Add a place inside ${parent.name}`} />
       <button disabled={!name.trim()}>+ New place inside</button>
     </form>
   )
+}
+
+/** An event's own words for when it was (“Or describe when”), unless they only say its date over again. */
+function sayWhen(e: Entity, world: World | null | undefined) {
+  const said = e.eventDate?.trim()
+  const same = [false, true].some((day) => said?.toLowerCase() === formatSpan(world?.calendar, e.eventWhen, e.eventEnd, day).toLowerCase())
+  return same ? undefined : e.eventDate
 }
 
 /** Where an event sits on the timeline, as its page's header says it: the age its date falls in first, as the List and the Line file it. */

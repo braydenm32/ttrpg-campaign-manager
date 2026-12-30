@@ -1,5 +1,5 @@
 ---
-version: 1 # raise by one when the kit's content changes
+version: 2 # raise by one when the kit's content changes
 name: Ashcombe
 system: Any system
 color: "#4a4f6b"
@@ -30,7 +30,7 @@ calendar:
 safety:
   lines: []
   veils: []
-  notes: "Agree your table's lines and veils before the first game. Nobody needs to explain why. This kit has the dead walking and a child in danger."
+  notes: "Agree your table's lines and veils before the first game. Nobody needs to explain why. This starter world has the dead walking and a child in danger."
   xcard: true
 partyCoin:
   - { name: Silver, amount: 10 }

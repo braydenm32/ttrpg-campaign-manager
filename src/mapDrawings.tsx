@@ -128,14 +128,20 @@ export function DrawingsLayer({ lines, rulers, size, look, words, skipRulerOf, t
           return <Polyline key={`r:${personOf(r)}`} positions={pts} interactive={false} pathOptions={{ color: colourOf(look(r).colour), weight: 3, dashArray: '10 8', lineCap: 'round' }} className="table-ruler" />
         })}
       </Pane>
+      {/* (over the tokens' names too, which have a pane of their own at 640) */}
+      <Pane name="ruler-chips" style={{ zIndex: 645, pointerEvents: 'none' }}>
       {shownRulers.map((r) => {
         const pts = insidePicture(r.points, size)
         const { colour, name } = look(r)
         const chip = rulerChip(name, words(pts))
         if (!chip) return null
-        const icon = L.divIcon({ className: 'ruler-chip-at', html: `<span class="ruler-chip" style="--c:${colourOf(colour)}">${esc(chip)}</span>`, iconSize: [0, 0] })
-        return <Marker key={`c:${personOf(r)}`} position={pts[pts.length - 1]} icon={icon} interactive={false} keyboard={false} zIndexOffset={2000} />
+        const end = map.latLngToContainerPoint(pts[pts.length - 1])
+        const width = map.getSize().x
+        const left = end.x > width / 2 && end.x > width - 280
+        const icon = L.divIcon({ className: 'ruler-chip-at', html: `<span class="ruler-chip${left ? ' left' : ''}" style="--c:${colourOf(colour)}">${esc(chip)}</span>`, iconSize: [0, 0] })
+        return <Marker key={`c:${personOf(r)}`} position={pts[pts.length - 1]} icon={icon} interactive={false} keyboard={false} zIndexOffset={2000} pane="ruler-chips" />
       })}
+      </Pane>
     </>
   )
 }

@@ -18,6 +18,8 @@ import { useCampaignFilter } from '../campaignPages'
 import { useWords } from '../building'
 import { FoldedCards } from '../questColumn'
 import { fold } from '../text'
+import { onePress } from '../onePress'
+import { onPhone } from '../onPhone'
 
 const URGENCY_ORDER = { high: 0, normal: 1, low: 2 }
 
@@ -120,10 +122,10 @@ export function QuestBoard({ worldId, quests: tagged, entities, query = '' }: { 
         className="thread-add card"
         onSubmit={(e) => {
           e.preventDefault()
-          add()
+          void onePress(`quest:${worldId}`, add)
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="What’s left hanging? e.g. Who sent the assassin?" aria-label="Quick hook" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={onPhone() ? 'What’s left hanging?' : 'What’s left hanging? e.g. Who sent the assassin?'} aria-label="Quick hook" />
         <PagePicker entities={others} value={involves} onPick={setInvolves} placeholder="Involves… (optional)" />
         <select value={urgency} onChange={(e) => setUrgency(e.target.value as typeof urgency)} title="How pressing it is" aria-label="How pressing it is">
           {(['high', 'normal', 'low'] as const).map((u) => (
@@ -138,7 +140,9 @@ export function QuestBoard({ worldId, quests: tagged, entities, query = '' }: { 
         {words.building ? (
           <span className="muted small">New quests start {words.hidden}.</span>
         ) : (
-          latest && <span className="muted small">Will be marked as raised in #{latest.number} {latest.title}. New quests start GM only.</span>
+          <span className="muted small">
+            {latest && `Will be marked as raised in #${latest.number} ${latest.title}. `}New quests start GM only.
+          </span>
         )}
       </form>
 

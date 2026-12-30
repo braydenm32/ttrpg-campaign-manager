@@ -22,7 +22,7 @@
 .tool-new {
   margin-left: .5em; padding: 0 .45em; border-radius: 999px; vertical-align: .1em;
   font-size: .8rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
-  color: var(--accent); border: 1px solid var(--accent);
+  color: var(--accent-text, var(--accent)); border: 1px solid var(--accent);
 }
 /* A tool that needs a session, before the world has one. */
 .more-item .tool-plan-first { color: var(--accent-text, var(--accent)); font-weight: 600; }
@@ -44,8 +44,9 @@
 .toolbox-links { list-style: none; margin: 0; padding: .65em 0 0; display: flex; flex-wrap: wrap; gap: .4em; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .toolbox-link { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); padding: 0 .15em 0 .75em; }
 .toolbox-link > a { color: var(--text); text-decoration: none; font-size: .88rem; padding: .22em 0; min-width: 0; }
-.toolbox-link > a:hover { color: var(--accent); }
+.toolbox-link > a:hover { color: var(--accent-text, var(--accent)); }
 .toolbox-link:not(:has(.tool-star)) { padding-right: .75em; }
+.toolbox-link .more-count { margin-left: .5em; }
 .toolbox-link .tool-new { font-size: .8rem; margin-left: .45em; }
 .toolbox-link .tool-star { position: static; padding: .25em .3em; min-height: 0; min-width: 0; font-size: .85rem; }
 /* Starred: the same small links in one row, with no line above them (FRAME-15). */
@@ -79,7 +80,15 @@
 .gen-section { margin-top: 1.4em; }
 /* A part opened by name (?at=menu, sites, names, treasure) lands with its heading clear of the top bar. */
 .gen-section, .gen-section > .card { scroll-margin-top: calc(var(--topbar-h) + 4em); }
+/* A phone gives the choices room to be read: each long list its own line, a shop's four choices two to a line. */
+@media (max-width: 800px) {
+  .gen-section .row.wrap > select { flex: 1 1 100%; }
+  .gen-section .shop-choices { width: 100%; }
+  .gen-section .row.shop-choices > select { flex: 1 1 calc(50% - 2em); max-width: calc(50% - .75em); }
+}
 .gen-section > h2 { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }
+/* (a button in a heading keeps a button's lettering) */
+.gen-section > h2 button { font-family: var(--font-body); letter-spacing: normal; }
 
 /* ——— A short "players will see" review before something is shown or given to them ——— */
 .players-review { border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); padding: .8em 1em; margin: .5em 0; display: grid; gap: .5em; }
@@ -90,8 +99,10 @@
 @media (pointer: coarse) {
   .more-screen :is(button, .button, select, textarea, summary, input:not([type='checkbox'], [type='radio'], [type='color'], [type='file'])):not(.help-button, .swatch, .show-thumb) { min-height: 44px; }
   .more-screen :is(button, .button):not(.help-button, .swatch, .show-thumb, .link, .more-item) { min-width: 44px; }
-  .more-screen summary { display: flex; align-items: center; gap: .4em; }
+  /* (kept as the browser draws it, so the fold keeps its little arrow: MAPSPLAY-26) */
+  .more-screen summary { align-content: center; }
   .more-screen button.link { display: inline-flex; align-items: center; min-height: 44px; }
+  .more-screen .toolbox-link > a { display: inline-flex; align-items: center; min-height: 44px; }
   /* The "?" keeps its small look; the tap area around it grows without moving anything. */
   .more-screen .help-button { width: 44px; height: 44px; margin: -12px -10px; border-color: transparent; background: transparent; }
   .more-screen .help-button::after { inset: 0; }
@@ -99,15 +110,22 @@
   .more-screen .tag-input input { min-height: 44px; }
   .more-screen .tag button { min-width: 44px; min-height: 44px; margin: -.6em -.65em -.6em -.4em; }
   .more-screen label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: .5em; min-height: 44px; }
+  /* (a tick with a line of small print under its words sits by the words, as the round ones above it do: FRAME-26) */
+  .more-screen .one-file label.check { align-items: flex-start; }
   .more-screen :is(h2, .row, .table-roller, .handout-list .card, .handout-text) > a, .more-screen h2 a.small { display: inline-flex; align-items: center; min-height: 44px; }
   .more-screen input[type='range'] { min-height: 44px; }
   /* No hover on a touch screen: a card's tools (string, colour, take off) always show, in a row along its top. */
   .more-screen .board-card-tools { position: static; display: flex; justify-content: flex-end; margin: -.3em -.3em .2em; }
-  .more-screen .entity-list li > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
+  /* (the room is around the name, not in its line, so a name keeps to the words under it: LOOK-19) */
+  .more-screen .entity-list li > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; margin-block: -10px; padding-block: 10px; }
+  .more-screen .entity-list li { padding-block: .6em; }
 }
 
 /* Phones: whole rows to tap, nothing wider than the screen. */
 @media (max-width: 700px) {
+  /* (Search under the box, so the box's hint has room for all its words) */
+  .lookup-search form[role='search'] { flex-wrap: wrap; }
+  .lookup-search form[role='search'] input[type='search'] { flex: 1 1 100%; }
   .settings-tabs > button { flex: 1 1 45%; min-height: 44px; }
   .safety-list li { display: flex; align-items: center; justify-content: space-between; gap: .5em; min-height: 44px; }
   .safety-list li > button, .custom-types button, .calendar-editor .field-row > button.ghost { min-width: 44px; min-height: 44px; }
@@ -136,7 +154,7 @@
 .lookup-peeks a:hover strong, .lookup-peeks a:focus-visible strong { text-decoration: underline; }
 .lookup-peeks img { flex: none; width: 64px; height: 64px; object-fit: cover; border-radius: calc(var(--radius) - 2px); }
 .lookup-peeks a > span { display: flex; flex-direction: column; gap: .15em; min-width: 0; }
-.lookup-peeks strong { display: inline-flex; align-items: center; gap: .3em; color: var(--accent); }
+.lookup-peeks strong { display: inline-flex; align-items: center; gap: .3em; color: var(--accent-text, var(--accent)); }
 .lookup-search > .object-finder { margin-top: .2em; }
 .lookup-result { margin-top: 1em; max-width: 52rem; }
 .lookup-result > h2 { margin: .6em 0 .4em; }
@@ -152,6 +170,7 @@
 .one-shot-reset legend { padding: 0; margin-bottom: .4em; font-weight: 600; }
 .one-shot-reset label.row { align-items: flex-start; gap: .5em; margin: .3em 0; }
 .one-shot-reset label.row input { margin-top: .25em; flex: none; }
+.one-shot-reset > .row { margin-top: 1em; }
 .one-shot-pages { list-style: none; padding: 0; margin: 0; }
 .one-shot-desk .row p { margin: 0; flex: 1 1 16em; }
 /* World settings: the cards, the line under each saying how it stands, and the way back from a screen. */
@@ -178,6 +197,7 @@
   display: flex; align-items: center; gap: .6em; padding: .45em .7em; border-radius: 8px;
   color: var(--text); text-decoration: none; font-weight: 500; line-height: 1.3;
 }
+.settings-nav-item:focus-visible { outline-offset: -2px; }
 .settings-nav-item:hover { background: var(--panel-2); color: var(--text); }
 .settings-nav-item.on { background: var(--chrome-on, var(--panel-2)); color: var(--chrome-ink, var(--text)); }
 .settings-nav-item.on .icon { color: var(--chrome-accent, var(--accent)); }
@@ -222,7 +242,7 @@
 }
 @media (pointer: coarse) {
   .more-screen .feature-switch, .more-screen .feature-setup { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
-  .more-screen .settings-about-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .more-screen .settings-about-links a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -8px; }
 }
 
 /* World settings › About */
@@ -247,6 +267,6 @@
 .menu-card .menu-price { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .menu-card .menu-out .menu-price { white-space: normal; text-align: right; font-style: italic; color: var(--muted); }
 .menu-card .menu-out strong { text-decoration: line-through; }
-.menu-card .menu-proud { color: var(--accent); }
+.menu-card .menu-proud { color: var(--accent-text, var(--accent)); }
 .menu-card blockquote { margin: .9em 0 0; }
 @media (max-width: 800px) { .menu-card li label.check { min-height: 44px; } }

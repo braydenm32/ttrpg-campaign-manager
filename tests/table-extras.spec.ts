@@ -413,7 +413,7 @@ test('two factions are copied into another world: GM only there, still tied to e
     await box.getByRole('combobox').selectOption({ label: 'Second Shelf' })
     await box.getByRole('button', { name: 'Copy 3 pages' }).click()
     // The other world already has "the glassers": that one is left out, and said so.
-    await expect(box).toContainText('2 pages are now in Second Shelf, GM only')
+    await expect(box).toContainText('2 pages are now in Second Shelf, Private until you say otherwise there')
     await expect(box).toContainText('already has a page of that name: The Glassers')
     await expect(box.getByRole('link', { name: 'Open Second Shelf' })).toBeVisible()
 
@@ -451,7 +451,8 @@ test('two factions are copied into another world: GM only there, still tied to e
     const one = page.getByRole('dialog', { name: 'Copy “The Church of the Unburnt Saint” to another world' })
     await one.getByRole('combobox').selectOption({ label: 'Second Shelf' })
     await one.getByRole('button', { name: 'Copy it' }).click()
-    await expect(one).toContainText('1 page is now in Second Shelf')
+    // (Second Shelf has no campaign, so it is a worldbuilding world: its pages are Private, whatever this one calls them)
+    await expect(one).toContainText('1 page is now in Second Shelf, Private until you say otherwise there')
     expect((await copies()).map((e) => e.name).sort()).toEqual(['The Church of the Unburnt Saint', 'the glassers'])
   } finally {
     const left = await copies()

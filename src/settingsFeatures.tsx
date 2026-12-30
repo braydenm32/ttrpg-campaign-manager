@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowsCounterClockwise, Books, ChatCircleDots, DeviceTablet, Hexagon, MagnifyingGlass, MusicNotes, PenNib, Stack } from '@phosphor-icons/react'
 import type { World } from './db'
 import { FeatureRow } from './featureRow'
-import { GameToolsSettings, useBuilding, useWords } from './building'
+import { GameToolsSettings, useBuilding, useNoCampaign, useWords } from './building'
 import { aiHidden, HideAiSettings } from './ai/hidden'
 import { PlayersAskSettings } from './ai/playersAsk'
 import { oneShotOf } from './oneShot'
@@ -21,6 +21,8 @@ import { Help } from './help'
 export function FeaturesSettings({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
   const building = useBuilding(world)
   const { them } = useWords()
+  // With no campaign the game tools have no switch, only “Start a campaign” (WORLDBUILDING-10).
+  const noCampaign = useNoCampaign()
   const [params] = useSearchParams()
   const at = params.get('at')
   // ?at=players-ask (an old address, or Find a setting) opens the Archivist's settings out.
@@ -35,7 +37,7 @@ export function FeaturesSettings({ world, update }: { world: World; update: (pat
   const ai = !aiHidden(world)
   return (
     <>
-      <p className="muted">The big tools of the app, each with what it is for. Switch one off and it leaves the menus; nothing in it is deleted.</p>
+      <p className="muted">The big tools of the app, each with what it is for. {noCampaign ? 'AI tools can be switched off here: off, they leave the menus, and nothing in them is deleted.' : 'Game tools and AI tools can be switched off here: off, they leave the menus, and nothing in them is deleted.'} The rest open where they are set up.</p>
       <ul className="feature-list">
         <GameToolsSettings world={world} update={update} />
         <HideAiSettings world={world} update={update} setUp={`${w}/settings?tab=device&at=ai-keys`} />

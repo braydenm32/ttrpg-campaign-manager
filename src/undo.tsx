@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowCounterClockwise, Check } from '@phosphor-icons/react'
 import { Ico } from './icons'
+import { keepFocus } from './keepFocus'
+import { pressesUndone } from './onePress'
 
 /**
  * Two quiet signs that the app did what you asked, shared by every screen:
  *
  * - toast(): a small note along the bottom ("Scene removed · Undo"). Quick removes happen at once
  *   and offer Undo for a few seconds instead of asking "are you sure?" first. One at a time: a new
- *   one replaces the last (its Undo is gone once it's off screen). Things that can't be taken back
+ *   one replaces the last (its Undo is gone once it's off screen), so words a person must read
+ *   (an alarm, a clash between devices) go through warnUntilClosed() instead. Things that can't be taken back
  *   once done (a player's question deleted on the server, a claim answered) wait instead: see
  *   afterUndo().
  * - markSaved() and <SavedMark />: a muted "Saved" by a title that autosaves, so you can tell your
@@ -45,7 +48,15 @@ function letGo(t: Toast | undefined) {
 /** Shows a note along the bottom of the screen, with Undo if `undo` is given. */
 export function toast(text: string, undo?: () => unknown, undoLabel?: string) {
   const before = current
-  current = { id: nextId++, text, undo, undoLabel }
+  // (once it has put things back, the same button pressed again is a new press: src/onePress.ts)
+  const back = undo && (async () => {
+    try {
+      await undo()
+    } finally {
+      pressesUndone()
+    }
+  })
+  current = { id: nextId++, text, undo: back, undoLabel }
   letGo(before)
   emit()
   return current.id
@@ -106,26 +117,46 @@ const SHOW_FOR = 7000
 export const readFor = (text: string) => Math.min(12000, Math.max(4000, 1500 + text.length * 60))
 
 /**
- * A warning that must not be missed (a save that failed): it stays, above the ordinary note, until
- * it is closed, and the next note doesn't replace it. A new warning replaces the one before.
+ * A warning that must not be missed (a save that failed, two devices changing the same thing): it
+ * stays, above the ordinary note, until it is closed, and the next note doesn't replace it. A new
+ * warning goes in front of the ones before, which wait their turn behind it (DATASAFE-1: none is
+ * ever thrown out unread); the same words asked for again are shown once.
  */
-let warning: { id: number; text: string } | undefined
-export function warnUntilClosed(text: string) {
-  warning = { id: nextId++, text }
+interface Warning {
+  id: number
+  text: string
+  /** Something to know rather than something that went wrong (an alarm): the ordinary note's colours. */
+  calm?: boolean
+  /** Runs once the person closes it. */
+  onClose?: () => void
+}
+let warnings: Warning[] = []
+export function warnUntilClosed(text: string, more: { calm?: boolean; onClose?: () => void } = {}) {
+  const same = warnings.find((w) => w.text === text)
+  warnings = [{ id: nextId++, text, calm: more.calm, onClose: more.onClose ?? same?.onClose }, ...warnings.filter((w) => w !== same)]
   emit()
 }
-const closeWarning = () => {
-  warning = undefined
+/** Takes a waiting warning away unread, by its words (it was closed in another tab of this device). */
+export function dropWarning(text: string) {
+  if (!warnings.some((w) => w.text === text)) return
+  warnings = warnings.filter((w) => w.text !== text)
   emit()
+}
+const closeWarning = (w: Warning) => {
+  warnings = warnings.filter((x) => x !== w)
+  emit()
+  w.onClose?.()
 }
 
 function WarningNote() {
-  const w = useSyncExternalStore(subscribe, () => warning)
+  const list = useSyncExternalStore(subscribe, () => warnings)
+  const w = list[0]
   if (!w) return null
   return (
-    <div key={w.id} className="save-warning" role="alert">
+    <div key={w.id} className={`save-warning${w.calm ? ' calm' : ''}`} role="alert">
       <span>{w.text}</span>
-      <button className="ghost undo-close" aria-label="Close" onClick={closeWarning}>
+      {list.length > 1 && <span className="save-warning-more">{list.length - 1} more</span>}
+      <button className="ghost undo-close" aria-label="Close" onClick={() => closeWarning(w)}>
         ✕
       </button>
     </div>
@@ -138,6 +169,15 @@ export function ToastHost() {
   const [busy, setBusy] = useState(false)
   // Hovering or focusing it keeps it up, so Undo doesn't vanish under your finger.
   const [held, setHeld] = useState(false)
+  // Where the focus was before it came to the note: it goes back there when the note goes (A11Y-13).
+  const from = useRef<HTMLElement | null>(null)
+  const back = () =>
+    keepFocus(() => {
+      if (from.current?.isConnected) return from.current
+      const heading = document.querySelector<HTMLElement>('main h1')
+      heading?.setAttribute('tabindex', '-1')
+      return heading
+    })
   // Leaving the world's screens carries out what's waiting, as the note's timer would have.
   useEffect(() => () => letGo(current), [])
   useEffect(() => {
@@ -157,7 +197,10 @@ export function ToastHost() {
         className={`undo-toast${t.undo && (t.undoLabel?.length ?? 0) > 10 ? ' long-action' : ''}`}
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
-        onFocus={() => setHeld(true)}
+        onFocus={(e) => {
+          setHeld(true)
+          if (!e.currentTarget.contains(e.relatedTarget)) from.current = e.relatedTarget as HTMLElement | null
+        }}
         onBlur={() => setHeld(false)}
       >
         <span>{t.text}</span>
@@ -166,6 +209,7 @@ export function ToastHost() {
             className="undo-button"
             disabled={busy}
             onClick={async () => {
+              back()
               setBusy(true)
               try {
                 await t.undo!()
@@ -179,7 +223,14 @@ export function ToastHost() {
             <Ico as={ArrowCounterClockwise} /> {t.undoLabel ?? 'Undo'}
           </button>
         )}
-        <button className="ghost undo-close" aria-label="Close" onClick={() => dismissToast(t.id)}>
+        <button
+          className="ghost undo-close"
+          aria-label="Close"
+          onClick={() => {
+            back()
+            dismissToast(t.id)
+          }}
+        >
           ✕
         </button>
       </div>
@@ -200,8 +251,16 @@ export function markSaved() {
   savedListeners.forEach((l) => l())
 }
 
-/** True when a save failed because the device (the browser's storage) is full. */
-export const outOfRoom = (err: unknown) => err instanceof Error && /quota/i.test(`${err.name} ${err.message}`)
+/**
+ * True when a save failed because the device (the browser's storage) is full. The browser's own
+ * refusal may be wrapped: inside another error, or among the failures of a change to several rows.
+ */
+export const outOfRoom = (err: unknown): boolean => {
+  const e = err as { name?: unknown; message?: unknown; inner?: unknown; failures?: unknown } | null
+  if (!e || typeof e !== 'object') return false
+  if (/quota/i.test(`${String(e.name)} ${String(e.message)}`)) return true
+  return (!!e.inner && e.inner !== e && outOfRoom(e.inner)) || (Array.isArray(e.failures) && e.failures.some((f) => f !== e && outOfRoom(f)))
+}
 
 /**
  * Says plainly that a save failed (the same words as the map builder's): `what` is what wasn't
@@ -213,9 +272,16 @@ export function saveFailed(what: string, err: unknown) {
   warnUntilClosed(
     outOfRoom(err)
       ? `Couldn’t save ${what}: this device has run out of room. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.`
-      : `Couldn’t save ${what}: something went wrong. Try again.`,
+      : `Couldn’t save ${what}. Try again in a moment.`,
   )
 }
+
+// The net under every save (DATASAFE-6): one that failed for want of room, and that no screen caught,
+// still says so. Without it a quick note, a new hook or a found item looked saved and was not.
+if (typeof window !== 'undefined')
+  window.addEventListener('unhandledrejection', (e) => {
+    if (outOfRoom(e.reason)) saveFailed('that', e.reason)
+  })
 
 /**
  * Runs a save and marks it saved once it's done (a value or a promise). A save that fails says so,

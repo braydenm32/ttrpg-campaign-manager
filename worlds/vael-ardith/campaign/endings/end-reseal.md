@@ -27,7 +27,7 @@ Almost nobody, and that's the point. [[Warden Uthrem]] and [[The Last Wardens]] 
 - **The Church of the Unburnt Saint.** Denied the leak, Ilyra's ascent stalls. Her church does not forgive. Seraphine is recalled, or stays and becomes something sadder.
 - **The Quiet Office and the Regency.** Furious, and blind: the ward's power is gone where they can't reach it. [[Marius Vell]] needs a new plan for his puppet emperor.
 - **The Concord.** Tollamund's collateral is a cold lamp. She takes it anyway. She is patient.
-- **The Sleeper.** Its world clock drops by three segments. It is not dead. It is never dead. But it sleeps deeper.
+- **The Sleeper.** Its world clock drops by three slices. It is not dead. It is never dead. But it sleeps deeper.
 - **The PCs.** Whoever became the heart is gone, or rather, is now standing in the stone, awake, for a very long time. Their player should write the words that get carved on the stone.
 
 ### Epilogue: one line per thread

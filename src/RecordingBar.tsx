@@ -23,7 +23,7 @@ export function RecordingBar() {
   if (error)
     return (
       <div className="recording-bar" role="alert">
-        <span className="error small">{error}</span>
+        <span className="error small" role="alert">{error}</span>
         <button className="small" onClick={() => setError('')}>
           OK
         </button>
@@ -80,7 +80,7 @@ export function RecordingTroubleNote({ live, onError }: { live: LiveRecording; o
     <span className="recording-trouble error small" role="alert">
       ⚠️ {text}
       {t.kind !== 'muted' && (
-        <button className="small primary" onClick={() => saveAndRecordAgain().catch((e) => onError((e as Error).message || 'The recording could not start again.'))}>
+        <button className="small primary" onClick={() => saveAndRecordAgain().catch((e) => onError((e as Error).message || 'The recording couldn’t start again. Check the microphone, then press Record.'))}>
           Save and record again
         </button>
       )}
@@ -92,7 +92,7 @@ export function RecordingTroubleNote({ live, onError }: { live: LiveRecording; o
 export function RecordingSaveWarning({ live }: { live: LiveRecording }) {
   if (!live.unsaved) return null
   return (
-    <span className="error small">
+    <span className="error small" role="alert">
       Not saving as it goes: this device is nearly full, so a crash now would lose the recording. Free up some space, or stop and save soon.
     </span>
   )

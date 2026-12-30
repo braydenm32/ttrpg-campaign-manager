@@ -26,7 +26,7 @@ Roll a die or pick one.
 4. The miller let his boy go down the hole for money.
 
 :::gm
-Which are true: 1 is half true: the bell rings, but it is rung. 2 is true, but the silver is the bell itself. 3 is true: it was [[Ivo Sallow]]. 4 is true, and [[Hollis Brand]] is ashamed of it.
+Which are true: 1 is half true: the bell rings, but it is rung. 2 is true, but the silver is the bell's clapper. 3 is true: it was [[Ivo Sallow]]. 4 is true, and [[Hollis Brand]] is ashamed of it.
 
 ### What is really going on
 The chapel was built by [[The Order of the Quiet Bell]] over the vault where they kept something asleep by ringing a bell every year. The order is long gone and the village kept ringing out of habit. The fall cracked the vault, [[Tobin Brand]] took the bell's silver clapper, and the vault's guardian, [[The Bellwarden]], is ringing the great bell by hand to keep the sleeper down. On Bell Night, if the bell is silent, it wakes. What it is, is yours to decide.

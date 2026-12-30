@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
+import { onPhone } from '../onPhone'
 import { blankEntity, db, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
 import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
@@ -119,6 +120,23 @@ export default function Lookup() {
     }
   }
 
+  /** What the box takes, with examples. A phone's box has room for the first half alone. */
+  const hint = !source
+    ? 'What are you looking for?'
+    : source.id === 'wikipedia'
+      ? 'A craft, a people, a weapon, a custom: “falconry”, “longship”'
+      : source.kind === 'peek'
+        ? 'A garment, a decade, a cloth: “doublet”, “1480s”, “velvet”'
+        : source.id === 'beasts'
+          ? 'A beast, or what you need one for: “pelican”, “mirror”, “envy”'
+          : source.kind === 'open5e'
+            ? 'A spell, monster, item or rule: “fireball”, “goblin”'
+            : source.id === 'pf2e' || source.id === 'sf2e'
+              ? `A creature, spell, feat or condition: “${source.id === 'pf2e' ? 'goblin warrior' : 'akata'}”, “frightened”`
+              : source.kind === 'bundled'
+                ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
+                : 'A place, person, god or anything else'
+
   return (
     <div className="page more-screen lookup">
       <header className="page-header">
@@ -132,7 +150,7 @@ export default function Lookup() {
                 ? 'Search the real world for things your world can borrow, and keep what you find as a page.'
                 : 'Search the real world for the things this world borrows from.'
               : isGM
-                ? 'Search the rules and the wikis for your game, and keep what you find as a page.'
+                ? `Search the rules and the wikis for ${building ? 'a' : 'your'} game, and keep what you find as a page.`
                 : 'Search the rules and the wikis for your game.'}
           </p>
         </div>
@@ -173,7 +191,7 @@ export default function Lookup() {
             {askable.length > 1 && (
               <div className="segmented" role="group" aria-label="Where to look">
                 {askable.map((s) => (
-                  <button key={s.id} className={s.id === source?.id ? 'on' : ''} onClick={() => pickSource(s.id)} title={s.blurb}>
+                  <button key={s.id} className={s.id === source?.id ? 'on' : ''} aria-pressed={s.id === source?.id} onClick={() => pickSource(s.id)} title={s.blurb}>
                     {s.name}
                   </button>
                 ))}
@@ -219,28 +237,24 @@ export default function Lookup() {
               type="search"
               value={words}
               onChange={(e) => setWords(e.target.value)}
-              placeholder={
-                !source
-                  ? 'What are you looking for?'
-                  : source.id === 'wikipedia'
-                    ? 'A craft, a people, a weapon, a custom: “falconry”, “longship”'
-                    : source.kind === 'peek'
-                      ? 'A garment, a decade, a cloth: “doublet”, “1480s”, “velvet”'
-                    : source.id === 'beasts'
-                      ? 'A beast, or what you need one for: “pelican”, “mirror”, “envy”'
-                    : source.kind === 'open5e'
-                      ? 'A spell, monster, item or rule: “fireball”, “goblin”'
-                      : source.kind === 'bundled'
-                        ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
-                        : 'A place, person, god or anything else'
-              }
+              placeholder={onPhone() ? hint.split(':')[0] : hint}
               aria-label="Look up"
-              disabled={!source}
             />
             <button className="primary" disabled={!source || !words.trim() || busy}>
               <Ico as={MagnifyingGlass} /> Search
             </button>
           </form>
+        )}
+        {/* Straight under the box: after the list of sites it was a screen further down on a phone, and Search seemed to do nothing (WORLDBUILDING-23). */}
+        {error && (
+          <p className="error" role="alert">
+            {error}{' '}
+            {source?.kind === 'peek' && source.search && words.trim() && (
+              <a href={source.search(words.trim())} target="_blank" rel="noreferrer">
+                Search {source.name} on its own site <Ico as={ArrowSquareOut} />
+              </a>
+            )}
+          </p>
         )}
         {source?.id === 'beasts' && (
           <Browse source={source} onPick={(some) => (asked.current++, setBusy(false), setError(''), setOpen(undefined), setHits(some))}>
@@ -264,7 +278,7 @@ export default function Lookup() {
         )}
         {(!refs || answering) && links.length > 0 && (
           <p className="small lookup-links">
-            {source ? 'Also look on: ' : 'This game’s rules aren’t free to copy into the app, so these open in a new tab: '}
+            {source ? 'Also look on: ' : `We don’t keep this game’s rules in the app, so ${links.length === 1 ? 'this opens' : 'these open'} in a new tab${typed ? '' : ' (type a word above to look it up there)'}: `}
             {links.map((s, i) => (
               <span key={s.id}>
                 {i > 0 && ' · '}
@@ -278,16 +292,6 @@ export default function Lookup() {
       </div>
 
       {busy && !open && <p className="muted">{hits?.length ? 'Still looking…' : `Searching ${source?.name}…`}</p>}
-      {error && (
-        <p className="error">
-          {error}{' '}
-          {source?.kind === 'peek' && source.search && words.trim() && (
-            <a href={source.search(words.trim())} target="_blank" rel="noreferrer">
-              Search {source.name} on its own site <Ico as={ArrowSquareOut} />
-            </a>
-          )}
-        </p>
-      )}
       {hits && (hits.length > 0 || !busy) && !open && (
         <section>
           {hits.some((h) => h.url) ? (
@@ -321,10 +325,7 @@ export default function Lookup() {
                   <button className="link" onClick={() => setOpen(h)}>
                     {h.title}
                   </button>
-                  <span className="muted small">
-                    {h.kind}
-                    {h.snippet && ` · ${h.snippet}`}
-                  </span>
+                  <span className="muted small">{aboutHit(h)}</span>
                 </li>
               ))}
             </ul>
@@ -378,6 +379,9 @@ function unreachable(name: string, e: unknown) {
 
 /** "Keep it as" a Beast in a world that has no such kind yet: the kind is added with the page. */
 const NEW_BEAST = 'beast:new'
+
+/** A result in a line. Many begin with their own kind (“Creature -1 · Small, Goblin”), so it isn't said twice (WORLDBUILDING-18). */
+const aboutHit = (h: Hit) => (h.snippet.toLowerCase().startsWith(h.kind.toLowerCase()) ? h.snippet : [h.kind, h.snippet].filter(Boolean).join(' · '))
 
 /** One result, read in full: a preview, and where it goes. */
 function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: string; entities: Entity[]; isGM: boolean; onBack: () => void }) {
@@ -474,7 +478,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
         )}
       </div>
       <h2>{found?.title ?? hit.title}</h2>
-      {current?.error && <p className="error">{current.error}</p>}
+      {current?.error && <p className="error" role="alert">{current.error}</p>}
       {!current && <p className="muted">Reading it…</p>}
       {found && (
         <>
@@ -532,7 +536,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
                   ? 'These words are the app’s own, so they are yours to change. The line at the bottom says where to read more.'
                   : 'The line saying where it came from stays at the bottom: the licence asks for it if you share the page.'}
               </p>
-              {error && <p className="error small">{error}</p>}
+              {error && <p className="error small" role="alert">{error}</p>}
               <div className="row end">
                 <button className="primary" disabled={saving} onClick={save}>
                   {target ? 'Add it to the page' : 'Make the page'}

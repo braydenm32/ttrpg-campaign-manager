@@ -9,7 +9,7 @@ import { Empty, Skeleton } from '../components'
 import { NothingHere } from '../NothingHere'
 import { SeenMark } from '../reveal'
 import { StatusBadge } from '../status'
-import { ENTITY_TYPES, isOver, PERSON_LABEL, QUEST_STAGE, stageOf, typeLabel, type Entity, type EntityType, type World } from '../db'
+import { ENTITY_TYPES, isOver, PERSON_LABEL, QUEST_STAGE, readerLabel, stageOf, typeLabel, type Entity, type EntityType, type World } from '../db'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { PageTree, PartOfLine } from '../nestingUi'
 import { hasNesting } from '../nesting'
@@ -72,7 +72,7 @@ export default function EntityList() {
 
   if (!ENTITY_TYPES.includes(type as EntityType))
     return <NothingHere />
-  if (type === 'custom' && kind && world && !world.customTypes?.some((c) => c.id === kind)) return <Empty>This page type has been removed.</Empty>
+  if (type === 'custom' && kind && world && !world.customTypes?.some((c) => c.id === kind)) return <Empty>This kind of page has been removed.</Empty>
   const t = type as EntityType
   // The GM's tables live on Generators and tables (one place, not two); players keep this list.
   if (t === 'table' && isGM) return <Navigate to={`${worldPath(worldId)}/generators${search.size ? `?${search}` : ''}#tables`} replace />
@@ -130,7 +130,7 @@ export default function EntityList() {
           {/* The kind's name over the area's, unless the switch below already names it (FIRSTRUN-11). */}
           {group && label.many !== group.title && switchTypes.length < 2 && <div className="kicker">{label.many}</div>}
           <h1>
-            <PageIcon page={{ type: t, customType: kind }} world={world} /> {group ? group.title : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
+            <PageIcon page={{ type: t, customType: kind }} world={world} /> {group ? group.title : t === 'quest' && !isGM ? readerLabel({ type: t }, world, false).many : label.many} <Help topic={t === 'table' ? 'randomTables' : t === 'quest' ? 'questList' : t === 'custom' && kind ? 'customTypes' : group?.title === 'People' ? 'people' : group?.title === 'Places' ? 'places' : group?.title === 'Legends' ? 'lore' : 'codex'} />
           </h1>
           {isGM && t === 'quest' && !words.building && <p className="muted small">Players see this under Leads, once you reveal a quest.</p>}
         </div>
@@ -247,7 +247,7 @@ function EntityCard({ worldId, world, entity: e, isGM, byId, borne }: { worldId:
       <PartOfLine entity={e} byId={byId} />
       {e.summary && <p>{e.summary}</p>}
       <div className="tags">
-        {e.type === 'quest' && <span className={`tag status-${stageOf(e)}`}>{QUEST_STAGE[stageOf(e)].label}</span>}
+        {e.type === 'quest' && (isGM || stageOf(e) !== 'open') && <span className={`tag status-${stageOf(e)}`}>{QUEST_STAGE[stageOf(e)].label}</span>}
         <StatusBadge entity={e} />
         {e.type === 'table' && <span className="tag">{listedEntries(e, isGM).length} entries</span>}
         {e.tags.map((t) => (

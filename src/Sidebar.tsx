@@ -25,7 +25,7 @@ import { heldPage } from './pendingPages'
 import { AT_TAB, sectionAs, SETTINGS_SECTIONS } from './settingsIndex'
 import { cleanCalendar, formatDate, shortDate } from './calendar'
 import { syncNow, syncStore, type SyncState } from './cloud/sync'
-import { useAuthSession } from './cloud/auth'
+import { useAuthSession, useSyncSignedOut } from './cloud/auth'
 import { XCardButton } from './pages/Safety'
 import { SidebarStarred, starredHere } from './toolbox'
 import { SidebarBookmarks, SidebarNew, WorldSwitcher } from './sidebarParts'
@@ -638,9 +638,21 @@ export const syncProblem = (s: SyncState) => s.status === 'error' || (s.status =
 export function SyncBadge({ world, building }: { world: World; building: boolean }) {
   const s = useSyncExternalStore(syncStore.subscribe, syncStore.get)
   const { user } = useAuthSession()
+  const signedOut = useSyncSignedOut(world)
   // World settings' section is “Readers and sharing” in a world with no game (sync's own notes don't know which world is on screen).
   const section = building ? 'Readers and sharing' : 'Players and sharing'
   const message = building ? s.message?.replaceAll('Players and sharing', section) : s.message
+  // Sync is on for this world and nobody is signed in: said, rather than no badge at all (DATASAFE-2).
+  if (signedOut)
+    return (
+      <Link
+        className="button sync-badge ghost"
+        to={`${worldPath(world.id)}/settings?tab=players`}
+        title={`This world syncs, but you’re signed out on this device, so your changes stay here and aren’t reaching the cloud. Open ${section} to sign in; they go up once you do.`}
+      >
+        ⚠️ Not syncing: sign in
+      </Link>
+    )
   // Turned on here by another account: this world doesn't sync while this one is signed in, so it never says "Synced".
   if (user && world.cloud?.by && world.cloud.by !== user.id)
     return (
@@ -731,10 +743,10 @@ export function ViewingAs({ world }: { world: World }) {
         Viewing as <Help topic="viewingAs" text={building ? BUILDING_HELP.viewingAs : undefined} keep />
       </span>
       <div className="segmented gm-switch" title={(building && BUILDING_HELP.viewingAs) || HELP.viewingAs}>
-        <button className={isGM ? 'on' : ''} onClick={() => setMode('gm')}>
+        <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setMode('gm')}>
           {building ? 'You' : 'GM'}
         </button>
-        <button className={!isGM ? 'on' : ''} onClick={() => setMode('player')}>
+        <button className={!isGM ? 'on' : ''} aria-pressed={!isGM} onClick={() => setMode('player')}>
           {building ? 'A reader' : 'Player'}
         </button>
       </div>

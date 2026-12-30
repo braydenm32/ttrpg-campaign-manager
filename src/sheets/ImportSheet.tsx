@@ -15,6 +15,8 @@ import { sheetFromReply, sheetRequest } from './claude'
 import { ddbDataUrl, dicecloudDataUrl, parseSheetJson, pathbuilderDataUrl, type Sheet } from './parse'
 import { byName } from '../text'
 import { TextArea } from '../stretch'
+import { intoView } from '../intoView'
+import { useWordsHere } from '../building'
 
 /**
  * "Import character sheet": a file (Foundry VTT, D&D Beyond, Pathbuilder, Hero Lab, Fantasy Grounds,
@@ -77,7 +79,7 @@ export function ImportSheet({
 
   const readLink = () => {
     const url = ddbDataUrl(link) || pathbuilderDataUrl(link) || dicecloudDataUrl(link)
-    if (!url) return setError('That isn’t a D&D Beyond, Pathbuilder or DiceCloud link. For Foundry, Hero Lab, Roll20 and others, use a file or paste the sheet’s text.')
+    if (!url) return setError('That isn’t a D&D Beyond, Pathbuilder or DiceCloud link. For Foundry, Hero Lab, Roll20 and others, use a file, or paste the sheet’s text under “Any other sheet”.')
     attempt('Fetching the character…', async () => {
       let res: Response
       try {
@@ -129,7 +131,7 @@ export function ImportSheet({
               Pick a file
               <input
                 type="file"
-                hidden
+                className="sr-only"
                 accept=".json,.pdf,.xml,.por,.txt,.htm,.html,application/json,application/pdf,application/xml,text/xml"
                 onChange={(e) => (e.target.files?.[0] && readFile(e.target.files[0]), (e.target.value = ''))}
               />
@@ -223,7 +225,7 @@ export function ImportSheet({
         <SheetPreview worldId={worldId} sheet={sheet} into={into} onSheet={onSheet} onBack={() => setSheet(undefined)} onClose={onClose} />
       )}
       {busy && <p className="muted small">{busy}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert" ref={intoView}>{error}</p>}
     </Modal>
   )
 }
@@ -260,6 +262,7 @@ function SheetPreview({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const gear = gearOf(sheet)
+  const words = useWordsHere()
 
   const save = async () => {
     if (onSheet) return (onSheet(sheet), onClose())
@@ -292,7 +295,7 @@ function SheetPreview({
       )}
       {sheet.worked && (
         <p className="muted small">
-          {sheet.source} leaves {sheet.worked.join(' and ')} to its own app, so the app worked them out. Check them against the sheet.
+          {sheet.source} leaves {sheet.worked.join(' and ')} to its own app, so the app worked {sheet.worked.length === 1 ? 'it' : 'them'} out. Check {sheet.worked.length === 1 ? 'it' : 'them'} against the sheet.
         </p>
       )}
       {gear.length > 0 && (
@@ -317,7 +320,7 @@ function SheetPreview({
         <label>
           Put it on
           <select value={chosen} onChange={(e) => setTarget(e.target.value)}>
-            <option value="">A new character page (🔒 GM only until you reveal it)</option>
+            <option value="">A new character page ({words.hidden} until you {words.building ? 'make it Public' : 'reveal it'})</option>
             {characters.map((c) => (
               <option key={c.id} value={c.id}>
                 Update {c.name}
@@ -332,7 +335,7 @@ function SheetPreview({
           anything else you wrote stay as they are.
         </p>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert" ref={intoView}>{error}</p>}
       <div className="row end">
         <button type="button" onClick={onBack}>
           Back

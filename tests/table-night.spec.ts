@@ -3,6 +3,8 @@ import { expect, open, test } from './fixtures'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack } from './lib/records'
+import type { Entity } from '../src/db'
+import { callBonus, callExpr, parseCall, passes } from '../src/rollCall'
 
 /**
  * Game night on players' phones, and what the GM's app sends them (laptop only, with a pretend
@@ -10,6 +12,8 @@ import { getRecord, patchRecord, putBack } from './lib/records'
  *  - "Ask for initiative" asks the characters at the table tonight; their phones' answers land in
  *    the fight, marked, once per character (a second answer from a phone is ignored), and nobody
  *    else's counts; starting the fight stops the asking;
+ *  - "Call for a roll" is read in the campaign's game (Call of Cthulhu: a d100, low is good), on the
+ *    Lectern and on the phones asked;
  *  - a player character's ready-made conditions go to phones (never one the GM typed, never a
  *    foe's), unless the GM unticks it;
  *  - on the phone: the initiative prompt, typing in real dice, and the "You" strip with hit points
@@ -20,13 +24,83 @@ import { getRecord, patchRecord, putBack } from './lib/records'
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
 
+const coc7 = 'Call of Cthulhu 7e'
+
 type Sent = { topic: string; event: string; payload: Record<string, unknown> }
 type Turn = { id: string; name: string; side: string; entityId?: string; conditions?: string[] }
 type Combatant = { id: string; name: string; entityId?: string; side: string; init: number | null; initFrom?: string; conditions: string[] }
 type Lectern = { combat: { round: number; activeId?: string; combatants: Combatant[] }; rollCall?: { id: string; initiative?: boolean; to: string[]; answers: { entityId?: string }[] }; share?: Record<string, unknown> }
 
 /** The last live table the GM's app sent. */
-const lastTable = (sent: Sent[]) => [...sent].reverse().find((m) => m.event === 'table')?.payload as { call?: { id: string; initiative?: boolean; to: string[] }; combat?: { order: Turn[] } } | undefined
+const lastTable = (sent: Sent[]) => [...sent].reverse().find((m) => m.event === 'table')?.payload as { call?: { id: string; label?: string; dice?: string; way?: string; initiative?: boolean; to: string[] }; combat?: { order: Turn[] } } | undefined
+
+/** A character's page with these details, as far as the roll call reads it. */
+const sheet = (name: string, details: Record<string, string>) => ({ id: name.toLowerCase(), name, fields: Object.entries(details).map(([key, value]) => ({ key, value })) }) as unknown as Entity
+
+test('a call for a roll is read in the campaign’s own game: its die, and whether low or high is good', () => {
+  const party = [sheet('Wren', { 'Spot Hidden': '55', Listen: '5', Stealth: '+7' })]
+  const coc = 'Call of Cthulhu 7e'
+  // “Spot Hidden” is a skill, not a secret; the die is a d100 and 50 or under passes.
+  expect(parseCall('@all roll spot hidden 50', party, coc)).toMatchObject({ label: 'Spot hidden', dice: 'd100', dc: 50, way: 'under', secret: false })
+  expect(parseCall('@all roll spot hidden 50 secret', party, coc)?.secret).toBe(true)
+  expect(parseCall('@all stealth 12 hidden', party)?.secret).toBe(true)
+  const listen = parseCall('@all roll listen d100 45', party, coc)!
+  expect([30, 45, 46, 83].map((n) => passes(listen, n))).toEqual([true, true, false, false])
+  // A sheet's skill is never added to a roll under it, and the roll reads in the game's words.
+  expect(callBonus(party[0], listen)).toBe(0)
+  expect(callExpr(listen)).toBe('d100<=45')
+  // The number written on the die is the call's own, so it is only told to players when the GM says so.
+  for (const typed of ['listen d100<=45', 'listen d100 <= 45']) expect(parseCall(typed, party, coc)).toMatchObject({ label: 'Listen', dice: 'd100', dc: 45, way: 'under' })
+  // Other games: their own die, high is good, the bonus added (not to a pool of dice).
+  expect(parseCall('@all roll stealth 15', party, 'D&D 5e')).toMatchObject({ dice: 'd20', dc: 15, way: undefined })
+  expect(callExpr({ dice: 'd20', dc: 15 }, callBonus(party[0], { label: 'Stealth' }))).toBe('d20+7')
+  expect(passes({ dc: 15 }, 16)).toBe(true)
+  expect(parseCall('@all roll agility 14', party, 'Daggerheart')?.dice).toBe('duality')
+  expect(parseCall('@all roll stealth 3', party, 'Vampire: The Masquerade 5e')).toMatchObject({ dice: '4d10>=6', dc: 3, way: 'asIs' })
+  expect(parseCall('@all roll prowl', party, 'Blades in the Dark')?.dice).toBe('d6')
+})
+
+test('Call for a roll in Call of Cthulhu: a d100, the right people pass, and phones are told the same', async ({ page, world }) => {
+  const rt = await fakeRealtime(page)
+  const w = `/w/${world.slug}`
+  const s1 = world.session(1)
+  await open(page, w)
+  const session = (await getRecord(page, 'sessions', s1.id))!
+  const was = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true } })
+  const campaignId = session.campaignId as string
+  const campaign = await patchRecord(page, 'campaigns', campaignId, { system: coc7 })
+  await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), rollCall: undefined } })
+  try {
+    await page.evaluate(([id, sid]) => sessionStorage.setItem(`codex.liveSession.${id}`, sid), [world.id, s1.id])
+    await open(page, `${w}/s/${s1.id}/lectern?at=lectern-callroll`)
+    const panel = page.locator('#lectern-callroll')
+    const line = panel.getByRole('textbox', { name: 'Call for a roll' })
+    await expect(line).toHaveAttribute('placeholder', '@all roll spot hidden 50')
+    await line.fill('@all roll spot hidden 50')
+    await expect(panel).toContainText('rolls Spot hidden (d100, 50 or under)')
+    await panel.getByRole('button', { name: 'Ask', exact: true }).first().click()
+    // Phones get the same die and that low is good; not the number, which the GM didn't tell.
+    await expect.poll(() => lastTable(rt.sent)?.call).toMatchObject({ label: 'Spot hidden', dice: 'd100', way: 'under' })
+    expect(JSON.stringify(lastTable(rt.sent)!.call)).not.toContain('50')
+    const rows = panel.locator('.roll-call-results li')
+    await rows.nth(0).getByRole('textbox').fill('30')
+    await rows.nth(0).getByRole('textbox').press('Enter')
+    await expect(rows.nth(0)).toContainText('pass')
+    await rows.nth(1).getByRole('textbox').fill('83')
+    await rows.nth(1).getByRole('textbox').press('Enter')
+    await expect(rows.nth(1)).toContainText('fail')
+    await rows.nth(2).getByRole('button', { name: 'Roll for them' }).click()
+    await expect(rows.nth(2)).toContainText(/d100<=50 \[\d+\] · (Critical|Extreme|Hard|Regular|Fail|Fumble)/)
+  } finally {
+    await page.evaluate((id) => {
+      sessionStorage.removeItem(`codex.liveSession.${id}`)
+      localStorage.removeItem(`codex.room.liveSeen.${id}`)
+    }, world.id)
+    await putBack(page, 'worlds', [[world.id, was]])
+    await putBack(page, 'campaigns', [[campaignId, campaign]])
+    await putBack(page, 'sessions', [[s1.id, session]])
+  }
+})
 
 const lecternOf = async (page: Page, id: string) => ((await getRecord(page, 'sessions', id)) as unknown as { lectern: Lectern }).lectern
 
@@ -149,6 +223,19 @@ test('on a player’s phone: the initiative prompt takes real dice, and the “Y
     await expect(prompt).toContainText('It’s in your GM’s turn order.')
     const sent = posts.find((p) => /\/gm%3Atestcopy\/events\/call-answer|\/gm:testcopy\/events\/call-answer/.test(p.url))
     expect(sent?.body).toMatchObject({ callId: 'call-1', entityId: gmId, total: 15, typed: true })
+
+    // A roll under (Call of Cthulhu): a d100 with no bonus box, and low is good.
+    rt.say('table:testcopy', 'table', {
+      session: { id: 's-live', number: 7, title: 'The Drowned Bell', campaignId: (mine.campaignId as string) ?? '' },
+      call: { id: 'call-2', label: 'Spot Hidden', dice: 'd100', dc: 45, way: 'under', to: [gmId] },
+      sentAt: Date.now(),
+    })
+    await expect(prompt).toContainText('Your GM asks for a roll: Spot Hidden (45 or under)')
+    await expect(prompt.getByRole('spinbutton')).toHaveCount(0)
+    await prompt.getByRole('button', { name: 'or type in real dice' }).click()
+    await prompt.getByRole('textbox', { name: 'What your real dice showed' }).fill('30')
+    await prompt.getByRole('button', { name: 'Send' }).click()
+    await expect(prompt).toContainText('You rolled 30 ✓')
   } finally {
     await page.evaluate((id) => localStorage.removeItem(`codex.room.liveSeen.${id}`), copy.id)
     await putBack(page, 'entities', [[mineId, mine]])

@@ -58,7 +58,7 @@ export function roll(input: string): Roll {
   const expr = plainMinus(input).toLowerCase().replace(/\s+/g, '')
   if (!expr) throw new Error('Type something to roll, like 2d6+3')
   const parts = expr.match(/[+-]?[^+-]+/g)
-  if (!parts || parts.join('') !== expr) throw new Error(`Couldn't read "${input}"`)
+  if (!parts || parts.join('') !== expr) throw new Error(`Couldn’t read “${input}”`)
   let total = 0
   let crit: Roll['crit']
   let successes: number | undefined
@@ -90,7 +90,7 @@ export function roll(input: string): Roll {
       continue
     }
     const m = body.match(TERM)
-    if (!m) throw new Error(`Couldn't read "${body}". Try something like 2d6+3`)
+    if (!m) throw new Error(`Couldn’t read “${body}”. Try something like 2d6+3`)
     const [, n, s, bang, keepHow, keepN, cmp, target] = m
     const count = n ? Number(n) : 1
     const fudge = s === 'f'

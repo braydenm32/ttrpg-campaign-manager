@@ -38,6 +38,9 @@ export function gamesInOrder(all: readonly string[]) {
   return [...first, ...all.filter((g) => !first.includes(g) && !last.includes(g)), ...last]
 }
 
+/** The games said in a world's or a campaign's own words ("Any system (5e notes for the GM)"), which the list doesn't have: a box that offers games needs a line for each, or it shows the first game while keeping another (WORLDBUILDING-2). */
+export const notListed = (all: readonly string[], ...own: string[]) => [...new Set(own)].filter((s) => s && !all.includes(s))
+
 /** The name the New campaign box suggests: "The first campaign", or the next number in a world that has some. */
 export const suggestedCampaignName = (count: number) => (count ? `Campaign ${count + 1}` : 'The first campaign')
 

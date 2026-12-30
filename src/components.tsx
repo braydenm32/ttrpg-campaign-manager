@@ -3,6 +3,7 @@ import type { Visibility } from './db'
 import { Ico } from './icons'
 import { Eye, Lock } from '@phosphor-icons/react'
 import { saving } from './undo'
+import { forDevice } from './onPhone'
 
 export function VisibilityToggle({
   value,
@@ -15,7 +16,7 @@ export function VisibilityToggle({
     <button
       type="button"
       className={`vis-toggle ${value}`}
-      title={value === 'gm' ? 'GM only. Click to reveal it to players.' : 'Players can see this. Click to make it GM only.'}
+      title={forDevice(value === 'gm' ? 'GM only. Click to reveal it to players.' : 'Players can see this. Click to make it GM only.')}
       onClick={() => onChange(value === 'gm' ? 'players' : 'gm')}
     >
       {value === 'gm' ? <><Ico as={Lock} /> GM only</> : <><Ico as={Eye} /> Players can see this</>}
@@ -136,6 +137,8 @@ export function useDialog(onClose: () => void) {
       openDialogs.splice(openDialogs.indexOf(me), 1)
       unblock?.()
       if (opener?.isConnected) opener.focus?.()
+      // It was in a page's More menu, which has closed since: back to the More button.
+      if (opener && document.activeElement !== opener) opener.closest('.page-actions')?.querySelector<HTMLElement>('.page-more-toggle')?.focus()
     }
   }, [opener])
   return ref
@@ -314,6 +317,27 @@ export function DraftText({
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight + 2}px`
   }, [grow, shown])
+  // The same words need more lines in a narrower box (a drawer opens, a fight comes in beside the scene): fit it again.
+  useEffect(() => {
+    const el = box.current
+    if (!grow || !el) return
+    let width = el.clientWidth
+    let gone = false
+    const fit = () => {
+      if (gone) return
+      width = el.clientWidth
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight + 2}px`
+    }
+    const watch = new ResizeObserver(() => el.clientWidth !== width && fit())
+    watch.observe(el)
+    // The first measure can be taken in the stand-in letters, before the app's own have come.
+    if (document.fonts?.status === 'loading') void document.fonts.ready.then(fit)
+    return () => {
+      gone = true
+      watch.disconnect()
+    }
+  }, [grow])
   const props = {
     value: draft ?? value,
     // A save that failed keeps what was typed in the box (rather than showing the old text), so it isn't lost.

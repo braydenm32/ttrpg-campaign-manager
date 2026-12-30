@@ -3,6 +3,7 @@ import { BrowserRouter, HashRouter, Outlet, Route, Routes, useLocation, useNavig
 import { useBuilding } from './building'
 import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
+import { inApp } from './saveFile'
 import { ToastHost } from './undo'
 import { AskHost } from './review'
 import { useTuckingTopBar } from './phoneFrame'
@@ -69,7 +70,7 @@ import ClocksPage from './clocks'
 import DateTime from './pages/DateTime'
 import SafetyPage, { XCardAlert } from './pages/Safety'
 import { ShowingBanner, ShowingPopup } from './showing'
-import { PlayersScreen } from './tvScreen'
+import { LeaveTableScreen, PlayersScreen } from './tvScreen'
 import { LiveMapHost } from './liveMap'
 import { PartySightHost } from './partySightHost'
 import { GameClockWatcher } from './gameClock'
@@ -239,7 +240,7 @@ function CloudBoot() {
           <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} required value={password} onChange={(e) => setPassword(e.target.value)} />
           <small>{PASSWORD_RULE}</small>
         </label>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="row end">
           <button className="primary">Save password</button>
         </div>
@@ -302,7 +303,7 @@ function ScreenRoute() {
       <div className="players-screen world-bare">
         <div className="players-screen-idle" role="status">
           <h1>World not found.</h1>
-          <p className="muted">This world isn’t on this device. Open the players’ screen from the GM’s own copy of the world.</p>
+          <p className="muted">This world isn’t on this device. Open the table screen from the GM’s own copy of the world.</p>
         </div>
       </div>
     ) : (
@@ -312,6 +313,7 @@ function ScreenRoute() {
     <ForcePlayerView>
       <div className="tv-frame">
         <PlayersScreen world={world} />
+        {inApp() && <LeaveTableScreen worldId={world.id} />}
       </div>
     </ForcePlayerView>
   )
@@ -536,10 +538,10 @@ function WorldShell() {
             <div className="player-banner preview-bar">
               <span className="not-phone">
                 {previewAs
-                  ? `Player view as ${previewAs.name}: what's revealed to everyone, plus what's just for ${previewAs.characterNames.join(' and ') || previewAs.name}.`
+                  ? `Player view as ${previewAs.name}: what’s revealed to everyone, plus what’s just for ${previewAs.characterNames.join(' and ') || previewAs.name}.`
                   : building
-                    ? "Reader view: you're seeing only what's public."
-                    : "Player view: you're seeing only what's been revealed to players."}
+                    ? "Reader view: you’re seeing only what’s public."
+                    : "Player view: you’re seeing only what’s been revealed to players."}
               </span>
               <span className="phone-only preview-words">{building ? 'Reader view' : 'Player view'}</span>
               <Part>

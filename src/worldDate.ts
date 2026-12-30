@@ -2,7 +2,7 @@ import { db, type CalDate, type Clock, type ClockFill, type Entity, type GmScree
 import { addDays, cleanCalendar, formatDate, fromDays, holidaysOn, toDays } from './calendar'
 import { seeded, weatherFor } from './weather'
 import { toast, warnUntilClosed } from './undo'
-import { secretNames } from './SecretNamesWarning'
+import { namesRevealed } from './SecretNamesWarning'
 
 /**
  * The one step every move of the world's date goes through: the date buttons, Skip ahead and Next
@@ -206,10 +206,10 @@ export async function warnOfNames(pageIds: string[]) {
   // (the world's pages as the review at Save reads them: templates aren't pages anyone could name)
   const pages = await db.entities.where({ worldId: shown[0].worldId }).filter((e) => !e.template).toArray()
   const lines = shown.flatMap((e) => {
-    const names = secretNames([e.summary, e.body, e.playerBody], pages)
+    const names = namesRevealed([e], pages)
     return names.length ? [`“${e.name}” names ${names.join(', ')}`] : []
   })
-  if (lines.length) warnUntilClosed(`Revealed by the date, with GM-only pages named in the text, so players now read those names: ${lines.join('; ')}. Undo the date, hide the page again, or take the names out.`)
+  if (lines.length) warnUntilClosed(`Revealed by the date, with GM-only pages named in them, so players now read those names: ${lines.join('; ')}. Undo the date, hide the page again, or take the names out.`)
 }
 
 /** Puts the world and the pages back as they were before a step. */

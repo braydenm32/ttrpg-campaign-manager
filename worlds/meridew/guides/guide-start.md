@@ -2,7 +2,7 @@
 type: custom
 name: Start Here
 players: true
-summary: "A short tour of Meridew and of the app's worldbuilding tools: what this setting is, and where to click to see each tool at work."
+summary: "A short tour of Meridew and of the app's worldbuilding tools: what this setting is, and where to press to see each tool at work."
 tags: [ guide ]
 ---
 
@@ -22,17 +22,17 @@ Every stop is a real page or screen in this world.
 
 **2. Legends.** **Atlas › Legends** holds the things that are not a place or a person: customs, money, the calendar, the stories people tell. Try [[Mead-Law and Honey-Coin]] and [[The Calendar of the Comb]].
 
-**3. The timeline as a line.** Open **History › Timeline**. Each age is a band; each event is a dot on its date; an event that lasted is a **bar** ([[The Toll Years]] ran seventy years, [[The Wax War]] three). Scroll to zoom from ages down to single days, drag to move along, and click any event for its card. Events with no real date, like [[The Fen Compact]], sit as hollow dots where they belong in the order. **List** shows the same events as a list.
+**3. The timeline as a line.** Open **History › Timeline**. Each age is a band; each event is a dot on its date; an event that lasted is a **bar** ([[The Toll Years]] ran seventy years, [[The Wax War]] three). Scroll to zoom from ages down to single days, drag to move along, and press any event for its card. Events with no real date, like [[The Fen Compact]], sit as hollow dots where they belong in the order. **List** shows the same events as a list.
 
 **4. Details that are more than words.** Open [[Combe]] and look at its details. *Realm* is a **link** to a page. *Founded* is a **date** on the world's calendar. *Kind* is a **pick-list**. *Still lived in* is a **tick box**, and the details sit under **headings**. That is this world's **sheet** for places; people, realms and items have their own. To change one, go to **World settings › Sheets and pages › Sheet setup**.
 
 **5. A table of pages.** Open **Atlas › Places** and switch to **Table**. Every detail on the sheet is a column. Sort by *Founded* to see the vale's towns in the order they were built, or group by *Realm* or *Kind*. **Atlas › People** sorted by *Born* is the vale's whole cast in order of appearance.
 
-**6. Roads, realms and layers.** Open **Atlas › Maps › The Vale of Meridew**. The coloured shapes are **realms**; the lines are **roads** and the river; each is a pin you can click. The chips above the map are **layers**: switch *Realms* off to see the roads, or switch on *Secrets*, a Private layer that starts hidden.
+**6. Roads, realms and layers.** Open **Atlas › Maps › The Vale of Meridew**. The coloured shapes are **realms**; the lines are **roads** and the river; each is a pin you can press. The chips above the map are **layers**: switch *Realms* off to see the roads, or switch on *Secrets*, a Private layer that starts hidden.
 
 **7. The map through time.** Under the same map is a **time bar**. Drag it back to the year 100 and the vale is one small kingdom on the east shore. At 150 the Hive-Crown holds everything but the fens. At 220 the League holds the river, the Great Weir stands, and the fens have shrunk. At 263 Millward is gone and the Weir Road bends away east. Roads appear the year they were finished; towns appear the year they were founded.
 
-**8. Places that open into maps.** On the vale map, click **Combe**: the pin leads into the town's own map. That link is what the **“What is here?”** box makes for you. Pick the pin tool, put a pin anywhere, and the app asks what the place is: find a page you already have, make a new one, or draw its map on the spot.
+**8. Places that open into maps.** On the vale map, press **Combe**: the pin leads into the town's own map. That link is what the **“What is here?”** box makes for you. Pick the pin tool, put a pin anywhere, and the app asks what the place is: find a page you already have, make a new one, or draw its map on the spot.
 
 ### How this setting was put together
 In this order, which is not a bad order for your own:

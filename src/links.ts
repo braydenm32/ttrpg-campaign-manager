@@ -169,7 +169,7 @@ export async function renameLinks(worldId: string, before: Entity, after: Entity
   // A renamed random table: "{Old name}" rolls in other tables follow it.
   const rolls = new RegExp(`\\{\\s*${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\}`, 'gi')
   const fixRolls = (entries: string[] | undefined) => (after.type === 'table' && entries ? entries.map((x) => x.replace(rolls, () => `{${to}}`)) : entries)
-  await db.transaction('rw', [db.entities, db.sessions, db.pins, db.history], async () => {
+  await db.transaction('rw', [db.entities, db.sessions, db.pins, db.history, db.campaigns, db.worlds], async () => {
     for (const e of await db.entities.where({ worldId }).toArray()) {
       const open = !e.template && (e.visibility !== 'gm' || !!e.revealedTo?.length)
       // A detail that links to the page says its new name (players get such a detail only when they can see the page).
@@ -186,11 +186,36 @@ export async function renameLinks(worldId: string, before: Entity, after: Entity
         notes: fix(s.notes)!,
         happened: fix(s.happened),
         recap: fix(s.recap, s.visibility !== 'gm')!,
+        // Moments and awards are read with the recap (CODE-3: these, the plan's scenes, clues and fights, and a campaign's words kept the old name).
+        highlights: s.highlights?.map((h) => (typeof h?.text === 'string' ? { ...h, text: fix(h.text, s.visibility !== 'gm')! } : h)),
         lectern: s.lectern && { ...s.lectern, sceneText: fix(s.lectern.sceneText)! },
-        prep: s.prep && { ...s.prep, strongStart: fix(s.prep.strongStart)! },
+        prep: s.prep && {
+          ...s.prep,
+          strongStart: fix(s.prep.strongStart)!,
+          scenes: s.prep.scenes?.map((x) => ({ ...x, text: fix(x.text)!, ...(x.readAloud ? { readAloud: fix(x.readAloud) } : {}) })),
+          clues: s.prep.clues?.map((x) => ({ ...x, text: fix(x.text)! })),
+          encounters: s.prep.encounters?.map((x) => ({ ...x, notes: fix(x.notes)! })),
+        },
       }
       if (JSON.stringify(next) !== JSON.stringify(s)) await db.sessions.put(next)
     }
+    // “The story so far” and a campaign's description are read by players unless the campaign is kept
+    // GM only: the same rule as any words they read (a hidden page's new name is never written there).
+    for (const c of await db.campaigns.where({ worldId }).toArray()) {
+      const open = c.visibility !== 'gm'
+      const storySoFar = fix(c.storySoFar, open)
+      const description = fix(c.description, open) ?? c.description
+      if (storySoFar !== c.storySoFar || description !== c.description) await db.campaigns.update(c.id, { storySoFar, description })
+    }
+    // The GM's own written summary of each campaign (never sent to anyone).
+    await db.worlds
+      .where('id')
+      .equals(worldId)
+      .modify((w) => {
+        const all = w.gmScreen?.campaignSummaries
+        if (!all || !w.gmScreen) return
+        for (const [k, v] of Object.entries(all)) if (v && typeof v.text === 'string') all[k] = { ...v, text: fix(v.text)! }
+      })
     for (const p of await db.pins.where({ worldId }).toArray()) {
       const note = fix(p.note, p.visibility !== 'gm')!
       if (note !== p.note) await db.pins.update(p.id, { note })

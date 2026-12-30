@@ -38,7 +38,7 @@ export async function readNotePhoto(file: File): Promise<NotePhoto> {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
-    throw new Error(`Couldn’t open ${file.name}. Use a JPEG or PNG photo (on an iPhone, Settings, Camera, Formats, “Most Compatible”), or a PDF.`)
+    throw new Error(`Couldn’t open ${file.name}. Use a JPEG or PNG photo (on an iPhone, Settings › Camera › Formats › “Most Compatible”), or a PDF.`)
   }
   const scale = Math.min(1, LONG_SIDE / Math.max(bitmap.width, bitmap.height))
   const w = Math.round(bitmap.width * scale)

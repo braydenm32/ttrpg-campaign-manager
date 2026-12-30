@@ -22,7 +22,7 @@ Maelis was crowned at thirty and is remembered for two things, neither of which 
 
 In the third year of her reign [[The Queen-Comb]] burned where it hung, and every hive in Combe rose and left in a single afternoon ([[The Long Swarm]]). The histories blame a careless lamp, a jealous sister or the queen's own bad temper, according to taste. Without bees there was no fruit, no clover seed, no mead and no money. The vale starved for four years while Maelis sold the palace plate for barley and the Weir-lords upriver waited.
 
-On the fourth of Linden, 187, she put on [[The Amber Crown]], walked down [[The Lake Stair]] in front of the town, and went under. Neither she nor the crown was found. [[The Weir-Lords' Charter]] was sealed fifteen weeks later.
+On the fourth of Linden, 187, she put on [[The Amber Crown]], walked down [[The Lake Stair]] in front of the town, and went under. Neither she nor the crown was found. [[The Weir-Lords' Charter]] was sealed twenty weeks later.
 
 The vale has never quite decided whether she was a bad queen or an unlucky one. Children skip to a rhyme about her.
 

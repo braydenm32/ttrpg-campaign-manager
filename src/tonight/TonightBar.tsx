@@ -170,7 +170,7 @@ export function TonightBar({ world, session, entities, cloud, open, found }: { w
           }}
           placeholder={onPhone() ? 'Find, roll or ask…' : 'Find, roll or ask… a name, 2d6+3, “loot”, or a question'}
           aria-label="Find, roll or ask"
-          aria-controls="tonight-answers"
+          aria-controls={query && shown ? 'tonight-answers' : undefined}
           aria-autocomplete="list"
           aria-activedescendant={shown && lit ? `tonight-line-${active}` : undefined}
         />
@@ -207,7 +207,7 @@ export function TonightBar({ world, session, entities, cloud, open, found }: { w
           )}
           {pages.length > 0 && found(pages)}
           {!lines.length && !pages.length && (
-            <p className="muted small tonight-none">{query.startsWith('>') ? 'Nothing to do for that. Try >2d6, >+1 day, >give …, >show ….' : 'Nothing found. Keep typing: a name, some dice, a panel, or a question.'}</p>
+            <p className="muted small tonight-none">{query.startsWith('>') ? 'Nothing to do for that. Try >2d6, >+1 day, >give …, >show …' : 'Nothing found. Keep typing: a name, some dice, a panel, or a question.'}</p>
           )}
         </div>
       )}

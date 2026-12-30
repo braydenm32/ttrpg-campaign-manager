@@ -17,4 +17,4 @@ relations:
 
 **Where the answer lies.** [[Fennick Bottlebrook]]'s second ledger; Marrow's strongbox, which holds one gold piece and a letter; the Velvet Ledger's accounts (session 4); and Mother Hennet's slate-book, whose quarter-day headings from Ashfall 3010 to Highsun 3011 read "Paid from the Keep. A part. Old imperial silver, the same worn coin every time" (see [[The Price Was an Arm]]).
 
-**Payoff.** Session 2 or 4. When the company learns, the Mutiny clock loses two segments: nobody mutinies against the woman who fed them.
+**Payoff.** Session 2 or 4. When the company learns, the Mutiny clock loses two slices: nobody mutinies against the woman who fed them.

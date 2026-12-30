@@ -2,7 +2,7 @@
 
 .stories-empty { max-width: 46em; }
 .story-card h3 { font-size: 1.3rem; }
-.story-waiting { color: var(--accent); display: flex; gap: .4em; align-items: center; }
+.story-waiting { color: var(--accent-text, var(--accent)); display: flex; gap: .4em; align-items: center; }
 
 /* The writing screen runs wider than a page of the world: three columns need the room. */
 .story-screen.story-writer-page { max-width: 1500px; }
@@ -13,14 +13,16 @@
 .story-line { margin: 0; font-family: var(--font-book); font-size: 1.1rem; }
 .story-tools { justify-content: flex-end; }
 
-.story-writer { display: grid; grid-template-columns: 230px minmax(0, 1fr) 320px; gap: 1em; align-items: start; }
+.story-writer { display: grid; grid-template-columns: 240px minmax(0, 1fr) 320px; gap: 1em; align-items: start; }
 .story-writer > .card { min-width: 0; }
 
 /* Chapters */
 .story-chapters > * { flex: none; }
 .story-chapters { padding: .8em; gap: .3em; position: sticky; top: calc(var(--topbar-h) + .75em); max-height: calc(100vh - var(--topbar-h) - 1.5em); overflow: auto; }
 .story-chapters-fold { display: flex; justify-content: space-between; align-items: baseline; gap: .5em; padding: .2em .3em; border: none; width: 100%; text-align: left; }
-.story-chapters-fold h2 { margin: 0; font-size: 1.2rem; letter-spacing: .06em; text-transform: uppercase; color: var(--heading); }
+.story-chapters-fold { flex-wrap: wrap; white-space: normal; }
+/* (small enough for “12 · 941 words” to stand beside it) */
+.story-chapters-fold h2 { margin: 0; font-size: 1.05rem; letter-spacing: .03em; text-transform: uppercase; color: var(--heading); }
 .chapter-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .chapter-link { display: flex; justify-content: space-between; align-items: baseline; gap: .6em; width: 100%; padding: .45em .5em; border: none; border-radius: 6px; background: transparent; color: var(--text); text-align: left; text-decoration: none; white-space: normal; font: inherit; }
 .chapter-link:hover { background: var(--panel-2); }
@@ -36,7 +38,7 @@
 /* The chapter in hand */
 .story-desk { padding: 1.2em 1.6em 1.4em; gap: .6em; }
 .chapter-head { display: flex; flex-direction: column; gap: .3em; }
-.chapter-title { font-family: var(--font-book); font-size: 1.7rem; font-weight: 500; color: var(--heading); background: transparent; border-color: transparent; padding: .1em 0; width: 100%; }
+.chapter-title { font-family: var(--font-book); font-size: 1.7rem; font-weight: 500; color: var(--heading); background: transparent; border-color: transparent; padding: .1em 0; width: 100%; text-overflow: ellipsis; }
 .chapter-title:hover, .chapter-title:focus { border-color: var(--border); padding-left: .3em; }
 .chapter-meta { gap: .5em .7em; }
 .chapter-meta .grow { min-width: 0; }
@@ -73,11 +75,11 @@
 .part-row { margin-top: .5em; }
 .part-row:first-child { margin-top: 0; }
 .part-link .chapter-name { display: flex; flex-direction: column; gap: .05em; }
-.part-label { font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.part-label { font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text, var(--accent)); }
 .part-name { font-family: var(--font-book); font-size: 1.05rem; color: var(--heading); }
 .part-row ~ li:not(.part-row) .chapter-link { padding-left: .9em; }
 .chapter-adds { gap: .2em; align-items: center; }
-.part-kicker { margin: 0; font-family: var(--font-body); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); display: flex; gap: .4em; align-items: center; }
+.part-kicker { margin: 0; font-family: var(--font-body); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text, var(--accent)); display: flex; gap: .4em; align-items: center; }
 .part-note { margin: 0; }
 .part-note + .text-editor .pm-text { min-height: 8em; }
 .story-part { text-align: center; }
@@ -114,7 +116,7 @@ button.margin-quote:hover { color: var(--text); }
 .story-read { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 1em; align-items: start; }
 .story-contents { padding: .8em; gap: .3em; position: sticky; top: calc(var(--topbar-h) + .75em); }
 .story-contents h2 { margin: 0 0 .3em; font-size: 1.2rem; letter-spacing: .06em; text-transform: uppercase; color: var(--heading); }
-.story-chapter { padding: 1.6em clamp(1em, 5vw, 3.2em) 1.6em; gap: .4em; }
+.story-chapter { scroll-margin-top: calc(var(--topbar-h) + .75em); padding: 1.6em clamp(1em, 5vw, 3.2em) 1.6em; gap: .4em; }
 .story-chapter > h2 { font-family: var(--font-book); font-size: 2rem; font-weight: 500; text-transform: none; letter-spacing: 0; margin: 0 0 .3em; }
 .story-chapter-n { margin: 0; letter-spacing: .06em; text-transform: uppercase; }
 .story-chapter > .story-by { align-self: flex-start; }
@@ -129,22 +131,25 @@ button.margin-quote:hover { color: var(--text); }
 .write-chapter textarea { font-family: var(--font-book); font-size: 1.1rem; line-height: 1.5; }
 
 @media (max-width: 1250px) {
-  .story-writer { grid-template-columns: 210px minmax(0, 1fr); }
+  .story-writer { grid-template-columns: 230px minmax(0, 1fr); }
   .story-panel { grid-column: 1 / -1; position: static; max-height: none; }
 }
 @media (max-width: 1000px) {
   .story-read { grid-template-columns: minmax(0, 1fr); }
   .story-contents { position: static; }
+  /* A long title keeps the whole width: the buttons go under it, as on a phone. */
+  .story-top > div:first-child { flex-basis: 100%; }
+  .story-top > .story-tools { justify-content: flex-start; }
 }
 @media (max-width: 800px) {
   .story-writer, .story-read { grid-template-columns: minmax(0, 1fr); }
   .story-chapters, .story-contents { position: static; max-height: none; }
   .story-desk { padding: .9em .9em 1.1em; }
   .story-tools { justify-content: flex-start; }
-  .story-screen :is(button, .button, select, input, .chapter-link, .story-chip, .story-back) { min-height: 44px; }
-  .stories-page .page-header button, .stories-empty button { min-height: 44px; }
+  .story-screen :is(button:not(.help-button), .button, select, input, .chapter-link, .story-chip, .story-back) { min-height: 44px; }
+  .stories-page .page-header button:not(.help-button), .stories-empty button:not(.help-button) { min-height: 44px; }
   .story-screen :is(.story-chip, .story-back, .story-by) { display: inline-flex; align-items: center; }
-  .story-screen .chapter-meta button, .story-bits button { min-width: 44px; justify-content: center; }
+  .story-screen .chapter-meta button:not(.help-button), .story-bits button:not(.help-button) { min-width: 44px; justify-content: center; }
   .chapter-title { font-size: 1.4rem; }
 }
 

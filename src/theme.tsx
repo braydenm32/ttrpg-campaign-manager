@@ -18,7 +18,7 @@ function read(): ThemeChoice {
   }
 }
 
-/** Puts the choice on <html> so the CSS can follow it, and colours the phone's status bar to match. */
+/** Puts the choice on <html> so the CSS can follow it, and colours the phone's status bar to match. public/look.js does the same before the app has loaded: change the two together. */
 export function applyTheme(choice = read()) {
   const root = document.documentElement
   if (choice === 'system') delete root.dataset.theme

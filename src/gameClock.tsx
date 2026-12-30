@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Alarm, CalendarBlank, Clock, Confetti, Eye, EyeSlash, Path, Pause, Play } from '@phosphor-icons/react'
+import { Alarm, CalendarBlank, Clock, Confetti, Eye, EyeSlash, Moon, Path, Pause, Play } from '@phosphor-icons/react'
 import { db, type GameClock, type GameTime, type World } from './db'
-import { addDays, AheadLine, cleanCalendar, formatDate, holidaysOn, moonPhase, TodaysWeather, toDays } from './calendar'
+import { addDays, AheadLine, cleanCalendar, formatDate, holidaysOn, moonWords, TodaysWeather, toDays } from './calendar'
 import { seasonIcon, seasonOn } from './weather'
 import { Help } from './help'
 import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
 import { useNow } from './atTheTable'
 import { screenPath, worldPath } from './paths'
-import { toast } from './undo'
+import { toast, warnUntilClosed } from './undo'
 import { dateSnapshot, finishStep, moveWorldDate, stepWorld, type DateStep } from './worldDate'
 import './gameClock.css'
 import { timeInWords } from './timeWords'
@@ -267,7 +267,8 @@ export function GameClockWatcher({ world }: { world: World }) {
       .then(() => {
         if (rang) {
           beep()
-          toast(`In-game alarm: it’s ${hhmm(rang.secs)}${rang.label ? `. ${rang.label}` : ''}`)
+          // Until it is closed (HISTORY-16): the note for the new day, or any other, came straight after and took its place.
+          warnUntilClosed(`In-game alarm: it’s ${hhmm(rang.secs)}${rang.label ? `. ${rang.label}` : ''}`, { calm: true })
         } else if (reached !== undefined) toast(`The time of day reached ${hhmm(reached)} and stopped.`)
       })
       .finally(() => (busy.current = false))
@@ -507,7 +508,7 @@ function ShowToggle({ worldId, c }: { worldId: string; c: GameClock }) {
     <button
       className={c.shown ? 'on' : ''}
       aria-pressed={!!c.shown}
-      title={c.shown ? 'The time of day is on the players’ screen and their phones now. Press to take it off.' : 'Put the time of day on the players’ screen and their phones'}
+      title={c.shown ? 'The time of day is on the table screen and players’ phones now. Press to take it off.' : 'Put the time of day on the table screen and players’ phones'}
       onClick={() => editClock(worldId, (x) => ({ ...x, shown: !x.shown || undefined }))}
     >
       <Ico as={c.shown ? EyeSlash : Eye} /> {c.shown ? 'Stop showing' : 'Show the time'}
@@ -651,7 +652,15 @@ export function GameClockCard({ world }: { world: World }) {
                 </button>
               ))}
             </span>
-            <select aria-label="Where on the players’ screen" value={c.place ?? 'br'} onChange={(e) => editClock(id, (x) => ({ ...x, place: e.target.value as GameTime['place'] }))}>
+            <select
+              aria-label="Where on the table screen"
+              value={c.place ?? 'br'}
+              onChange={(e) => {
+                // Read now: the save runs later, when the list has gone back to how it was (CAMPAIGN-1).
+                const place = e.target.value as GameTime['place']
+                void editClock(id, (x) => ({ ...x, place }))
+              }}
+            >
               <option value="br">Bottom right corner</option>
               <option value="bl">Bottom left corner</option>
               <option value="tr">Top right corner</option>
@@ -662,7 +671,7 @@ export function GameClockCard({ world }: { world: World }) {
           <p className="muted small">
             In a corner it sits over whatever you’re showing; with nothing else up, it fills the screen.{' '}
             <Link to={screenPath(id)} target="_blank">
-              Open the players’ screen
+              Open the table screen
             </Link>
           </p>
         </div>
@@ -710,7 +719,7 @@ export function DateTimePanel({ world, travel, travelOpen }: { world: World; /**
           ))}
           {cal.moons.map((m) => (
             <span key={m.name} className="muted small">
-              {moonPhase(m, days, cal)} {m.name.toLowerCase().startsWith('the ') ? m.name.toLowerCase() : m.name}
+              <Ico as={Moon} /> {moonWords(m, days, cal)}
             </span>
           ))}
           <TodaysWeather world={world} isGM />

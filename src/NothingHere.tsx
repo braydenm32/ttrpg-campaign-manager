@@ -9,6 +9,7 @@ import { worldPath } from './paths'
 import { noteNotFound, useFrameContext } from './Sidebar'
 import { QuickSearch } from './search'
 import { useViewMode } from './viewMode'
+import { useNoCampaign } from './building'
 
 /** What wasn't found, for the card's heading: an address that goes nowhere, or a thing that isn't there. */
 export type Missing = 'address' | 'page' | 'map' | 'session' | 'campaign' | 'story' | 'world'
@@ -36,6 +37,9 @@ export function NothingHere({ what = 'address' }: { what?: Missing }) {
   const { isGM } = useViewMode()
   const viewer = useFrameContext()?.facts.viewer ?? (world?.shared?.token ? 'wiki' : isGM ? 'gm' : 'player')
   const home = viewer === 'gm' ? 'the Desk' : viewer === 'wiki' ? 'the front page' : 'the Common Room'
+  // A world with no game has no GM to share anything (JOURNEYS-32); someone who joined with an invite has one.
+  const noCampaign = useNoCampaign()
+  const noGame = noCampaign && !world?.shared?.memberOf
   const [searching, setSearching] = useState(false)
   useEffect(() => noteNotFound(), [])
   if (what === 'world') return <WorldNotHere />
@@ -49,9 +53,11 @@ export function NothingHere({ what = 'address' }: { what?: Missing }) {
           {thing
             ? viewer === 'gm'
               ? `It may have been deleted. Deleted things wait in Recently deleted, in World settings › Data and backups, where you can bring the ${thing} back.`
-              : `It may have been removed, or your GM hasn’t shared it with you yet.`
+              : noGame
+                ? 'It may have been removed, or it hasn’t been made public.'
+                : 'It may have been removed, or your GM hasn’t shared it with you yet.'
             : 'There’s nothing at this address. It may have been renamed or removed, or the link was mistyped.'}
-          {!thing && viewer !== 'gm' ? ' Some pages only appear once your GM reveals them.' : ''}
+          {!thing && viewer !== 'gm' ? ` Some pages only appear once ${noGame ? 'they are made public' : 'your GM reveals them'}.` : ''}
         </p>
         <div className="row wrap">
           <Link className="button primary" to={worldPath(worldId)}>

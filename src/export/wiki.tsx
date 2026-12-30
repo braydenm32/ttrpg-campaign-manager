@@ -5,8 +5,8 @@ import { CircleHalf, List } from '@phosphor-icons/react'
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Words } from '../building'
-import { formatDate, toDays } from '../calendar'
-import { ENTITY_TYPES, LIFE_STATUS, typeLabel, type Campaign, type CustomType, type Entity, type EntityType, type Pin, type Session, type World, type WorldMap } from '../db'
+import { formatDate } from '../calendar'
+import { ENTITY_TYPES, LIFE_STATUS, readerLabel, type Campaign, type CustomType, type Entity, type EntityType, type Pin, type Session, type World, type WorldMap } from '../db'
 import { isTicked } from '../details'
 import { dressLink, isDressKey } from '../fashion'
 import { TypeIcon } from '../icons'
@@ -23,7 +23,7 @@ import { spanWords, STATUS_WORD, summaryFacts } from '../campaignSummary'
 import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../sheetSetup'
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
 import { nameOrder } from '../text'
-import { ageOfDate, buildLine, ticks, uOf, whenOf, type Era } from '../timelineScale'
+import { ageOfDate, buildLine, inTimeOrder, ticks, uOf, whenOf, type Era } from '../timelineScale'
 import type { WorldRows } from './publicCopy'
 
 /**
@@ -96,7 +96,29 @@ const kindKey = (e: Pick<Entity, 'type' | 'customType'>, world: World) =>
 const QUEST: Record<string, string> = { open: 'Hook', active: 'In play', done: 'Done', failed: 'Failed', dropped: 'Dropped' }
 const LINE_WORD: Record<string, string> = { road: 'Road', trail: 'Trail', river: 'River', border: 'Border', route: 'Route', wall: 'Wall' }
 
-export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions): Wiki {
+/**
+ * Lets the browser draw and answer taps between two pages, once it has been busy a while (SPEED-6: a
+ * big world froze the app until the file was done). A message, not a timer: a tab behind another one
+ * is only given a timer's turn once a second.
+ */
+function breather() {
+  let last = performance.now()
+  return async () => {
+    if (performance.now() - last < 40) return
+    await new Promise<void>((go) => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => {
+        port1.close()
+        go()
+      }
+      port2.postMessage(0)
+    })
+    last = performance.now()
+  }
+}
+
+export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions): Promise<Wiki> {
+  const breathe = breather()
   const { world } = rows
   const pages = [...rows.entities].sort((a, b) => nameOrder.compare(a.name, b.name))
   const byId = new Map(pages.map((e) => [e.id, e]))
@@ -120,7 +142,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const list = pages.filter((e) => kindKey(e, world) === key)
     if (!list.length) continue
     const custom = key.startsWith('custom:') ? world.customTypes?.find((c) => `custom:${c.id}` === key) : undefined
-    const label = typeLabel(list[0], world)
+    // The public copy names kinds as its readers do in the app: a quest is a Lead (FIRSTRUN-24).
+    const label = readerLabel(list[0], world, whole)
     let slug = slugify(label.many)
     for (let n = 2; usedSlugs.has(slug); n++) slug = `${slugify(label.many)}-${n}`
     usedSlugs.add(slug)
@@ -225,7 +248,11 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   const Private = ({ show, what }: { show: boolean; what?: string }) => (whole && show ? <span className="private-mark">{what ?? words.hidden}</span> : null)
 
   // Every page's text is made first, so each page can say which pages mention it.
-  const bodies = new Map(pages.map((e) => [e.id, { body: prose(e.body, e.id), player: prose(e.playerBody, e.id, true), notes: whole ? prose(e.gmNotes, e.id) : '' }]))
+  const bodies = new Map<string, { body: string; player: string; notes: string }>()
+  for (const e of pages) {
+    bodies.set(e.id, { body: prose(e.body, e.id), player: prose(e.playerBody, e.id, true), notes: whole ? prose(e.gmNotes, e.id) : '' })
+    await breathe()
+  }
   const inside = new Map<string, Entity[]>()
   const carried = new Map<string, Entity[]>()
   const related = new Map<string, { from: Entity; kind: string; note?: string; known?: boolean }[]>()
@@ -234,6 +261,9 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     if (e.heldBy && byId.has(e.heldBy)) carried.set(e.heldBy, [...(carried.get(e.heldBy) ?? []), e])
     for (const r of e.relations ?? []) if (byId.has(r.to)) related.set(r.to, [...(related.get(r.to) ?? []), { from: e, kind: r.kind, note: r.note, known: r.known }])
   }
+  // Which maps each page is pinned on, found once (SPEED-6: looking through every pin for every page and map was most of the wait).
+  const pinnedOn = new Map<string, Set<string>>()
+  for (const p of rows.pins) if (p.entityId) pinnedOn.set(p.entityId, (pinnedOn.get(p.entityId) ?? new Set()).add(p.mapId))
   const pinsOf = (mapId: string) => rows.pins.filter((p) => p.mapId === mapId)
   const sessions = [...rows.sessions].sort((a, b) => a.number - b.number || a.createdAt - b.createdAt)
   const sessionAnchor = (s: Session) => `s-${rows.campaigns.findIndex((c) => c.id === s.campaignId) + 1}-${s.number}`
@@ -257,7 +287,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     const events = (inside.get(e.id) ?? []).filter((c) => c.type === 'event')
     const mentions = [...(linksFrom.get(e.id) ?? [])].map((id) => byId.get(id)!).filter(Boolean).sort((a, c) => nameOrder.compare(a.name, c.name))
     const itsMaps = rows.maps.filter((m) => m.locationId === e.id)
-    const pinned = rows.maps.filter((m) => m.locationId !== e.id && rows.pins.some((p) => p.mapId === m.id && p.entityId === e.id))
+    const pinned = rows.maps.filter((m) => m.locationId !== e.id && pinnedOn.get(e.id)?.has(m.id))
     const seenIn = showStory ? sessions.filter((s) => s.entityIds.includes(e.id)) : []
     const life = e.status && e.status !== 'alive' ? LIFE_STATUS[e.status] : undefined
     const holder = e.heldBy === 'party' ? 'the party' : undefined
@@ -564,22 +594,8 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
   }
 
   // ---------- timeline ----------
-  // The same order as the timeline's List: dated events by their day, the rest by their place in the list.
-  const dayOf = (e: Entity) => {
-    try {
-      return world.calendar && e.eventWhen ? toDays(world.calendar, e.eventWhen) : undefined
-    } catch {
-      return undefined
-    }
-  }
-  const events = pages
-    .filter((e) => e.type === 'event')
-    .sort((a, b) => {
-      const wa = dayOf(a)
-      const wb = dayOf(b)
-      if (wa !== undefined && wb !== undefined && wa !== wb) return wa - wb
-      return (a.eventOrder ?? a.createdAt) - (b.eventOrder ?? b.createdAt)
-    })
+  // Each part is sorted as the timeline's List and Line are (inTimeOrder, below).
+  const events = pages.filter((e) => e.type === 'event')
   const ages = world.ages ?? []
   // As the app's List and Line do: a dated event sits in the age its date falls in (ageOfDate), and one
   // of the campaign moves only into an age that has ended.
@@ -600,6 +616,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         : []),
     ...(during.length ? [{ key: 'campaign', title: world.hideGame ? 'Lately' : 'During the campaign', items: during }] : []),
   ].filter((era) => era.items.length > 0 || (whole && era.key !== 'pre'))
+    .map((era) => ({ ...era, items: inTimeOrder(era.items, world.calendar) }))
   // The Line: the same parts side by side as bands, each event a dot where its date falls and one that
   // lasted a while a bar (the sums are the app's own, src/timelineScale.ts). Names sit in rows so they
   // don't run into each other at the width the line starts at; the file's + button makes it wider.
@@ -610,10 +627,12 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     .sort((a, b) => a.u - b.u)
     .map((x) => {
       const room = Math.min(x.e.name.length * 0.5 + 1.8, 14) / LINE_REM
+      // A bar too short to hold its name has it written beside it, as a dot does (FIRSTRUN-10).
+      const beside = x.u2 !== undefined && (x.u2 - x.u) * LINE_REM < x.e.name.length * 0.55 + 1.2
       let lane = laneEnds.findIndex((end) => end <= x.u)
       if (lane < 0) lane = laneEnds.length < 28 ? laneEnds.length : laneEnds.indexOf(Math.min(...laneEnds))
-      laneEnds[lane] = Math.max(x.u2 ?? x.u, x.u + room) + 0.004
-      return { x, lane }
+      laneEnds[lane] = (beside ? Math.max(x.u2!, x.u + 0.9 / LINE_REM) + room : Math.max(x.u2 ?? x.u, x.u + room)) + 0.004
+      return { x, lane, beside }
     })
   const marks = drawn.bands.flatMap((b) => {
     if (b.t0 === undefined || b.t1 === undefined) return []
@@ -647,7 +666,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           <div className="tl-frame">
             <div className="tl-canvas zoomable" data-min={LINE_REM} style={{ height: `${HEAD + laneEnds.length * LANE + 2.2}rem` }}>
               {drawn.bands.map((b, i) => (
-                <div key={b.key} className={`tl-band${i % 2 ? ' odd' : ''}`} style={{ left: pct(b.u0), width: pct((i === drawn.bands.length - 1 ? 1 : b.u1) - b.u0) }}>
+                <div key={b.key} className={`tl-band${i % 2 ? ' odd' : ''}`} title={[b.title, b.age?.span].filter(Boolean).join(' · ')} style={{ left: pct(b.u0), width: pct((i === drawn.bands.length - 1 ? 1 : b.u1) - b.u0) }}>
                   <b>{b.title}</b>
                   {b.age?.span ? <span className="sum"> {b.age.span}</span> : null}
                 </div>
@@ -662,10 +681,10 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
                   Today
                 </span>
               )}
-              {onLine.map(({ x, lane }) => (
+              {onLine.map(({ x, lane, beside }) => (
                 <a
                   key={x.e.id}
-                  className={`tl-ev${x.u2 !== undefined ? ' bar' : ''}${x.guess ? ' guess' : ''}${whole && x.e.visibility === 'gm' ? ' private' : ''}`}
+                  className={`tl-ev${x.u2 !== undefined ? ' bar' : ''}${beside ? ' name-after' : ''}${x.guess ? ' guess' : ''}${whole && x.e.visibility === 'gm' ? ' private' : ''}`}
                   href={`#p-${pageSlug.get(x.e.id)}`}
                   style={{ left: pct(x.u), top: `${HEAD + lane * LANE}rem`, ...(x.u2 !== undefined ? { width: pct(x.u2 - x.u) } : {}) }}
                   title={[x.e.name, whenOf(world, x.e)].filter(Boolean).join(' · ')}
@@ -1098,7 +1117,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
             {g.people} {g.people === 1 ? 'person' : 'people'} met, {g.places} {g.places === 1 ? 'place' : 'places'} visited
           </li>
           <li>
-            Quests: {g.questsDone} done, {g.questsOpen} still open{g.questsFailed ? `, ${g.questsFailed} failed` : ''}
+            {whole ? 'Quests' : 'Leads'}: {g.questsDone} done, {g.questsOpen} still open{g.questsFailed ? `, ${g.questsFailed} failed` : ''}
           </li>
         </ul>
         {(l.quests.length > 0 || l.clocks.length > 0 || !!l.waiting) && (
@@ -1301,7 +1320,15 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
     </section>
   )
 
-  const body = renderToStaticMarkup(
+  // The pages are written one at a time, so the app stays awake meanwhile, and put in their place in the frame after.
+  const written: string[] = []
+  for (const e of pages) {
+    written.push(renderToStaticMarkup(<PageView e={e} />))
+    await breathe()
+  }
+  // Where they go: a mark nobody could have typed into a page.
+  const place = `pages-${crypto.randomUUID()}`
+  const frame = renderToStaticMarkup(
     <>
       <header className="bar">
         <button type="button" id="menu" aria-label="Menu" aria-expanded="false">
@@ -1311,7 +1338,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
           {world.name}
         </a>
         {whole && <span className="private-mark">Owner’s copy</span>}
-        <input id="q" type="search" placeholder="Search this world" aria-label="Search this world" autoComplete="off" />
+        <input id="q" type="search" placeholder="Search" aria-label="Search this world" autoComplete="off" />
         <button type="button" id="theme" aria-label="Light or dark">
           <CircleHalf className="icon" size="1.2em" aria-hidden="true" />
         </button>
@@ -1351,9 +1378,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
         {kinds.map((k) => (
           <KindView key={k.key} kind={k} />
         ))}
-        {pages.map((e) => (
-          <PageView key={e.id} e={e} />
-        ))}
+        <i id={place} />
         {events.length > 0 && <TimelineView />}
         {rows.maps.length > 0 && <MapsView />}
         {rows.maps.map((m) => (
@@ -1375,6 +1400,7 @@ export function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions)
       </footer>
     </>,
   )
+  const body = frame.replace(`<i id="${place}"></i>`, () => written.join(''))
   // React adds a "load this picture early" hint for a picture near the top; the file has no use for one.
   return { body: body.replace(/<link rel="preload"[^>]*>/g, ''), title: world.name, pictures, counts: { pages: pages.length + tales.length, maps: rows.maps.length, sessions: showStory ? sessions.length : 0 } }
 }

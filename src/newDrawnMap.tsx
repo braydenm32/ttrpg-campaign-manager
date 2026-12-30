@@ -85,7 +85,7 @@ export function NewDrawnMap({
             onCreated(id)
           } catch (err) {
             console.warn('Could not make the map', err)
-            setError(err instanceof Error && /quota/i.test(err.name + err.message) ? 'This device has run out of room for a new map.' : 'Could not make the map. Try a smaller size, or try again.')
+            setError(err instanceof Error && /quota/i.test(err.name + err.message) ? 'This device has run out of room for a new map.' : 'Couldn’t make the map. Try a smaller size, or try again.')
             setBusy(false)
           }
         }}
@@ -151,14 +151,14 @@ export function NewDrawnMap({
           Size
           <div className="segmented">
             {(Object.keys(SIZE_LABEL) as Size[]).map((k) => (
-              <button key={k} type="button" className={size === k ? 'on' : ''} onClick={() => setSize(k)}>
+              <button key={k} type="button" className={size === k ? 'on' : ''} aria-pressed={size === k} onClick={() => setSize(k)}>
                 {SIZE_LABEL[k]}
               </button>
             ))}
           </div>
           <span className="muted">{sizeNote(scene, [w, h])}</span>
         </div>
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
         <div className="row end">
           <button type="button" onClick={onClose}>
             Cancel

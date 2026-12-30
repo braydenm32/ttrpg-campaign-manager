@@ -4,6 +4,7 @@ import { Marker, Polygon, Polyline, Tooltip } from 'react-leaflet'
 import type { Pin, WorldMap } from './db'
 import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmWeight, safeColour, smooth } from './mapLineKinds'
 import { daysText, distanceText, pathPixels, scaleOf, toDistance, travelDays } from './mapMeasure'
+import { forDevice } from './onPhone'
 
 /**
  * Lines and realms on a map: a road, a river, a trail, a border, a sea route or a wall drawn over
@@ -82,7 +83,13 @@ export function PinRealm({
       className="realm-pin"
       pathOptions={{ color: colour, weight: realmWeight(pin) + (selected ? 1 : 0), opacity: faint ? FAINT + 0.15 : 1, dashArray: lineDash(pin, '9 6'), fillColor: colour, fillOpacity: (selected ? 0.3 : 0.14) * (faint ? 0.6 : 1), lineJoin: 'round' }}
       // under every line and plain region, whenever it's drawn
-      eventHandlers={{ ...handlers, add: (e) => (e.target as L.Path).bringToBack() }}
+      eventHandlers={{
+        ...handlers,
+        add: (e) => {
+          ;(e.target as L.Path).bringToBack()
+          handlers?.add?.(e)
+        },
+      }}
     >
       {children}
     </Polygon>
@@ -217,7 +224,7 @@ export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [numbe
           icon={BEND}
           draggable
           zIndexOffset={500}
-          title={pts.length > least ? 'Drag to move this bend; click to take it out' : 'Drag to move this bend'}
+          title={pts.length > least ? forDevice('Drag to move this bend; click to take it out') : 'Drag to move this bend'}
           alt={`Bend ${i + 1}`}
           eventHandlers={{
             drag: (e) => {

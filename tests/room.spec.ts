@@ -124,6 +124,33 @@ test('while the GM runs a session live, the scene, dice and a word to the GM com
   }
 })
 
+test('what the GM puts up is said to a screen reader by its title alone; what waits behind the curtain or goes to one player is never said', async ({ page, world }) => {
+  const w = `/w/${world.slug}`
+  await open(page, w)
+  const was = await patchRecord(page, 'worlds', world.id, {})
+  const said = page.locator('[role=status]', { hasText: 'On the table now' })
+  try {
+    await open(page, w)
+    await expect(answers(page)).toBeVisible()
+    await expect(said).toHaveCount(0)
+    const card = { kind: 'text', text: 'Three rings, then silence.', at: Date.now() }
+    await patchRecord(page, 'worlds', world.id, {
+      showing: { ...card, id: 'a11y-shown', title: 'The drowned bell' },
+      showingFor: { ...card, id: 'a11y-one', title: 'Quillsecret for one', to: ['someone-else'] },
+      gmScreen: { ...(was.gmScreen as object | undefined), held: { showing: { ...card, id: 'a11y-held', title: 'Quillsecret behind the curtain' } } },
+    })
+    // Written behind the app's back, so it is told the way another tab tells it.
+    await page.evaluate(() => {
+      const all = { from: -Infinity, to: [[]] }
+      dispatchEvent(new CustomEvent('x-storagemutated-1', { detail: { 'idb://ttrpg-campaign-manager/worlds/': all } }))
+    })
+    await expect(said).toHaveText('On the table now: The drowned bell')
+    expect((await page.locator('[role=status]').allTextContents()).join(' ')).not.toContain('Quillsecret')
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+  }
+})
+
 test('“Leads” is one list: Now, the Journal and the leads page agree, and Back steps back', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   await open(page, `${w}?tab=journal`)
@@ -317,8 +344,17 @@ test('a joined player: a welcome once (and back on asking), the X-card in reach,
       await expect(page.locator('.sidebar-foot').getByRole('button', { name: 'Leave this world' })).toHaveCount(0)
     }
     await expect(xcard.first()).toBeVisible()
+    // The Archivist's own address says whose it is, and names no GM view a player hasn't got (LIVE-10).
+    await open(page, `/w/${copy.id}/archivist`)
+    await expect(page.locator('main')).toContainText('The Archivist is a tool for the GM, so there’s nothing here for you.')
     await open(page, `/w/${copy.id}?tab=me`)
     await expect(page.getByRole('button', { name: 'Leave this world' })).toBeVisible()
+    // With no connection (as here) leaving is refused, and the world stays (PLAYERS-4). A real leave, which ends on the
+    // front page saying it is done (LIVE-12), is in campaign-repairs.spec.ts, where a pretend server lets the player go.
+    await page.getByRole('button', { name: 'Leave this world' }).click()
+    await page.getByRole('dialog', { name: 'Leave this world?' }).getByRole('button', { name: 'Leave the world' }).click()
+    await expect(page.locator('.leave-error')).toContainText('you’re still in this world')
+    expect(await getRecord(page, 'worlds', copy.id)).toBeTruthy()
   } finally {
     await copy.remove()
   }

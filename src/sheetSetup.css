@@ -99,6 +99,8 @@
 /* The sheet on a page's editor: grouped details to fill in. */
 .sheet-slots {
   display: grid;
+  /* (its boxes shrink to the room there is: LOOK-3) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
   margin-bottom: 0.75rem;
 }
@@ -110,13 +112,25 @@
 
 .sheet-slot {
   display: grid;
-  grid-template-columns: minmax(6rem, 10rem) 1fr auto;
+  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr) auto;
   gap: 0.4rem;
   align-items: center;
 }
 
 .sheet-slot > .sheet-slot-name {
   overflow-wrap: anywhere;
+}
+
+/* (a page's name gives way before the eye beside it is covered: LOOK-3) */
+.sheet-slot .page-picker {
+  min-width: 0;
+}
+
+/* A tablet: the details and the picture one above the other, so a date's boxes are wide enough to read. */
+@media (max-width: 1000px) {
+  .grid-2:has(> #edit-details) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .sheet-slot .track-inputs {
@@ -139,7 +153,7 @@
 
 @media (max-width: 520px) {
   .sheet-slot {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .sheet-slot > .sheet-slot-name {
     grid-column: 1 / -1;
@@ -161,6 +175,9 @@
   }
   .sheet-field-ticks label {
     min-height: 44px;
+  }
+  .conditions-setup .tag button {
+    justify-content: center;
   }
 }
 
@@ -185,9 +202,47 @@
   font-weight: 600;
 }
 
+.sheet-fields > .sheet-heading > select {
+  flex: 1 1 9rem;
+  min-width: 9rem;
+  max-width: 16rem;
+}
+
+/* A phone: a name has the whole width, and what it is and its buttons go under it, so neither is cut (FRAME-9). */
+@media (max-width: 520px) {
+  .sheet-fields > .sheet-heading > input:first-child,
+  .sheet-field-main > input:first-child,
+  .sheet-add > input {
+    flex-basis: 100%;
+  }
+  .sheet-field-main > select,
+  .sheet-add > select {
+    flex: 1 1 11rem;
+    min-width: 11rem;
+  }
+  .kind-add > input:not(.icon-input),
+  .custom-types > li > input:not(.icon-input) {
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+  .custom-types > li {
+    flex-wrap: wrap;
+  }
+}
+
 .sheet-fields > .sheet-heading.secret {
   border-bottom-style: dashed;
   border-color: var(--secret-border);
+}
+
+.sheet-fields > .sheet-heading > select {
+  min-width: 9rem;
+}
+
+/* Its "Warded" stands above the boxes, as a detail's does (LOOK-12). */
+.sheet-fields > .sheet-heading.secret::before {
+  flex: 0 0 100%;
+  margin-bottom: 0;
 }
 
 .sheet-field-main .options-input {
@@ -199,6 +254,7 @@
 .sheet-slot .link-slot,
 .sheet-slot .date-slot {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   min-width: 0;
 }
@@ -213,7 +269,7 @@
 }
 
 .sheet-slot .date-slot button.on {
-  color: var(--accent);
+  color: var(--accent-text, var(--accent));
 }
 
 .sheet-slot .check-slot {

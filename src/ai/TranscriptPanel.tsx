@@ -8,7 +8,7 @@ import { formatTime } from '../recorder'
 import { DEVICE_MODELS, getAiSettings, setAiSettings, useAiSettings } from './settings'
 import { saveTranscript, speakerLabels, speakerName } from './transcript'
 import { Ico } from '../icons'
-import { Cloud, Desktop, Scroll, UsersThree } from '@phosphor-icons/react'
+import { Cloud, Desktop, Scroll, UserSound, UsersThree } from '@phosphor-icons/react'
 import { worldPath } from '../paths'
 import { removeWithUndo, toast } from '../undo'
 import { sure } from '../review'
@@ -128,7 +128,7 @@ function TranscriptPanelWithAi({
       if (engine === 'device') await runDevice(asset!.blob, abort.signal, progress)
       else await runCloud(asset?.blob, abort.signal, progress)
     } catch (err) {
-      if ((err as Error).name !== 'AbortError') setError((err as Error).message || 'Transcription failed.')
+      if ((err as Error).name !== 'AbortError') setError((err as Error).message || 'The transcript couldn’t be made. The recording is safe: try again.')
     } finally {
       running.current = undefined
       setJob(undefined)
@@ -262,7 +262,7 @@ function TranscriptPanelWithAi({
           <Link to={`${worldPath(worldId)}/settings?tab=device`}>AssemblyAI key</Link> (AssemblyAI is in the United States).
         </p>
         {note && <p className="notice small">{note}</p>}
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
       </div>
     )
 
@@ -343,7 +343,7 @@ function TranscriptView({
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the transcript" />
         {labels.length > 0 && (
           <button className="ghost small" onClick={() => setNaming(!naming)}>
-            🗣️ Name speakers
+            <Ico as={UserSound} /> Name speakers
           </button>
         )}
         {t.engine === 'device' && t.lines.length > 0 && (
@@ -398,7 +398,7 @@ function TranscriptView({
               <input
                 defaultValue={t.speakers?.[l] ?? ''}
                 list={`speakers-${recording.assetId}`}
-                placeholder={`Who is speaker ${l}? e.g. "Sam (Wren)"`}
+                placeholder={`Who is speaker ${l}? e.g. “Sam (Wren)”`}
                 onBlur={(e) => rename(l, e.target.value)}
               />
               <span className="muted">first says “{t.lines.find((x) => x.speaker === l)?.text.slice(0, 60)}…”</span>
@@ -527,7 +527,7 @@ function VoicesPanel({ sessionId, worldId, recording, transcript: t, onDone }: {
     return (
       <div className="transcript-job">
         <div className="row spread">
-          <span className="small">🗣️ {job.detail}</span>
+          <span className="small"><Ico as={UsersThree} /> {job.detail}</span>
           <button className="ghost small" onClick={() => job.abort.abort()}>
             Stop
           </button>
@@ -554,7 +554,7 @@ function VoicesPanel({ sessionId, worldId, recording, transcript: t, onDone }: {
           <Ico as={UsersThree} /> Tell {voices} voices apart
         </button>
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }

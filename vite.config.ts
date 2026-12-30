@@ -203,6 +203,8 @@ export default defineConfig({
           'assets/art-*.js',
           // Vael Ardith's painted portraits: fetched once when the example loads, then kept in the world itself.
           'assets/portrait-*.webp',
+          // The fonts' letters with bars and hooks (ō, ł, š): fetched the first time a page has one, then kept (below).
+          'fonts/*-latin-ext.woff2',
         ],
         runtimeCaching: [
           {
@@ -210,6 +212,11 @@ export default defineConfig({
             urlPattern: /\/assets\/(?:content|sdk|device|es|MapBuilder|art)-[\w-]+\.js$/,
             handler: 'CacheFirst',
             options: { cacheName: 'later-parts', expiration: { maxEntries: 30, purgeOnQuotaError: true } },
+          },
+          {
+            urlPattern: /\/fonts\/[\w-]+-latin-ext\.woff2$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'more-letters', expiration: { maxEntries: 10, purgeOnQuotaError: true } },
           },
           {
             // The rules that come with the app: the kept copy at once, and a fresh one fetched for next time.

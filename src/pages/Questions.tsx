@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Skeleton } from '../components'
 import { answerQuestion, type CharacterRequest, type PageSuggestion } from '../cloud/players'
@@ -122,6 +122,15 @@ function GmInbox({ world }: { world: World }) {
     el?.scrollIntoView({ block: 'center' })
     el?.querySelector<HTMLElement>('textarea, button')?.focus({ preventScroll: true })
   }, [focus, inbox.loaded])
+  // Opened: ask the server again, so what a player sent a minute ago is here without Refresh (LIVE-5).
+  // The first look of all is the frame's own, so that one isn't asked for twice.
+  const { settled, reload } = inbox
+  const asked = useRef(!settled)
+  useEffect(() => {
+    if (asked.current || !settled) return
+    asked.current = true
+    void reload()
+  }, [settled, reload])
   if (!inbox.available) return <InboxEmpty world={world} />
   if (!inbox.settled) return <Skeleton />
   const name = (id: string) => pages.find((p) => p.id === id)?.name ?? 'a character'
@@ -225,7 +234,7 @@ function GmInbox({ world }: { world: World }) {
         </h1>
         <button onClick={() => inbox.reload()}>↻ Refresh</button>
       </header>
-      {inbox.error && <p className="error">{inbox.error}</p>}
+      {inbox.error && <p className="error" role="alert">{inbox.error}</p>}
       {items.length > 0 ? (
         <>
           <p className="muted inbox-lead" data-inbox-count={items.length}>
@@ -358,7 +367,7 @@ function QuestionItem({
             Delete
           </button>
         </div>
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
       </form>
       {dialog}
     </div>

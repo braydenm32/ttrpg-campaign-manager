@@ -321,6 +321,22 @@ test.describe('Undo on the More area’s quick removes', () => {
     }
   })
 
+  test('a world’s name emptied is kept, and the line under the box says so (FRAME-37)', async ({ page, world }) => {
+    const before = await (async () => (await open(page, `/w/${world.slug}/settings?tab=world`), getRecord(page, 'worlds', world.id)))()
+    try {
+      const box = page.locator('#settings-name, main').getByLabel('Name', { exact: true }).first()
+      await box.fill('')
+      await expect(page.getByText(`it stays “${world.world.name}” until you type another`)).toBeVisible()
+      await page.waitForTimeout(900)
+      await box.blur()
+      expect(((await getRecord(page, 'worlds', world.id)) as { name?: string }).name).toBe(world.world.name)
+      await page.reload()
+      await expect(page).toHaveTitle(new RegExp(world.world.name))
+    } finally {
+      await putBack(page, 'worlds', [[world.id, before]])
+    }
+  })
+
   test('a holiday, and a page type, come back', async ({ page, world }) => {
     const before = await (async () => (await open(page, `/w/${world.slug}/date?calendar=edit`), getRecord(page, 'worlds', world.id)))()
     try {
@@ -337,10 +353,10 @@ test.describe('Undo on the More area’s quick removes', () => {
       await open(page, `/w/${world.slug}/settings?tab=sheets`)
       await page.getByPlaceholder('Name, e.g. Ship').fill('Airship')
       await page.getByRole('button', { name: '+ New kind' }).click()
-      const remove = page.getByRole('button', { name: 'Remove the type Airships' })
+      const remove = page.getByRole('button', { name: 'Remove the kind Airships' })
       await remove.click()
       await expect(remove).toHaveCount(0)
-      await expect(toast(page)).toContainText('Page type “Airships” removed')
+      await expect(toast(page)).toContainText('Kind of page “Airships” removed')
       await undo(page).click()
       await expect(remove).toBeVisible()
     } finally {
@@ -491,7 +507,7 @@ test.describe('Undo on the More area’s quick removes', () => {
     await page.locator('summary', { hasText: 'Syrinscape' }).click()
     await page.getByPlaceholder('Syrinscape auth token').fill('test-token')
     await page.getByRole('button', { name: 'Save token' }).click()
-    const picker = page.getByLabel('Syrinscape soundset')
+    const picker = page.getByLabel('Syrinscape soundset', { exact: true })
     const moodButton = (name: string) => page.locator('.syrinscape-sets .sound-button button', { hasText: name })
     try {
       await expect(picker.locator('optgroup')).toHaveCount(2)
@@ -518,7 +534,7 @@ test.describe('Undo on the More area’s quick removes', () => {
 
       // The soundset stays picked in this world, so it's ready at the Lectern.
       await open(page, `/w/${world.slug}/s/${world.session(1).id}/lectern`)
-      await expect(page.getByLabel('Syrinscape soundset')).toHaveValue('tavern-uuid')
+      await expect(page.getByLabel('Syrinscape soundset', { exact: true })).toHaveValue('tavern-uuid')
       await expect(moodButton('Bar fight')).toBeVisible()
       await page.locator('.lectern-panel, section', { has: moodButton('Bar fight') }).last().scrollIntoViewIfNeeded()
       await shot(page, 'lectern-syrinscape-soundset')
@@ -557,11 +573,13 @@ test.describe('before players see something', () => {
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
       await page.locator('.show-find input[type=file]').setInputFiles({ name: 'upload-test-handout.png', mimeType: 'image/png', buffer: png })
       const waiting = page.locator('.show-just-uploaded')
-      await expect(waiting).toContainText('Uploaded, and not shown yet. Tap it to show it to players.')
+      await expect(waiting).toContainText(/Uploaded, and not shown yet\. (Click|Tap) it to show it to players\./)
       // Nothing went on players' screens.
       expect((await getRecord(page, 'worlds', world.id))?.showing).toEqual(before?.showing)
       await waiting.locator('.show-thumb').click()
       await expect.poll(async () => ((await getRecord(page, 'worlds', world.id))?.showing as { kind?: string } | undefined)?.kind).toBe('image')
+      // Shown now, so the line that says it isn't has gone.
+      await expect(waiting).not.toContainText('not shown yet')
     } finally {
       await putBack(page, 'worlds', [[world.id, before]])
       const now = await page.evaluate(
@@ -652,7 +670,7 @@ test.describe('before players see something', () => {
       await expect.poll(async () => ((await getRecord(page, 'worlds', world.id))!.spread as { items: unknown[] } | null)?.items.length).toBe(3)
       expect((await getRecord(page, 'entities', hidden.id))!.visibility).toBe('players')
       await expect(board.getByRole('status')).toContainText('on the players’ screens now')
-      await expect(board.getByRole('button', { name: 'Update players’ screen' })).toBeDisabled()
+      await expect(board.getByRole('button', { name: 'Update the table screen' })).toBeDisabled()
 
       // The players' screen lays them out as arranged, with none of the page's GM notes.
       const tv = await page.context().newPage()

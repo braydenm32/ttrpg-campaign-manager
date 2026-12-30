@@ -23,7 +23,7 @@ interface Index {
   length: number
   /** Whole names and other names, lower case, longest first. */
   names: { n: string; e: Entity }[]
-  /** A person's first name past titles, when only one page answers to it (with a capital in the note). */
+  /** A person's first name past titles, or their last, when only one page answers to it (with a capital in the note). */
   first: Map<string, Entity>
 }
 const indexes = new WeakMap<Entity[], Index>()
@@ -38,7 +38,11 @@ function indexOf(pages: Entity[]): Index {
     for (const n of [e.name, ...(e.aliases ?? [])]) if (n.trim().length >= 4) names.push({ n: n.trim().toLowerCase(), e })
     if (e.type === 'npc' || e.type === 'pc') {
       const w = e.name.trim().split(/\s+/).find((x) => !TITLES.has(x.toLowerCase()))
-      if (w && w.length >= 4 && w.toLowerCase() !== e.name.trim().toLowerCase()) first.set(w.toLowerCase(), first.has(w.toLowerCase()) ? null : e)
+      const whole = e.name.trim().toLowerCase()
+      // A last name only from a plain name ("Ilse Marrow"), never a description ("the Captain of the Seven").
+      const own = e.name.trim().split(/\s+/).filter((x) => !TITLES.has(x.toLowerCase()))
+      const last = own.length > 1 && own.every((x) => /^\p{Lu}/u.test(x)) ? own[own.length - 1] : undefined
+      for (const x of new Set([w, last].flatMap((n) => (n && n.length >= 4 && n.toLowerCase() !== whole ? [n.toLowerCase()] : [])))) first.set(x, first.has(x) && first.get(x) !== e ? null : e)
     }
   }
   for (const { n } of names) if (first.has(n)) first.set(n, null)
@@ -59,14 +63,16 @@ export interface Happening {
 /**
  * The page a note names and what it says happened to it, if it says one of the things the box can
  * record and the page is one that thing can happen to. A whole name or other name wins over a first
- * name; with no word for what happened, nothing.
+ * or last name; with no word for what happened, nothing.
  */
 export function readHappening(text: string, pages: Entity[]): Happening | undefined {
   const t = text.trim()
   if (t.length < 6) return undefined
   const verb = VERBS.find(([re]) => re.test(t))
   if (!verb) return undefined
-  const lower = t.toLowerCase()
+  // Who moved comes before the word; what comes after it is where they went.
+  const said = verb[1] === 'moved' ? t.slice(0, t.search(verb[0])) : t
+  const lower = said.toLowerCase()
   const ix = indexOf(pages)
   let page: Entity | undefined
   for (const { n, e } of ix.names) {
@@ -77,7 +83,7 @@ export function readHappening(text: string, pages: Entity[]): Happening | undefi
     }
   }
   if (!page)
-    for (const m of t.matchAll(/\p{Lu}[\p{L}'’-]+/gu)) {
+    for (const m of said.matchAll(/\p{Lu}[\p{L}'’-]+/gu)) {
       const e = ix.first.get(m[0].replace(/['’]s$/, '').toLowerCase())
       if (e) {
         page = e

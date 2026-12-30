@@ -1,6 +1,6 @@
 import { PrintedLines } from './mapLines'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { blankPrep, db, typeLabel, type Entity, type Session, type World } from './db'
 import { foeCount } from './encounters'
@@ -10,7 +10,7 @@ import { asPlayerSees, useAssetUrl, useStoryPages, useVisibleEntities, useWorld 
 import { chaptersOf, chapterTitle, fontOf, inBook, isPart, isStory, pageOf, partLabel, placesOf } from './story'
 import { authorOf } from './storyActions'
 import './story.css'
-import { Markdown } from './Markdown'
+import { Markdown, stripSecrets } from './Markdown'
 import { PrintKeepsake } from './keepsakePrint'
 import { PrintSummary } from './summaryPrint'
 import { listedEntries } from './tables'
@@ -20,6 +20,9 @@ import { ForcePlayerView, useViewMode } from './viewMode'
 import { Ico, PageIcon } from './icons'
 import { ArrowLeft, Eye, Lock, Printer } from '@phosphor-icons/react'
 import { Skeleton } from './components'
+import { Highlights } from './highlights'
+import { showDay } from './text'
+import { useWords } from './building'
 import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
@@ -73,6 +76,7 @@ function PrintBody({ world }: { world: World }) {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const { isGM } = useViewMode()
+  const words = useWords()
   // Opened straight from a link or in a new tab, there's nothing to go back to: Back opens the page or session instead.
   const back = () => {
     const first = ((window.history.state as { idx?: number } | null)?.idx ?? 0) === 0
@@ -81,6 +85,25 @@ function PrintBody({ world }: { world: World }) {
     else navigate(-1)
   }
   const playerCopy = !!world.shared || params.get('copy') === 'players' || kind === 'k'
+  // The tab is named after what is on the sheet (its own heading, so a players' copy never says more than it shows):
+  // browsers offer that name for the PDF, and PDF readers show it.
+  const sheet = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = sheet.current
+    if (!el) return
+    const before = document.title
+    const name = () => {
+      const words = el.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim()
+      if (words && document.title !== words) document.title = words
+    }
+    name()
+    const watch = new MutationObserver(name)
+    watch.observe(el, { childList: true, subtree: true, characterData: true })
+    return () => {
+      watch.disconnect()
+      document.title = before
+    }
+  }, [kind, id])
   useEffect(() => {
     // Give pictures a moment to load before the print window opens.
     const t = setTimeout(() => window.print(), 600)
@@ -107,15 +130,21 @@ function PrintBody({ world }: { world: World }) {
           <Ico as={Printer} /> Print or save as PDF
         </button>
         <p className="muted small print-note">
-          {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
+          {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
         </p>
       </div>
-      <div className="print-sheet">
+      <div className="print-sheet" role="main" ref={sheet}>
         {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'c' ? <PrintSummary world={world} id={id} /> : kind === 'k' ? <PrintKeepsake world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
       </div>
     </div>
   )
 }
+
+/**
+ * A summary, a detail or a table's line as a players' copy prints it: without GM-only passages, and with a
+ * link's own words, never the page behind them (the server does the same: public.player_text, player_links).
+ */
+const forPlayers = (text = '') => linkWordsOnly(stripSecrets(text)).trim()
 
 /** A story as a book: a title page, then each chapter on a new page. Only what the viewer may read, without private passages. */
 function PrintStory({ world, id }: { world: World; id: string }) {
@@ -143,7 +172,7 @@ function PrintStory({ world, id }: { world: World; id: string }) {
       )}
       <section className="print-book-title">
         <h1>{story.name || 'Untitled story'}</h1>
-        {story.summary && <p className="lead">{linkWordsOnly(story.summary)}</p>}
+        {forPlayers(story.summary) && <p className="lead">{forPlayers(story.summary)}</p>}
         {author && <p className="print-book-author">{author}</p>}
         <p className="muted small">{world.name}</p>
       </section>
@@ -177,7 +206,7 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
   if (!stored || stored.worldId !== world.id) return <Missing world={world}>Page not found. It may have been deleted.</Missing>
   if (!isGM && !canSeeEntity(stored)) return <Missing world={world}>This page is GM only, so a players’ copy would be empty. Reveal it first, or print your copy.</Missing>
   const seen = new Set(entities.map((x) => x.id))
-  const e: Entity = isGM ? stored : { ...asPlayerSees(stored), fields: playersDetails(stored.fields, (x) => seen.has(x)) }
+  const e: Entity = isGM ? stored : { ...asPlayerSees(stored), summary: forPlayers(stored.summary), fields: playersDetails(stored.fields, (x) => seen.has(x)).map((f) => ({ ...f, key: forPlayers(f.key), value: forPlayers(f.value) })) }
   return (
     <article>
       <div className="muted">
@@ -185,22 +214,22 @@ function PrintEntity({ world, id }: { world: World; id: string }) {
       </div>
       <h1>{e.name}</h1>
       <StatusBadge entity={e} />
-      {e.summary && <p className="lead">{isGM ? e.summary : linkWordsOnly(e.summary)}</p>}
+      {e.summary && <p className="lead">{e.summary}</p>}
       {image && <img className="print-image" src={image} alt={e.name} />}
       <Markdown text={e.body} entities={entities} worldId={world.id} showSecrets={isGM} stillLinks />
       {e.type === 'table' && (
         <ol className="table-entries">
           {listedEntries(e, isGM, entities).map((x, i) => (
-            <li key={i}>{x}</li>
+            <li key={i}>{isGM ? x : forPlayers(x)}</li>
           ))}
         </ol>
       )}
-      {e.fields.length > 0 && (
+      {e.fields.some((f) => f.value.trim()) && (
         <dl className="fields">
-          {e.fields.map((f, i) => (
+          {e.fields.filter((f) => f.value.trim()).map((f, i) => (
             <div key={i}>
               <dt>{f.key}</dt>
-              <dd>{isGM ? f.value : linkWordsOnly(f.value)}</dd>
+              <dd>{f.value}</dd>
             </div>
           ))}
         </dl>
@@ -221,14 +250,14 @@ function PrintSession({ world, id }: { world: World; id: string }) {
   if (s === undefined) return null
   if (!s || s.worldId !== world.id) return <Missing world={world}>Session not found. It may have been deleted.</Missing>
   if (!canSee(s.visibility)) return <Missing world={world}>This session is GM only, so a players’ copy would be empty. Reveal it first, or print your copy.</Missing>
-  const featured = entities.filter((e) => s.entityIds.includes(e.id))
+  const featured = entities.filter((e) => s.entityIds.includes(e.id)).map((e) => (isGM ? e : { ...e, summary: forPlayers(e.summary) }))
   return (
     <article>
       <div className="muted">{world.name}</div>
       <h1>
         Session {s.number}: {s.title}
       </h1>
-      {s.date && <div className="muted">{s.date}</div>}
+      {s.date && <div className="muted print-date">{showDay(s.date)}</div>}
       {isGM ? <PrintPrep session={s} entities={entities} worldId={world.id} /> : null}
       {isGM && s.notes.trim() && (
         <Section title="Plan">
@@ -241,6 +270,8 @@ function PrintSession({ world, id }: { world: World; id: string }) {
         </Section>
       )}
       {!isGM && (s.recap ? <Markdown text={s.recap} entities={entities} worldId={world.id} showSecrets={false} stillLinks /> : <p className="muted">No recap yet.</p>)}
+      {/* The same list, drawn the same way, as on the session players read in the app. */}
+      {!isGM && <Highlights session={s} entities={entities} worldId={world.id} isGM={false} />}
       {featured.length > 0 && (
         <Section title="Featured">
           <ul>
@@ -273,7 +304,7 @@ function PrintPrep({ session, entities, worldId }: { session: Session; entities:
     <>
       {p.strongStart && (
         <Section title="Strong start">
-          <p>{p.strongStart}</p>
+          <p className="print-lines">{p.strongStart}</p>
         </Section>
       )}
       {p.scenes.length > 0 && <Section title="Scenes">{list(p.scenes)}</Section>}

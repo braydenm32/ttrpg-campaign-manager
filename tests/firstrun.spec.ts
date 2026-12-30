@@ -591,3 +591,154 @@ test('a backup of a world still on the shelf can be put back over it, the world 
     await context.close()
   }
 })
+
+test('the same backup restored again asks about the world in use, never the copy kept “(before restoring)” (FIRSTRUN-3)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'The same on a phone; once is enough')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Twicehold')
+    await page.getByLabel(/Just building it for now/).check()
+    // A double-click on Create world makes one world (FIRSTRUN-4).
+    await page.getByRole('button', { name: 'Create world' }).dblclick()
+    await page.waitForURL(/\/w\/[^/]+/)
+    const w = here(page).split('?')[0]
+    await open(page, '/')
+    const books = page.locator('.shelf').first().locator('.book')
+    await expect(books).toHaveCount(1)
+    await open(page, `${w}/settings?tab=data`)
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download backup/ }).first().click()])
+    const file = await download.path()
+    const ask = page.getByRole('dialog', { name: 'Put it back over “Twicehold”, or keep both?' })
+    const names = async () => (await books.locator('b').allInnerTexts()).sort()
+    const restore = async () => {
+      await open(page, '/')
+      await expect(books.first()).toBeVisible()
+      await page.locator('input[type=file]').first().setInputFiles(file)
+      await expect(ask).toContainText('renamed “Twicehold (before restoring)”')
+      await ask.getByRole('button', { name: 'Put it back over' }).click()
+      await page.waitForURL(/\/w\/[^/]+/)
+      await open(page, '/')
+    }
+    await restore()
+    await expect(books).toHaveCount(2)
+    await restore()
+    await expect(books).toHaveCount(3)
+    await restore()
+    await expect(books).toHaveCount(4)
+    expect((await names()).map((n) => n.toLowerCase())).toEqual(['twicehold', 'twicehold (before restoring)', 'twicehold (before restoring) (2)', 'twicehold (before restoring) (3)'])
+    // On another device: the first copy comes in without a word, the second asks about it.
+    const other = await freshContext(browser, device)
+    try {
+      const there = await other.newPage()
+      await there.goto('/')
+      for (const again of [false, true]) {
+        await open(there, '/')
+        await there.locator('input[type=file]').first().setInputFiles(file)
+        if (again) await there.getByRole('dialog', { name: 'Put it back over “Twicehold”, or keep both?' }).getByRole('button', { name: 'Cancel' }).click()
+        else await there.waitForURL(/\/w\/[^/]+/)
+      }
+      await expect(there.locator('.shelf').first().locator('.book')).toHaveCount(1)
+      // Not remembered (another browser's restore): the name is asked about instead.
+      await there.evaluate(() => localStorage.removeItem('atlas.restores'))
+      await there.locator('input[type=file]').first().setInputFiles(file)
+      await expect(there.getByRole('dialog')).toContainText('is of a world called “Twicehold”, and a world of that name is on this device')
+    } finally {
+      await other.close()
+    }
+  } finally {
+    await context.close()
+  }
+})
+
+test('long names stay inside their books, and an import is told in whole words inside the screen (FIRSTRUN-6, 8, 11)', async ({ browser, device }) => {
+  test.setTimeout(240_000)
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    for (const name of ['Kjallarholmsvatnetshirewoodborough', 'The Very Long and Winding History of the Hollow Marches of the Eastern Reach and Its Many Lords']) {
+      await open(page, '/')
+      await page.getByRole('button', { name: /New world/ }).click()
+      await page.getByLabel('Name').fill(name)
+      await page.getByLabel(/Just building it for now/).check()
+      await page.getByRole('button', { name: 'Create world' }).click()
+      await page.waitForURL(/\/w\/[^/]+/)
+    }
+    await open(page, '/')
+    const shelf = page.locator('.shelf').first()
+    await expect(shelf.locator('.book')).toHaveCount(2)
+    expect(await wide()).toBeLessThanOrEqual(1)
+    const out = await shelf.locator('.book').evaluateAll((books) =>
+      books.flatMap((b) => {
+        const r = b.getBoundingClientRect()
+        return [...b.children].filter((x) => { const c = x.getBoundingClientRect(); return c.right > r.right + 1 || c.bottom > r.bottom + 1 || x.scrollWidth > x.clientWidth + 1 }).map((x) => x.textContent)
+      }),
+    )
+    expect(out).toEqual([])
+    // An import that finds nothing names the app whose export it wanted, and a worldbuilding world hears no game words.
+    // In a world with a short name: a long one in the top bar is another matter (FIRSTRUN-1).
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Combe')
+    await page.getByLabel(/Just building it for now/).check()
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await page.waitForURL(/\/w\/combe/)
+    await open(page, '/w/combe/settings?tab=data')
+    const kanka = page.locator('.import-sources > .row', { hasText: 'Kanka' }).locator('input[type=file]')
+    await kanka.setInputFiles({ name: 'empty.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
+    await expect(page.locator('#settings-import .error')).toHaveText('Couldn’t find any pages in those files. Check you picked the Kanka export.')
+    await page.locator('.import-sources > .row', { hasText: 'Obsidian' }).locator('input[type=file]').first().setInputFiles({ name: 'Ada.md', mimeType: 'text/markdown', buffer: Buffer.from('---\ntype: npc\n---\nA guide.') })
+    const card = page.locator('#settings-import .card').first()
+    await expect(card).toContainText('Found 1 page from Markdown: 1 person.')
+    await expect(card).toContainText('Everything comes in Private.')
+    await expect(card).not.toContainText('GM only')
+    expect(await wide()).toBeLessThanOrEqual(1)
+    await card.getByRole('button', { name: 'Import 1 page' }).click()
+    await expect(page.locator('#settings-import')).toContainText('✓ Added 1 page.')
+  } finally {
+    await context.close()
+  }
+})
+
+test('a character brought in GM only is said to be hidden, not visible, in Getting started (JOURNEYS-18)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'The words are the same on a phone')
+  const context = await freshContext(browser, device)
+  try {
+    const page = await context.newPage()
+    await page.goto('/')
+    await page.getByRole('button', { name: /New world/ }).click()
+    await page.getByLabel('Name').fill('Sheethold')
+    await page.getByLabel(/Running a game in it/).check()
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await leaveFirstGame(page)
+    const w = here(page).split('?')[0]
+    await page.getByRole('dialog', { name: 'New campaign' }).getByRole('button', { name: 'Create', exact: true }).click()
+    // The campaign's own page opens once it is saved. Loading another address before that would lose it, and
+    // with no campaign the party's step asks for one instead of naming who is hidden.
+    await page.waitForURL(/\/c\/[^/]+$/)
+    await open(page, `${w}/settings?tab=data`)
+    await page.getByRole('button', { name: 'Import character sheet' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Import a character sheet' })
+    // A wrong file is answered where it can be seen, and points at the part by the name it has (FIRSTRUN-7, 27).
+    await dialog.locator('input[type=file]').setInputFiles({ name: 'junk.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') })
+    await expect(dialog.getByRole('alert')).toContainText('paste its text under “Any other sheet”')
+    await expect(dialog.getByRole('alert')).toBeInViewport()
+    await dialog.locator('input[type=file]').setInputFiles({
+      name: 'wren.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ name: 'Sheet Wren', ancestry: 'Halfling', class: 'Thief', level: 2, title: 'Footpad', alignment: 'Neutral', stats: { STR: 8, DEX: 16, CON: 12, INT: 10, WIS: 11, CHA: 13 }, maxHitPoints: 7, armorClass: 14, gear: [], bonuses: [], goldRemaining: 0 })),
+    })
+    await page.getByRole('button', { name: 'Add the character' }).click()
+    await expect(page.getByRole('heading', { name: 'Sheet Wren', level: 1 })).toBeVisible()
+    await open(page, `${w}?start=1`)
+    const step = page.locator('.getting-started [data-step="party"]')
+    await expect(step).toContainText('Sheet Wren is still GM only, so no player can find or claim that one yet')
+    await expect(step).not.toContainText('start visible')
+  } finally {
+    await context.close()
+  }
+})

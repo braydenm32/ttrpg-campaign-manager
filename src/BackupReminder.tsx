@@ -8,6 +8,8 @@ import { formatBytes } from './hooks'
 import { Help } from './help'
 import { toast } from './undo'
 import { inApp } from './saveFile'
+import { useSyncSignedOut } from './cloud/auth'
+import { ownWords } from './errorWords'
 
 /**
  * A nudge on the Desk to download a backup now and then. A world kept only on this device is
@@ -36,6 +38,7 @@ export function useBackupDue(world: World) {
   const pages = useLiveQuery(() => db.entities.where({ worldId: world.id }).count(), [world.id]) ?? 0
   const [now] = useState(() => Date.now())
   const [hidden, setHidden] = useState(false)
+  const signedOut = useSyncSignedOut(world)
   const last = backupStore.read(world.id, 'last')
   const every = (world.cloud?.enabled ? 30 : 14) * DAY
   const since = last || world.createdAt
@@ -43,7 +46,11 @@ export function useBackupDue(world: World) {
   return {
     due,
     text: last ? `Your last backup was ${Math.round((now - last) / DAY)} days ago` : 'Nothing backed up from this device yet',
-    why: world.cloud?.enabled ? 'Sync keeps a copy in the cloud, but a file of your own is the safest.' : 'It only lives on this device, so keep a copy somewhere safe.',
+    why: signedOut
+      ? 'Sync is on for this world, but you’re signed out on this device, so nothing new is reaching the cloud. Keep a file of your own.'
+      : world.cloud?.enabled
+        ? 'Sync keeps a copy in the cloud, but a file of your own is the safest.'
+        : 'It only lives on this device, so keep a copy somewhere safe.',
     done: () => setHidden(true),
     later: () => {
       backupStore.write(world.id, 'snooze', Date.now() + 7 * DAY)
@@ -105,17 +112,19 @@ export function BackupButton({
       if (!saved) return
       // The browser can't tell the app whether the file really landed (a cancelled save, a phone
       // that ignores downloads), so the first time it asks the GM to look. The app saved it where the GM chose.
-      toast(inApp() ? 'Backup saved.' : firstBackup() ? 'Backup downloaded — check it’s in your Downloads (or Files) folder.' : 'Backup downloaded.')
+      toast(inApp() ? 'Backup saved.' : firstBackup() ? 'Backup downloaded. Check it’s in your Downloads (or Files) folder.' : 'Backup downloaded.')
       onDone?.()
     } catch (e) {
-      setError(`The backup couldn’t be made (${(e as Error).message || 'something went wrong'}). If this device is short of space, free some up and try again.`)
+      console.warn('The backup failed', e)
+      setError(ownWords(e) ? e.message : 'The backup couldn’t be made. If this device is short of space, free some up, then try again.')
     } finally {
       setProgress(undefined)
     }
   }
   return (
     <>
-      <button className={className} disabled={!!progress} onClick={run}>
+      {/* Never a form's own button: Enter in “type its name to delete” must not download a backup (FIRSTRUN-20). */}
+      <button type="button" className={className} disabled={!!progress} onClick={run}>
         {progress ?? (
           <>
             <Ico as={DownloadSimple} /> {label}
@@ -128,7 +137,7 @@ export function BackupButton({
           Include session recordings ({formatBytes(audioBytes)}) <Help topic="backupRecordings" />
         </label>
       )}
-      {error && <span className="error small">{error}</span>}
+      {error && <span className="error small" role="alert">{error}</span>}
     </>
   )
 }

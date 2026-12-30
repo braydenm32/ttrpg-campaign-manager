@@ -49,7 +49,7 @@ export function WantsBox({ entity, world, isGM, sessions }: { entity: Entity; wo
                 {waited >= 2 && <span className="muted small"> · untouched for {waited} sessions</span>}
               </span>
               <span className="row wants-tools">
-                <label className="small inline-check" title="Players can read this one on the character's page">
+                <label className="small inline-check" title="Players can read this one on the character’s page">
                   <input type="checkbox" checked={h.known} onChange={(e) => void edit(h.id, { known: e.target.checked })} /> Players know
                 </label>
                 <button
@@ -77,7 +77,7 @@ export function WantsBox({ entity, world, isGM, sessions }: { entity: Entity; wo
         }}
       >
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. Find her brother before the cult does" aria-label="A new want or hook" maxLength={300} />
-        <label className="small inline-check" title="Players can read this one on the character's page">
+        <label className="small inline-check" title="Players can read this one on the character’s page">
           <input type="checkbox" checked={known} onChange={(e) => setKnown(e.target.checked)} /> Players know
         </label>
         <button className="small" disabled={!text.trim()}>
@@ -163,7 +163,7 @@ function PlayerWants({ entity, world }: { entity: Entity; world: World }) {
           </button>
         </form>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }

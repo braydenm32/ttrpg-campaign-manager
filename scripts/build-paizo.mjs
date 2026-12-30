@@ -109,7 +109,7 @@ function enrich(t) {
     })
     .replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, (_m, label) => label ?? '')
     .replace(/\[\[\/act\s+([\w-]+)[^\]]*\]\](?:\{([^}]*)\})?/g, (_m, act, label) => label || cap(words(act)))
-    .replace(/\[\[\/\w+\s+([^\]#]+?)(?:\s*#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_m, f, label) => label || f.replace(/\[[^\]]*\]/g, '').trim())
+    .replace(/\[\[\/\w+\s+((?:\[[^\]]*\]|[^\][#])+?)(?:\s*#[^\]]*)?\]\](?:\{([^}]*)\})?/g, (_m, f, label) => label || f.replace(/\[[^\]]*\]/g, '').trim())
 }
 
 /** Foundry's HTML as Markdown: paragraphs, bold, italics, lists, tables, rules, headings. */
@@ -243,6 +243,9 @@ function itemEntry(d, s) {
   return { k: kind, f: [['Level', s.level?.value], ['Price', price(s.price)], ['Bulk', s.bulk?.value === 0.1 ? 'L' : s.bulk?.value], ['Damage', dmg]], b: body }
 }
 
+/** Words after a number, in brackets, unless they come with their own ("(trained)", "(BT 3) each"), which made "+14 ((expert))". */
+const bracketed = (words) => (String(words).startsWith('(') ? ` ${words}` : ` (${words})`)
+
 const SKILLS = (skills) =>
   Object.entries(skills ?? {})
     .map(([k, v]) => `${cap(words(k))} ${signed(v.base ?? v.value ?? 0)}`)
@@ -266,7 +269,7 @@ function creatureEntry(d, s) {
     `- ${abil}`,
     line([['Items', items.filter((i) => ['weapon', 'armor', 'equipment', 'consumable', 'shield', 'treasure', 'backpack'].includes(i.type)).map((i) => i.name).join(', ')]]),
     line([
-      ['AC', a.ac?.value !== undefined ? `${a.ac.value}${a.ac.details ? ` (${a.ac.details})` : ''}` : ''],
+      ['AC', a.ac?.value !== undefined ? `${a.ac.value}${a.ac.details ? bracketed(a.ac.details) : ''}` : ''],
       ['Fort', saves.fortitude?.value !== undefined ? signed(saves.fortitude.value) : ''],
       ['Ref', saves.reflex?.value !== undefined ? signed(saves.reflex.value) : ''],
       ['Will', `${saves.will?.value !== undefined ? signed(saves.will.value) : ''}${a.allSaves?.value ? `; ${a.allSaves.value}` : ''}`],
@@ -330,8 +333,8 @@ function hazardEntry(d, s) {
   const a = s.attributes ?? {}
   const out = [
     head('Hazard', s.details?.level?.value, s, s.details?.isComplex ? ['Complex'] : []),
-    line([['Stealth', a.stealth?.value !== undefined ? `${signed(a.stealth.value)}${a.stealth.details ? ` (${md(a.stealth.details)})` : ''}` : '']]),
-    line([['AC', a.ac?.value], ['Hardness', a.hardness], ['HP', a.hp?.max ? `${a.hp.max}${a.hp.details ? ` (${a.hp.details})` : ''}` : '']]),
+    line([['Stealth', a.stealth?.value !== undefined ? `${signed(a.stealth.value)}${a.stealth.details ? bracketed(md(a.stealth.details)) : ''}` : '']]),
+    line([['AC', a.ac?.value], ['Hardness', a.hardness], ['HP', a.hp?.max ? `${a.hp.max}${a.hp.details ? bracketed(a.hp.details) : ''}` : '']]),
     '',
     s.details?.description ? md(s.details.description) : '',
     s.details?.disable ? `**Disable** ${md(s.details.disable)}` : '',

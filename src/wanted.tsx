@@ -8,6 +8,7 @@ import { Help } from './help'
 import { nameIndex } from './links'
 import { pagePath, worldPath } from './paths'
 import { openNewPage } from './pendingPages'
+import { useWords } from './building'
 
 /**
  * Wanted pages: names written as [[links]] that no page answers to yet. Clicking one of these
@@ -95,6 +96,7 @@ function useDeletedPage(worldId: string, name: string) {
  */
 export function MakePagePopover({ worldId, name, left, top, onClose }: { worldId: string; name: string; left: number; top: number; onClose: () => void }) {
   const deleted = useDeletedPage(worldId, name)
+  const words = useWords()
   return (
     <>
       <div className="popover-backdrop" onClick={onClose} />
@@ -123,10 +125,10 @@ export function MakePagePopover({ worldId, name, left, top, onClose }: { worldId
                   Restore it
                 </button>
               </p>
-              <p className="muted small">Or make a new page with this name. It starts as GM only.</p>
+              <p className="muted small">Or make a new page with this name. It starts as {words.hidden}.</p>
             </>
           ) : (
-            <p className="muted small">Make one now? It starts as GM only.</p>
+            <p className="muted small">Make one now? It starts as {words.hidden}.</p>
           )}
           <MakePageButtons worldId={worldId} name={name} onMade={onClose} />
         </div>

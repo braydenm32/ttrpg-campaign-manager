@@ -37,6 +37,7 @@ import { useGameSystem } from '../gameSystem'
 import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { TavernMenu } from '../menu/menuPanel'
 import { menuCoinsOf } from '../menu/menuSave'
+import { NotForPlayers } from '../NotForPlayers'
 
 type Kind = 'tavern' | 'shop' | 'npc'
 
@@ -88,7 +89,7 @@ export default function Generators() {
   const one = kindLabel('npc', worldId).one
   const person = /^[A-Z]{2}/.test(one) ? one : one.toLowerCase()
 
-  if (!isGM) return <Empty>Generators are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="Generators are" />
   const tables = entities.filter((e) => e.type === 'table')
   const head = (
     <header className="page-header">
@@ -181,6 +182,7 @@ export default function Generators() {
               <button
                 key={k}
                 className={kind === k ? 'on' : ''}
+                aria-pressed={kind === k}
                 onClick={() => {
                   setKind(k)
                   reroll(k)

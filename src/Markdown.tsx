@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { db, kindLabel, LEAD_LABEL, type Entity } from './db'
 import { useAssetUrl } from './hooks'
 import { StatusBadge } from './status'
-import { plainLinks } from './text'
+import { plainLinks, typedTags } from './text'
 import { nameIndex, namesOf } from './links'
 import { characterNames, useViewMode } from './viewMode'
 import { TypeIcon } from './icons'
@@ -110,7 +110,7 @@ export function renderMarkdown(text: string, o: RenderOptions): string {
   const md = new Marked({
     renderer: {
       // HTML a player typed shows as they typed it, as plain text.
-      html: ({ text: t, block }) => (o.playerWritten ? (block ? `<p>${escapeHtml(t)}</p>` : escapeHtml(t)) : t),
+      html: ({ text: t, block }) => (o.playerWritten ? (block ? `<p>${escapeHtml(t)}</p>` : escapeHtml(t)) : typedTags(t, escapeHtml)),
       // A "- [x]" list's boxes are the app's own (typed text can't have inputs).
       checkbox: ({ checked }) => `${put({ tag: 'input', attrs: { type: 'checkbox', disabled: '', ...(checked ? { checked: '' } : {}) } }, '')} `,
     },
@@ -248,6 +248,14 @@ export function Markdown({
   const [peek, setPeek] = useState<{ entity: Entity; left: number; top: number; below: boolean }>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const box = useRef<HTMLDivElement>(null)
+  // Left some other way (Back, a key): the link the card opened beside, or was about to, is gone.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+      setPeek(undefined)
+    },
+    [html],
+  )
   useEffect(() => {
     const urls: string[] = []
     let live = true
@@ -282,6 +290,8 @@ export function Markdown({
           const a = (ev.target as HTMLElement).closest('a[data-internal]') as HTMLAnchorElement | null
           if (a) {
             ev.preventDefault()
+            // The card still waiting to open too, or it opens after the page has gone, over the menu.
+            clearTimeout(timer.current)
             setPeek(undefined)
             // Only ever to a page of this world, found by its id: never to wherever the link's address points.
             const page = entities.find((e) => e.id === a.dataset.id)

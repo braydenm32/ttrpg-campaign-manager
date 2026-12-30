@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, isStoryPage, typeLabel, type World } from '../db'
+import { db, isStoryPage, lowerKind, typeLabel, type World } from '../db'
 import { Modal } from '../components'
 import { Help } from '../help'
 import { toast } from '../undo'
@@ -21,7 +21,7 @@ export function MakeKitSection({ world }: { world: World }) {
       <h2>
         Save as a starter world <Help topic="makeKit" />
       </h2>
-      <p className="muted">A file a new world can start from, yours or a friend’s, with “Starter worlds” on the front page. Everything in it starts GM only. The file holds your pages in full, GM notes and GM-only passages included, so anyone you give it to can read them. Player characters, players and what they saw stay out; their names may still appear in what you wrote.</p>
+      <p className="muted">A file a new world can start from, yours or a friend’s, with “Starter worlds” under Your worlds. Everything in it starts GM only. The file holds your pages in full, GM notes and GM-only passages included, so anyone you give it to can read them. Player characters, players and what they saw stay out; their names may still appear in what you wrote.</p>
       <button onClick={() => setOpen(true)}>Save as a starter world…</button>
       {open && <MakeKit world={world} onClose={() => setOpen(false)} />}
     </section>
@@ -57,7 +57,7 @@ function MakeKit({ world, onClose }: { world: World; onClose: () => void }) {
       const names = ticked.map((p) => ({ id: p.id, what: asks[p.id].what.trim() || p.name, role: asks[p.id].role.trim() }))
       const saved = await saveKitFile(world.id, { title: title.trim() || world.name, line: line.trim() }, names)
       if (saved) {
-        toast('Saved the starter world file. Start a world from it with “Starter worlds” › “A starter world file…” on the front page.')
+        toast('Saved the starter world file. Start a world from it with “Starter worlds” › “A starter world file…” under Your worlds.')
         onClose()
       }
     } catch (err) {
@@ -99,7 +99,7 @@ function MakeKit({ world, onClose }: { world: World; onClose: () => void }) {
                       disabled={!ask && full}
                       onChange={(e) => {
                         const next = { ...asks }
-                        if (e.target.checked) next[p.id] = { what: `The ${typeLabel(p, world).one.toLowerCase()}`, role: '' }
+                        if (e.target.checked) next[p.id] = { what: `The ${lowerKind(typeLabel(p, world).one)}`, role: '' }
                         else delete next[p.id]
                         setAsks(next)
                       }}

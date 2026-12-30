@@ -3,10 +3,10 @@ import { Help } from '../help'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Empty, Modal, VisibilityBadge } from '../components'
 import { blankEntity, db, newId, type Entity, type TimelineAge, type World } from '../db'
-import { useVisibleEntities, useWorld } from '../hooks'
+import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
 import { useBuilding, useNoCampaign } from '../building'
-import { MonthGrid, toDays } from '../calendar'
+import { MonthGrid } from '../calendar'
 import { useWorldSessions } from '../threads'
 import { Ico } from '../icons'
 import { CalendarBlank, Hourglass } from '@phosphor-icons/react'
@@ -14,8 +14,9 @@ import { JumpRow } from '../jump'
 import { pagePath, worldPath } from '../paths'
 import { openNewPage } from '../pendingPages'
 import { TextArea } from '../stretch'
+import { toast } from '../undo'
 import { TimelineLine } from '../timelineLine'
-import { ageOfDate, eventToday, whenOf, type Era } from '../timelineScale'
+import { ageOfDate, eventDays, eventToday, inTimeOrder, whenOf, type Era } from '../timelineScale'
 
 type View = 'line' | 'list' | 'month'
 
@@ -54,16 +55,9 @@ export default function Timeline() {
     for (let p = e.parentId, n = 0; p && n < 12; p = byId.get(p)?.parentId, n++) if (p === placeId) return true
     return false
   }
-  const when = (e: Entity) => (world?.calendar && e.eventWhen ? toDays(world.calendar, e.eventWhen) : undefined)
-  const events = entities
-    .filter((e) => e.type === 'event' && (!place || isWithin(e, place)))
-    .sort((a, b) => {
-      // Dated events go by their date, whatever order number they carry; same-day or undated ones by their order.
-      const wa = when(a)
-      const wb = when(b)
-      if (wa !== undefined && wb !== undefined && wa !== wb) return wa - wb
-      return (a.eventOrder ?? a.createdAt) - (b.eventOrder ?? b.createdAt)
-    })
+  const when = (e: Entity) => eventDays(e, world?.calendar).t
+  // Dated events go by their date (a day, or a year in words), as on the Line; undated ones by their order. Each part is sorted by itself below.
+  const events = entities.filter((e) => e.type === 'event' && (!place || isWithin(e, place)))
   const [editingAges, setEditingAges] = useState(false)
   const ages = world?.ages ?? []
   // A dated event sits in the age its date falls in, whatever age it was filed under (ageOfDate);
@@ -75,7 +69,7 @@ export default function Timeline() {
   // With named ages, history splits into one section per age, oldest first; events in no age (or a
   // deleted one) gather under "Other history" so nothing goes missing.
   const inNoAge = history.filter((e) => !ages.some((a) => a.id === ageId(e)))
-  const allEras: Era[] = ages.length
+  const parts: Era[] = ages.length
     ? [
         ...ages.map((a) => ({ key: a.id, era: 'pre' as const, age: a, title: a.name, items: history.filter((e) => ageId(e) === a.id) })),
         ...(inNoAge.length ? [{ key: 'pre', era: 'pre' as const, title: 'Other history', items: inNoAge }] : []),
@@ -85,12 +79,13 @@ export default function Timeline() {
         { key: 'pre', era: 'pre', title: oneHistory ? 'History' : 'History (before the campaign)', items: history },
         { key: 'campaign', era: 'campaign', title: 'During the campaign', items: events.filter((e) => e.eventEra === 'campaign') },
       ]
+  const allEras = parts.map((era) => ({ ...era, items: inTimeOrder(era.items, world?.calendar) }))
   // A worldbuilding world has one history: "During the campaign" shows only if something is already filed there.
   const eras = allEras.filter((era) => !oneHistory || era.era !== 'campaign' || era.items.length > 0)
 
   const shownEras = eras.filter((era) => isGM || !era.age || era.items.length > 0)
 
-  // Two events on different calendar days keep their date order, so the arrows can't swap them.
+  // Two events with different dates keep their date order, so the arrows can't swap them.
   const byDate = (a: Entity, b?: Entity) => {
     const wa = when(a)
     const wb = b && when(b)
@@ -103,6 +98,15 @@ export default function Timeline() {
     const b = list[j]
     const ao = a.eventOrder ?? a.createdAt
     const bo = b.eventOrder ?? b.createdAt
+    // As asked: these two changed places, and nothing else moved.
+    const want = list.map((x, n) => (n === i ? b : n === j ? a : x))
+    const swapped = list.map((x) => (x.id === a.id ? { ...x, eventOrder: bo === ao ? bo + dir : bo } : x.id === b.id ? { ...x, eventOrder: ao } : x))
+    if (inTimeOrder(swapped, world?.calendar).some((x, n) => x.id !== want[n].id)) {
+      // Dates can put events in another order than their numbers say: the part is numbered as it is shown.
+      const from = Math.min(...list.map((x) => x.eventOrder ?? x.createdAt))
+      await db.entities.bulkUpdate(want.map((x, n) => ({ key: x.id, changes: { eventOrder: from + n } })))
+      return
+    }
     await db.entities.bulkUpdate([
       { key: a.id, changes: { eventOrder: bo === ao ? bo + dir : bo } },
       { key: b.id, changes: { eventOrder: ao } },
@@ -132,14 +136,14 @@ export default function Timeline() {
         </h1>
         <div className="row wrap timeline-controls">
         <div className="segmented">
-          <button className={view === 'line' ? 'on' : ''} onClick={() => setView('line')}>
+          <button className={view === 'line' ? 'on' : ''} aria-pressed={view === 'line'} onClick={() => setView('line')}>
             Line
           </button>
-          <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>
+          <button className={view === 'list' ? 'on' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')}>
             List
           </button>
           {world?.calendar && (
-            <button className={view === 'month' ? 'on' : ''} onClick={() => setView('month')}>
+            <button className={view === 'month' ? 'on' : ''} aria-pressed={view === 'month'} onClick={() => setView('month')}>
               Month
             </button>
           )}
@@ -176,12 +180,15 @@ export default function Timeline() {
         // Long histories: straight to an age, or to the campaign (the part that's still being written).
         <JumpRow targets={shownEras.map((era) => ({ id: `era-${era.key}`, label: era.era === 'campaign' ? 'The campaign' : era.title }))} label="Parts of the timeline" className="timeline-jumps" />
       )}
-      {view === 'line' && world ? (
+      {view !== 'month' && world && !shownEras.length ? (
+        // A reader's world has no empty parts to show: with no event they may see (or while the pages are still coming), there is nothing to draw.
+        <Empty>{stillReading(entities) ? 'Reading the timeline…' : place ? 'No events here yet.' : 'Nothing on the timeline yet.'}</Empty>
+      ) : view === 'line' && world ? (
         <TimelineLine key={place} world={world} eras={shownEras} entities={entities} canAdd={isGM && !world.shared} place={place || undefined} sessions={building ? undefined : sessions} focus={params.get('event') ?? undefined} />
       ) : view === 'month' && world?.calendar ? (
         <MonthGrid
           world={world}
-          events={events}
+          events={inTimeOrder(events, world.calendar)}
           sessions={sessions}
           month={month}
           // A new month lets the day go; the day tapped stays in the address (?day=), so Back from an event comes back to it.
@@ -261,8 +268,17 @@ function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
         onSubmit={async (e) => {
           e.preventDefault()
           const clean = ages.filter((a) => a.name.trim()).map((a) => ({ ...a, name: a.name.trim(), span: a.span?.trim() || undefined, summary: a.summary?.trim() || undefined }))
+          const was = world.ages ?? []
           await db.worlds.update(world.id, { ages: clean, updatedAt: Date.now() })
           onClose()
+          const gone = was.flatMap((a, at) => (clean.some((x) => x.id === a.id) ? [] : [{ a, at }]))
+          if (gone.length)
+            toast(gone.length === 1 ? `Removed “${gone[0].a.name}”. Its events are kept.` : `Removed ${gone.length} ages. Their events are kept.`, async () => {
+              // Each goes back where it stood; ages changed since stay as they are.
+              const now = [...((await db.worlds.get(world.id))?.ages ?? [])]
+              for (const { a, at } of gone) if (!now.some((x) => x.id === a.id)) now.splice(Math.min(at, now.length), 0, a)
+              await db.worlds.update(world.id, { ages: now, updatedAt: Date.now() })
+            })
         }}
       >
         <p className="muted small">

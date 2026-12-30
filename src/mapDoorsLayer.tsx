@@ -47,7 +47,7 @@ export async function setDoor(map: Pick<WorldMap, 'id'>, key: string, open: bool
 }
 
 /** What a badge says: how the door is, and on the GM's screen what a click does. */
-export const doorWords = (open: boolean, click: boolean) => (open ? `Door: open.${click ? ' Click to shut.' : ''}` : `Door: shut.${click ? ' Click to open.' : ''}`)
+export const doorWords = (open: boolean, click: boolean) => forDevice(open ? `Door: open.${click ? ' Click to shut.' : ''}` : `Door: shut.${click ? ' Click to open.' : ''}`)
 
 const badge = (open: boolean, label: string, more = '') =>
   L.divIcon({

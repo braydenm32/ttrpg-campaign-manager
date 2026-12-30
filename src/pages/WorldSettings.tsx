@@ -9,9 +9,10 @@ import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { aiHidden } from '../ai/hidden'
 import { useBuilding } from '../building'
+import { gamesInOrder } from '../firstRun'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
-import { backupStore } from '../backup'
+import { backupStore, recordingsSize } from '../backup'
 import { saveFailed, toast, warnUntilClosed } from '../undo'
 import { db, GAME_SYSTEMS, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
 import { beastKind } from '../beasts'
@@ -42,8 +43,8 @@ import {
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
-import { exampleUpdated, resetExampleWorld } from '../example/load'
-import { DraftText, Empty, Skeleton } from '../components'
+import { exampleOf, exampleUpdated, resetExampleWorld } from '../example/load'
+import { DraftText, Skeleton } from '../components'
 import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
 import { WorldPacks } from '../packs/WorldPacks'
@@ -59,6 +60,7 @@ import { AboutSettings, AccountSettings } from '../settingsAccount'
 import { AT_TAB, findSettings, sectionAs, sectionMatches, SETTINGS_GROUPS, SETTINGS_SECTIONS, type SettingsTab } from '../settingsIndex'
 import { sure } from '../review'
 import { errorText } from '../errorWords'
+import { NotForPlayers } from '../NotForPlayers'
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
@@ -122,13 +124,18 @@ export default function WorldSettings() {
   const tab: Tab | undefined = asked ?? (wide ? 'features' : undefined)
   // Drawn again after a backup downloads, so "Last backup from this device" says today at once.
   const [, backedUp] = useState(0)
+  const recordings = useLiveQuery(() => recordingsSize(worldId), [worldId]) ?? 0
   const ready = !!world
   // The pictures and calendar above it settle a moment later and push it down, so it scrolls again until they have (or you scroll yourself).
   useEffect(() => {
     if (!at || !ready) return
     let moved = false
     const go = () => {
-      if (!moved) document.getElementById(`settings-${at}`)?.scrollIntoView({ block: 'start' })
+      const part = moved ? null : document.getElementById(`settings-${at}`)
+      if (!part) return
+      // A part near the top of a short page is in view from the top: a scroll of a few pixels only put the section's title under the bar (FRAME-27).
+      if (part.getBoundingClientRect().top + window.scrollY < window.innerHeight / 3) window.scrollTo(0, 0)
+      else part.scrollIntoView({ block: 'start' })
     }
     go()
     const stop = () => {
@@ -156,7 +163,7 @@ export default function WorldSettings() {
   // A player's copy of someone else's world has no settings to change.
   if (world.shared) return <Navigate to={worldPath(worldId)} replace />
   // Previewing as a player: settings would show GM-only names, so switch back to change them.
-  if (!isGM) return <Empty>World settings are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="World settings are" />
   const update = (patch: Partial<World>) => db.worlds.update(worldId, { ...patch, updatedAt: Date.now() })
 
   // The calendar is set up on Date and time now; old links to it go there.
@@ -182,7 +189,7 @@ export default function WorldSettings() {
                 <span className="more-text">
                   <b>{x.label}</b>
                   <small className="muted">{x.blurb}</small>
-                  <small className="settings-now">{nowLine(x.id, world, user?.email)}</small>
+                  <small className="settings-now">{nowLine(x.id, world, user?.email, building)}</small>
                 </span>
               </Link>
             </li>
@@ -203,20 +210,19 @@ export default function WorldSettings() {
       {tab === 'world' && (
         <>
           <div className="form" id="settings-name">
-            <label>
-              Name
-              <DraftText value={world.name} onCommit={(name) => update({ name })} />
-            </label>
+            <WorldName world={world} update={update} />
             <label id="settings-game-system">
               <span>
                 Default game system <Help topic="gameSystem" />
               </span>
               <select value={world.system} onChange={(e) => update({ system: e.target.value })}>
-                {GAME_SYSTEMS.map((s) => (
+                {/* A system in its own words (an imported or example world) shows as it is, and stays until another is picked (FRAME-22). */}
+                {!!world.system && !GAME_SYSTEMS.includes(world.system) && <option>{world.system}</option>}
+                {gamesInOrder(GAME_SYSTEMS).map((s) => (
                   <option key={s}>{s}</option>
                 ))}
               </select>
-              <small className="muted">{building ? 'A world with no campaign uses none. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>
+              <small className="muted">{building ? 'It sets the starter sheet for people and where Look it up’s rules open. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>
             </label>
             <label>
               Description
@@ -233,10 +239,10 @@ export default function WorldSettings() {
             <div className="row wrap">
               <ArmsSettings world={world} />
             </div>
-            <p className="muted small">How every coat of arms in this world is drawn, and whether the maker gives a herald’s advice. Arms are made on a faction’s page: Edit, then “Make a coat of arms” under its picture.</p>
+            <p className="muted small">How every coat of arms in this world is drawn, and whether the maker gives a herald’s advice. Arms are made on the page of a faction, a person, a place or a family: Edit, then “Make a coat of arms” under its picture.</p>
           </section>
           <p className="muted small settings-calendar-note">
-            The calendar (months, weekdays, seasons and moons) is set up on <Link to={`${worldPath(worldId)}/date?calendar=edit`}>Date and time</Link>.
+            The calendar (months, weekdays, seasons and moons) is set up on {building ? 'the ' : ''}<Link to={`${worldPath(worldId)}/date?calendar=edit`}>{building ? 'Calendar' : 'Date and time'}</Link>.
           </p>
         </>
       )}
@@ -310,8 +316,9 @@ export default function WorldSettings() {
                 : 'No backup downloaded from this device yet.'}
             </p>
             <p className="muted">
-              A backup is a single file with the whole world in it, including uploaded files. Session recordings are left out unless you tick the box below (they stay on the device that made them). Keep one even if sync is on; you can import it from the
-              home screen on any device.
+              A backup is a single file with the whole world in it, including uploaded files.
+              {/* (the box is there only once the world has recordings: FRAME-18, FIRSTRUN-27) */}
+              {recordings > 0 && ' Session recordings are left out unless you tick “Include session recordings” below (they stay on the device that made them).'} Keep one even if sync is on; “Import backup…” under Your worlds brings it in on any device.
             </p>
             <BackupButton worldId={worldId} onDone={() => backedUp((n) => n + 1)} />
             <DeviceStorage worldId={worldId} backupHere />
@@ -333,7 +340,7 @@ export default function WorldSettings() {
           {world.example && (
             <section id="settings-example">
               <h2>
-                Example world <Help topic="exampleWorld" />
+                Example world <Help topic={exampleOf(world) === 'meridew' ? 'settingWorld' : 'exampleWorld'} />
               </h2>
               <p className="muted">
                 {exampleUpdated(world)
@@ -486,15 +493,15 @@ function SettingsList({ worldId, tab, at, find, setFind, building, example }: { 
 }
 
 /** One line under each card: how that part stands now. */
-function nowLine(id: Tab, world: World, email: string | undefined): string {
+function nowLine(id: Tab, world: World, email: string | undefined, building: boolean): string {
   switch (id) {
     case 'features':
-      return `Game tools ${world.hideGame ? 'off' : 'on'} · AI tools ${aiHidden(world) ? 'off' : 'on'}`
+      return `Game tools ${building ? 'off' : 'on'} · AI tools ${aiHidden(world) ? 'off' : 'on'}`
     case 'world':
       return `${world.name} · ${world.system}`
     case 'sheets': {
       const n = world.customTypes?.length ?? 0
-      return n ? `${n} page type${n === 1 ? '' : 's'} of your own` : 'The usual kinds of page'
+      return n ? `${n} kind${n === 1 ? '' : 's'} of page of your own` : 'The usual kinds of page'
     }
     case 'players':
       return world.cloud?.enabled ? 'Cloud sync on' : 'Cloud sync off'
@@ -511,6 +518,35 @@ function nowLine(id: Tab, world: World, email: string | undefined): string {
     case 'about':
       return 'Privacy, terms and getting started'
   }
+}
+
+/**
+ * The world's name. It saves as it is typed, as the other boxes do, but never as nothing: emptied, the
+ * world keeps the name it had when the box was entered, and the line under it says so (FRAME-37).
+ */
+function WorldName({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
+  const [before, setBefore] = useState(world.name)
+  const [empty, setEmpty] = useState(false)
+  return (
+    <>
+      <label onFocus={() => setBefore(world.name)} onBlur={() => setEmpty(false)}>
+        Name
+        <DraftText
+          value={world.name}
+          onCommit={(name) => {
+            const none = !name.trim()
+            setEmpty(none)
+            return update({ name: none ? before : name })
+          }}
+        />
+      </label>
+      {empty && (
+        <small className="muted" role="status">
+          {before.trim() ? `A world needs a name: it stays “${before.trim()}” until you type another.` : 'A world needs a name.'}
+        </small>
+      )}
+    </>
+  )
 }
 
 function CustomTypes({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
@@ -548,12 +584,12 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
                 </Link>
                 <button
                   className="ghost small"
-                  title={n ? 'Move or delete its pages first' : all.length ? 'Delete its template first' : 'Remove this type'}
-                  aria-label={`Remove the type ${c.many}`}
+                  title={n ? 'Move or delete its pages first' : all.length ? 'Delete its template first' : 'Remove this kind'}
+                  aria-label={`Remove the kind ${c.many}`}
                   disabled={all.length > 0}
                   onClick={async () => {
                     await set(types.filter((x) => x.id !== c.id))
-                    toast(`Page type “${c.many}” removed`, () =>
+                    toast(`Kind of page “${c.many}” removed`, () =>
                       db.worlds
                         .where('id')
                         .equals(world.id)
@@ -574,7 +610,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
         </ul>
       )}
       <form
-        className="row wrap"
+        className="row wrap kind-add"
         onSubmit={(e) => {
           e.preventDefault()
           const one = draft.one.trim()
@@ -685,7 +721,7 @@ function WorldLook({ world, update }: { world: World; update: (patch: Partial<Wo
             <input
               type="file"
               accept="image/*"
-              hidden
+              className="sr-only"
               onChange={async (e) => {
                 const f = e.target.files?.[0]
                 if (!f) return
@@ -706,7 +742,7 @@ function WorldLook({ world, update }: { world: World; update: (patch: Partial<Wo
 function CoverThumb({ asset, on, onPick }: { asset: Asset; on: boolean; onPick: () => void }) {
   const url = useBlobUrl(asset)
   return (
-    <button type="button" className={`show-thumb ${on ? 'on' : ''}`} title={asset.name} onClick={onPick}>
+    <button type="button" className={`show-thumb ${on ? 'on' : ''}`} aria-pressed={on} title={asset.name} onClick={onPick}>
       {url && <img src={url} alt={asset.name} />}
     </button>
   )

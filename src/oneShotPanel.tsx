@@ -212,6 +212,13 @@ export function ResetDialog({ world, onClose }: { world: World; onClose: () => v
   const others = plan
     ? (Object.entries(plan.others) as [keyof ResetPlan['others'], number][]).map(([k, n]) => `${n} ${OTHERS[k][n === 1 ? 0 : 1]}`)
     : []
+  // Made since the starting point: not "back to how they were" but gone (JOURNEYS-11).
+  const gone = plan
+    ? [
+        ...plan.addedSessions.map((s) => `session #${s.number}${s.title.trim() ? ` ${s.title.trim()}` : ''}${s.planned ? ' with its plan' : ''}`),
+        ...(Object.entries(plan.added) as [keyof ResetPlan['added'], number][]).map(([k, n]) => `${n} ${OTHERS[k][n === 1 ? 0 : 1]}`),
+      ]
+    : []
   const pages = plan?.pages ?? []
   const shown = all ? pages : pages.slice(0, SHORT)
   const run = async () => {
@@ -239,7 +246,7 @@ export function ResetDialog({ world, onClose }: { world: World; onClose: () => v
           <p>
             The world goes back to its starting point from {when(plan.startingPoint.savedAt)}: reveals, fog of war, clocks, the time of day, handouts, who’s alive, loot, quests and the sessions with their Lectern. <Help topic="oneShotReset" />
           </p>
-          {!pages.length && !others.length && <p className="muted">Nothing has changed since the starting point.</p>}
+          {!pages.length && !others.length && !gone.length && <p className="muted">Nothing has changed since the starting point.</p>}
           {pages.length > 0 && (
             <fieldset>
               <legend>
@@ -274,6 +281,11 @@ export function ResetDialog({ world, onClose }: { world: World; onClose: () => v
             </fieldset>
           )}
           {others.length > 0 && <p className="small">Also back to how they were: {others.join(', ')}.</p>}
+          {gone.length > 0 && (
+            <p className="small">
+              <b>Taken away</b>, as made after the starting point: {gone.join(', ')}.
+            </p>
+          )}
           <fieldset>
             <legend>Also</legend>
             <label className="row">

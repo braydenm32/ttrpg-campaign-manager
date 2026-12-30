@@ -11,6 +11,7 @@ import { rollOnTable } from './tables'
 import { daysText, distanceText, OVERLAND, PACES, paceIn } from './mapMeasure'
 import { weatherFor } from './weather'
 import { moveWorldDate, warnOfNames, weatherOn } from './worldDate'
+import { onePress } from './onePress'
 
 /**
  * Journeys at the Lectern (the Travel fold of Date and time): how far, how fast, then one click per
@@ -161,7 +162,7 @@ function PlanJourney({ world, session, edit, tables }: { world: World; session: 
           </button>
         </p>
       )}
-      <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="Where to? (Cinderford)" aria-label="Where to" />
+      <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="Where to?" aria-label="Where to" />
       <div className="row wrap">
         <input className="hp-input" type="number" min={0} step="any" value={distance} onChange={(e) => setDistance(e.target.value)} placeholder="How far" aria-label="How far" />
         <select value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Unit">
@@ -315,7 +316,15 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
     <div className="journey">
       <div className="row spread wrap">
         <strong>To {j.to}</strong>
-        <select value={j.pace} onChange={(e) => edit((l) => void (l.journey && (l.journey.pace = e.target.value)))} aria-label="Pace">
+        <select
+          value={j.pace}
+          onChange={(e) => {
+            // Read now: the save runs later, when the list has gone back to how it was (CAMPAIGN-1).
+            const pace = e.target.value
+            void edit((l) => void (l.journey && (l.journey.pace = pace)))
+          }}
+          aria-label="Pace"
+        >
           {PACES.map((p) => (
             <option key={p.id} value={p.id}>
               {p.label}
@@ -348,7 +357,7 @@ function OnTheRoad({ world, session, share, j, edit, tables, entities, partySize
           <button onClick={() => nextDay(false)} title="A day spent in camp: the date, weather and encounter roll, but no distance">
             Rest a day
           </button>
-          <button onClick={() => skipToArrival(world, session.id, j, tables, partySize)} title="Every day of the road at once: the date, each day’s weather and encounter roll, and the party arrives">
+          <button onClick={() => void onePress(`arrive:${session.id}`, () => skipToArrival(world, session.id, j, tables, partySize))} title="Every day of the road at once: the date, each day’s weather and encounter roll, and the party arrives">
             Skip to arrival
           </button>
         </div>

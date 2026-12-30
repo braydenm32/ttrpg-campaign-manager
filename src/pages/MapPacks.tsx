@@ -9,7 +9,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthSession } from '../cloud/auth'
-import { Empty } from '../components'
 import { db, type MapPack, type PackPiece, type PackScene } from '../db'
 import { Help } from '../help'
 import { useWorld } from '../hooks'
@@ -25,6 +24,7 @@ import { useViewMode } from '../viewMode'
 import { errorText } from '../errorWords'
 import { glide } from '../jump'
 import { sure } from '../review'
+import { NotForPlayers } from '../NotForPlayers'
 
 const SCENES: { id: PackScene; label: string }[] = [
   { id: 'battle', label: 'Battle maps' },
@@ -51,7 +51,7 @@ export default function MapPacks() {
   const waiting = useSyncExternalStore(packsWaiting.subscribe, packsWaiting.get)
 
   useEffect(() => void pullPacks().catch(() => {}), [user?.id])
-  if (!isGM) return <Empty>Map packs are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="Map packs are" />
 
   const mine = new Set(packs.map((p) => p.id))
   const online = pieces.filter((p) => mine.has(p.packId)).reduce((n, p) => n + bytesOf(p), 0)
@@ -70,7 +70,7 @@ export default function MapPacks() {
       </p>
       {!user && (
         <p className="notice small">
-          You’re not signed in, so your packs stay on this device. Sign in (Account, on the home page) to keep them in your account and use them on your other devices and with co-GMs.
+          You’re not signed in, so your packs stay on this device. Sign in (at the top of Your worlds) to keep them in your account and use them on your other devices and with co-GMs.
         </p>
       )}
 
@@ -133,7 +133,7 @@ function Upload({ packs, into, setInto }: { packs: MapPack[]; into: string; setI
         setDrafts((d) => [...d, ...found])
         setNotes([
           `This pack has its own index, so names, groups, sizes, looks, climates and conditions come from it.`,
-          ...(found.some((d) => d.use && d.use !== 'ground') ? ['Its wall and fence tiles become one set for each wall, for the map builder’s Walls tool.'] : []),
+          ...(found.some((d) => d.use && d.use !== 'ground') ? ['Its wall and fence tiles become one set for each wall, for the map builder’s Wall pieces tool.'] : []),
           ...(found.some((d) => d.use === 'ground') ? ['Its floor textures go in the Ground tool, to paint with.'] : []),
           ...leftOut.map((l) => `Left out: ${l.count} ${l.kind} the index doesn’t say the part of (straight, corner, tee…).`),
           ...(missing ? [`${missing} picture${missing === 1 ? '' : 's'} the index names ${missing === 1 ? 'isn’t' : 'aren’t'} in what you picked. If the pack comes in two ZIPs, pick both together.`] : []),
@@ -220,14 +220,14 @@ function Upload({ packs, into, setInto }: { packs: MapPack[]; into: string; setI
         <div className="row">
           <label className="button">
             Choose pictures or a ZIP
-            <input type="file" multiple hidden accept="image/png,image/webp,image/jpeg,image/gif,image/avif,.zip,application/zip" onChange={(e) => void read([...(e.target.files ?? [])]).then(() => (e.target.value = ''))} />
+            <input type="file" multiple className="sr-only" accept="image/png,image/webp,image/jpeg,image/gif,image/avif,.zip,application/zip" onChange={(e) => void read([...(e.target.files ?? [])]).then(() => (e.target.value = ''))} />
           </label>
           <label className="button">
             Choose a folder
             <input
               type="file"
               multiple
-              hidden
+              className="sr-only"
               ref={(el) => {
                 if (el) el.setAttribute('webkitdirectory', '')
               }}
@@ -238,7 +238,7 @@ function Upload({ packs, into, setInto }: { packs: MapPack[]; into: string; setI
         <span className="muted small">Folders become groups. tree-1, tree-2 become versions of one piece. “2x3” in a name makes it 2 squares by 3.</span>
       </div>
       {busy && <p className="muted" role="status">{busy}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
 
       {drafts.length > 0 && (
         <>
@@ -486,7 +486,7 @@ function PieceEditor({ piece, onClose }: { piece: PackPiece; onClose: () => void
           <input
             type="file"
             multiple
-            hidden
+            className="sr-only"
             accept="image/png,image/webp,image/jpeg,image/gif,image/avif"
             onChange={async (e) => {
               const files = [...(e.target.files ?? [])].slice(0, 8)

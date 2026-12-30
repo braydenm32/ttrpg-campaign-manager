@@ -4,6 +4,7 @@ import { BeerStein, Coins, DiceFive, IdentificationCard, Storefront, Table, User
 import { db, type Entity, type LecternState, type World } from './db'
 import { useGameSystem } from './gameSystem'
 import { menuCoinsOf } from './menu/menuSave'
+import { personWithLook } from './saying'
 import { generateNpc, generateShop, generateTavern, npcGreeting, npcToEntity, placeToEntities, SHOP_PICK, stockText, townOf, type GeneratedNpc, type GeneratedPlace, type ShopPick } from './generators'
 import { ShopChoices } from './shopStock'
 import { Help } from './help'
@@ -59,7 +60,7 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
   }
   const text =
     kind === 'npc'
-      ? `**${npc.name}**, a ${npc.manner} ${npc.ancestry} ${npc.role} with ${npc.look}. Wants: ${npc.wants}. > ${greeting}`
+      ? `**${npc.name}**, ${personWithLook(npc)}. Wants: ${npc.wants}. > ${greeting}`
       : `**${place.name}**: ${place.summary}. Run by ${place.keeper.name}, ${place.keeper.manner}.${place.items?.length ? `\n\n${stockText(place.items)}\n\n` : ' '}> ${greeting}`
   return (
     <LecternPanel
@@ -79,6 +80,7 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
             <button
               key={k}
               className={kind === k ? 'on' : ''}
+              aria-pressed={kind === k}
               onClick={() => {
                 setKind(k)
                 reroll(k)
@@ -115,7 +117,7 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
         <>
           {kind === 'npc' ? (
             <div className="small">
-              <strong>{npc.name}</strong>, a {npc.manner} {npc.ancestry} {npc.role} with {npc.look}.
+              <strong>{npc.name}</strong>, {personWithLook(npc)}.
               <div>
                 <b>Wants:</b> {npc.wants}.
               </div>

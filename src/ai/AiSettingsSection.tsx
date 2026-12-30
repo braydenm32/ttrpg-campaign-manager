@@ -1,5 +1,5 @@
 import { VoiceSettings } from './ReadAloud'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Help } from '../help'
 import { DEVICE_MODELS, setAiSettings, useAiSettings } from './settings'
 import { Ico } from '../icons'
@@ -82,14 +82,14 @@ export function AiSettingsSection() {
             <br />
             <span className="muted small">
               {!user
-                ? 'Sign in (your account, in Your worlds) to use this.'
+                ? 'Sign in (World settings › Account) to use this.'
                 : account.status === 'error'
                   ? account.error
                   : account.status === 'saving'
                     ? 'Saving…'
                     : account.status === 'saved' && s.keysInAccount
                       ? 'Saved. Any device you sign in on gets them, and signing out takes them off that device again (putting back any keys it had of its own).'
-                      : 'No other user can read them, and they never go into worlds, backups or anything players see. They’re stored as plain text in the app’s database, which only Brayden (who makes the app) looks after, so set a spending limit with Anthropic.'}
+                      : 'No other user can read them, and they never go into worlds, backups or anything players see. They’re stored as plain text in the app’s database, which only the person who runs the app looks after, so set a spending limit with Anthropic.'}
             </span>
           </span>
         </label>
@@ -140,19 +140,23 @@ function KeyField({
   help: React.ReactNode
 }) {
   const [show, setShow] = useState(false)
+  // The box by its name alone, with the paragraph under it as its description, not all of it as the name (A11Y-19).
+  const about = useId()
   return (
     <label>
       {label}
       <div className="row">
         <input
           type={show ? 'text' : 'password'}
+          aria-label={label}
+          aria-describedby={about}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
         />
-        <button type="button" className="ghost small" onClick={() => setShow(!show)}>
+        <button type="button" className="ghost small" onClick={() => setShow(!show)} aria-label={`${show ? 'Hide' : 'Show'} the ${label.replace(/ \(.*$/, '')}`}>
           {show ? 'Hide' : 'Show'}
         </button>
         {value && (
@@ -169,7 +173,7 @@ function KeyField({
           </button>
         )}
       </div>
-      <span className="muted small">{help}</span>
+      <span className="muted small" id={about}>{help}</span>
     </label>
   )
 }

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { db, type World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
@@ -21,6 +21,12 @@ export function NewsBanner({ world }: { world: World }) {
   const sessionIds = [...new Set([...(news?.sessionIds ?? []), ...(news?.recapIds ?? [])])]
   const sessions = useLiveQuery(() => db.sessions.bulkGet(sessionIds), [sessionIds.join()]) ?? []
   const [all, setAll] = useState(false)
+  // Opening the page a line names is having looked: the line goes (PLAYERS-7). Only on opening, so
+  // something that changes while the page is on screen is still said.
+  const { pathname, key } = useLocation()
+  useEffect(() => {
+    void takeOffOpened(world.id, pathname)
+  }, [world.id, pathname, key])
   if (!news) return null
   const answers = (world.shared?.questions ?? []).filter((q) => news.questionIds.includes(q.id))
   const handouts = (world.handouts ?? []).filter((h) => news.handoutIds?.includes(h.id))
@@ -91,6 +97,34 @@ export function NewsBanner({ world }: { world: World }) {
       </div>
     </div>
   )
+}
+
+/** Takes the page or session at this address off the list of what's new. */
+async function takeOffOpened(worldId: string, pathname: string) {
+  const news = (await db.worlds.get(worldId))?.shared?.news
+  if (!news) return
+  const at = (path: string) => decodeURI(path) === decodeURI(pathname)
+  const page = [...news.entityIds, ...Object.keys(news.changed ?? {})].find((id) => at(pagePath(worldId, id)))
+  const session = [...news.sessionIds, ...(news.recapIds ?? [])].find((id) => at(`${worldPath(worldId)}/s/${id}`))
+  const handouts = !!news.handoutIds?.length && at(`${worldPath(worldId)}/handouts`)
+  if (!page && !session && !handouts) return
+  await db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      const n = w.shared?.news
+      if (!w.shared || !n) return
+      const without = (ids: string[] | undefined, id?: string) => (ids ?? []).filter((x) => x !== id)
+      const left = {
+        ...n,
+        entityIds: without(n.entityIds, page),
+        sessionIds: without(n.sessionIds, session),
+        changed: Object.fromEntries(Object.entries(n.changed ?? {}).filter(([id]) => id !== page)),
+        recapIds: without(n.recapIds, session),
+        handoutIds: handouts ? [] : (n.handoutIds ?? []),
+      }
+      w.shared.news = left.entityIds.length || left.sessionIds.length || left.questionIds.length || Object.keys(left.changed).length || left.recapIds.length || left.handoutIds.length ? left : undefined
+    })
 }
 
 /** Plain words for what changed on a page. */

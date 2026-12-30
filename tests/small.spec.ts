@@ -146,6 +146,7 @@ test.describe('invite and wiki links', () => {
     await shot(page, `join-signed-out-${device}`)
     await open(page, '/join/test-token?as=gm')
     await expect(page.getByRole('heading', { name: /co-GM a world/ })).toBeVisible()
+    await expect(page.getByText('so the world’s owner knows it’s you')).toBeVisible()
     await tidy(page, device)
   })
 
@@ -277,7 +278,7 @@ test.describe('a joined player and a wiki reader (pretend player copies)', () =>
       await open(page, `/w/${copy.id}?tab=me`)
       await expect(page.getByText('Everyone here sees you as')).toContainText('Sam')
       await page.getByRole('button', { name: 'Change my name' }).click()
-      const box = page.getByLabel('Your name')
+      const box = page.getByLabel('Your name', { exact: true })
       await box.fill('https://wardedatlas.com/join/abc')
       await page.getByRole('button', { name: 'Save' }).click()
       await expect(page.getByRole('alert')).toContainText('looks like the invite link')
@@ -351,7 +352,8 @@ test.describe('a joined player and a wiki reader (pretend player copies)', () =>
       const secret = world.dump.entities.find((e) => e.visibility === 'gm' && e.type === 'npc' && !e.template)!
       await open(page, `/w/${copy.id}/p/${secret.id}`)
       await expect(page.getByRole('heading', { name: 'This page isn’t here' })).toBeVisible()
-      await expect(page.getByText('your GM hasn’t shared it with you yet')).toBeVisible()
+      // (this copy has no campaign, so it reads as a wiki: no GM to share anything, JOURNEYS-32)
+      await expect(page.getByText('It may have been removed, or it hasn’t been made public.')).toBeVisible()
       await expect(page.locator('body')).not.toContainText(secret.name)
     } finally {
       await copy.remove()
@@ -370,9 +372,13 @@ test.describe('a joined player and a wiki reader (pretend player copies)', () =>
         ['loot', 'Party loot is for the players at the table.'],
         ['threads', 'Leads are for the players at the table.'],
         ['clocks', 'Clocks are for the players at the table.'],
+        // The GM's tools say whose they are, with no GM view to “switch back” to (PLAYERS-17).
+        ['sounds', 'The soundboard is a tool for'],
+        ['assets', 'Files are tools for'],
       ]) {
         await open(page, `/w/${copy.id}/${where}`)
         await expect(page.getByText(note)).toBeVisible()
+        await expect(page.getByText('Switch back to the GM view')).toHaveCount(0)
       }
     } finally {
       await copy.remove()

@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { leaveWorld } from '../cloud/players'
 import type { World } from '../db'
+import { errorText } from '../errorWords'
 import { HelpTipsToggle } from '../help'
 import { sure } from '../review'
 
@@ -11,6 +13,7 @@ import { sure } from '../review'
 export function LeaveWorld({ world }: { world: World }) {
   const navigate = useNavigate()
   const memberOf = world.shared?.memberOf
+  const [error, setError] = useState('')
   if (!memberOf) return null
   return (
     <>
@@ -31,12 +34,25 @@ export function LeaveWorld({ world }: { world: World }) {
             }))
           )
             return
-          await leaveWorld(memberOf)
-          navigate('/')
+          setError('')
+          try {
+            await leaveWorld(memberOf)
+          } catch (err) {
+            // Still a member, so the world stays here (PLAYERS-4).
+            setError(errorText('Couldn’t leave just now, so you’re still in this world. Try again in a moment.', err, 'Couldn’t leave: no connection, so you’re still in this world. Try again when you’re online.'))
+            return
+          }
+          // The front page says it is done (it has no notes along the bottom).
+          navigate('/', { state: { left: world.name } })
         }}
       >
         Leave this world
       </button>
+      {error && (
+        <span className="error leave-error" role="alert">
+          {error}
+        </span>
+      )}
     </p>
     </>
   )

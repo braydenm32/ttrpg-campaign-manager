@@ -76,7 +76,7 @@ export function AddFromRules({ worldId, system, edit }: { worldId: string; syste
         const ok = got.flatMap((g) => (g.status === 'fulfilled' ? g.value : []))
         const failed = got.some((g) => g.status === 'rejected')
         setHits(ok.slice(0, 12))
-        setError(failed && !ok.length ? 'The rules could not be reached (no connection?). Type them in below instead.' : '')
+        setError(failed && !ok.length ? 'Couldn’t reach the rules. Check you’re online, or type the numbers in below.' : '')
       })
     }, 250)
     return () => {
@@ -104,7 +104,7 @@ export function AddFromRules({ worldId, system, edit }: { worldId: string; syste
       )
       toast(`${count > 1 ? `${count} × ` : ''}${page.name} joined the fight.${made ? ' Their page is in People (GM only).' : ''}`)
     } catch (e) {
-      setError(e instanceof LookupError ? 'The rules could not be reached (no connection?).' : (e as Error).message)
+      setError(e instanceof LookupError ? 'Couldn’t reach the rules. Check you’re online and try again.' : (e as Error).message)
     } finally {
       adding.current = false
       setBusy('')
@@ -141,7 +141,7 @@ export function AddFromRules({ worldId, system, edit }: { worldId: string; syste
         </button>
         <Help topic="fromRules" keep />
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {hits && !hits.length && !error && <p className="muted small">Nothing by that name in the rules.</p>}
       {!!hits?.length && (
         <ul className="rules-hits">

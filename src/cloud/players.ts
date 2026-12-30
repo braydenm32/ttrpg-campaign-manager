@@ -1,7 +1,7 @@
 import { db, type Entity, type Hook, type Availability, type PlayerNote, type PlayerQuestion, type SharedInfo } from '../db'
 import { tellPlayers } from './sync'
 import { appLink, supabase } from './client'
-import { downloadFiles, storePlayerCopy, tellOtherPlayers, type SharedPayload } from './share'
+import { downloadFiles, storePlayerCopy, tellOtherPlayers, type MyChange, type SharedPayload } from './share'
 import { copyTail } from '../paths'
 
 /**
@@ -257,7 +257,7 @@ export async function joinWorld(token: string, name: string) {
 }
 
 /** Fetches (or refreshes) a joined world onto this device. Returns the local world id. */
-export async function loadMemberWorld(cloudId: string): Promise<string> {
+export async function loadMemberWorld(cloudId: string, mine?: MyChange): Promise<string> {
   const { data, error } = await supabase.rpc('member_world', { wid: cloudId })
   if (error) throw error
   if (!data) {
@@ -275,6 +275,7 @@ export async function loadMemberWorld(cloudId: string): Promise<string> {
     copyTail({ memberOf: cloudId }),
     { memberOf: cloudId, me: p.me, members: p.members, claims: p.claims, notes: p.notes, availability: p.availability, questions: p.questions },
     (ids) => downloadFiles({ world: cloudId }, ids, access),
+    mine,
   )
 }
 
@@ -347,7 +348,7 @@ export async function editMyCharacter(cloudId: string, localEntityId: string, sh
     await loadMemberWorld(cloudId).catch(() => undefined)
     throw new CharacterClash(result.changed ?? [], result.now)
   }
-  await loadMemberWorld(cloudId)
+  await loadMemberWorld(cloudId, { [args.eid]: ['new writing', 'details'] })
   tellOtherPlayers(cloudId)
 }
 
@@ -360,7 +361,7 @@ export async function portraitJpeg(file: Blob): Promise<Blob> {
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
-    throw new Error('Couldn’t open that picture. Use a JPEG, PNG or WebP (on an iPhone, Settings, Camera, Formats, “Most Compatible”).')
+    throw new Error('Couldn’t open that picture. Use a JPEG, PNG or WebP (on an iPhone, Settings › Camera › Formats › “Most Compatible”).')
   }
   const scale = Math.min(1, PORTRAIT_SIDE / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
@@ -384,7 +385,7 @@ export async function setMyPortrait(cloudId: string, localEntityId: string, pict
   const file = await uploadPortrait(cloudId, picture)
   const { error } = await supabase.rpc('set_my_portrait', { wid: cloudId, eid: cloudEntityId(localEntityId), file })
   if (error) throw error
-  await loadMemberWorld(cloudId)
+  await loadMemberWorld(cloudId, { [cloudEntityId(localEntityId)]: ['new picture'] })
   tellOtherPlayers(cloudId)
 }
 
@@ -423,7 +424,7 @@ export async function setMyField(cloudId: string, entity: Entity, key: RegExp, v
   if (error) throw error
   const result = (data ?? {}) as { ok?: boolean; value?: string | null }
   // The fresh copy shows the new number (or the GM's); if it can't be fetched now, the next refresh brings it.
-  await loadMemberWorld(cloudId).catch(() => undefined)
+  await loadMemberWorld(cloudId, result.ok ? { [cloudEntityId(entity.id)]: ['details'] } : undefined).catch(() => undefined)
   if (!result.ok) {
     throw new Error(
       typeof result.value === 'string'
@@ -569,9 +570,23 @@ export async function deleteQuestion(worldId: string, questionId: string) {
 }
 
 export async function leaveWorld(cloudId: string) {
-  const { data: auth } = await supabase.auth.getUser()
-  if (auth.user) await supabase.from('world_members').delete().eq('world_id', cloudId).eq('user_id', auth.user.id)
+  // The server first: only once it has let you go is the copy here taken away (PLAYERS-4). Offline, it
+  // used to go from the device alone, with your notes and your character's claim still on the server.
+  const { data: auth, error: signedIn } = await supabase.auth.getSession()
+  if (signedIn) throw signedIn
+  if (!auth.session) throw new Error('You’re signed out, so you’re still in this world. Sign in, then leave.')
+  const { error } = await supabase.from('world_members').delete().eq('world_id', cloudId).eq('user_id', auth.session.user.id)
+  if (error) throw error
   await deleteLocalCopy(memberWorldId(cloudId))
+  // What this device kept about it goes too: pages opened, unsent notes, the welcome, the view picked.
+  // Every such key names the world by its long id. A GM's own copy of the world on this device has that very
+  // id, so with one here only what names the player's copy goes: the rest is the GM's own settings.
+  const names = (await db.worlds.get(cloudId)) ? memberWorldId(cloudId) : cloudId
+  try {
+    for (const store of [localStorage, sessionStorage]) for (const key of Object.keys(store)) if (key.includes(names)) store.removeItem(key)
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
 }
 
 /** Worlds joined with an invite that are saved on this device (read-only player copies). */
@@ -586,8 +601,8 @@ export async function removeJoinedCopies() {
 }
 
 async function deleteLocalCopy(worldId: string) {
-  await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets], async () => {
-    for (const t of [db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets] as const) await t.where({ worldId }).delete()
+  await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.reputation], async () => {
+    for (const t of [db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.reputation] as const) await t.where({ worldId }).delete()
     await db.worlds.delete(worldId)
   })
 }
@@ -663,7 +678,7 @@ export async function buyItem(cloudId: string, localItemId: string, price: strin
   const { data, error } = await supabase.rpc('buy_item', { wid: cloudId, eid: cloudEntityId(localItemId), price })
   if (error?.code === 'PGRST202') throw new Error('Buying isn’t switched on for this world yet. Use “I’d like this” to ask your GM instead.')
   if (error) throw new Error(error.message)
-  await loadMemberWorld(cloudId).catch(() => undefined)
+  await loadMemberWorld(cloudId, { [(data as Bought).id]: ['new', 'changed hands'] }).catch(() => undefined)
   tellOtherPlayers(cloudId)
   return data as Bought
 }

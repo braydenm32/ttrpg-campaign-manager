@@ -6,6 +6,10 @@ import { plainLinks } from './text'
 import { Ico } from './icons'
 import { ChatCircleDots } from '@phosphor-icons/react'
 import { sure } from './review'
+import { errorText } from './errorWords'
+
+/** What went wrong with a post, in words a GM can act on (never the browser's bare “Failed to fetch”, FRAME-20). */
+const postFailed = (e: unknown) => errorText('It couldn’t be posted. Check the webhook link in World settings, then try again.', e, 'Couldn’t reach Discord. Check you’re online and that the webhook link is still right.')
 
 /**
  * Posting to the group's Discord channel through a webhook link. The link works like a password
@@ -105,14 +109,14 @@ export function DiscordSettings({ worldId }: { worldId: string }) {
               await postToDiscord(worldId, '👋 Hello from the Warded Atlas', 'Recaps and session dates will appear here.')
               setState('✓ Sent. Check your channel.')
             } catch (e) {
-              setState((e as Error).message)
+              setState(postFailed(e))
             }
           }}
         >
           Send a test
         </button>
       </div>
-      {!valid && <p className="error small">That doesn’t look like a Discord webhook link.</p>}
+      {!valid && <p className="error small" role="alert">That doesn’t look like a Discord webhook link.</p>}
       {state && <p className="small">{state}</p>}
     </section>
   )
@@ -134,7 +138,7 @@ export function DiscordButton({ worldId, title, text, label = '💬 Post to Disc
             await postToDiscord(worldId, title, text())
             setState('✓ Posted')
           } catch (e) {
-            setState((e as Error).message)
+            setState(postFailed(e))
           }
         }}
       >

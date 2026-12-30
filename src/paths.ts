@@ -20,7 +20,8 @@ const LATIN: Record<string, string> = { æ: 'ae', ø: 'o', œ: 'oe', ß: 'ss', �
 
 /** "The Rusty Tankard!" → "the-rusty-tankard", "Æthelred" → "aethelred". */
 export function slugify(name: string) {
-  const s = name
+  // (a world or page saved before what comes in was cleaned can have a name that isn't text)
+  const s = String(name ?? '')
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
@@ -143,10 +144,12 @@ function setWorlds(worlds: World[]) {
     worldSlug.set(w.id, slug)
     worldBySlug.set(slug, w.id)
     aliases[slug] = w.id
-    for (const c of w.customTypes ?? []) customSlug.delete(`${w.id}/${c.id}`)
+    // (only kinds that can be told apart: one odd world must never stop the rest from opening)
+    const kinds = (Array.isArray(w.customTypes) ? w.customTypes : []).filter((c) => typeof c?.id === 'string')
+    for (const c of kinds) customSlug.delete(`${w.id}/${c.id}`)
     assign(
-      (w.customTypes ?? []).map((c) => ({ ...c, createdAt: 0 })),
-      (c) => c.many,
+      kinds.map((c) => ({ ...c, createdAt: 0 })),
+      (c) => c.many ?? c.one,
       (c, s) => {
         customSlug.set(`${w.id}/${c.id}`, s)
         customBySlug.set(`${w.id}/${s}`, c.id)
@@ -157,9 +160,18 @@ function setWorlds(worlds: World[]) {
   changed()
 }
 
-/** Loads world names before the app starts and keeps them up to date. */
+/**
+ * Loads world names before the app starts and keeps them up to date. Only the reading may fail (the
+ * app is not started then, src/main.tsx): a short address that can't be worked out never locks
+ * anyone out of their worlds, whose long addresses still open them.
+ */
 export async function startPaths() {
-  setWorlds(await db.worlds.toArray())
+  const worlds = await db.worlds.toArray()
+  try {
+    setWorlds(worlds)
+  } catch (err) {
+    console.warn('The short addresses could not be worked out', err)
+  }
   liveQuery(() => db.worlds.toArray()).subscribe({ next: setWorlds, error: () => {} })
 }
 

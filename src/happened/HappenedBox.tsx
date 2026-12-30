@@ -256,7 +256,7 @@ function Box({ page, world, onClose, from }: { page: Entity; world: World; onClo
             </div>
             <label className="hap-field hap-note">
               <span>In a line (optional)</span>
-              <TextArea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="How it came about, in the timeline's words" />
+              <TextArea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="How it came about, in the timeline’s words" />
             </label>
           </div>
         </section>
@@ -298,7 +298,7 @@ function Box({ page, world, onClose, from }: { page: Entity; world: World; onClo
             .join(' · ')}{' '}
           <Help topic="somethingHappened" />
         </p>
-        {why && <p className="error small">{why}</p>}
+        {why && <p className="error small" role="alert">{why}</p>}
         <div className="row hap-go">
           <button type="button" className="primary" disabled={!ready || busy} onClick={() => void go()}>
             Record it

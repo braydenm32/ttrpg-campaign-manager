@@ -87,7 +87,7 @@ export const VALE: ExMap = {
     { page: 'weir-road', at: [606, 650], line: { kind: 'road', points: WEIR_ROAD }, layer: 'Roads and rivers', from: '30 Heather 209', then: [{ from: '2 Clover 263', points: WEIR_ROAD_NOW }] },
     { page: 'great-weir', at: WEIR, label: 'The Great Weir', line: { kind: 'wall', points: WEIR_WALL }, layer: 'Roads and rivers', from: '30 Heather 209', until: '17 Firstwing 262' },
     // ---- towns, each from the day it was founded ----
-    { page: 'combe', at: COMBE, map: 'combe', layer: 'Towns', from: '1 Blossom 1', note: 'Click through to the town’s own map.' },
+    { page: 'combe', at: COMBE, map: 'combe', layer: 'Towns', from: '1 Blossom 1', note: 'Go through to the town’s own map.' },
     { page: 'skepstead', at: SKEPSTEAD, layer: 'Towns', from: '12 Clover 30' },
     { page: 'lindenhall', at: LINDENHALL, layer: 'Towns', from: '5 Linden 88' },
     { page: 'saint-orlas-abbey', at: ABBEY, layer: 'Towns', from: '1 Firstwing 140' },
@@ -192,7 +192,7 @@ function vale(): Drawing {
   L('Skepstead', [SKEPSTEAD[0] + 4, SKEPSTEAD[1] + 16], 13, 'place', undefined, true)
   L('Lindenhall', [LINDENHALL[0] + 6, LINDENHALL[1] + 16], 13, 'place', undefined, true)
   L('Stiltwick', [STILTWICK[0] - 2, STILTWICK[1] + 15], 13, 'place', undefined, true)
-  L("Saint Orla's Abbey", [ABBEY[0] - 78, ABBEY[1] - 28], 13, 'place')
+  L("Saint Orla’s Abbey", [ABBEY[0] - 78, ABBEY[1] - 28], 13, 'place')
   L('Drowned Millward', [MILLWARD[0] - 76, MILLWARD[1] - 4], 12, 'place')
   L('the broken Weir', [WEIR[0] - 82, WEIR[1] - 34], 12, 'place')
   L('Cairn Hollow', [HOLLOW[0] + 6, HOLLOW[1] + 18], 12, 'place')

@@ -4,7 +4,7 @@
  * card's Use this, Leave it, Leave the rest and Tell players now, each with an Undo of its own. What
  * is kept is the GM's own note, gmScreen.happened (ids and fingerprints only, never a quote).
  */
-import { blankEntity, db, saveEntity, type CalDate, type Detail, type Entity, type HappenedNote, type Pin, type Session, type World } from '../db'
+import { blankEntity, db, saveEntity, type CalDate, type Campaign, type Detail, type Entity, type HappenedNote, type Pin, type Session, type World } from '../db'
 import { renameLinks, renamePins, secretNamesInPlain } from '../links'
 import { ageOfDate } from '../timelineScale'
 import { toDays } from '../calendar'
@@ -114,18 +114,31 @@ interface Rows {
   entities: Entity[]
   sessions: Session[]
   pins: Pin[]
+  /** A new name is followed in a campaign's words and in the GM's written summaries too (renameLinks, CODE-3). */
+  campaigns: Campaign[]
+  summaries: string
 }
 const rowsOf = async (worldId: string): Promise<Rows> => ({
   entities: await db.entities.where({ worldId }).toArray(),
   sessions: await db.sessions.where({ worldId }).toArray(),
   pins: await db.pins.where({ worldId }).toArray(),
+  campaigns: await db.campaigns.where({ worldId }).toArray(),
+  summaries: JSON.stringify((await db.worlds.get(worldId))?.gmScreen?.campaignSummaries ?? null),
 })
 /** The rows the write changed: each as it was before and as the write left it. */
 function changedIn<T extends { id: string }>(before: T[], after: T[]) {
   const now = new Map(after.map((r) => [r.id, JSON.stringify(r)]))
   return before.filter((r) => now.get(r.id) !== JSON.stringify(r)).map((r) => ({ was: r, left: now.get(r.id) }))
 }
-type Back = { entities: { was: Entity; left?: string }[]; sessions: { was: Session; left?: string }[]; pins: { was: Pin; left?: string }[]; made: { id: string; left: string }[] }
+type Back = {
+  entities: { was: Entity; left?: string }[]
+  sessions: { was: Session; left?: string }[]
+  pins: { was: Pin; left?: string }[]
+  campaigns: { was: Campaign; left?: string }[]
+  /** The GM's written summaries, when the write changed them: as they were and as it left them. */
+  summaries?: { worldId: string; was: string; left: string }
+  made: { id: string; left: string }[]
+}
 
 /**
  * Runs one write in a single transaction that reads the world's rows before and after it, so what
@@ -134,7 +147,8 @@ type Back = { entities: { was: Entity; left?: string }[]; sessions: { was: Sessi
  */
 async function inOneGo(worldId: string, write: () => Promise<void>): Promise<Back> {
   let back!: Back
-  await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins, db.history], async () => {
+  // (campaigns too: a rename is followed in their words, and a table left out of this list stops the whole write)
+  await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins, db.history, db.campaigns], async () => {
     const before = await rowsOf(worldId)
     await write()
     const after = await rowsOf(worldId)
@@ -143,6 +157,8 @@ async function inOneGo(worldId: string, write: () => Promise<void>): Promise<Bac
       entities: changedIn(before.entities, after.entities),
       sessions: changedIn(before.sessions, after.sessions),
       pins: changedIn(before.pins, after.pins),
+      campaigns: changedIn(before.campaigns, after.campaigns),
+      summaries: before.summaries === after.summaries ? undefined : { worldId, was: before.summaries, left: after.summaries },
       made: after.entities.filter((e) => !had.has(e.id)).map((e) => ({ id: e.id, left: JSON.stringify(e) })),
     }
   })
@@ -151,9 +167,15 @@ async function inOneGo(worldId: string, write: () => Promise<void>): Promise<Bac
 
 /** The Undo: each row the write changed goes back, only while it still holds what the write left there. */
 async function putBackRows(back: Back) {
-  await db.transaction('rw', [db.entities, db.sessions, db.pins, db.history], async () => {
+  await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins, db.history, db.campaigns], async () => {
     const same = (row: unknown, left: string | undefined) => (row === undefined ? left === undefined : JSON.stringify(row) === left)
     const now = Date.now()
+    for (const r of back.campaigns) if (same(await db.campaigns.get(r.was.id), r.left)) await db.campaigns.put(r.was)
+    if (back.summaries) {
+      const world = await db.worlds.get(back.summaries.worldId)
+      if (world?.gmScreen && JSON.stringify(world.gmScreen.campaignSummaries ?? null) === back.summaries.left)
+        await db.worlds.update(world.id, { gmScreen: { ...world.gmScreen, campaignSummaries: JSON.parse(back.summaries.was) ?? undefined }, updatedAt: now })
+    }
     for (const r of back.entities) if (same(await db.entities.get(r.was.id), r.left)) await saveEntity({ ...r.was, updatedAt: now })
     for (const r of back.sessions) if (same(await db.sessions.get(r.was.id), r.left)) await db.sessions.put(r.was)
     for (const r of back.pins) if (same(await db.pins.get(r.was.id), r.left)) await db.pins.put(r.was)

@@ -33,7 +33,7 @@ import { PreviouslyOn } from '../ai/ReadAloud'
 import { StartPlayingButton } from '../startPlaying'
 import { pagePath, worldPath } from '../paths'
 import { toast } from '../undo'
-import { forDevice } from '../onPhone'
+import { forDevice, onPhone } from '../onPhone'
 import { TONIGHT_BUTTONS, TONIGHT_MORE, tonightPanel } from './panels'
 import { TonightBar } from './TonightBar'
 import { WrapUpBox } from './WrapUpBox'
@@ -140,7 +140,6 @@ export function Tonight(props: TonightProps) {
           <>
             <WhoWasThere session={session} entities={entities} compact />
             <kit.Party world={world} entities={entities} campaignId={session.campaignId} tonight={party} />
-            {!entities.some((e) => e.type === 'pc') && <p className="muted small">No player characters yet. Add them on the campaign’s page.</p>}
           </>
         )
       case 'loot':
@@ -160,7 +159,7 @@ export function Tonight(props: TonightProps) {
       case 'threads':
         return <kit.LecternThreads lectern={lectern} entities={entities} worldId={world.id} sessionId={session.id} />
       case 'callroll':
-        return <CallForRoll lectern={lectern} edit={edit} party={party} live={live} />
+        return <CallForRoll lectern={lectern} edit={edit} party={party} live={live} system={system} />
       case 'clocks':
         return <ClocksPanel worldId={world.id} entities={entities} />
       case 'timers':
@@ -169,8 +168,8 @@ export function Tonight(props: TonightProps) {
         return cloud ? <kit.CommonRoomPanel world={world} lectern={lectern} edit={edit} live={live} /> : <p className="muted">This world isn’t shared, so players have no Common Room yet.</p>
       case 'recording':
         return (
-          <LecternPanel id="recording" name="Recording" title={<><Ico as={Microphone} /> Recording</>}>
-            <Recorder session={session} />
+          <LecternPanel id="recording" name="Recording" title={<><Ico as={Microphone} /> Recording <Help topic="recording" /></>}>
+            <Recorder session={session} inPanel />
           </LecternPanel>
         )
       case 'gmscreen':
@@ -264,6 +263,15 @@ function toTurnOrder(typed?: string) {
       box.dispatchEvent(new Event('input', { bubbles: true }))
     }
     box.focus({ preventScroll: true })
+  })
+}
+
+/** To the top of the turn order once it is drawn: a fight just started takes a moment to come in. */
+function bringTurnOrderUp(tries = 60) {
+  requestAnimationFrame(() => {
+    const side = document.querySelector('.tonight-side #lectern-initiative')
+    if (side) side.scrollIntoView({ block: 'start' })
+    else if (tries) bringTurnOrderUp(tries - 1)
   })
 }
 
@@ -504,7 +512,7 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
         className="read-text scene-text"
         aria-label="Read-aloud text"
         value={lectern.sceneText}
-        placeholder="Read-aloud text, what's in the room, what happens next…"
+        placeholder="Read-aloud text, what’s in the room, what happens next…"
         onCommit={(v) => edit((l) => void (l.sceneText = v))}
       />
       <div className="tonight-here">
@@ -517,7 +525,7 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
         <ol className="tonight-steps" aria-label="Tonight’s scenes">
           {scenes.map((x, i) => (
             <li key={x.id} className={x.id === current?.id ? 'now' : x.done ? 'done' : ''}>
-              <button className="ghost small" aria-current={x.id === current?.id ? 'step' : undefined} title={`Start this scene: ${x.text}`} onClick={() => goToScene(world, session, x, ask)}>
+              <button className="ghost small" aria-current={x.id === current?.id ? 'step' : undefined} title={`Start this scene: ${x.text}`} aria-label={`Scene ${i + 1}${x.done && x.id !== current?.id ? ', done' : ''}: ${x.text}`} onClick={() => goToScene(world, session, x, ask)}>
                 <span className="tonight-step-n" aria-hidden>
                   {x.done && x.id !== current?.id ? '✓' : i + 1}
                 </span>{' '}
@@ -532,8 +540,9 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
           <button className="primary" onClick={() => goToScene(world, session, next, ask)}>
             <Ico as={SkipForward} /> {current ? 'Next scene' : 'First scene'}
           </button>
-          <span className="small muted">{shorten(next.text, 70)}</span>
-          <Help topic="nextScene" keep />
+          <span className="small muted">
+            {shorten(next.text, 70)} <Help topic="nextScene" keep />
+          </span>
         </div>
       ) : (
         !scenes.length && (
@@ -561,7 +570,9 @@ function SoFar({ session, world, lectern, open }: { session: Session; world: Wor
     const before = new Set(((await db.sessions.get(session.id))?.lectern?.combat.combatants ?? []).map((c) => c.id))
     await runEncounter(session.id, enc)
     const added = ((await db.sessions.get(session.id))?.lectern?.combat.combatants ?? []).map((c) => c.id).filter((x) => !before.has(x))
-    toast(`“${enc.name}” is in the turn order, beside the scene.`, () =>
+    // On a phone the turn order comes in above the scene, out of sight from down here: go to it, as from the drawer.
+    if (onPhone()) bringTurnOrderUp()
+    toast(`“${enc.name}” is in the turn order, ${onPhone() ? 'above' : 'beside'} the scene.`, () =>
       db.sessions
         .where('id')
         .equals(session.id)
@@ -615,12 +626,12 @@ function SoFar({ session, world, lectern, open }: { session: Session; world: Wor
           <h2 className="small">Fights ready</h2>
           <div className="tonight-fights">
             {fights.map((enc) => (
-              <button key={enc.id} title={enc.notes || 'Into the turn order, beside the scene'} onClick={() => void start(enc.id)}>
+              <button key={enc.id} title={enc.notes || `Into the turn order, ${onPhone() ? 'above' : 'beside'} the scene`} onClick={() => void start(enc.id)}>
                 <Ico as={Sword} /> {enc.name} <span className="muted">({foeCount(enc)})</span>
               </button>
             ))}
           </div>
-          <p className="muted small">Starting one puts the turn order beside the scene, with the turn bar at the top.</p>
+          <p className="muted small">Starting one puts the turn order {onPhone() ? 'above' : 'beside'} the scene, with the turn bar at the top.</p>
         </>
       )}
       {clues.length > 0 && (

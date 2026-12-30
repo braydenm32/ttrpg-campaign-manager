@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Eye } from '@phosphor-icons/react'
 import { db, isStoryPage, saveEntity, typeLabel, type Campaign, type Entity, type World, type WorldMap } from './db'
+import { reachesPlayer } from './campaignRule'
 import { dropRevealDays } from './revealDates'
 import { Help } from './help'
 import { Ico } from './icons'
@@ -10,11 +11,19 @@ import { toast } from './undo'
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** What players would get of a world now, in numbers (the owner's answer 12b, JOURNEYS-15). */
+/**
+ * What players would get of a world now, in numbers (the owner's answer 12b, JOURNEYS-15). A revealed page
+ * of a campaign the GM keeps hidden isn't one of them: it reaches only a player whose character is in that
+ * campaign (src/campaignRule.ts), so it is counted apart (`waiting`), as LIVE-10 found.
+ */
 export function playersGetNow(pages: Entity[], maps: WorldMap[], campaigns: Campaign[], sessions: { visibility?: string; campaignId: string }[]) {
   const shownCampaigns = new Set(campaigns.filter((c) => c.visibility !== 'gm').map((c) => c.id))
+  const hidden = new Set(campaigns.filter((c) => c.visibility === 'gm').map((c) => c.id))
+  const shown = pages.filter((e) => e.visibility === 'players')
+  const reach = shown.filter((e) => reachesPlayer(e, hidden)).length
   return {
-    pages: pages.filter((e) => e.visibility === 'players').length,
+    pages: reach,
+    waiting: shown.length - reach,
     maps: maps.filter((m) => m.visibility === 'players').length,
     sessions: sessions.filter((s) => s.visibility === 'players' && shownCampaigns.has(s.campaignId)).length,
     campaigns: shownCampaigns.size,
@@ -84,7 +93,7 @@ export function PlayersWillSee({ world }: { world: World }) {
         Right now players get {count(now.pages, 'page')}, {count(now.maps, 'map')} and {count(now.sessions, 'session')}
         {data.campaigns.length > 0 && <> of {now.campaigns === data.campaigns.length ? (data.campaigns.length === 1 ? 'the campaign' : 'every campaign') : `${now.campaigns} of ${count(data.campaigns.length, 'campaign')}`}</>}. Everything else is GM only{hiddenAny ? `: ${[hiddenPages.length && count(hiddenPages.length, 'page'), hiddenMaps.length && count(hiddenMaps.length, 'map'), hiddenCampaigns.length && count(hiddenCampaigns.length, 'campaign')].filter(Boolean).join(', ')}` : ''}.
       </p>
-      {hiddenCampaigns.length > 0 && <p className="notice small">{hiddenCampaigns.map((c) => `“${c.name}”`).join(', ')} {hiddenCampaigns.length === 1 ? 'is' : 'are'} GM only, so players get none of {hiddenCampaigns.length === 1 ? 'its' : 'their'} sessions yet.</p>}
+      {hiddenCampaigns.length > 0 && <p className="notice small">{hiddenCampaigns.map((c) => `“${c.name}”`).join(', ')} {hiddenCampaigns.length === 1 ? 'is' : 'are'} GM only, so players get none of {hiddenCampaigns.length === 1 ? 'its' : 'their'} sessions yet.{now.waiting > 0 && ` ${count(now.waiting, 'revealed page')} of ${hiddenCampaigns.length === 1 ? 'it' : 'them'} ${now.waiting === 1 ? 'reaches' : 'reach'} only a player whose character is in ${hiddenCampaigns.length === 1 ? 'it' : 'one of them'}.`}</p>}
       {hiddenAny && (
         <button type="button" className="small" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Ico as={Eye} /> {open ? 'Close' : 'Reveal a starter set…'}

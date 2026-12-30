@@ -155,7 +155,7 @@ export function PlayerDowntime({ world, mine }: { world: World; mine: Entity[] }
             {busy ? 'Sending…' : 'Send to my GM'}
           </button>
         </div>
-        {(problem || error) && <p className="error small">{problem || error}</p>}
+        {(problem || error) && <p className="error small" role="alert">{problem || error}</p>}
       </form>
       {list.length > 0 && (
         <ul className="questions">
@@ -243,7 +243,7 @@ export function DowntimeItem({ cloudId, d, who, onChange, onDelete, head }: { cl
             Delete
           </button>
         </div>
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
       </form>
     </div>
   )

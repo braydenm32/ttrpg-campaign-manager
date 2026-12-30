@@ -2,6 +2,7 @@ import { db, newId, type WorldMap } from './db'
 import { Help } from './help'
 import { numberPins } from './mapKey'
 import { PIN_COLOURS } from './mapLineKinds'
+import { forDevice } from './onPhone'
 
 /**
  * Number the rooms (17c): with the Pin tool picked and “Number rooms” ticked, each click puts down the
@@ -39,7 +40,7 @@ export function RoomNumbersTick({ on, onChange }: { on: boolean; onChange: (on: 
       <label className="inline-check small room-numbers">
         <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} /> Number rooms <Help topic="roomNumbers" keep />
       </label>
-      {on && <span className="muted small mark-how">Each click puts down the next number of the key.</span>}
+      {on && <span className="muted small mark-how">{forDevice('Each click puts down the next number of the key.')}</span>}
     </>
   )
 }

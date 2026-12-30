@@ -43,6 +43,7 @@ export function QuestCard({
   const raised = sessionName(sessions, t.raisedIn)
   const ended = sessionName(sessions, t.tiedOffIn)
   const progress = questProgress(t)
+  const cold = isGM && open && idle >= COLD_AFTER
   // One tap moves it; the note at the bottom offers Undo, since the buttons sit side by side.
   const move = async (to: QuestStage, sessionId?: string) => {
     const was = { questStatus: t.questStatus, tiedOffIn: t.tiedOffIn, updatedAt: t.updatedAt }
@@ -71,11 +72,11 @@ export function QuestCard({
         </div>
       )}
       <div className="muted small">
-        {highlight && <span className="thread-highlight">{highlight} · </span>}
+        {highlight && <span className="thread-highlight">{highlight}{progress || raised || ended || cold ? ' · ' : ''}</span>}
         {progress && <>{progress}</>}
         {raised && <>{progress ? ' · ' : ''}Raised in {raised}</>}
         {ended && <>{progress || raised ? ' · ' : ''}Ended in {ended}</>}
-        {isGM && open && idle >= COLD_AFTER && (
+        {cold && (
           <span className="thread-cold" title="No change to this quest for a while. Bring it back, or drop it.">
             {progress || raised || ended ? ' · ' : ''}<Ico as={Graph} /> untouched for {idle} sessions
           </span>
@@ -84,32 +85,32 @@ export function QuestCard({
       {isGM && (
         <div className="row wrap thread-actions">
           {stage === 'open' && (
-            <button className="ghost small" onClick={() => move('active')} title={QUEST_STAGE.active.hint}>
+            <button className="ghost small" onClick={() => move('active')} title={QUEST_STAGE.active.hint} aria-label={`In play: ${t.name}`}>
               <Ico as={Play} /> In play
             </button>
           )}
           {open && (
-            <button className="ghost small" onClick={() => move('done', currentSessionId)} title={QUEST_STAGE.done.hint}>
+            <button className="ghost small" onClick={() => move('done', currentSessionId)} title={QUEST_STAGE.done.hint} aria-label={`Done: ${t.name}`}>
               ✓ Done
             </button>
           )}
           {stage === 'active' && (
-            <button className="ghost small" onClick={() => move('failed', currentSessionId)} title={QUEST_STAGE.failed.hint}>
+            <button className="ghost small" onClick={() => move('failed', currentSessionId)} title={QUEST_STAGE.failed.hint} aria-label={`Failed: ${t.name}`}>
               ✗ Failed
             </button>
           )}
           {open && (
-            <button className="ghost small" onClick={() => move('dropped', currentSessionId)} title={QUEST_STAGE.dropped.hint}>
+            <button className="ghost small" onClick={() => move('dropped', currentSessionId)} title={QUEST_STAGE.dropped.hint} aria-label={`Drop: ${t.name}`}>
               ✕ Drop
             </button>
           )}
           {!open && (
-            <button className="ghost small" onClick={() => move('open')}>
+            <button className="ghost small" onClick={() => move('open')} aria-label={`Reopen: ${t.name}`}>
               ↺ Reopen
             </button>
           )}
           {open && idle >= COLD_AFTER && (
-            <button className="ghost small" title="Mark it as still alive" onClick={() => db.entities.update(t.id, { updatedAt: Date.now() })}>
+            <button className="ghost small" title="Mark it as still alive" aria-label={`Still alive: ${t.name}`} onClick={() => db.entities.update(t.id, { updatedAt: Date.now() })}>
               Still alive
             </button>
           )}

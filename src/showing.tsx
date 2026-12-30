@@ -30,9 +30,9 @@ import { linkWordsOnly } from './links'
 import { TextArea } from './stretch'
 import { CardsPicker, CardsView, TurnCards } from './cardsView'
 import { cardsUp } from './cards'
-import { forShowing, gmIdOf } from './cloud/table'
+import { forShowing, gmIdOf, liveSessionOf, ownTableSession } from './cloud/table'
 import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
-import { toolboxName } from './onPhone'
+import { forDevice, toolboxName } from './onPhone'
 import { PagePicker } from './PagePicker'
 import { setTableTouch, useTableTouch } from './tableTouch'
 
@@ -570,7 +570,11 @@ export async function clearPlayersScreens(worldId: string) {
 /** "Stop showing": clears players' screens, the in-game clock too, and what waits behind the curtain, with Undo. The curtain stays as it is. */
 export async function stopShowingAll(worldId: string, curtain = false) {
   const undo = await clearPlayersScreens(worldId)
-  if (undo) toast(curtain ? 'Players’ screens are clear and nothing waits behind the curtain. It stays down.' : 'Players’ screens are clear.', undo)
+  // (what the session puts up is not a thing shown, and stays: said, or the table screen looks as if Stop hadn't worked, MAPSPLAY-26)
+  const l = undo ? (await ownTableSession(worldId, liveSessionOf(worldId)))?.lectern : undefined
+  const left = [l?.combat?.activeId && 'the turn order', l?.timers?.some((t) => !t.hidden) && 'the timers', l?.speaking && 'who’s speaking'].filter((x): x is string => !!x)
+  const stays = left.length && !curtain && !l?.share?.off ? ` The table screen still has ${left.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : ''
+  if (undo) toast(curtain ? 'Players’ screens are clear and nothing waits behind the curtain. It stays down.' : `Players’ screens are clear.${stays}`, undo)
 }
 
 /** "“A”, “B” and “C”", for a note about several handouts. */
@@ -1469,7 +1473,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
                 saveFailed(`“${f.name}”`, err)
               }
             }}
-            uploadedNote="Uploaded, and not shown yet. Tap it to show it to players."
+            uploadedNote={forDevice('Uploaded, and not shown yet. Click it to show it to players.')}
           />
         )}
         {tab === 'art' && (
@@ -1491,7 +1495,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
                   saveFailed(`“${f.name}”`, err)
                 }
               }}
-              uploadedNote="Uploaded, and not up yet. Tap it to put it up behind the scene."
+              uploadedNote={forDevice('Uploaded, and not up yet. Click it to put it up behind the scene.')}
             />
           </>
         )}
@@ -1645,7 +1649,7 @@ export function PicturePicker({
           <input
             type="file"
             accept="image/*"
-            hidden
+            className="sr-only"
             onChange={async (e) => {
               const f = e.target.files?.[0]
               if (!f) return
@@ -1660,7 +1664,7 @@ export function PicturePicker({
         <div className="show-just-uploaded">
           <h3 className="show-group">Just uploaded</h3>
           <div className="show-thumbs show-pics">{thumb(waiting)}</div>
-          {uploadedNote && <p className="muted small">{uploadedNote}</p>}
+          {uploadedNote && !isOn(waiting.asset.id) && <p className="muted small">{uploadedNote}</p>}
         </div>
       )}
       {pictures.length === 0 ? (

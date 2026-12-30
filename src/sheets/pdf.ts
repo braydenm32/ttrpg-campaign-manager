@@ -15,7 +15,7 @@ export async function readPdfSheet(file: Blob, fileName: string): Promise<Sheet>
   try {
     doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false })
   } catch {
-    throw new Error('The app couldn’t open that PDF. If it’s a scan or a picture, copy its text and use “Paste the sheet’s text”.')
+    throw new Error('The app couldn’t open that PDF. If it’s a scan or a picture, copy its text and paste it under “Any other sheet”.')
   }
   let boxes = doc
     .getForm()

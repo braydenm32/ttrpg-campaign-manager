@@ -4,6 +4,7 @@ import { appLink, supabase, SUPABASE_URL } from './client'
 import { JOINED, joinRoom, sendOnce } from './live'
 import { stableStringify } from './sync'
 import { copyTail } from '../paths'
+import { cleanWorld } from '../incoming'
 import { loadMemberWorld } from './players'
 
 /**
@@ -107,6 +108,12 @@ export async function downloadFiles(from: { token: string } | { world: string },
 }
 
 /**
+ * What this player just did themselves, by page (the server's ids): the words of `whatChanged`, or 'new'
+ * for a page it made. It isn't news to them, so the banner leaves it out (PLAYERS-7).
+ */
+export type MyChange = Record<string, string[]>
+
+/**
  * Stores a player-safe world on this device as a read-only copy. Ids get a suffix (copyTail in
  * paths.ts) so the copy never collides with the GM's own world when both are on one device.
  */
@@ -116,6 +123,7 @@ export async function storePlayerCopy(
   suffix: string,
   info: Omit<SharedInfo, 'fetchedAt'>,
   download: (assetIds: string[]) => Promise<Map<string, Blob>>,
+  mine: MyChange = {},
 ) {
   const id = (x: string) => x + suffix
   const opt = (x?: string | null) => (x ? id(x) : undefined)
@@ -173,7 +181,7 @@ export async function storePlayerCopy(
     for (const e of p.entities) {
       const was = oldPages.get(id(e.id))
       if (!was) continue
-      const what = whatChanged(was, { ...e, heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy), imageId: opt(e.imageId) })
+      const what = whatChanged(was, { ...e, heldBy: e.heldBy === 'party' ? 'party' : opt(e.heldBy), imageId: opt(e.imageId) }).filter((w) => !mine[e.id]?.includes(w))
       if (what.length) changed[id(e.id)] = [...new Set([...(changed[id(e.id)] ?? []), ...what])]
     }
     const recaps = p.sessions.filter((s) => {
@@ -183,7 +191,7 @@ export async function storePlayerCopy(
     const hadHandouts = new Set((before.handouts ?? []).map((h) => h.id))
     const handoutIds = (p.world?.handouts ?? []).map((h) => h.id)
     news = {
-      entityIds: keep(news?.entityIds, pageIds, pageIds.filter((x) => !hadPages.has(x))),
+      entityIds: keep(news?.entityIds, pageIds, pageIds.filter((x, i) => !hadPages.has(x) && !mine[p.entities[i].id]?.includes('new'))),
       sessionIds: keep(news?.sessionIds, sessionIds, sessionIds.filter((x) => !hadSessions.has(x))),
       questionIds: keep(news?.questionIds, questionIds, (questions ?? []).filter((q) => q.answer && !wasAnswered.has(q.id)).map((q) => q.id)),
       changed,
@@ -224,15 +232,17 @@ export async function storePlayerCopy(
   await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.reputation], async () => {
     for (const t of [db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.reputation] as const) await t.where({ worldId }).delete()
     await db.assets.bulkDelete(goneAssets)
-    const showing = p.world?.showing
+    // As with a backup or a synced row, one odd value in the world must not stop it (or the app) from opening here.
+    const world = p.world && cleanWorld(p.world)
+    const showing = world?.showing
     await db.worlds.put({
-      ...(p.world ?? { name: 'Shared world', description: '', system: '', createdAt: now }),
+      ...(world ?? { name: 'Shared world', description: '', system: '', createdAt: now }),
       showing: showing ? { ...showing, assetId: opt(showing.assetId), entityId: opt(showing.entityId), ...(showing.mapId ? { mapId: id(showing.mapId) } : {}) } : null,
-      handouts: p.world?.handouts?.map((h) => ({ ...h, assetId: opt(h.assetId), entityId: opt(h.entityId), ...(h.mapId ? { mapId: id(h.mapId) } : {}) })),
+      handouts: world?.handouts?.map((h) => ({ ...h, assetId: opt(h.assetId), entityId: opt(h.entityId), ...(h.mapId ? { mapId: id(h.mapId) } : {}) })),
       // The cover picture is stored under the copy's id like every other file (PLAYER-6).
-      ...(p.world?.coverId ? { coverId: opt(p.world.coverId) } : {}),
+      ...(world?.coverId ? { coverId: opt(world.coverId) } : {}),
       // Scene art is a file like the rest, under the copy's id.
-      sceneArt: p.world?.sceneArt?.assetId ? { ...p.world.sceneArt, assetId: id(p.world.sceneArt.assetId) } : null,
+      sceneArt: world?.sceneArt?.assetId ? { ...world.sceneArt, assetId: id(world.sceneArt.assetId) } : null,
       id: worldId,
       updatedAt: now,
       cloud: undefined,

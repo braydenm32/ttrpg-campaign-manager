@@ -68,7 +68,7 @@ At midnight a bell rings under the hill, the cups walk across the table, and eve
 
 - The foundation stone of the chapel says: Here we keep the quiet.
 - The rope into the hole has the mill's mark burnt into it: someone lowered the boy down.
-- Ivo Sallow's map shows a fourth room beyond the Bell Chamber that nobody has opened.
+- Ivo Sallow's map shows a fifth room beyond the Bell Chamber that nobody has opened.
 - The great bell has no clapper, and something the size of a boy's arm is hidden on the far ledge.
 
 == Lectern ==

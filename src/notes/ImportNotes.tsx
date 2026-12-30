@@ -4,11 +4,12 @@ import { useGameSystem } from '../gameSystem'
 import { markImported } from '../importedMark'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
-import { Camera, NotePencil, Question, X } from '@phosphor-icons/react'
+import { Camera, Eye, Lock, NotePencil, Question, X } from '@phosphor-icons/react'
 import { ClaudeJob } from '../ai/ClaudeJob'
 import { Modal } from '../components'
-import { db, ENTITY_LABELS, newId, type Entity, type EntityType } from '../db'
+import { db, ENTITY_LABELS, kindLabel, newId, type Entity, type EntityType } from '../db'
 import { Help } from '../help'
+import { useWords } from '../building'
 import { Ico } from '../icons'
 import { nameIndex } from '../links'
 import { pagePath } from '../paths'
@@ -25,6 +26,7 @@ const TYPES = (Object.keys(ENTITY_LABELS) as EntityType[]).filter((t) => t !== '
  * which sorts them into pages. The GM looks over every page before anything is added.
  */
 export function ImportNotes({ worldId, onClose }: { worldId: string; onClose: () => void }) {
+  const words = useWords()
   const world = useLiveQuery(() => db.worlds.get(worldId), [worldId])
   const game = useGameSystem(world)
   const entities = useLiveQuery(() => db.entities.where({ worldId }).toArray(), [worldId])
@@ -74,7 +76,7 @@ export function ImportNotes({ worldId, onClose }: { worldId: string; onClose: ()
         <div className="form sheet-import notes-import">
           <p className="muted small">
             <Help topic="importNotes" /> Claude reads your notes and sorts them into pages: people, places, factions, items, quests and what happened at the table.
-            Nothing is added until you’ve looked it over, and it all arrives 🔒 GM only.
+            Nothing is added until you’ve looked it over, and it all arrives <Ico as={Lock} /> {words.hidden}.
           </p>
 
           <div className="sheet-way">
@@ -83,7 +85,7 @@ export function ImportNotes({ worldId, onClose }: { worldId: string; onClose: ()
             </h3>
             <label className="button">
               {photos.length ? 'Add more photos' : 'Add photos or scans'}
-              <input type="file" hidden multiple accept="image/*,application/pdf,.pdf" onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
+              <input type="file" className="sr-only" multiple accept="image/*,application/pdf,.pdf" onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
             </label>
             <p className="muted small">
               One page per photo works best: flat, in good light, the right way up. A PDF from a scanner app is fine too. Up to {MAX_PHOTOS} at a time.
@@ -160,7 +162,7 @@ export function ImportNotes({ worldId, onClose }: { worldId: string; onClose: ()
         )
       )}
       {busy && <p className="muted small">{busy}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </Modal>
   )
 }
@@ -195,6 +197,7 @@ function NotesReview({
   onClose: () => void
 }) {
   const navigate = useNavigate()
+  const words = useWords()
   const world = useLiveQuery(() => db.worlds.get(worldId), [worldId])
   const campaigns = useLiveQuery(() => db.campaigns.where({ worldId }).sortBy('createdAt'), [worldId]) ?? []
   const pages = useMemo(() => entities.filter((e) => !e.template), [entities])
@@ -242,11 +245,11 @@ function NotesReview({
       // Getting started's first step ticks on a real import.
       if (res.made || res.updated || res.sessions) markImported(worldId)
       const said = [
-        res.made && `${res.made} new page${res.made === 1 ? '' : 's'}${res.shown ? ` (${res.shown} that players can see)` : ''}`,
+        res.made && `${res.made} new page${res.made === 1 ? '' : 's'}${res.shown ? ` (${res.shown} ${words.building ? 'of them Public' : 'that players can see'})` : ''}`,
         res.updated && `${res.updated} page${res.updated === 1 ? '' : 's'} updated`,
         res.sessions && `${res.sessions} session${res.sessions === 1 ? '' : 's'}`,
       ].filter(Boolean)
-      toast(`From your notes: ${said.join(', ')}.${res.shown ? '' : ' All 🔒 GM only until you reveal them.'}`)
+      toast(`From your notes: ${said.join(', ')}.${res.shown ? '' : ` All ${words.hidden} until you ${words.building ? 'make them Public' : 'reveal them'}.`}`)
       onClose()
       if (res.first) navigate(pagePath(worldId, res.first))
     } catch (e) {
@@ -305,7 +308,7 @@ function NotesReview({
                 <select value={r.page.type} onChange={(e) => setPage(i, { type: e.target.value as EntityType })} aria-label="Kind" disabled={!!r.into}>
                   {TYPES.map((t) => (
                     <option key={t} value={t}>
-                      {ENTITY_LABELS[t].one}
+                      {kindLabel(t, worldId).one}
                     </option>
                   ))}
                 </select>
@@ -319,11 +322,11 @@ function NotesReview({
                 </select>
               </div>
               {r.into && !seen(byId.get(r.into)) ? (
-                <p className="muted small">🔒 That page is GM only, so the notes added to it are too.</p>
+                <p className="muted small"><Ico as={Lock} /> That page is {words.hidden}, so the notes added to it are too.</p>
               ) : (
                 <label className="inline-check small">
                   <input type="checkbox" checked={r.show} onChange={(e) => set(i, { show: e.target.checked })} />
-                  👁 {r.into ? 'Players can see the added notes' : 'Players can see this page'}
+                  <Ico as={Eye} /> {words.building ? (r.into ? 'Readers can see the added notes' : 'Readers can see this page') : r.into ? 'Players can see the added notes' : 'Players can see this page'}
                   {r.page.known && <span className="muted"> (Claude thinks they know it)</span>}
                 </label>
               )}
@@ -342,13 +345,13 @@ function NotesReview({
                 )}
                 {r.page.body && (
                   <>
-                    {r.show && <p className="small">👁 Players see:</p>}
+                    {r.show && <p className="small"><Ico as={Eye} /> {words.building ? 'Readers' : 'Players'} see:</p>}
                     <pre className="sheet-body">{r.page.body}</pre>
                   </>
                 )}
                 {r.page.secrets && (
                   <>
-                    <p className="small">🔒 Into GM notes:</p>
+                    <p className="small"><Ico as={Lock} /> Into {words.notes}:</p>
                     <pre className="sheet-body">{r.page.secrets}</pre>
                   </>
                 )}
@@ -400,10 +403,10 @@ function NotesReview({
       )}
 
       <p className="muted small">
-        Pages ticked 👁 are revealed to your players; the rest are 🔒 GM only. Secrets always go into GM notes, which players never see. Notes for a page you
-        already have are added under “From my notes” (GM only unless ticked), and its old version stays in its history. Sessions keep your notes under “What happened” (GM only).
+        Pages ticked “{words.building ? 'Readers' : 'Players'} can see this page” are {words.building ? 'made Public' : 'revealed to your players'}; the rest are {words.hidden}. Secrets always go into {words.notes}, which {words.building ? 'readers' : 'players'} never see. Notes for a page you
+        already have are added under “From my notes” ({words.hidden} unless ticked), and its old version stays in its history. Sessions keep your notes under “What happened” ({words.hidden}).
       </p>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       <div className="row end">
         <button type="button" onClick={onBack}>
           Back

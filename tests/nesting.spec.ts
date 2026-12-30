@@ -26,7 +26,7 @@ test('a faction under a faction: set, shown in the trail and the list, no loop, 
   try {
     // "+ New faction under it" opens the editor with Part of already set.
     await page.getByRole('button', { name: 'New faction under it' }).click()
-    await expect(page.getByLabel('Part of')).toHaveValue('The Quiet Office')
+    await expect(page.getByRole('combobox', { name: 'Part of' })).toHaveValue('The Quiet Office')
     await page.getByLabel('Name of this faction').fill('The Lantern Desk')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: /The Lantern Desk/ })).toBeVisible()
@@ -76,9 +76,9 @@ test('a faction under a faction: set, shown in the trail and the list, no loop, 
 
     // No loop: the parent's own "Part of" doesn't offer its child.
     await open(page, `${w}/p/${world.pageSlugs.get(parent.id)}?edit=1`)
-    await page.getByLabel('Part of').fill('Lantern Desk')
+    await page.getByRole('combobox', { name: 'Part of' }).fill('Lantern Desk')
     await expect(page.locator('.page-picker-list')).toContainText('Nothing matches.')
-    await page.getByLabel('Part of').fill('')
+    await page.getByRole('combobox', { name: 'Part of' }).fill('')
     await page.getByRole('button', { name: 'Cancel' }).click()
 
     // Deleting the parent moves it to the top of the list (nothing vanishes); Undo puts it back under.

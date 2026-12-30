@@ -57,8 +57,15 @@ export interface Hit {
 /** The words around the first match, for showing under a result. */
 function around(text: string, q: string) {
   const flat = text.replace(/^[ \t]*:::.*$/gim, (line) => line.replace(/^[ \t]*:::[ \t]*(gm|for[^:]*)?:{0,3}/i, '').replace(/:::[ \t]*$/, '')).replace(/[#>*_`~|]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const i = sameLetters(flat).indexOf(q)
+  const low = sameLetters(flat)
+  let i = low.indexOf(q)
   if (i < 0) return ''
+  // The piece shown is where a word starts with it, when there is one (“undo”, not “sundown”: FRAME-25).
+  for (let at = i; at >= 0; at = low.indexOf(q, at + 1))
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(low[at - 1])) {
+      i = at
+      break
+    }
   const start = Math.max(0, i - 50)
   return `${start ? '…' : ''}${flat.slice(start, i + q.length + 70)}${i + q.length + 70 < flat.length ? '…' : ''}`
 }
@@ -123,14 +130,17 @@ export function readyWorld({ entities, sessions, maps, isGM }: { entities: Entit
 export function searchReady(query: string, ready: ReadyWorld, { worldId, world }: { worldId: string; world?: World | null }): Hit[] {
   const qq = readQuery(query)
   const { q, words } = qq
-  if (!q) return []
+  // Nothing but signs (a lone “>” in the player view) asks for no page (FRAME-43).
+  if (!words.length) return []
   const { isGM } = ready
-  const hits: Hit[] = []
+  // The words round a match are cut out only for the hits that are kept: a letter or two matches nearly
+  // every page, and cleaning each one's whole text for a line nobody sees was most of the wait.
+  const hits: (Hit & { words?: () => string })[] = []
   for (const p of ready.pages) {
     const { e, names, summary, tags, fields, body, bodyLow, extra, extraLow } = p
     const nameLow = names.map((n) => n.text)
     let score = 0
-    let snippet = ''
+    let snippet: string | (() => string) = ''
     // The page named that first, then a name that starts with it, then a name with a word that starts with it (FRAME-4).
     if (nameLow.some((n) => n === q)) score = 100
     else if (nameLow.some((n) => n.startsWith(q))) score = 80
@@ -143,7 +153,7 @@ export function searchReady(query: string, ready: ReadyWorld, { worldId, world }
     }
     if (!score && (bodyLow.includes(q) || extraLow.includes(q))) {
       score = 20
-      snippet = around(body, q) || around(extra, q)
+      snippet = () => around(body, q) || around(extra, q)
     }
     // Several words, not side by side: every one must be somewhere on the page, in any order.
     if (!score && words.length > 1 && allIn(words, [...nameLow, summary, ...tags, ...fields.map((f) => f.low), bodyLow, extraLow])) {
@@ -152,20 +162,22 @@ export function searchReady(query: string, ready: ReadyWorld, { worldId, world }
       else {
         score = 18
         const inText = words.find((w) => ![...nameLow, summary, ...tags].some((t) => t.includes(w)))
-        snippet = inText ? fields.find((f) => f.low.includes(inText))?.raw || around(body, inText) || around(extra, inText) : ''
+        snippet = inText ? fields.find((f) => f.low.includes(inText))?.raw || (() => around(body, inText) || around(extra, inText)) : ''
       }
     }
     // A slip in a longer word of its name (“Cindreford”), below anything found as typed.
     if (!score && everyWordNear(qq, names)) score = 12
-    if (score)
-      hits.push({ key: e.id, to: `${pagePath(worldId, e.id)}`, icon: typeLabel(e, world).icon, node: <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} />, title: e.name, kind: readerLabel(e, world, isGM).one, snippet: snippet || e.summary, score, gmOnly: isGM && e.visibility === 'gm' })
+    if (score) {
+      const cut = typeof snippet === 'function' ? snippet : undefined
+      hits.push({ key: e.id, to: `${pagePath(worldId, e.id)}`, icon: typeLabel(e, world).icon, node: <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} />, title: e.name, kind: readerLabel(e, world, isGM).one, snippet: (typeof snippet === 'string' && snippet) || e.summary, words: cut, score, gmOnly: isGM && e.visibility === 'gm' })
+    }
   }
   for (const x of ready.sessions) {
     const { s, title, titleLow, recap, recapLow, notes, notesLow } = x
     const inTitle = titleLow.includes(q) || (words.length > 1 && allIn(words, [titleLow]))
     const w = recapLow.includes(q) || notesLow.includes(q) ? q : words.find((y) => !titleLow.includes(y)) ?? q
     if (inTitle || recapLow.includes(q) || notesLow.includes(q) || allIn(words, [titleLow, recapLow, notesLow]))
-      hits.push({ key: s.id, to: `${worldPath(worldId)}/s/${s.id}`, icon: '📖', node: <Ico as={BookOpen} />, title, kind: 'Session', snippet: inTitle ? s.date : around(recap, w) || around(notes, w), score: inTitle ? 50 : 15 })
+      hits.push({ key: s.id, to: `${worldPath(worldId)}/s/${s.id}`, icon: '📖', node: <Ico as={BookOpen} />, title, kind: 'Session', snippet: inTitle ? s.date : '', words: inTitle ? undefined : () => around(recap, w) || around(notes, w), score: inTitle ? 50 : 15 })
   }
   for (const { m, name } of ready.maps)
     if (everyWord(qq, [name]) || allIn(words, [name.text])) hits.push({ key: m.id, to: `${worldPath(worldId)}/maps/${m.id}`, icon: '🗺️', node: <Ico as={MapTrifold} />, title: m.name, snippet: 'Map', score: 45 })
@@ -173,7 +185,10 @@ export function searchReady(query: string, ready: ReadyWorld, { worldId, world }
   for (const { e, c, name } of ready.clocks)
     if (everyWord(qq, [name]) || allIn(words, [name.text]))
       hits.push({ key: `clock:${c.id}`, to: `${worldPath(worldId)}/clocks`, icon: '⏳', node: <Ico as={Timer} />, title: c.name, snippet: `Clock, ${c.filled} of ${c.segments} · on ${e.name}`, score: 47 })
-  return hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, 40)
+  return hits
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
+    .slice(0, 40)
+    .map(({ words: cut, ...h }) => (cut ? { ...h, snippet: cut() || h.snippet } : h))
 }
 
 /** The same in one go, for a screen that searches once (the public wiki's front page). */
@@ -235,7 +250,7 @@ function commandHits(query: string, world: World | null | undefined, isGM: boole
     if (p.external) score -= 15
     // A map's tools are behind “All tools” on a phone; a tool that needs a session says so before there is one.
     const where = (phone && p.wherePhone) || p.where
-    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : (p.note ?? 'Open'), score, external: p.external })
+    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : ((phone && p.notePhone) || p.note || 'Open'), score, external: p.external })
   }
   return hits
 }
@@ -363,7 +378,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
                     {h.gmOnly && <span title="GM only" aria-label="GM only"><Ico as={Lock} /></span>}
                   </strong>
                   {(h.kind || h.snippet) && (
-                    <span className="muted small">
+                    <span className="muted small result-line">
                       {h.kind && <b className="hit-kind">{h.kind}</b>}
                       {h.kind && h.snippet && ' · '}
                       {h.snippet}
@@ -373,7 +388,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
                 </button>
               </li>
             ))}
-            {hits.length === 0 && <li className="muted" role="option" aria-selected="false" aria-disabled="true">{doing(query) ? (answers.building ? 'Nothing to answer or do for that. Try >2d6, >today or >+1 day.' : 'Nothing to answer or do for that. Try >2d6, >+1 day, >give …, >show ….') : 'Nothing matches.'}</li>}
+            {hits.length === 0 && <li className="muted" role="option" aria-selected="false" aria-disabled="true">{doing(query) ? (answers.building ? 'Nothing to answer or do for that. Try >2d6, >today or >+1 day.' : 'Nothing to answer or do for that. Try >2d6, >+1 day, >give …, >show …') : 'Nothing matches.'}</li>}
           </ul>
         )}
       </div>

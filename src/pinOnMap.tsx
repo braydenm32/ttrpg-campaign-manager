@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { MapPin, MapTrifold } from '@phosphor-icons/react'
 import { Modal } from './components'
@@ -7,6 +8,7 @@ import { useVisibleMaps } from './counts'
 import { Help } from './help'
 import { Ico } from './icons'
 import { worldPath } from './paths'
+import { forDevice } from './onPhone'
 
 /**
  * "Pin on a map…" in a page's menu: pick a map, then click where the page goes. The map opens
@@ -21,7 +23,7 @@ export function PinOnMapButton({ entity, className }: { entity: Entity; classNam
       <button type="button" className={className} onClick={() => setOpen(true)}>
         <Ico as={MapPin} /> Pin on a map…
       </button>
-      {open && (
+      {open && createPortal(
         <Modal title={`Pin “${entity.name}” on a map`} onClose={() => setOpen(false)}>
           {maps.length === 0 ? (
             <p>
@@ -30,7 +32,7 @@ export function PinOnMapButton({ entity, className }: { entity: Entity; classNam
           ) : (
             <>
               <p className="small muted">
-                Pick a map, then click the spot where “{entity.name}” is. <Help topic="pinOnMap" />
+                {forDevice('Pick a map, then click the spot where')} “{entity.name}” is. <Help topic="pinOnMap" />
               </p>
               <ul className="entity-list pin-on-map-list">
                 {maps.map((m) => (
@@ -43,7 +45,8 @@ export function PinOnMapButton({ entity, className }: { entity: Entity; classNam
               </ul>
             </>
           )}
-        </Modal>
+        </Modal>,
+        document.body,
       )}
     </>
   )

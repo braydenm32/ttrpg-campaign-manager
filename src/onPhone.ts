@@ -9,18 +9,25 @@
 /** The app's phone layout: a window 800 px wide or less, the same line the styles draw. */
 export const onPhone = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 800px)').matches
 
+/** Whether a finger does the pressing: a phone's layout, or a tablet (MAPSBUILD-15). A computer with a mouse and a touch screen still clicks. */
+export const onTouch = () => onPhone() || (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+
 /** “Toolbox” on a computer, “More” on a phone. */
 export const toolboxName = () => (onPhone() ? 'More' : 'Toolbox')
 
-/** What a line written for a computer says on a phone instead. */
+/** What a line written for a computer says on a phone instead: its own names for places. */
 const ON_A_PHONE: [RegExp, string | ((m: string) => string)][] = [
   [/\bToolbox ›/g, 'More ›'],
   [/\b([Tt])he Tips switch in the top bar/g, (m) => m[0] + 'ips at the top of More'],
   [/\b(?:Campaign|History|Stories) ›/g, 'Story ›'],
   // The Lectern's quick note is a bar at the foot of a phone's screen.
   [/\bthe quick note at the top\b/g, 'the quick note at the foot'],
-  [/\b([Cc])lick(s|ed|ing)?\b/g, (m) => (m[0] === 'C' ? 'T' : 't') + 'ap' + ({ s: 's', ed: 'ped', ing: 'ping' }[m.slice(5)] ?? '')],
 ]
+/** “Click” is “tap” on a phone and on a tablet, which keeps the computer's names for places. */
+const tapped = (text: string) => text.replace(/\b([Cc])lick(s|ed|ing)?\b/g, (m) => (m[0] === 'C' ? 'T' : 't') + 'ap' + ({ s: 's', ed: 'ped', ing: 'ping' }[m.slice(5)] ?? ''))
 
 /** A line written for a computer (“Toolbox › Files”, “History › Timeline”, “click”), in this device's words. */
-export const forDevice = (text: string) => (onPhone() ? ON_A_PHONE.reduce((t, [find, put]) => (typeof put === 'string' ? t.replace(find, put) : t.replace(find, put)), text) : text)
+export function forDevice(text: string) {
+  const placed = onPhone() ? ON_A_PHONE.reduce((t, [find, put]) => (typeof put === 'string' ? t.replace(find, put) : t.replace(find, put)), text) : text
+  return onTouch() ? tapped(placed) : placed
+}

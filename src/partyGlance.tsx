@@ -90,6 +90,10 @@ export function PartyGlance({
     return saveSheet(world.id, 'pc', fields.map((x) => (x.party ? x : (({ party: _p, ...rest }) => rest)(x))))
   }
   const sameColumn = (a: string, b: string) => norm(a) === norm(b) || sheet.some((x) => isField(x, a) && isField(x, b))
+  // The ready-made columns (AC, HP, Level) nobody has a number for yet: ticked in the list, and kept
+  // when another is chosen, so the first number written down shows (CAMPAIGN-6).
+  const waiting = world.partyFields || ownSheet(world, 'pc') ? [] : sheet.filter((x) => x.party && !columns.some((c) => sameColumn(c, x.name))).map((x) => x.name)
+  const ticked = [...columns, ...waiting]
   const cell = (e: Entity, k: string) => columnValue(e, k, sheet)
   const ticksField = (k: string) => sheet.find((x) => x.kind === 'ticks' && isField(x, k))
   return (
@@ -141,19 +145,20 @@ export function PartyGlance({
         <div className="party-glance-choose small">
           {keys.length === 0 && <p className="muted">The characters have no details yet. Add some (AC, Passive Perception, Languages…) on their pages.</p>}
           {keys.map((k) => {
-            const on = columns.some((c) => sameColumn(c, k))
+            const on = ticked.some((c) => sameColumn(c, k))
             return (
               <label key={k} className="row">
                 <input
                   type="checkbox"
                   checked={on}
-                  onChange={() => setColumns(on ? columns.filter((c) => !sameColumn(c, k)) : [...columns, k])}
+                  onChange={() => setColumns(on ? ticked.filter((c) => !sameColumn(c, k)) : [...ticked, k])}
                 />
                 {k}
+                {waiting.includes(k) && <span className="muted"> (once someone has it)</span>}
               </label>
             )
           })}
-          <AddColumn onAdd={(k) => !columns.some((c) => sameColumn(c, k)) && setColumns([...columns, k])} />
+          <AddColumn onAdd={(k) => !ticked.some((c) => sameColumn(c, k)) && setColumns([...ticked, k])} />
           <p className="muted">
             These are the “Party card” ticks of the player character sheet. <Link to={`${worldPath(world.id)}/settings?at=sheets`}>Set up the sheet</Link>
           </p>

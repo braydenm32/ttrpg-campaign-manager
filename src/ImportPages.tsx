@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { markImported } from './importedMark'
-import { ENTITY_LABELS, type EntityType } from './db'
+import { kindLabel, lowerKind, type EntityType } from './db'
 import { Help } from './help'
 import { useWords } from './building'
 import { applyImport, exportMarkdown, planImport, planNotesUpdate, readFiles, updateFromNotes, type ImportPlan, type ImportSource, type NotesUpdate } from './importers'
 import { Ico } from './icons'
-import { ArrowsClockwise, DownloadSimple, Export, Folder, NotePencil, Shield, UploadSimple } from '@phosphor-icons/react'
+import { ArrowsClockwise, DownloadSimple, Export, Folder, Lock, NotePencil, Shield, UploadSimple } from '@phosphor-icons/react'
 import { ImportSheetButton } from './sheets/ImportSheetButton'
 import { ImportNotesButton } from './notes/ImportNotes'
 import { outOfRoom, toast } from './undo'
+import { inApp } from './saveFile'
 import { ZipError } from './zipSafe'
+import { ownWords } from './errorWords'
 
 const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; folder?: boolean }[] = [
   { id: 'markdown', label: 'Obsidian or Markdown', hint: 'Pick your vault folder, a .zip of it, or some .md files.', accept: '.md,.markdown,.zip', folder: true },
@@ -24,11 +26,15 @@ const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; 
   },
 ]
 
+/** Why a file couldn't be read: the app's own words, never the computer's (WORDS-8; those go to the console). */
+const cantRead = (e: unknown) => (ownWords(e) ? e.message : 'That file couldn’t be read. Nothing was added. Check it’s the whole export, not a part of it, and try again.')
+
 /**
  * World settings: bring pages in from other tools, or take them out as Markdown. `compact` is the
  * same importer without its heading, character sheets or export, for a new world's Getting started.
  */
 export function ImportPages({ worldId, system, compact }: { worldId: string; system: string; compact?: boolean }) {
+  const words = useWords()
   const [plan, setPlan] = useState<ImportPlan>()
   // The files read, and from where, so pictures picked afterwards (a Foundry scene's) join them.
   const [picked, setPicked] = useState<{ source: ImportSource; files: Map<string, Blob> }>()
@@ -46,11 +52,11 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       const files = await readFiles([...list])
       const p = await planImport(source, files)
       setPicked({ source, files })
-      if (!p.pages.length && !p.maps?.length) setError(`Couldn’t find any pages in those files. Check you picked the ${SOURCES.find((s) => s.id === source)!.label.slice(3)} export.`)
+      if (!p.pages.length && !p.maps?.length) setError(`Couldn’t find any pages in those files. Check you picked the ${SOURCES.find((s) => s.id === source)!.label} export.`)
       else setPlan(p)
     } catch (e) {
-      if (e instanceof ZipError) console.warn('Reading the import:', e.reason)
-      setError((e as Error).message)
+      console.warn('Reading the import:', e instanceof ZipError ? e.reason : e)
+      setError(cantRead(e))
     } finally {
       setBusy('')
     }
@@ -75,14 +81,14 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
             <div key={s.id} className="row wrap">
               <label className="button">
                 <Ico as={UploadSimple} /> {s.label}
-                <input type="file" hidden multiple accept={s.accept} onChange={(e) => (read(s.id, e.target.files), (e.target.value = ''))} />
+                <input type="file" className="sr-only" multiple accept={s.accept} onChange={(e) => (read(s.id, e.target.files), (e.target.value = ''))} />
               </label>
               {s.folder && (
                 <label className="button">
                   <Ico as={Folder} /> Pick a folder
                   <input
                     type="file"
-                    hidden
+                    className="sr-only"
                     multiple
                     // Folder picking: supported by every current browser, though not in React's types.
                     {...({ webkitdirectory: '' } as object)}
@@ -103,9 +109,9 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       ) : (
         <div className="card">
           <p>
-            Found <strong>{plan.pages.length}</strong> pages from {plan.source}:{' '}
-            {counts.map(([t, n]) => `${n} ${(n === 1 ? ENTITY_LABELS[t].one : ENTITY_LABELS[t].many).toLowerCase()}`).join(', ')}.
-            {plan.skipped > 0 && <span className="muted"> {plan.skipped} other files were skipped.</span>}
+            Found <strong>{plan.pages.length}</strong> page{plan.pages.length === 1 ? '' : 's'} from {plan.source}
+            {counts.length > 0 && `: ${counts.map(([t, n]) => `${n} ${lowerKind(n === 1 ? kindLabel(t, worldId).one : kindLabel(t, worldId).many)}`).join(', ')}`}.
+            {plan.skipped > 0 && <span className="muted"> {plan.skipped === 1 ? '1 other file was' : `${plan.skipped} other files were`} skipped.</span>}
           </p>
           {!!plan.maps?.length && <ImportedMaps plan={plan} onPictures={async (list) => {
             if (!picked || !list?.length) return
@@ -115,13 +121,14 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
               setPicked({ ...picked, files })
               setPlan(await planImport(picked.source, files))
             } catch (e) {
-              setError((e as Error).message)
+              console.warn('Reading the pictures:', e)
+              setError(cantRead(e))
             } finally {
               setBusy('')
             }
           }} />}
-          <p className="muted small">Everything comes in 🔒 GM only. The type of each page is a guess; change any page’s type when you edit it.</p>
-          <label className="inline-check small">
+          <p className="muted small">Everything comes in <Ico as={Lock} /> {words.hidden}. The type of each page is a guess; change any page’s type when you edit it.</p>
+          <label className="inline-check import-skip small">
             <input type="checkbox" checked={skipExisting} onChange={(e) => setSkipExisting(e.target.checked)} />
             Skip pages with the same name as one already in this world
           </label>
@@ -137,16 +144,23 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
                   // Getting started's first step ticks on a real import.
                   if (n > 0 || counts.maps > 0) markImported(worldId)
                   const maps = counts.maps
+                  if (!n && !maps) {
+                    // Every page was skipped for its name: said, rather than “Added 0 pages”.
+                    const none = 'Nothing was added: this world already has a page of each of those names.'
+                    setDone(none)
+                    if (compact) toast(none)
+                    return setPlan(undefined)
+                  }
                   setDone(`✓ Added ${n} page${n === 1 ? '' : 's'}${maps ? ` and ${maps} map${maps === 1 ? '' : 's'} (in Atlas › Maps)` : ''}.`)
                   // In Getting started the importer may be folded away afterwards, so say it where it stays on screen too.
-                  if (compact) toast(`Added ${n} page${n === 1 ? '' : 's'}. They’re GM only until you reveal them.`)
+                  if (compact) toast(`Added ${n} page${n === 1 ? '' : 's'}. ${n === 1 ? 'It’s' : 'They’re'} ${words.hidden} until you ${words.building ? 'make' : 'reveal'} ${n === 1 ? 'it' : 'them'}${words.building ? ' Public' : ''}.`)
                   setPlan(undefined)
                 } catch (e) {
                   console.warn('Import failed', e)
                   setError(
                     outOfRoom(e)
                       ? 'Not enough room on this device for these pages and their pictures, so nothing was added. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.'
-                      : `Couldn’t add the pages, so nothing was added: ${(e as Error).message}`,
+                      : `Couldn’t add the pages, so nothing was added. ${ownWords(e) ? e.message : 'Try again.'}`,
                   )
                 } finally {
                   setBusy('')
@@ -162,7 +176,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       )}
       {busy && <p className="muted small">{busy}</p>}
       {done && <p className="small">{done}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {!compact && (
         <>
       <UpdateFromNotes worldId={worldId} />
@@ -183,7 +197,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       <h3 className="data-heading">
         <Ico as={Export} /> Export as Markdown <Help topic="exportMarkdown" />
       </h3>
-      <button onClick={() => exportMarkdown(worldId)}>
+      <button onClick={async () => (await exportMarkdown(worldId)) && toast(inApp() ? 'Pages saved as Markdown.' : 'Pages saved as Markdown. Look in your Downloads (or Files) folder.')}>
         <Ico as={DownloadSimple} /> Download pages as Markdown (.zip)
       </button>
         </>
@@ -217,8 +231,8 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
         setReplace(new Set())
       }
     } catch (e) {
-      if (e instanceof ZipError) console.warn('Reading the update:', e.reason)
-      setError((e as Error).message)
+      console.warn('Reading the update:', e instanceof ZipError ? e.reason : e)
+      setError(cantRead(e))
     } finally {
       setBusy('')
     }
@@ -226,7 +240,7 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
   const picker = (folder: boolean) => (
     <input
       type="file"
-      hidden
+      className="sr-only"
       multiple
       accept={folder ? undefined : '.md,.markdown,.zip'}
       {...(folder ? ({ webkitdirectory: '' } as object) : {})}
@@ -239,10 +253,11 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
     setBusy('Updating…')
     try {
       const { updated, added } = await updateFromNotes(worldId, u, replace)
-      setSaid(`✓ ${plural(updated, 'page')} updated, ${plural(added, 'new page')} added (GM only).`)
+      setSaid(`✓ ${plural(updated, 'page')} updated, ${plural(added, 'new page')} added (${words.hidden}).`)
       setU(undefined)
     } catch (e) {
-      setError(outOfRoom(e) ? 'Not enough room on this device for the update, so nothing was changed. Free some space, then try again.' : `Couldn’t update, so nothing was changed: ${(e as Error).message}`)
+      console.warn('Updating from notes failed', e)
+      setError(outOfRoom(e) ? 'Not enough room on this device for the update, so nothing was changed. Free some space, then try again.' : `Couldn’t update, so nothing was changed. ${ownWords(e) ? e.message : 'Try again.'}`)
     } finally {
       setBusy('')
     }
@@ -311,7 +326,7 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
       )}
       {busy && <p className="muted small">{busy}</p>}
       {said && <p className="small">{said}</p>}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }
@@ -349,11 +364,11 @@ function ImportedMaps({ plan, onPictures }: { plan: ImportPlan; onPictures: (lis
           <div className="row wrap">
             <label className="button small">
               Add pictures
-              <input type="file" hidden multiple accept="image/*,.zip" onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
+              <input type="file" className="sr-only" multiple accept="image/*,.zip" onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
             </label>
             <label className="button small">
               <Ico as={Folder} /> Add a folder of pictures
-              <input type="file" hidden multiple {...({ webkitdirectory: '' } as object)} onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
+              <input type="file" className="sr-only" multiple {...({ webkitdirectory: '' } as object)} onChange={(e) => (onPictures(e.target.files), (e.target.value = ''))} />
             </label>
           </div>
         </>

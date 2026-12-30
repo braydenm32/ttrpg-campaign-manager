@@ -16,6 +16,7 @@ import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } f
 import { saveOnClick } from '../saveFile'
 import { useWordsHere } from '../building'
 import { sure } from '../review'
+import { NotForPlayers } from '../NotForPlayers'
 
 export default function Assets() {
   const { worldId } = useWorld()
@@ -38,7 +39,7 @@ export default function Assets() {
   const unusedCount = assets.filter(isUnused).length
   const total = assets.reduce((n, a) => n + a.size, 0)
   const { isGM } = useViewMode()
-  if (!isGM) return <Empty>Files are a GM tool. Switch back to the GM view to use them.</Empty>
+  if (!isGM) return <NotForPlayers what="Files are" />
   if (!stored) return <Skeleton />
 
   return (
@@ -57,7 +58,7 @@ export default function Assets() {
           <input
             type="file"
             multiple
-            hidden
+            className="sr-only"
             onChange={async (e) => {
               const files = Array.from(e.target.files ?? [])
               e.target.value = ''
@@ -73,7 +74,7 @@ export default function Assets() {
         </p>
       )}
       {assets.length > 0 && (
-        <div className="row wrap">
+        <div className="row wrap asset-tools">
           <input className="search" placeholder="Filter by name or tag…" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter files" />
           <label className="inline-check">
             <input type="checkbox" checked={unused} onChange={(e) => setUnused(e.target.checked)} /> Not used anywhere{uses ? ` (${unusedCount})` : ''}

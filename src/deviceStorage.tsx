@@ -33,6 +33,8 @@ async function readRoom(): Promise<Room> {
  */
 export function DeviceStorage({ worldId, backupHere = false }: { worldId: string; backupHere?: boolean }) {
   const [room, setRoom] = useState<Room>()
+  // Asked again and refused: said, so the button never looks dead (FRAME-19).
+  const [refused, setRefused] = useState(false)
   useEffect(() => {
     let live = true
     void readRoom().then((r) => live && setRoom(r))
@@ -58,7 +60,7 @@ export function DeviceStorage({ worldId, backupHere = false }: { worldId: string
       )}
       {room.kept === false && backupHere && (
         <p className="small">
-          It may clear this app’s data if the device runs short of space (Safari on an iPhone can after a week unused). Download a backup above to be safe
+          It may clear this app’s data if the device runs short of space (Safari can after a week unused). Download a backup above to be safe
           {navigator.storage?.persist && (
             <>
               , or{' '}
@@ -70,7 +72,9 @@ export function DeviceStorage({ worldId, backupHere = false }: { worldId: string
                   } catch {
                     // Refused or not supported: the line below says so.
                   }
-                  setRoom(await readRoom())
+                  const now = await readRoom()
+                  setRoom(now)
+                  setRefused(now.kept === false)
                 }}
               >
                 ask the browser again
@@ -78,6 +82,7 @@ export function DeviceStorage({ worldId, backupHere = false }: { worldId: string
             </>
           )}
           .
+          {refused && <span role="status"> The browser said no again. Installing the app usually helps; until then, a backup is what keeps your work safe.</span>}
         </p>
       )}
     </div>

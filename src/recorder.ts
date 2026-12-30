@@ -62,7 +62,7 @@ export async function startRecording(
     streams.push(shared)
     if (!shared.getAudioTracks().length) {
       streams.forEach((s) => s.getTracks().forEach((t) => t.stop()))
-      throw new Error('No audio was shared. When choosing what to share, pick the tab or screen and tick "Share audio".')
+      throw new Error('No audio was shared. When choosing what to share, pick the tab or screen and tick “Share audio”.')
     }
     ctx = new AudioContext()
     const dest = ctx.createMediaStreamDestination()

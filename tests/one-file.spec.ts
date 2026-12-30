@@ -50,7 +50,8 @@ function madeWorld(): WorldRows {
   const world = {
     id: 'w',
     name: `${O} world`,
-    description: `About it ${O}-desc, by [[Hidden One|${O}-label]].`,
+    // (LEAKS-6: a secret passage typed where the app offers none, in the world's description, a summary and a detail.)
+    description: `About it ${O}-desc, by [[Hidden One|${O}-label]].\n:::gm\n${S} world description passage\n:::`,
     system: 'Any',
     createdAt: 1,
     updatedAt: 1,
@@ -104,7 +105,7 @@ function madeWorld(): WorldRows {
     ent('friend', 'Open Friend', { summary: `${O}-friend` }),
     ent('item-hidden', `${S} hidden blade`, { type: 'item', visibility: 'gm' }),
     ent('open', 'Open Page', {
-      summary: `${O}-summary by [[Hidden One|${O}-someone]] and [[Open Friend|a friend]]`,
+      summary: `${O}-summary by [[Hidden One|${O}-someone]] and [[Open Friend|a friend]]\n:::gm\n${S} summary passage\n:::`,
       body: [
         `${O}-body-top`,
         ':::gm',
@@ -138,7 +139,7 @@ function madeWorld(): WorldRows {
       status: 'dead',
       statusKnown: false,
       fields: [
-        { key: `${O}-detail`, value: `${O}-value` },
+        { key: `${O}-detail`, value: `${O}-value\n:::gm\n${S} detail passage\n:::` },
         { key: `${S} gm detail`, value: `${S} gm value`, gm: true },
         { key: 'Liege', value: `${S} linked name`, to: 'hidden' },
         { key: 'Ally', value: 'Open Friend', to: 'friend' },
@@ -621,6 +622,9 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     // Only one part shows at a time; the menu goes to a kind's list, and a row to its page.
     await expect(f.locator('.view.on')).toHaveCount(1)
     const anyone = world.playerPages.find((e) => e.type === 'npc' && e.summary)!
+    // A quest is a Lead to the people who get this copy (FIRSTRUN-24).
+    await expect(f.locator('#nav')).toContainText('Leads')
+    await expect(f.locator('#nav')).not.toContainText('Quests')
     await f.locator('#nav').getByRole('link', { name: /NPCs|People/ }).click()
     await expect(f.locator('.view.on h1')).toHaveText(/NPCs|People/)
     await f.locator('.view.on').getByRole('link', { name: anyone.name, exact: true }).first().click()
@@ -656,6 +660,21 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     await expect(timeline.locator('.events li').first()).toBeHidden()
     await timeline.getByRole('button', { name: 'Wider' }).click()
     await expect(timeline.locator('.tl-canvas')).toHaveAttribute('data-z', '1.5')
+    // A bar shorter than its name has the name beside it, never cut by the pill's edge (FIRSTRUN-10).
+    const cut = await timeline.locator('.tl-ev.bar').evaluateAll((bars) =>
+      bars.filter((b) => {
+        const name = b.querySelector('span')!.getBoundingClientRect()
+        const pill = (b.classList.contains('name-after') ? b.querySelector('i')! : b).getBoundingClientRect()
+        return b.classList.contains('name-after') ? name.left < pill.right : name.right > pill.right
+      }).map((b) => b.textContent),
+    )
+    expect(cut).toEqual([])
+    // Each name keeps to its own row: none lies on another.
+    const names = await timeline.locator('.tl-ev span').evaluateAll((all) => {
+      const at = all.map((n) => [n.textContent, n.getBoundingClientRect()] as const)
+      return at.flatMap(([a, r], i) => at.slice(i + 1).filter(([, k]) => r.left < k.right && r.right > k.left && r.top < k.bottom - 1 && r.bottom > k.top + 1).map(([b]) => `${a} on ${b}`))
+    })
+    expect(names).toEqual([])
     // The button not chosen reads as an ordinary button, not a greyed-out one (WORLDBUILDING-8).
     expect(await timeline.getByRole('button', { name: 'List' }).evaluate((b) => getComputedStyle(b).opacity)).toBe('1')
     await timeline.getByRole('button', { name: 'List' }).click()
@@ -683,6 +702,15 @@ test('the players’ copy holds none of the world’s secrets, and works by itse
     const worldMap = f.locator('.map-view.on')
     const when = worldMap.locator('select[data-when]')
     await expect(when.locator('option:checked')).toHaveText(/^Today, /)
+    // Names never lie on each other; pointing at a pin whose name gave way brings it out (FIRSTRUN-9).
+    await expect(worldMap.locator('.map-canvas img')).toBeVisible()
+    const heaped = () =>
+      worldMap.locator('.pin:not([hidden]) .pin-name').evaluateAll((all) => {
+        const shown = all.filter((n) => getComputedStyle(n).visibility === 'visible').map((n) => [n.textContent, n.getBoundingClientRect()] as const)
+        return shown.flatMap(([a, r], i) => shown.slice(i + 1).filter(([, k]) => r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top).map(([b]) => `${a} on ${b}`))
+      })
+    await expect.poll(heaped).toEqual([])
+    expect(await worldMap.locator('.pin.crowded').count()).toBeGreaterThan(0)
     const realm = worldMap.locator('.pin.realm:not([hidden])', { hasText: 'The Regency of Ardith' })
     await expect(realm).toHaveCount(1)
     const today = await worldMap.locator('[data-pin]:not([hidden])').count()

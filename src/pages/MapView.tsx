@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, Modal, VisibilityBadge } from '../components'
 import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
+import { RoomForNames } from '../mapNames'
 import { useReview, VisibilityControl } from '../reveal'
 import { sessionInHand } from '../threads'
 import { goToScene } from '../sceneCards'
@@ -30,7 +31,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useViewMode } from '../viewMode'
 import { circleShape, fogChangedHere, fogOverlay, pinRevealed, playersImageId, rectShape, removeFog, renderPlayerFog } from '../fog'
 import { Ico, TypeIcon } from '../icons'
-import { ArrowCounterClockwise, Polygon as PolygonIcon, Television, PencilLine, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowCounterClockwise, Circle as Circle_, Rectangle, Sun, Polygon as PolygonIcon, Television, PencilLine, CloudFog, Crosshair, Shapes, UserCircle, Path, DoorOpen, DownloadSimple, Eye, HandPalm, LineSegments, ListNumbers, Lock, Flag, EyeClosed, MapPin, NavigationArrow, PencilSimple, Play, Printer, Ruler, SlidersHorizontal, Stack, Tag, ClockCounterClockwise, Hexagon } from '@phosphor-icons/react'
 import { MeasureBar, ScaleSetting } from '../mapMeasure'
 import { GridLines, SquaresSetting, toPicture } from '../mapGrid'
 import { fogHexes, HexBar, HexesSetting, HexLines, hexOfPoint, hexSeen, useHexes } from '../hexcrawl'
@@ -101,10 +102,11 @@ import { TheySeeBox, UncoverChoice } from '../partyView'
 import { uncoveringOf } from '../mapSight'
 import { doorsOf, fileWallsOf } from '../mapDoors'
 import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
+import { usePinKeys } from '../mapPinKeys'
 import { carriedLights, carriedOf, lit, type LightKind } from '../mapLight'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
-import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
+import { isRealm, LINE_KINDS, LINE_WIDTHS, lineLook, PIN_COLOUR_NAMES, PIN_COLOURS, realmNameSpot, REALM_LAYER, smooth, snapTo, widthOf } from '../mapLineKinds'
 import { LayersBar, LayersPanel } from '../mapLayers'
 import { hiddenLayers, layerOf, layersElsewhere, layersOf, NO_LAYER } from '../mapLayerList'
 import { useWords } from '../building'
@@ -310,6 +312,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       },
       { replace: true },
     )
+  // The card beside the map, and the pins' way into it from the keyboard.
+  const card = useRef<HTMLElement>(null)
+  const pinKeys = usePinKeys({ selectedId, card, onClose: () => select() })
   // Layers: the GM's own list for this map (order, ones that start hidden) and the layers the pins in view are on.
   const ownWorld = isGM && world && !world.shared ? world : undefined
   // This map is the one being shown live to players.
@@ -829,7 +834,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const id = newId()
     await db.pins.add({ id, worldId, mapId: map.id, label: placing?.name ?? 'New pin', kind: 'point', position: pos, color: COLORS[0], visibility: 'gm', note: '', ...(placing ? { entityId: placing.id } : {}) })
     setTool('select')
-    if (placing) toast(`“${placing.name}” is on the map (GM only for now).`, () => db.pins.delete(id))
+    if (placing) toast(`“${placing.name}” is on the map (${building ? 'Private' : 'GM only'} for now).`, () => db.pins.delete(id))
     // "What is here?" comes first (unless it was told not to ask); the editor follows it
     else if (askOnPlace()) {
       setAsking(id)
@@ -885,7 +890,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const [bx, by] = toPicture(pos, map.height)
     const [w, h] = [Math.abs(bx - ax), Math.abs(by - ay)]
     // a slip of the mouse (or a long thin box) isn't a square
-    if (w < 4 || h < 4 || Math.max(w, h) > 2 * Math.min(w, h)) return toast('That wasn’t one square: click one corner of a square, then the corner across from it.')
+    if (w < 4 || h < 4 || Math.max(w, h) > 2 * Math.min(w, h)) return toast(forDevice('That wasn’t one square: click one corner of a square, then the corner across from it.'))
     const size = (w + h) / 2
     const wrap = (n: number) => Math.round((((n % size) + size) % size) * 10) / 10
     const was = map.grid
@@ -967,7 +972,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         ...(ownWorld && !building ? [{ id: 'draw', group: 'table', label: 'Draw', icon: <Ico as={PencilLine} />, on: tool === 'draw', run: alone(() => toggleTool('draw')) } as MapTool] : []),
         ...(ownWorld && !building ? [{ id: 'tokens', group: 'table', label: 'Tokens', icon: <Ico as={UserCircle} />, on: tool === 'tokens', run: alone(() => { toggleTool('tokens'); setArmed(undefined) }) } as MapTool] : []),
         ...(canShape ? [{ id: 'shape', group: 'table', label: 'Shapes', icon: <Ico as={Shapes} />, on: tool === 'shape', run: alone(() => { setShapeStart(undefined); toggleTool('shape') }) } as MapTool] : []),
-        ...(isGM && !world?.shared ? [{ id: 'show', group: 'table', label: SHOW_MAP, icon: <Ico as={Television} />, node: <ShowMapButton map={map} world={world} /> } as MapTool] : []),
+        ...(isGM && !world?.shared && !building ? [{ id: 'show', group: 'table', label: SHOW_MAP, icon: <Ico as={Television} />, node: <ShowMapButton map={map} world={world} /> } as MapTool] : []),
         ...(isGM
           ? ([
               { id: 'select', group: 'mark', label: 'Select', icon: <Ico as={HandPalm} />, on: tool === 'select' && !seeShown, run: alone(() => setTool('select')) },
@@ -1022,7 +1027,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       <button onClick={() => setDraft((d) => d.slice(0, -1))} disabled={!draft.length}>
         Undo point
       </button>
-      <label className="inline-check small join-pins" title="A click close to a pin puts the bend on the pin, so a road ends in the town and not beside it">
+      <label className="inline-check small join-pins" title={forDevice('A click close to a pin puts the bend on the pin, so a road ends in the town and not beside it')}>
         <input type="checkbox" checked={joins} onChange={(e) => setJoining(e.target.checked)} /> Join to pins
       </label>
       <Help topic="mapLines" keep />
@@ -1119,7 +1124,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               </label>
               <span className="muted small">
                 {shapeStart ? forDevice('Now click the way it points.') : shapeKind === 'cone' || shapeKind === 'line' ? forDevice('Click where it starts, then the way it points.') : forDevice('Click where it goes.')}
-                {shapeHere && ' This map is GM only: the shape stays on your screen.'}
+                {shapeHere && ` This map is ${building ? 'private' : 'GM only'}: the shape stays on your screen.`}
               </span>
             </>
           )}
@@ -1178,7 +1183,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'grid-mark' && (
         <div className="map-toolbar measure-bar">
-          <span className="small">{gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.'}</span> <Help topic="mapSquares" keep />
+          <span className="small">{forDevice(gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.')}</span> <Help topic="mapSquares" keep />
           <button
             className="small"
             onClick={() => {
@@ -1220,7 +1225,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'ping' && (
         <div className="map-toolbar measure-bar">
-          <span className="small">Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.</span> <Help topic="ping" keep />
+          <span className="small">{forDevice('Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.')}</span> <Help topic="ping" keep />
         </div>
       )}
       {tool === 'hex' && ownWorld && (
@@ -1245,7 +1250,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       {placing && (
         <div className="map-toolbar measure-bar place-bar">
           <span className="small">
-            <Ico as={MapPin} /> Click the map where “{placing.name}” is.
+            <Ico as={MapPin} /> {forDevice('Click the map where')} “{placing.name}” is.
           </span>
           <button
             className="small"
@@ -1276,8 +1281,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             <Link className="button primary" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`}>
               <Ico as={Eye} />
               <span>
-                Players’ copy
-                <small>What players may see: {fog ? 'the fog stays on, and ' : ''}GM-only pins and pieces are left out.</small>
+                {building ? 'Public copy' : 'Players’ copy'}
+                <small>What {building ? 'readers' : 'players'} may see: {fog ? 'the fog stays on, and ' : ''}{building ? 'private' : 'GM-only'} pins and pieces are left out.</small>
               </span>
             </Link>
             <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}${atText ? `?at=${atText}` : ''}`}>
@@ -1375,7 +1380,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     />
   )
   const panel = panelOn && (
-    <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`}>
+    <aside className={`map-panel ${showSettings ? 'settings' : 'sheet'}`} ref={card} tabIndex={-1} onKeyDown={pinKeys.onCardKey}>
       {showSettings && isGM ? (
         <MapSettings
           map={map}
@@ -1576,6 +1581,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           <div className="segmented">
             <button
               className={tool === 'measure' ? 'on' : ''}
+              aria-pressed={tool === 'measure'}
               onClick={() => {
                 setMeasure([])
                 setTool(tool === 'measure' ? 'select' : 'measure')
@@ -1585,12 +1591,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={Ruler} /> Ruler
             </button>
             {isGM && !world?.shared && (
-              <button className={tool === 'trip' ? 'on' : ''} onClick={() => (tool === 'trip' ? setTool('select') : startTrip())} title="Plan a trip: tap the stops, see the arrival date, then Set out or Skip to arrival">
+              <button className={tool === 'trip' ? 'on' : ''} aria-pressed={tool === 'trip'} onClick={() => (tool === 'trip' ? setTool('select') : startTrip())} title="Plan a trip: tap the stops, see the arrival date, then Set out or Skip to arrival">
                 <Ico as={Path} /> Trip
               </button>
             )}
             {cloudId && (
-              <button className={tool === 'ping' ? 'on' : ''} onClick={() => setTool(tool === 'ping' ? 'select' : 'ping')} title="Click the map to point at a spot for everyone looking at this map">
+              <button className={tool === 'ping' ? 'on' : ''} aria-pressed={tool === 'ping'} onClick={() => setTool(tool === 'ping' ? 'select' : 'ping')} title={forDevice('Click the map to point at a spot for everyone looking at this map')}>
                 <Ico as={Crosshair} /> Ping
               </button>
             )}
@@ -1615,6 +1621,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             {canShape && (
               <button
                 className={tool === 'shape' ? 'on' : ''}
+                aria-pressed={tool === 'shape'}
                 onClick={() => {
                   setShapeStart(undefined)
                   setTool(tool === 'shape' ? 'select' : 'shape')
@@ -1626,7 +1633,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             )}
           </div>
           {/* On every map: put it on players' screens (the GM), and print it (a player prints their own copy). */}
-          {isGM && !world?.shared && (
+          {isGM && !world?.shared && !building && (
             <>
               <ShowMapButton map={map} world={world} />
               <Help topic="liveMap" keep />
@@ -1638,7 +1645,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const printTool = (
     isGM ? (
             !sides && (
-              <button type="button" onClick={() => setPrinting(true)} title="Print this map, or save it as a PDF: your copy or the players’">
+              <button type="button" onClick={() => setPrinting(true)} title={`Print this map, or save it as a PDF: your copy or the ${building ? 'public one' : 'players’'}`}>
                 <Ico as={Printer} /> Print
               </button>
             )
@@ -1702,7 +1709,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {/* Build | Play (11c): the GM's tools one side at a time; a player, and a worldbuilding world, have every tool here at once */}
           {sides && <MapSideSwitch side={side} onChange={pickSide} />}
           {sides && showPlay && (
-            <button className={tool === 'select' && !seeShown ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
+            <button className={tool === 'select' && !seeShown ? 'on' : ''} aria-pressed={tool === 'select' && !seeShown} onClick={() => setTool('select')} title="Select and move">
               <Ico as={HandPalm} /> Select
             </button>
           )}
@@ -1713,35 +1720,37 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {isGM && showBuild && (
             <>
             <div className="segmented">
-              <button className={tool === 'select' && !seeShown ? 'on' : ''} onClick={() => setTool('select')} title="Select and move">
+              <button className={tool === 'select' && !seeShown ? 'on' : ''} aria-pressed={tool === 'select' && !seeShown} onClick={() => setTool('select')} title="Select and move">
                 <Ico as={HandPalm} /> Select
               </button>
-              <button className={tool === 'pin' ? 'on' : ''} onClick={() => setTool('pin')} title="Click the map to drop a pin">
+              <button className={tool === 'pin' ? 'on' : ''} aria-pressed={tool === 'pin'} onClick={() => setTool('pin')} title={forDevice('Click the map to drop a pin')}>
                 <Ico as={MapPin} /> Pin
               </button>
               <button
                 className={tool === 'region' ? 'on' : ''}
+                aria-pressed={tool === 'region'}
                 onClick={() => {
                   setDraft([])
                   setTool('region')
                 }}
-                title="Click points to outline an area"
+                title={forDevice('Click points to outline an area')}
               >
                 ⬠ Region
               </button>
               <button
                 className={tool === 'line' ? 'on' : ''}
+                aria-pressed={tool === 'line'}
                 onClick={() => {
                   setDraft([])
                   setTool('line')
                 }}
-                title="Click points along a road, river or border"
+                title={forDevice('Click points along a road, river or border')}
               >
                 <Ico as={LineSegments} /> Line
               </button>
               {/* Not in a worldbuilding world: left out, as on a phone (a `hidden` mark loses to the button's own style). */}
               {!building && (
-                <button className={tool === 'party' ? 'on' : ''} onClick={pickParty} title="Click the map where the party is: the party marker goes (or moves) there">
+                <button className={tool === 'party' ? 'on' : ''} aria-pressed={tool === 'party'} onClick={pickParty} title={forDevice('Click the map where the party is: the party marker goes (or moves) there')}>
                   <Ico as={Flag} /> Party
                 </button>
               )}
@@ -1760,7 +1769,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={DownloadSimple} /> Export
             </button>
             {hx && ownWorld && (
-              <button className={tool === 'hex' ? 'on' : ''} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
+              <button className={tool === 'hex' ? 'on' : ''} aria-pressed={tool === 'hex'} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
                 <Ico as={Hexagon} /> Hexes
               </button>
             )}
@@ -1775,7 +1784,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {isGM && showBuild && (
             <>
               {sides && (
-                <button type="button" onClick={() => setPrinting(true)} title="Print this map, or save it as a PDF: your copy or the players’">
+                <button type="button" onClick={() => setPrinting(true)} title={`Print this map, or save it as a PDF: your copy or the ${building ? 'public one' : 'players’'}`}>
                   <Ico as={Printer} /> Print
                 </button>
               )}
@@ -1841,6 +1850,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             }}
           />
           <KeepView mapId={map.id} bounds={bounds} party={partyAt} />
+          <RoomForNames />
           <FocusPin pin={selected ?? selectedToken} />
           <ResizeWatcher bounds={bounds} picked={!!selected || !!selectedToken} />
           {pins.map((p) => {
@@ -1882,6 +1892,15 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 select(p.id)
               },
             }
+            // Its name, and Enter or Space (A11Y-1). They press the pin at its own spot, whatever tool is in hand.
+            const spot = pinSpot(p)
+            Object.assign(
+              handlers,
+              pinKeys.keys(p.id, p.party ? (isGM ? PARTY_LABEL : 'You are here') : label, {
+                open: tool === 'select' ? () => select(p.id) : undefined,
+                press: (ev) => spot && handlers.click({ ...ev, latlng: { lat: spot[0], lng: spot[1] } } as L.LeafletMouseEvent),
+              }),
+            )
             // a linked piece on a drawn map: the piece itself is what you click, so only its outline shows,
             // faintly for the GM and on hover for players
             const pieceKey = nameKey(p.label || entity?.name || '')
@@ -1949,7 +1968,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   zIndexOffset={500}
                   draggable={isGM && tool === 'select'}
                   eventHandlers={{
-                    click: handlers.click,
+                    ...handlers,
                     dragend: async (ev) => {
                       const ll = (ev.target as L.Marker).getLatLng()
                       const undo = await putParty(map, [ll.lat, ll.lng])
@@ -2129,6 +2148,7 @@ function PinNumber({ n }: { n: number }) {
 /** The map's numbered key: number, name and one line; tap one to open it. GM-only entries never reach players. */
 function MapKeyPanel({ entries, onPick, onClose, isGM, mapId, H }: { entries: KeyEntry[]; onPick: (pinId: string) => void; onClose: () => void; isGM: boolean; mapId: string; H: number }) {
   const { worldId } = useWorld()
+  const words = useWords()
   return (
     <div className="map-key">
       <header>
@@ -2145,7 +2165,7 @@ function MapKeyPanel({ entries, onPick, onClose, isGM, mapId, H }: { entries: Ke
             <button type="button" className="link" onClick={() => onPick(k.pin.id)}>
               <b className="key-no">{k.n}</b> {k.title}
             </button>
-            {isGM && k.pin.visibility === 'gm' && <span className="muted small"> (GM only)</span>}
+            {isGM && k.pin.visibility === 'gm' && <span className="muted small"> ({words.hidden})</span>}
             {k.line && <div className="muted small">{k.line}</div>}
           </li>
         ))}
@@ -2194,6 +2214,8 @@ function KeepView({ mapId, bounds, party }: { mapId: string; bounds: L.LatLngBou
     } catch {
       // Storage blocked: start from the whole map.
     }
+    // (one far smaller than the whole map was kept by an older version as the map left the page: not a view anyone chose)
+    if (saved && !(saved.zoom >= map.getBoundsZoom(bounds) - 2)) saved = undefined
     if (saved) map.setView([saved.lat, saved.lng], saved.zoom, { animate: false })
     else {
       const size = map.getSize()
@@ -2222,6 +2244,8 @@ function KeepView({ mapId, bounds, party }: { mapId: string; bounds: L.LatLngBou
   }, [party])
   useMapEvents({
     moveend: () => {
+      const { x, y } = map.getSize()
+      if (!x || !y) return
       const c = map.getCenter()
       try {
         sessionStorage.setItem(viewKey(mapId), JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }))
@@ -2373,10 +2397,17 @@ function FogBar({
     })
   }
   const uncoverAll = async () => {
+    // tokens standing under the fog come out with it, foes among them
+    const under = (await db.pins.where({ mapId: map.id }).toArray()).filter((p) => p.token && p.visibility === 'players' && !pinRevealed(fog, p))
+    const named = under.slice(0, 6).map((p) => `“${p.label || 'Token'}”`)
     const ok = await ask({
       title: 'Uncover the whole map?',
-      see: [map.visibility === 'players' ? `All of “${map.name}”, at once` : `All of “${map.name}”, once you reveal the map (it’s GM only now)`, 'Every pin you’ve revealed on it'],
-      kept: ['Pins and anything marked GM only'],
+      see: [
+        map.visibility === 'players' ? `All of “${map.name}”, at once` : words.building ? `All of “${map.name}”, once you make the map public (it’s private now)` : `All of “${map.name}”, once you reveal the map (it’s GM only now)`,
+        words.building ? 'Every public pin on it' : 'Every pin you’ve revealed on it',
+        ...(under.length ? [`${under.length === 1 ? 'A token' : `${under.length} tokens`} now under the fog: ${named.join(', ')}${under.length > named.length ? ` and ${under.length - named.length} more` : ''}`] : []),
+      ],
+      kept: [`Pins and anything marked ${words.hidden}`],
       confirm: 'Uncover all',
     })
     if (!ok || !fog) return
@@ -2428,33 +2459,33 @@ function FogBar({
         <>
           <span className="see-row">
             <span className="segmented">
-              <button className={mode === 'reveal' ? 'on' : ''} onClick={() => setMode('reveal')}>
-                ☀️ Uncover
+              <button className={mode === 'reveal' ? 'on' : ''} aria-pressed={mode === 'reveal'} onClick={() => setMode('reveal')}>
+                <Ico as={Sun} /> Uncover
               </button>
-              <button className={mode === 'hide' ? 'on' : ''} onClick={() => setMode('hide')}>
+              <button className={mode === 'hide' ? 'on' : ''} aria-pressed={mode === 'hide'} onClick={() => setMode('hide')}>
                 <Ico as={CloudFog} /> Cover
               </button>
             </span>
             <button disabled={!own.length} onClick={undoShape} title="Take back the last thing you uncovered or covered">
-              ↶ Undo
+              <Ico as={ArrowCounterClockwise} /> Undo
             </button>
             <button disabled={!canRedo} onClick={redoShape} title="Put back what Undo took away">
-              ↷ Redo
+              <Ico as={ArrowClockwise} /> Redo
             </button>
           </span>
           <span className="see-row">
             <span className="segmented">
-              <button className={tool === 'fog-circle' ? 'on' : ''} onClick={() => setTool(tool === 'fog-circle' ? 'select' : 'fog-circle')} title="Click the map">
-                ⬤ Circle
+              <button className={tool === 'fog-circle' ? 'on' : ''} aria-pressed={tool === 'fog-circle'} onClick={() => setTool(tool === 'fog-circle' ? 'select' : 'fog-circle')} title={forDevice('Click the map')}>
+                <Ico as={Circle_} /> Circle
               </button>
-              <button className={tool === 'fog-rect' ? 'on' : ''} onClick={() => setTool(tool === 'fog-rect' ? 'select' : 'fog-rect')} title="Click two corners">
-                ▭ Box
+              <button className={tool === 'fog-rect' ? 'on' : ''} aria-pressed={tool === 'fog-rect'} onClick={() => setTool(tool === 'fog-rect' ? 'select' : 'fog-rect')} title={forDevice('Click two corners')}>
+                <Ico as={Rectangle} /> Box
               </button>
-              <button className={tool === 'fog-shape' ? 'on' : ''} onClick={() => setTool(tool === 'fog-shape' ? 'select' : 'fog-shape')} title="Click points round the area">
-                ⬠ Shape
+              <button className={tool === 'fog-shape' ? 'on' : ''} aria-pressed={tool === 'fog-shape'} onClick={() => setTool(tool === 'fog-shape' ? 'select' : 'fog-shape')} title={forDevice('Click points round the area')}>
+                <Ico as={PolygonIcon} /> Shape
               </button>
               {rooms && (
-                <button className={tool === 'fog-room' ? 'on' : ''} onClick={() => setTool(tool === 'fog-room' ? 'select' : 'fog-room')} title="Click inside a room to uncover just that room (walls and closed doors stop it)">
+                <button className={tool === 'fog-room' ? 'on' : ''} aria-pressed={tool === 'fog-room'} onClick={() => setTool(tool === 'fog-room' ? 'select' : 'fog-room')} title={forDevice('Click inside a room to uncover just that room (walls and closed doors stop it)')}>
                   <Ico as={DoorOpen} /> Room
                 </button>
               )}
@@ -2467,11 +2498,11 @@ function FogBar({
                 Size
                 <input type="range" min={0.01} max={0.25} step={0.01} value={size} onChange={(e) => setSize(Number(e.target.value))} />
               </label>
-              <span className="muted small">Click, or drag to {mode === 'reveal' ? 'uncover' : 'cover'} a trail</span>
+              <span className="muted small">{forDevice('Click')}, or drag to {mode === 'reveal' ? 'uncover' : 'cover'} a trail</span>
             </span>
           )}
-          {tool === 'fog-room' && <span className="see-row muted small">{note || 'Click inside a room'}</span>}
-          {tool === 'fog-rect' && <span className="see-row muted small">{corner ? 'Now click the opposite corner' : 'Click one corner'}</span>}
+          {tool === 'fog-room' && <span className="see-row muted small">{note || forDevice('Click inside a room')}</span>}
+          {tool === 'fog-rect' && <span className="see-row muted small">{forDevice(corner ? 'Now click the opposite corner' : 'Click one corner')}</span>}
           {tool === 'fog-shape' && (
             <span className="see-row">
               <span className="muted small">{draft} points</span>
@@ -2499,7 +2530,7 @@ function FogBar({
               Remove fog
             </button>
           </span>
-          {!(fog.imageId && fog.renderedFrom) && <span className="see-row muted small">Preparing the players’ picture…</span>}
+          {!(fog.imageId && fog.renderedFrom) && <span className="see-row muted small">{words.building ? 'Preparing the readers’ picture…' : 'Preparing the players’ picture…'}</span>}
         </>
       )}
     </section>
@@ -2617,6 +2648,9 @@ function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boo
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return
     const told = () => {
+      // (as the map leaves the page its box closes down to nothing: fitted to that, it came back as a speck, MAPSBUILD-1)
+      const box = map.getContainer()
+      if (!box.isConnected || !box.clientWidth || !box.clientHeight) return
       // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
       const was = map.getSize()
       const whole = !dragged.current && Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01
@@ -2735,7 +2769,7 @@ function PinDetails({
             <b>Scene:</b> {x.text}
             {sessionName && <span className="muted small"> · {sessionName}</span>}
           </span>
-          <button className="small" onClick={x.start} title="Start this scene at the Lectern: place, read-aloud text, who's here, the fight">
+          <button className="small" onClick={x.start} title="Start this scene at the Lectern: place, read-aloud text, who’s here, the fight">
             <Ico as={Play} /> Start
           </button>
         </p>
@@ -2783,6 +2817,7 @@ function PinDetails({
  */
 function RegionFog({ map, pin }: { map: WorldMap; pin: Pin }) {
   const points = pin.points ?? []
+  const { building } = useWords()
   const shown = pinRevealed(map.fog, pin)
   const put = async (mode: FogShape['mode']) => {
     const shape: FogShape = { id: newId(), mode, points }
@@ -2793,7 +2828,7 @@ function RegionFog({ map, pin }: { map: WorldMap; pin: Pin }) {
       .modify((m) => {
         m.fog = { on: true, ...m.fog, shapes: [...(m.fog?.shapes ?? []), shape] }
       })
-    toast(mode === 'reveal' ? `Players now see “${pin.label || 'this region'}”.` : `“${pin.label || 'This region'}” is covered again.`, () => {
+    toast(mode === 'reveal' ? `${building ? 'Readers' : 'Players'} now see “${pin.label || 'this region'}”.` : `“${pin.label || 'This region'}” is covered again.`, () => {
       fogChangedHere(map.id)
       return db.maps
         .where('id')
@@ -2805,8 +2840,8 @@ function RegionFog({ map, pin }: { map: WorldMap; pin: Pin }) {
   }
   return (
     <>
-      <button className={shown ? '' : 'primary'} onClick={() => put('reveal')} title="Lift the fog from this region for the players">
-        ☀️ Uncover
+      <button className={shown ? '' : 'primary'} onClick={() => put('reveal')} title={`Lift the fog from this region for ${building ? 'readers' : 'the players'}`}>
+        <Ico as={Sun} /> Uncover
       </button>
       {shown && (
         <button onClick={() => put('hide')} title="Put the fog back over this region">
@@ -2858,7 +2893,7 @@ function PartyPanel({ pin, map, onClose }: { pin: Pin; map: WorldMap; onClose: (
       {isGM ? (
         <>
           <p className="muted">
-            Where the party is on this map. Drag the marker to move it, or press <b>Party</b> and click the map. A trip planned here that arrives moves it too. <Help topic="partyMarker" />
+            Where the party is on this map. Drag the marker to move it, or press <b>Party</b> and {forDevice('click')} the map. A trip planned here that arrives moves it too. <Help topic="partyMarker" />
           </p>
           <label className="inline-check">
             <input
@@ -2866,8 +2901,10 @@ function PartyPanel({ pin, map, onClose }: { pin: Pin; map: WorldMap; onClose: (
               checked={players}
               onChange={async (e) => {
                 const was = pin.visibility
-                await db.pins.update(pin.id, { visibility: e.target.checked ? 'players' : 'gm' })
-                toast(e.target.checked ? 'Players see the party marker.' : 'The party marker is GM only.', () => db.pins.update(pin.id, { visibility: was }))
+                // Read before the save: after it, the box may have been put back (CAMPAIGN-1).
+                const show = e.target.checked
+                await db.pins.update(pin.id, { visibility: show ? 'players' : 'gm' })
+                toast(show ? 'Players see the party marker.' : 'The party marker is GM only.', () => db.pins.update(pin.id, { visibility: was }))
               }}
             />{' '}
             Players see it
@@ -3029,7 +3066,7 @@ function PinEditor({
               <input type="checkbox" checked={joins} onChange={(e) => onJoins(e.target.checked)} /> Join to pins
             </label>
           )}
-          {reshaping && <span className="muted small">Drag a dot to move a bend. Tap a small dot to add one, a big dot to take it out.</span>}
+          {reshaping && <span className="muted small">{forDevice('Drag a dot to move a bend. Click a small dot to add one, a big dot to take it out.')}</span>}
         </div>
       )}
       <div className="row wrap">
@@ -3044,14 +3081,14 @@ function PinEditor({
             pin.kind === 'line' ? 'The line and its name, the whole way it runs' : `The ${word} and its name, where it sits on the map`,
             ...(pin.category ? [`The name of its layer, “${pin.category}”`] : []),
             ...(hasTime(pin) ? [`Its dates up to today in the ${words.building ? 'world' : 'game'}: when it appeared, when it was gone, where it has stood. A date still to come reaches them when its day comes`] : []),
-            ...(pin.note.trim() ? ['Its note (not any GM-only passage in it)'] : []),
-            ...(entity ? [entity.visibility === 'players' ? `A link to “${entity.name}”` : `Not the page “${entity.name}”: that’s still GM only`] : []),
+            ...(pin.note.trim() ? [`Its note (not any ${words.building ? 'private' : 'GM-only'} passage in it)`] : []),
+            ...(entity ? [entity.visibility === 'players' ? `A link to “${entity.name}”` : `Not the page “${entity.name}”: that’s still ${words.building ? 'private' : 'GM only'}`] : []),
           ]}
           kept={[...(fogNote(pin) ?? []), ...(keptBack(pin, calendar).marked ? [`The dates and later ${pin.kind === 'point' ? 'spots' : 'shapes'} you marked ${words.building ? 'Private' : 'GM only'} under “Through time”`] : [])]}
         />
         <div className="swatches" hidden={!!pin.pieceId}>
-          {COLORS.map((c) => (
-            <button key={c} className={`swatch ${c === pin.color ? 'on' : ''}`} style={{ background: c }} onClick={() => update({ color: c })} aria-label={`Colour ${c}`} />
+          {COLORS.map((c, i) => (
+            <button key={c} className={`swatch ${c === pin.color ? 'on' : ''}`} aria-pressed={c === pin.color} style={{ background: c }} onClick={() => update({ color: c })} aria-label={`Colour: ${PIN_COLOUR_NAMES[i]}`} />
           ))}
         </div>
       </div>
@@ -3107,7 +3144,7 @@ function PinEditor({
         <span>
           Layer <Help topic="pinLayers" />
         </span>
-        <DraftText value={pin.category ?? ''} aria-label="Layer" list={`pin-layers-${pin.id}`} placeholder={building ? 'e.g. Roads, Realms, Trade, Ruins' : 'e.g. Roads, Realms, Quest sites, Danger'} onCommit={(v) => update({ category: v.trim().slice(0, 60) || undefined })} saveOn="leave" />
+        <DraftText value={pin.category ?? ''} aria-label="Layer" list={`pin-layers-${pin.id}`} placeholder={building ? 'e.g. Roads, Realms, Trade' : 'e.g. Roads, Realms, Quests'} onCommit={(v) => update({ category: v.trim().slice(0, 60) || undefined })} saveOn="leave" />
         <datalist id={`pin-layers-${pin.id}`}>
           {[...new Set([...layers, ...LAYER_IDEAS])].map((c) => (
             <option key={c} value={c} />
@@ -3148,7 +3185,7 @@ function PinEditor({
       )}
       <div className="pin-note">
         <div className="label">Note</div>
-        <TextEditor worldId={pin.worldId} label="Note" rows={4} value={pin.note} onChange={(v) => update({ note: v })} placeholder="Shown when the pin is clicked. Type @ or [[ to link a page." />
+        <TextEditor worldId={pin.worldId} label="Note" rows={4} value={pin.note} onChange={(v) => update({ note: v })} placeholder="Shown when the pin is opened. Type @ or [[ to link a page." />
       </div>
       <SecretNamesWarning worldId={pin.worldId} texts={[pin.note]} show={pin.visibility === 'players'} />
       <div className="row spread">
@@ -3191,7 +3228,7 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare, o
       <label>
         This map shows
         <select value={map.locationId ?? ''} onChange={(e) => update({ locationId: e.target.value || undefined })}>
-          <option value="">(no location)</option>
+          <option value="">(no place)</option>
           {entities
             .filter((e) => e.type === 'location')
             .map((e) => (
@@ -3200,7 +3237,7 @@ function MapSettings({ map, world, entities, onClose, onDeleted, onMarkSquare, o
               </option>
             ))}
         </select>
-        <small className="muted">Pins linked to that location will offer "Enter map".</small>
+        <small className="muted">A pin linked to that place gets an “Enter” button that opens this map.</small>
       </label>
       {/* A drawn map has its own squares; on any other, squares set the scale (5 ft each). */}
       {(!map.drawing || !!underlayOf(map)) && <SquaresSetting map={map} onMark={onMarkSquare} />}
@@ -3241,7 +3278,9 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   const pins = all.filter((p) => !p.token)
   const tokens = all.filter((p) => p.token)
   const shown = pins.filter((p) => p.visibility === 'players').length
-  const shownTokens = tokens.filter((p) => p.visibility === 'players').length
+  // (under the fog a token players may see still waits for its ground: only those standing in the open are counted, MAPSPLAY-11)
+  const mayBeSeen = tokens.filter((p) => p.visibility === 'players')
+  const shownTokens = map.fog?.on ? mayBeSeen.filter((p) => pinRevealed(map.fog, p)).length : mayBeSeen.length
   const words = useWords()
   return (
     <VisibilityControl
@@ -3254,7 +3293,7 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
         `${shown} ${words.building ? 'public' : 'revealed'} ${shown === 1 ? 'pin' : 'pins'}${map.fog?.on ? ' (those you’ve uncovered)' : ''}`,
         ...(tokens.length ? [`${shownTokens} ${shownTokens === 1 ? 'token' : 'tokens'} they can see${map.fog?.on ? ' (those on uncovered ground)' : ''}`] : []),
       ]}
-      kept={[`${pins.length - shown} ${words.building ? 'private' : 'GM-only'} ${pins.length - shown === 1 ? 'pin' : 'pins'}`, ...(tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}`] : [])]}
+      kept={[`${pins.length - shown} ${words.building ? 'private' : 'GM-only'} ${pins.length - shown === 1 ? 'pin' : 'pins'}`, ...(tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}${mayBeSeen.length > shownTokens ? ' (those under the fog too)' : ''}`] : [])]}
     />
   )
 }

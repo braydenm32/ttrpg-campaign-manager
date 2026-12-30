@@ -15,7 +15,7 @@ fields:
 
 :::gm
 ### What he saw
-On the first night he saw [[Osk Tamber]] at the rail with a lamp, flashing it toward the shore, and Osk saw him see.
+The night before the ship sailed he saw [[Osk Tamber]] at the rail with a lamp, flashing it toward the shore, and Osk saw him see.
 
 ### His secret
 He picked the chest's lock with a fish hook out of curiosity and took the signet ring inside. When he heard someone coming he hid in the bilge, and he's been too frightened to come out.

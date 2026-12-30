@@ -55,7 +55,7 @@ To be used. This is the secret under the secret. The Sleeper does not want to wa
 The living gods could never finish it: it lies under mortal wards no god can pass, and [[Hathe]] kept the door besides. Hathe is dead and the Ninth Ward is cracked, and every god has a different plan for what comes through. See each god's page. The Sleeper knows this too. It is not afraid of them. It has been dying for three thousand years and has had time to think.
 
 ### The clock
-**The Sleeper stirs** has twelve segments and starts at 3, one for each failing ward: the Fourth weak, the Eighth breached, the Ninth cracked. It ticks +1 at each full Ember (sessions 3 and 8), and that is all it does unless you choose to speed it up (below). Spells cast in the Rent, or within a mile of the Ninth Stone, always frost the nearest wall, so the players can see the cost. The Glass Barrow and the Cold Seam are minor ward-nodes: spells there frost the walls and feed the Cold Captain, but never tick the clock.
+**The Sleeper stirs** has twelve slices and starts at 3, one for each failing ward: the Fourth weak, the Eighth breached, the Ninth cracked. It ticks +1 at each full Ember (sessions 3 and 8), and that is all it does unless you choose to speed it up (below). Spells cast in the Rent, or within a mile of the Ninth Stone, always frost the nearest wall, so the players can see the cost. The Glass Barrow and the Cold Seam are minor ward-nodes: spells there frost the walls and feed the Cold Captain, but never tick the clock.
 
 **Speeding it up.** Left alone, the clock is slow on purpose: it reaches 5 by session 8, the dead of Cinders stay in the ash, and the horror stays a promise. If your table wants the world to come apart faster, add any of these, one at a time, between sessions:
 - +1 if the Lantern goes fully out for more than a breath (Ysse failing the session 3 tending, say).
@@ -66,7 +66,7 @@ The living gods could never finish it: it lies under mortal wards no god can pas
 - +1 each time whoever holds the flame lets it speak through them.
 With one or two of these, a typical party reaches 6 by session 8 and the dead of Cinders stand on the lip for the finale. With all of them, expect 7 or 8, and the aftermath is already arriving as the campaign ends.
 
-At six, the dream reaches everyone in the March of Cinders, sleeping or not, and the Cinders dead stand on the lip. At nine, the dead of the Ashenreach stand up on their own at red moon without a ward-crack to help them. At twelve, the Sleeper speaks through whoever holds the flame, in their voice, and does not stop. Nine and twelve belong to the aftermaths of Let It Crack and Use It. Reseal takes three off. The growth steps of the Cinders-born at each full Ember are a separate thing and are not clock segments.
+At six, the dream reaches everyone in the March of Cinders, sleeping or not, and the Cinders dead stand on the lip. At nine, the dead of the Ashenreach stand up on their own at red moon without a ward-crack to help them. At twelve, the Sleeper speaks through whoever holds the flame, in their voice, and does not stop. Nine and twelve belong to the aftermaths of Let It Crack and Use It. Reseal takes three off. The growth steps of the Cinders-born at each full Ember are a separate thing and are not clock slices.
 
 == GM notes ==
 

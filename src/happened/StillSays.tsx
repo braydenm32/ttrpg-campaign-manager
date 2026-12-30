@@ -116,7 +116,7 @@ function LineRow({ l, worldId, pageId, building, canTell }: { l: CardLine; world
         </p>
       )}
       {l.mode === 'waits' && <p className="hap-warn small">{building ? 'Readers' : 'Players'} read this, so it waits until you {canTell ? (building ? 'make it public' : 'tell them') : 'change it yourself'}.</p>}
-      {why && <p className="error small">{why}</p>}
+      {why && <p className="error small" role="alert">{why}</p>}
       <div className="hap-choose row">
         {own === undefined ? (
           <>

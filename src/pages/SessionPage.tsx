@@ -45,6 +45,7 @@ import { liveSessionOf, setLiveSession } from '../cloud/table'
 import { errorText } from '../errorWords'
 import { sure } from '../review'
 import { BroughtCard } from '../carryOver'
+import { onePress } from '../onePress'
 
 /**
  * A session. For the GM it's two of the Session area's three stages (the third, Play, is the
@@ -271,7 +272,7 @@ function WrapUpView({ session, campaign, world, entities, stage, focus, review }
         ]}
       />
       <p className="muted small wrap-intro">
-        After the game, top to bottom: your notes, the recording, the write-up, the players’ recap, then mark it played. <Help topic="wrapUp" />
+        After the game, top to bottom: your notes, the recording, the write-up{stage === 'played' ? ' and the players’ recap' : ', the players’ recap, then mark it played'}. <Help topic="wrapUp" />
       </p>
       {stage !== 'preparing' && stage !== 'planned' && <WrapProgress world={world} session={session} campaign={campaign} entities={entities} />}
       <NotesCard session={session} entities={entities} worldId={worldId} id="notes" box="happened" />
@@ -378,6 +379,29 @@ const NOTES_BOXES = {
 } as const
 
 /**
+ * Holds what is being typed and saves behind it (DATASAFE-5). The saved text comes back a moment
+ * after each key, so a box that shows it straight back drops letters and throws the caret to the
+ * end (it did, in Markdown writing). A change from elsewhere (a quick note added at the Lectern,
+ * another device) is still taken in: anything that isn't one of this box's own saves coming back.
+ */
+function useTyped(saved: string, save: (v: string) => unknown) {
+  const [draft, setDraft] = useState(saved)
+  const mine = useRef<string[]>([saved])
+  useEffect(() => {
+    const i = mine.current.lastIndexOf(saved)
+    if (i >= 0) return void (mine.current = mine.current.slice(i))
+    mine.current = [saved]
+    setDraft(saved)
+  }, [saved])
+  const type = (v: string) => {
+    mine.current.push(v)
+    setDraft(v)
+    save(v)
+  }
+  return [draft, type] as const
+}
+
+/**
  * One of the session's two notes boxes, "Plan" (written before the game) or "What happened" (during
  * and after it; the Lectern's quick notes add to it): read as a page (long ones folded), or edited in
  * place with Edit. An empty box opens ready to type. Only the GM sees them.
@@ -385,6 +409,7 @@ const NOTES_BOXES = {
 function NotesCard({ session, entities, worldId, id, box }: { session: Session; entities: Entity[]; worldId: string; id: string; box: keyof typeof NOTES_BOXES }) {
   const { field, title, help, placeholder } = NOTES_BOXES[box]
   const text = session[field] ?? ''
+  const [typed, type] = useTyped(text, (v) => saving(db.sessions.update(session.id, box === 'plan' ? { notes: v } : { happened: v })))
   const [editing, setEditing] = useState(!text.trim())
   const [all, setAll] = useState(false)
   const long = text.length > LONG_NOTES
@@ -406,10 +431,10 @@ function NotesCard({ session, entities, worldId, id, box }: { session: Session; 
           worldId={worldId}
           label={title}
           rows={8}
-          value={text}
+          value={typed}
           placeholder={placeholder}
           secrets={false}
-          onChange={(v) => saving(db.sessions.update(session.id, box === 'plan' ? { notes: v } : { happened: v }))}
+          onChange={type}
         />
       ) : (
         <>
@@ -576,7 +601,7 @@ function FeaturedList({
 }
 
 /** Recording the session, its recordings and their transcripts. Also folded into the Lectern. */
-export function Recorder({ session }: { session: Session }) {
+export function Recorder({ session, inPanel }: { session: Session; /** Inside a panel that already says Recording: no heading of its own. */ inPanel?: boolean }) {
   const [source, setSource] = useState<RecordSource>('mic')
   const live = useLiveRecording()
   const active = live?.sessionId === session.id ? live : undefined
@@ -600,6 +625,8 @@ export function Recorder({ session }: { session: Session }) {
       setElapsed(0)
       await beginRecording(session, source)
     } catch (err) {
+      // The browser's own name for “there isn't one”: not a question of permission.
+      if ((err as Error)?.name === 'NotFoundError' && source === 'mic') return setError('No microphone found on this device. Plug one in (or turn it on), then try again.')
       setError(errorText('Couldn’t start recording. Check the browser may use the microphone (the lock or camera sign by the address), then try again.', err))
     }
   }
@@ -608,9 +635,11 @@ export function Recorder({ session }: { session: Session }) {
 
   return (
     <section className="recorder">
-      <h2>
-        <Ico as={Microphone} /> Recording <Help topic="recording" />
-      </h2>
+      {!inPanel && (
+        <h2>
+          <Ico as={Microphone} /> Recording <Help topic="recording" />
+        </h2>
+      )}
       {cutOff.map((r) => (
         <div key={r.recordingId} className="player-banner recover-recording">
           <span>
@@ -643,7 +672,7 @@ export function Recorder({ session }: { session: Session }) {
         <p className="muted small">Session #{live.sessionNumber} is being recorded. Stop it there before starting another.</p>
       )}
       {!recordingSupported() ? (
-        <p className="muted">Recording isn't supported on this device or browser.</p>
+        <p className="muted">Recording isn’t supported on this device or browser.</p>
       ) : active ? (
         <>
           <div className="row">
@@ -663,7 +692,7 @@ export function Recorder({ session }: { session: Session }) {
               setMark('')
             }}
           >
-            <input value={mark} onChange={(e) => setMark(e.target.value)} placeholder="Mark this moment (e.g. ‘party meets the lich’)" aria-label="Mark this moment" />
+            <input value={mark} onChange={(e) => setMark(e.target.value)} placeholder="Mark this moment (e.g. “party meets the lich”)" aria-label="Mark this moment" />
             <button><Ico as={BookmarkSimple} /> Mark</button>
           </form>
           {bookmarks.length > 0 && (
@@ -682,11 +711,11 @@ export function Recorder({ session }: { session: Session }) {
             Ask everyone at the table before you record, and record only if they all agree (anyone under 18 needs a parent’s OK too). Tell them
             where it goes: the audio stays on this device unless you send it to AssemblyAI (a US company) for a transcript; the transcript, with
             who said what, syncs with the world, so any co-GM can read it; and Claude (Anthropic, also in the US) reads it if you ask for a recap.
-            In several Australian states it’s an offence to record a private conversation without everyone’s consent.
+            In many places it’s an offence to record a private conversation without everyone’s consent.
           </p>
           <span className="muted small">Keeps recording while you use the rest of the app, and saves as it goes.</span>
           <select value={source} onChange={(e) => setSource(e.target.value as RecordSource)} aria-label="What to record">
-            <option value="mic">In person: this device's microphone</option>
+            <option value="mic">In person: this device’s microphone</option>
             {systemAudioSupported() && <option value="mic+system">Online: microphone + call audio (Discord, Zoom…)</option>}
           </select>
           <button className="primary" onClick={start} disabled={!!live}>
@@ -696,10 +725,10 @@ export function Recorder({ session }: { session: Session }) {
       )}
       {source === 'mic+system' && !active && (
         <p className="muted small">
-          You'll be asked what to share. Pick the browser tab or screen with your call, and turn on "Share audio".
+          You’ll be asked what to share. Pick the browser tab or screen with your call, and turn on “Share audio”.
         </p>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {session.recordings.map((r) => (
         <Playback key={r.assetId} sessionId={session.id} recording={r} />
       ))}
@@ -817,11 +846,13 @@ function SessionThreads({ session, entities, worldId }: { session: Session; enti
       )}
       <form
         className="row plan-add"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault()
           if (!name.trim()) return
-          await db.entities.add(newQuest(worldId, name.trim(), session.id))
-          setName('')
+          void onePress(`hook:${session.id}`, async () => {
+            await db.entities.add(newQuest(worldId, name.trim(), session.id))
+            setName('')
+          })
         }}
       >
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Add a hook this session left hanging" aria-label="New quest" />

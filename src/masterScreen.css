@@ -184,6 +184,9 @@
   display: flex; align-items: center; gap: 8px; margin: 0; max-width: min(22rem, calc(100vw - 2 * var(--edge))); padding: 10px 8px 10px 14px; box-sizing: border-box;
   border-radius: 14px; background: rgb(26 23 32 / .97); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / .5);
 }
+/* It opens beside the round buttons, not behind them, so its x can be pressed (LOOK-6). */
+.gm-corner.at-bottom-right .gm-corner-nopin { right: calc(var(--edge) * 2 + 72px); max-width: min(22rem, calc(100vw - 3 * var(--edge) - 72px)); }
+.gm-corner.at-bottom-left .gm-corner-nopin { left: calc(var(--edge) * 2 + 72px); max-width: min(22rem, calc(100vw - 3 * var(--edge) - 72px)); }
 .gm-corner-nopin button { flex: none; min-width: 44px; min-height: 44px; color: var(--ink); }
 
 /* The screen's own note, by the corner and clear of its panel. */
@@ -217,7 +220,7 @@
 .master-pin-dots span.on { background: #e0b354; }
 .master-pin-note { min-height: 2.6em; margin: 4px 0 8px; text-align: center; color: #f0b9a6; font-size: .95rem; }
 .master-pin-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.master-pin-keys button { min-height: 72px; border-radius: 16px; border: 1px solid #3a3343; background: rgb(255 255 255 / .05); color: inherit; font-size: 1.9rem; font-weight: 600; }
+.master-pin-keys button { min-height: 72px; justify-content: center; border-radius: 16px; border: 1px solid #3a3343; background: rgb(255 255 255 / .05); color: inherit; font-size: 1.9rem; font-weight: 600; }
 .master-pin-keys button.word { font-size: 1.05rem; font-weight: 500; color: #cfc5b2; }
 .master-pin-keys button:disabled { opacity: .45; }
 .master-pin-open { width: 100%; min-height: 56px; margin-top: 12px; }

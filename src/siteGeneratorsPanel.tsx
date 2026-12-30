@@ -155,11 +155,15 @@ export function SiteGenerators({ world, system }: { world: World; system: string
       const { mapId, pages, undo, outer } = await saveSite(world, site, as, inside)
       setName('')
       const where = inside ? (outer ? ` It is filed inside ${inside.name}, with a pin in the middle of the map “${outer.name}” to drag where it belongs.` : ` It is filed inside ${inside.name}, which has no map of its own to pin it on.`) : ''
-      toast(`Made ${site.name}: a map and ${pages} pages, all ${words.hidden}.${where}`, undo)
+      toast(`Made ${site.name}: a map and ${pages} pages, all ${words.hidden}.${where}`, async () => {
+        await undo()
+        // Still on the map that has just gone: back to the button that made it, not “This map isn’t here” (WORLDBUILDING-15).
+        if (window.location.href.includes(`/maps/${mapId}`)) navigate(`${worldPath(world.id)}/generators?at=sites`, { replace: true })
+      })
       navigate(`${worldPath(world.id)}/maps/${mapId}`)
     } catch (err) {
       console.warn('Could not make it', err)
-      setError(err instanceof Error && /quota/i.test(err.name + err.message) ? 'This device has run out of room for a new map.' : 'Could not make it. Try a smaller size, or try again.')
+      setError(err instanceof Error && /quota/i.test(err.name + err.message) ? 'This device has run out of room for a new map.' : 'Couldn’t make it. Try a smaller size, or try again.')
     } finally {
       setBusy('')
     }
@@ -183,7 +187,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
         </select>
         <div className="segmented" role="group" aria-label="Size">
           {(['small', 'medium', 'large'] as const).map((s) => (
-            <button key={s} type="button" className={size === s ? 'on' : ''} onClick={() => setSize(s)}>
+            <button key={s} type="button" className={size === s ? 'on' : ''} aria-pressed={size === s} onClick={() => setSize(s)}>
               {s[0].toUpperCase() + s.slice(1)}
             </button>
           ))}
@@ -197,7 +201,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
           <Ico as={House} /> {busy === 'village' ? 'Building the village…' : 'Make a village'}
         </button>
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
 }

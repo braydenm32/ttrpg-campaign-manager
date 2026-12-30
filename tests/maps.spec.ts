@@ -1,4 +1,5 @@
 import { expect, open, test, type Page, mapTool } from './fixtures'
+import { getRecord, patchRecord, putBack } from './lib/records'
 import type { World } from './lib/world'
 
 /**
@@ -269,5 +270,84 @@ test('rooms can be picked, changed and erased, Ctrl+Z works after a slider, and 
     await expect.poll(async () => (await mapNamed(page, name))?.drawing.shapes[0]?.size).toBe(size)
   } finally {
     await removeMap(page, name)
+  }
+})
+
+/** The names showing on a map, and any two that lie over one another. */
+const namesOn = (page: Page) =>
+  page.evaluate(() => {
+    const names = [...document.querySelectorAll('.leaflet-container :is(.leaflet-tooltip, .token-label-name):not(.crowded)')].map((el) => ({ t: el.textContent ?? '', r: el.getBoundingClientRect() })).filter((n) => n.r.width)
+    const over = names.flatMap((a, i) => names.slice(i + 1).filter((b) => a.r.left < b.r.right && a.r.right > b.r.left && a.r.top < b.r.bottom && a.r.bottom > b.r.top).map((b) => `${a.t} / ${b.t}`))
+    return { shown: names.length, over }
+  })
+
+test('leaving the builder ten times, the map fills the view as it did each time (MAPSBUILD-1)', async ({ page, world }) => {
+  test.setTimeout(180_000)
+  await open(page, `/w/${world.slug}/maps/${world.map('Cinderford').id}`)
+  const picture = page.locator('.leaflet-image-layer').first()
+  const wide = async () => Math.round((await picture.boundingBox())?.width ?? 0)
+  await expect(picture).toBeVisible()
+  await expect.poll(wide).toBeGreaterThan(600)
+  const first = await wide()
+  for (let i = 0; i < 10; i++) {
+    await page.getByRole('link', { name: 'Edit map' }).click()
+    await expect(page.locator('svg.builder-canvas')).toBeVisible()
+    await page.getByRole('link', { name: '← Done' }).click()
+    await expect(picture).toBeVisible()
+    await expect.poll(async () => Math.abs((await wide()) - first), { message: `after leaving ${i + 1} times` }).toBeLessThanOrEqual(2)
+  }
+})
+
+test('names on a map never lie over one another; pointing at a pin brings a left-out name back, and so does zooming in (MAPSBUILD-4, MAPSPLAY-7)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/maps/${world.map('Cinderford').id}`)
+  await expect(page.locator('.leaflet-tooltip').first()).toBeVisible()
+  await expect.poll(async () => (await namesOn(page)).over).toEqual([])
+  const few = (await namesOn(page)).shown
+  expect(few).toBeGreaterThan(4)
+  const left = page.locator('.leaflet-tooltip.crowded')
+  // One left out that belongs to a pin's marker, once the names have settled: the first in the page may be a region's, which has none.
+  const ofAPin = () =>
+    page.evaluate(() => [...document.querySelectorAll('.leaflet-tooltip.crowded')].map((el) => el.id).find((id) => document.querySelector(`.leaflet-marker-icon[aria-describedby="${id}"]`)))
+  await expect(left.first()).toBeAttached()
+  await expect.poll(ofAPin).toBeTruthy()
+  const id = await ofAPin()
+  // (from the keyboard's side of the pin: the pins themselves may stand close together)
+  await page.locator(`.leaflet-marker-icon[aria-describedby="${id}"]`).dispatchEvent('mouseover')
+  await expect(page.locator(`#${id}`)).not.toHaveClass(/crowded/)
+  // Zoomed in there is room for more of them, the ones out of the view counted too.
+  await page.mouse.move(5, 5)
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await page.waitForTimeout(400)
+  }
+  await expect.poll(async () => (await namesOn(page)).shown).toBeGreaterThan(few)
+  await expect.poll(async () => (await namesOn(page)).over).toEqual([])
+})
+
+test('Uncover all names the tokens that would come into view, and the Reveal question counts only those on uncovered ground (MAPSPLAY-11)', async ({ page, world }) => {
+  const id = world.map('The Glass Barrow').id
+  const tokens = (world.dump.pins as unknown as { mapId: string; label: string; visibility: string; token?: object; position: Point }[]).filter((p) => p.mapId === id && p.token && p.visibility === 'players')
+  const captain = tokens.find((p) => p.label === 'The Cold Captain')!
+  const [y, x] = captain.position
+  await open(page, `/w/${world.slug}`)
+  const was = await getRecord(page, 'maps', id)
+  try {
+    // Uncovered by hand, round one token alone: the rest stand under the fog.
+    await patchRecord(page, 'maps', id, { fog: { on: true, shapes: [{ id: 'test-open', mode: 'reveal', points: [[y - 30, x - 30], [y - 30, x + 30], [y + 30, x + 30], [y + 30, x - 30]] }] } })
+    await open(page, `/w/${world.slug}/maps/${id}`)
+    await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
+    await page.locator('.map-tools').getByRole('button', { name: 'What players see', exact: true }).click()
+    await page.getByRole('button', { name: 'Uncover all' }).click()
+    const ask = page.getByRole('dialog')
+    await expect(ask).toContainText(`${tokens.length - 1} tokens now under the fog: `)
+    await expect(ask).toContainText('“Glass-spider”')
+    await expect(ask).not.toContainText('Cold Captain')
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await page.locator('.vis-control').first().click()
+    await expect(ask).toContainText('1 token they can see (those on uncovered ground)')
+    await expect(ask).toContainText(`${tokens.length - 1} hidden tokens (those under the fog too)`)
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+  } finally {
+    await putBack(page, 'maps', [[id, was]])
   }
 })

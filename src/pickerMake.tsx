@@ -17,7 +17,8 @@ const keyOf = (k: MakeKind) => `${k.type}:${k.customType ?? ''}`
 /**
  * The kinds a picker offers to make (PAGES-4): the kinds of page it lists, the commonest first, at
  * most four (a box of places offers a place, a box of people a person); a list of every kind, or an
- * empty one, offers the usual few.
+ * empty one, offers the usual few. So does one whose only pages are the party: that is a new world
+ * just after its characters were added, not a list of characters (CAMPAIGN-11).
  */
 export function kindsToMake(entities: Entity[]): MakeKind[] {
   const count = new Map<string, { kind: MakeKind; n: number }>()
@@ -28,7 +29,7 @@ export function kindsToMake(entities: Entity[]): MakeKind[] {
     c.n++
     count.set(keyOf(kind), c)
   }
-  if (!count.size || count.size > 6) return MAKE_TYPES.slice(0, 4).map((type) => ({ type }))
+  if (!count.size || count.size > 6 || [...count.values()].every((c) => c.kind.type === 'pc')) return MAKE_TYPES.slice(0, 4).map((type) => ({ type }))
   return [...count.values()].sort((a, b) => b.n - a.n).slice(0, 4).map((c) => c.kind)
 }
 
@@ -36,8 +37,10 @@ export function kindsToMake(entities: Entity[]): MakeKind[] {
  * The line under a page picker's list when no page has the name typed: “Make “Wick Harrow” as a
  * person / place…”. Only the GM gets it; the page starts GM only (Private), is saved at once and is
  * picked, and a note says so (the page is in its list, ready to be written up).
+ *
+ * `lit` is the button the picker's arrow keys are on (from 0), `idFor` its id: the keys stay in the box.
  */
-export function MakeInPicker({ name, entities, kinds, onMade }: { name: string; entities: Entity[]; kinds?: MakeKind[]; onMade: (e: Entity) => void }) {
+export function MakeInPicker({ name, entities, kinds, onMade, lit, idFor }: { name: string; entities: Entity[]; kinds?: MakeKind[]; onMade: (e: Entity) => void; lit: number; idFor: (i: number) => string }) {
   const { isGM } = useViewMode()
   const { world } = useWorld()
   const words = useWordsHere()
@@ -50,15 +53,17 @@ export function MakeInPicker({ name, entities, kinds, onMade }: { name: string; 
     toast(`Made the page “${name}”. It starts ${words.hidden}.`)
   }
   return (
-    <li className="page-picker-make">
+    <li className="page-picker-make" role="group" aria-label={`Make “${name}” (${words.hidden}) as`}>
       <span className="muted small">
         Make “{name}” ({words.hidden}) as:
       </span>
       <span className="page-picker-make-kinds">
-        {offered.map((k) => (
-          <button key={keyOf(k)} type="button" className="ghost small" onMouseDown={(ev) => ev.preventDefault()} onClick={() => void make(k)}>
-            <TypeIcon type={k.type} /> {typeLabel(k, world).one}
-          </button>
+        {offered.map((k, i) => (
+          <span key={keyOf(k)} id={idFor(i)} role="option" aria-selected={i === lit} aria-label={`Make “${name}” as ${typeLabel(k, world).one}`} className={i === lit ? 'active' : ''}>
+            <button type="button" tabIndex={-1} className="ghost small" onMouseDown={(ev) => ev.preventDefault()} onClick={() => void make(k)}>
+              <TypeIcon type={k.type} /> {typeLabel(k, world).one}
+            </button>
+          </span>
         ))}
       </span>
     </li>

@@ -81,7 +81,7 @@ export function DeleteCampaignButton({ campaign, recording, onDeleted }: { campa
       stays: [
         'Every page, map and file of the world',
         characters ? `Its ${plural(characters, 'character')}: ${characters === 1 ? 'the page stays' : 'their pages stay'}, in no campaign until you restore it` : '',
-        pages ? `Its other ${plural(pages, 'page')}: they stay, as the shared world’s until you restore it, so players of every campaign get the ones you revealed` : '',
+        pages ? `Its other ${plural(pages, 'page')}: ${pages === 1 ? 'it stays' : 'they stay'}, as the shared world’s until you restore it, so players of every campaign get the ones you revealed` : '',
       ].filter(Boolean),
       back: back(await transcriptsBeingMade(sessions)),
       restorable: true,

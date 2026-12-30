@@ -9,6 +9,8 @@ import { Markdown, stripSecrets } from './Markdown'
 import { SecretNamesWarning } from './SecretNamesWarning'
 import { ClaudeJob } from './ai/ClaudeJob'
 import { removeWithUndo, toast } from './undo'
+import { linkWordsOnly } from './links'
+import { useViewMode } from './viewMode'
 import { shapeWords, type SummaryShape } from './campaignSummary'
 
 /**
@@ -52,6 +54,11 @@ export function parseHighlights(text: string): SessionHighlight[] {
 
 /** One highlight, as players see it (also in “Last time” on the next session’s Prepare, src/lastTime.tsx). */
 export function HighlightLine({ h, entities, worldId }: { h: SessionHighlight; entities: Entity[]; worldId: string }) {
+  const { isGM } = useViewMode()
+  // A quote, an award and who it is about are drawn as plain words: for players, without GM-only passages or the name behind a link's own words.
+  const plain = (t = '') => (isGM ? t : linkWordsOnly(stripSecrets(t)).trim())
+  const text = plain(h.text)
+  const who = plain(h.who)
   return (
     <>
       <span className={`highlight-kind ${h.kind}`} title={KIND_LABELS[h.kind]}>
@@ -60,13 +67,13 @@ export function HighlightLine({ h, entities, worldId }: { h: SessionHighlight; e
       <span className="highlight-text">
         {h.kind === 'quote' ? (
           <>
-            <q>{h.text}</q>
-            {h.who && <span className="muted"> — {h.who}</span>}
+            <q>{text}</q>
+            {who && <span className="muted"> — {who}</span>}
           </>
         ) : h.kind === 'award' ? (
           <>
-            <b>{h.text}</b>
-            {h.who && <span> — {h.who}</span>}
+            <b>{text}</b>
+            {who && <span> — {who}</span>}
           </>
         ) : (
           <Markdown text={h.text} entities={entities} worldId={worldId} showSecrets={false} />

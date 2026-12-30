@@ -69,6 +69,11 @@ test('deleting your account removes every map pack picture first, even more than
   await deleteAccount(page)
   await expect.poll(() => state.writes.includes('RPC delete_my_account'), { timeout: 60_000 }).toBe(true)
   expect([...files]).toEqual(['someone-else/their-piece/1-1-full.webp'])
+  // It says so, and doesn't just close (LIVE-12).
+  const gone = page.getByRole('dialog', { name: 'Account deleted' })
+  await expect(gone).toBeVisible()
+  await gone.getByRole('button', { name: 'Close' }).last().click()
+  await expect(gone).toHaveCount(0)
 })
 
 test('if a map pack picture can’t be removed, the account isn’t deleted and the GM is told why', async ({ page, context }) => {

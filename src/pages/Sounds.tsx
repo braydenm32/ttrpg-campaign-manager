@@ -13,6 +13,7 @@ import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { MusicNotes, SpeakerHigh, UploadSimple } from '@phosphor-icons/react'
 import { saveFailed, toast } from '../undo'
+import { NotForPlayers } from '../NotForPlayers'
 
 const GROUPS = ['Ambience', 'Music', 'Effects']
 
@@ -24,7 +25,7 @@ export default function Sounds() {
   const playing = usePlaying()
   const [group, setGroup] = useState('Ambience')
   const [busy, setBusy] = useState(false)
-  if (!isGM) return <Empty>The soundboard is a GM tool. Switch back to the GM view to use it.</Empty>
+  if (!isGM) return <NotForPlayers what="The soundboard is" />
 
   const groups = [...new Set([...GROUPS, ...sounds.map((s) => s.group).filter(Boolean)])]
   const update = (id: string, patch: Partial<Sound>) => db.sounds.update(id, patch)
@@ -74,7 +75,7 @@ export default function Sounds() {
               type="file"
               accept="audio/*"
               multiple
-              hidden
+              className="sr-only"
               onChange={async (e) => {
                 const files = [...(e.target.files ?? [])]
                 e.target.value = ''
@@ -235,7 +236,7 @@ function SyrinscapeAdd({ worldId, group }: { worldId: string; group: string }) {
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Button name, e.g. Tavern" />
           <button disabled={!ref}>Add</button>
         </div>
-        {link && !ref && <p className="error small">That doesn’t look like a Syrinscape mood or element link.</p>}
+        {link && !ref && <p className="error small" role="alert">That doesn’t look like a Syrinscape mood or element link.</p>}
         {ref && <p className="small muted">Found Syrinscape {ref.kind} {ref.id}.</p>}
       </form>
     </details>

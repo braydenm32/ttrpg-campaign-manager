@@ -1,6 +1,6 @@
 import { liveQuery } from 'dexie'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { blankLectern, db, newId, type Campaign, type Entity, type LecternState, type Session, type Sound } from '../db'
+import { blankLectern, db, newId, type Campaign, type Entity, type LecternState, type RollCall, type Session, type Sound } from '../db'
 import { initiativeOrder, sayableConditions } from '../encounters'
 import { foesWinTies } from '../initiativeRules'
 import { paceIn } from '../travel'
@@ -124,7 +124,7 @@ export interface TableState {
   music?: string[]
   combat?: { round: number; turnId?: string; order: TableTurn[] }
   /** A roll the GM has called for: who should roll (the GM's ids of their characters; empty for everyone) and what. */
-  call?: { id: string; label: string; dice: string; dc?: number; secret?: boolean; to: string[]; /** "Ask for initiative": the answer goes into the turn order. */ initiative?: boolean }
+  call?: { id: string; label: string; dice: string; dc?: number; /** How the dice are read (RollCall.way): on its own it says nothing of the number. */ way?: RollCall['way']; secret?: boolean; to: string[]; /** "Ask for initiative": the answer goes into the turn order. */ initiative?: boolean }
   /** Running or paused countdowns. endsAt is on the sender's clock until it arrives, then on this device's. */
   timers?: { id: string; label: string; endsAt?: number; left?: number }[]
   /**
@@ -780,6 +780,7 @@ function readTable(p: Record<string, unknown>): TableState | null {
             label: text(call.label, 80) || 'Roll',
             dice: text(call.dice, 30) || 'd20',
             dc: typeof call.dc === 'number' && Number.isFinite(call.dc) ? call.dc : undefined,
+            way: call.way === 'under' || call.way === 'asIs' ? call.way : undefined,
             secret: call.secret === true || undefined,
             to: Array.isArray(call.to) ? call.to.slice(0, 20).map((x) => text(x)).filter(Boolean) : [],
             initiative: call.initiative === true || undefined,
@@ -1792,7 +1793,7 @@ export function tableStateFor(
     },
     scene: place ? { name: place.name, entityId: place.id } : undefined,
     call: l.rollCall
-      ? { id: l.rollCall.id, label: l.rollCall.label, dice: l.rollCall.dice, dc: l.rollCall.showDc ? l.rollCall.dc : undefined, secret: l.rollCall.secret, to: l.rollCall.to, ...(l.rollCall.initiative ? { initiative: true } : {}) }
+      ? { id: l.rollCall.id, label: l.rollCall.label, dice: l.rollCall.dice, dc: l.rollCall.showDc ? l.rollCall.dc : undefined, way: l.rollCall.way, secret: l.rollCall.secret, to: l.rollCall.to, ...(l.rollCall.initiative ? { initiative: true } : {}) }
       : undefined,
     timers: l.timers?.some((t) => !t.hidden) ? l.timers.filter((t) => !t.hidden).map(({ id, label, endsAt, left }) => ({ id, label, endsAt, left })) : undefined,
     music: music.length ? music : undefined,
@@ -1906,16 +1907,19 @@ export function goLiveWith(worldId: string, session: Pick<Session, 'id'>) {
  * The session this device's table screen follows (the GM's own world; src/screenTable.tsx): the one the GM is running live,
  * as players' phones get it, when there is one; else one started and not marked played with a fight or
  * timers up, the one started last; else the last one started and not played (for the title alone).
+ * "Go live to players" counts as starting here (Session.liveAt): the live link itself belongs to the tab it was
+ * pressed in, and the table screen is another tab, so it would show no fight while the phones had one.
  */
 export async function ownTableSession(worldId: string, liveId: string | undefined) {
+  const begun = (s: Session) => Math.max(s.startedAt ?? 0, s.liveAt ?? 0)
   const open = (await db.sessions.where({ worldId }).toArray())
     .filter((s) => !s.playedAt && !!s.lectern)
-    .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || b.number - a.number)
-  // Only a session that has started: a fight carried on to the next session (marked played with
+    .sort((a, b) => begun(b) - begun(a) || b.number - a.number)
+  // Only a session that has started or gone live: a fight carried on to the next session (marked played with
   // the fight still going) waits for that night, and the TV goes back to its title card meanwhile.
-  const busy = open.filter((s) => !!s.startedAt && ((!!s.lectern!.combat?.activeId && !!s.lectern!.combat.combatants?.some((c) => !c.defeated)) || !!s.lectern!.timers?.some((t) => !t.hidden)))
+  const busy = open.filter((s) => !!begun(s) && ((!!s.lectern!.combat?.activeId && !!s.lectern!.combat.combatants?.some((c) => !c.defeated)) || !!s.lectern!.timers?.some((t) => !t.hidden)))
   const live = liveId ? await db.sessions.get(liveId) : undefined
-  return live && live.worldId === worldId && !live.playedAt && live.lectern ? live : (busy[0] ?? open.find((s) => !!s.startedAt))
+  return live && live.worldId === worldId && !live.playedAt && live.lectern ? live : (busy[0] ?? open.find((s) => !!begun(s)))
 }
 
 /** The session the GM is live with in this world right now, if any (for code that isn't drawing a screen). */

@@ -57,6 +57,29 @@ async function playing(page: Page, world: Parameters<Parameters<typeof test>[2]>
 
 const lecternOf = async (page: Page, id: string) => ((await getRecord(page, 'sessions', id)) as unknown as { lectern: Lectern; happened: string })
 
+test('a page edited while playing keeps its Save on top of the playing bar, and the turn is said aloud', async ({ page, world, device }) => {
+  const { done } = await playing(page, world)
+  try {
+    await open(page, `/w/${world.slug}/p/${world.pageSlug('Ford Street')}`)
+    if (device === 'laptop') {
+      const bar = page.getByRole('region', { name: 'Playing bar' })
+      await bar.getByRole('button', { name: /^Next/ }).click()
+      await expect(bar.locator('.sr-only[role="status"]').first()).toHaveText('ZZGlass-spider’s turn, round 2')
+    }
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
+    const save = page.locator('.editor-bar').getByRole('button', { name: /^Save/ }).first()
+    await expect(save).toBeVisible()
+    // What is really on top at the middle of Save is Save itself.
+    expect(await save.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    })).toBe(true)
+    await page.locator('.editor-bar').getByRole('button', { name: 'Cancel' }).click()
+  } finally {
+    await done()
+  }
+})
+
 test('the playing bar follows the GM off the Lectern: whose turn, Next, a quick note and Back to Play', async ({ page, world, device }) => {
   const { s1, done } = await playing(page, world)
   try {
@@ -188,6 +211,32 @@ test('no playing bar when nothing is being played, or in the player view', async
     await expect(page.locator('.playing-dock')).toHaveCount(0)
   } finally {
     await setView(page, world, 'gm')
+    await done()
+  }
+})
+
+test('a long name in the kit’s fight list ends in “…”, and on a tablet the open kit leaves the editor’s Cancel and Save in reach', async ({ page, world, device }) => {
+  test.skip(device !== 'laptop', 'on a phone the kit has no fight list, and the bar steps aside while editing')
+  const { s1, done } = await playing(page, world)
+  try {
+    const long = FIGHT.map((c) => ({ ...c, name: `${c.name} of the ash-drowned, half-made and wholly forgotten` }))
+    const session = (await getRecord(page, 'sessions', s1.id))!
+    await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), combat: { round: 2, activeId: 'pb-1', combatants: long } } })
+    await page.setViewportSize({ width: 820, height: 1180 })
+    await open(page, `/w/${world.slug}/p/${world.pageSlug('Dannic Rook')}?edit=1`)
+    await page.getByRole('button', { name: 'Pop up the table kit' }).click()
+    const kit = page.getByRole('complementary', { name: 'Table kit' })
+    for (const name of await kit.locator('.kit-name').all()) {
+      const drawn = await name.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, display: getComputedStyle(el).display, end: getComputedStyle(el).textOverflow }))
+      // (a flex row never draws the “…”, whatever its style says)
+      expect(drawn).toEqual({ cut: true, display: 'block', end: 'ellipsis' })
+    }
+    const side = (await kit.boundingBox())!.x
+    for (const name of ['Cancel', 'Save']) {
+      const b = (await page.locator('.editor-bar').getByRole('button', { name, exact: true }).boundingBox())!
+      expect(b.x + b.width, name).toBeLessThanOrEqual(side)
+    }
+  } finally {
     await done()
   }
 })

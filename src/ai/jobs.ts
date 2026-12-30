@@ -143,7 +143,7 @@ export function restoreJob(job: ClaudeJobState) {
 export function takeFinished(job: ClaudeJobState, onResult: ((text: string) => void) | undefined, setError: (e: string) => void, setNote?: (n: string) => void) {
   // Handed over once only, even if the panel asks twice.
   if (jobs.get(job.id) !== job || job.status === 'writing') return
-  if (job.status === 'failed') setError(job.error ?? 'Something went wrong.')
+  if (job.status === 'failed') setError(job.error ?? 'Claude’s answer didn’t come through. Try again.')
   else {
     if (job.result !== undefined) onResult?.(job.result)
     setNote?.(job.note ?? '')

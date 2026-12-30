@@ -9,6 +9,7 @@ import { useAuthSession } from '../cloud/auth'
 import { cloudErrorMessage, supabase, SUPABASE_URL } from '../cloud/client'
 import { aiHidden } from './hidden'
 import { useKept } from './kept'
+import { useBuilding } from '../building'
 import { MODELS, type ClaudeModel } from './claude'
 import { errorText } from '../errorWords'
 
@@ -36,6 +37,7 @@ interface Month {
 
 /** World settings › "Players ask the Archivist": the owner's switch, cap and daily share, and this month's spend. */
 export function PlayersAskSettings({ world, update }: { world: World; update: (changes: Partial<World>) => unknown }) {
+  const building = useBuilding(world)
   const { user } = useAuthSession()
   const synced = !!world.cloud?.enabled && !world.shared
   const [settings, setSettings] = useState<Settings>()
@@ -96,11 +98,11 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
         <Ico as={Books} /> Players ask the Archivist <Help topic="playersAsk" />
       </h2>
       {!synced ? (
-        <p className="muted small">Turn on cloud sync and invite players first (the Players tab): players ask from their Common Room.</p>
+        <p className="muted small">Turn on cloud sync and invite {building ? 'people' : 'players'} first (World settings › {building ? 'Readers and sharing' : 'Players and sharing'}): {building ? 'they' : 'players'} ask from their Common Room.</p>
       ) : !user ? (
         <p className="muted small">Sign in to set this up.</p>
       ) : error ? (
-        <p className="error small">{error}</p>
+        <p className="error small" role="alert">{error}</p>
       ) : !settings ? (
         <p className="muted small">Loading…</p>
       ) : (
@@ -110,7 +112,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
           </p>
           {hasKey === false && (
             <p className="note small">
-              First save your Anthropic key to your account: under AI tools (this device), add the key and tick “Save my keys to my account”. Until then players are told the Archivist can’t answer yet.
+              First save your Anthropic key to your account: in World settings › This device › AI tools, add the key and tick “Save my keys to my account”. Until then players are told the Archivist can’t answer yet.
             </p>
           )}
           <div className="form">
@@ -155,7 +157,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
               </select>
             </label>
           </div>
-          {saveError && <p className="error small">{saveError}</p>}
+          {saveError && <p className="error small" role="alert">{saveError}</p>}
           <p className="muted small">
             {month ? `This month: ${month.questions} question${month.questions === 1 ? '' : 's'}, about US$${month.spent.toFixed(2)} of US$${settings.monthly_cap.toFixed(2)}.` : ''} {status}
           </p>
@@ -241,14 +243,14 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
         rows={2}
         value={question}
         maxLength={1000}
-        placeholder="Who did we meet in Cinderford?"
+        placeholder="Who have we met so far?"
         aria-label="Your question for the Archivist"
         onChange={(e) => setQuestion(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) ask()
         }}
       />
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       <div className="row spread">
         {turns.length > 0 ? (
           <button className="ghost small" disabled={busy} onClick={() => setTurns([])}>
@@ -261,7 +263,7 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
           <Ico as={PaperPlaneRight} /> {busy ? 'Reading the notes…' : 'Ask'}
         </button>
       </div>
-      <p className="muted small">Answers come from Claude and can be wrong: your GM has the last word.</p>
+      <p className="muted small">Your question and the pages you can see go to Anthropic, the US company that makes Claude, on your GM’s account. Answers can be wrong: your GM has the last word.</p>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { ArrowsMerge } from '@phosphor-icons/react'
 import { Modal } from './components'
@@ -22,7 +23,7 @@ export function MergeButton({ entity }: { entity: Entity }) {
       <button type="button" className="ghost" onClick={() => setOpen(true)}>
         <Ico as={ArrowsMerge} /> Merge into another page…
       </button>
-      {open && <MergeBox entity={entity} onClose={() => setOpen(false)} />}
+      {open && createPortal(<MergeBox entity={entity} onClose={() => setOpen(false)} />, document.body)}
     </>
   )
 }
@@ -38,11 +39,11 @@ function MergeBox({ entity, onClose }: { entity: Entity; onClose: () => void }) 
   return (
     <Modal title={`Merge “${entity.name}” into another page`} onClose={onClose}>
       <p className="muted small">
-        Pick the page to keep. It takes this page’s words under a heading “From “{entity.name}””, its details, relationships, tags and other names, and its
+        Pick the page to keep. It takes this page’s words under a heading “From ‘{entity.name}’”, its details, relationships, tags and other names, and its
         pins, the pages filed inside it and every link to it now point at the kept page. This page goes to Recently deleted, so it can be brought back, and
         one Undo puts everything back as it was. <Help topic="mergePages" />
       </p>
-      <PagePicker entities={pages} value={to} onPick={setTo} placeholder="The page to keep…" label="The page to keep" recent make={false} />
+      <PagePicker entities={pages} value={to} onPick={setTo} placeholder="The page to keep…" label="The page to keep" className="merge-keep" recent make={false} />
       {why && keep && (
         <p className="notice small merge-hide">
           {why === 'hidden'
@@ -52,7 +53,7 @@ function MergeBox({ entity, onClose }: { entity: Entity; onClose: () => void }) 
           they can read are not pointed at “{keep.name}”, so nothing tells them the two are one.
         </p>
       )}
-      <div className="row">
+      <div className="row merge-go">
         <button
           type="button"
           className="primary"

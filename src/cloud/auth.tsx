@@ -12,6 +12,9 @@ import { joinedHere, pendingInvite, removeJoinedCopies } from './players'
 import { isFull, megabytes, myStorage, type Space } from './storageSpace'
 import { deleteMyAccount, stopSync, syncEverythingNow, syncStore } from './sync'
 import { askFirst, sure } from '../review'
+import { inApp } from '../saveFile'
+import { forDevice } from '../onPhone'
+import { toast } from '../undo'
 
 type Provider = 'google' | 'facebook'
 const PROVIDERS: { id: Provider; label: string }[] = [
@@ -300,12 +303,12 @@ function SignOutEverything({ userId, onCancel }: { userId: string; onCancel: () 
         </p>
       )}
       {check.lost.length > 0 && (
-        <p className="error small">
+        <p className="error small" role="alert">
           Gone for good, as {check.lost.length === 1 ? 'it’s' : 'they’re'} only on this device and not backed up to your account: {list(check.lost)}.
         </p>
       )}
       {check.recordings > 0 && (
-        <p className="error small">
+        <p className="error small" role="alert">
           Also gone for good: {recordings} only on this device, as new recordings aren’t saved to your account. To keep {check.recordings === 1 ? 'it' : 'them'}, cancel and
           download a backup of {check.recordings === 1 ? 'its world' : 'their worlds'} with “Include session recordings” ticked first.
         </p>
@@ -331,7 +334,7 @@ function SignOutEverything({ userId, onCancel }: { userId: string; onCancel: () 
           {check.lost.length + check.recordings === 1 && !check.unsynced ? 'is' : 'are'} gone for good
         </label>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       <div className="row end wrap">
         <button disabled={busy} onClick={onCancel}>
           Cancel
@@ -405,11 +408,23 @@ export function useAuthSession() {
   return { session, loading, user: session?.user ?? null }
 }
 
+const ACCOUNT_GONE = 'Your account is deleted. Worlds saved on this device are still here.'
+
+/**
+ * A world that syncs on this device while nobody is signed in (signed out here, or the sign-in ran
+ * out): nothing is being sent, and the screens that speak of sync must say so (DATASAFE-2).
+ */
+export function useSyncSignedOut(world: World | undefined) {
+  const { user, loading } = useAuthSession()
+  return !loading && !user && !!world?.cloud?.enabled && !world.shared
+}
+
 /**
  * The signed-in account: who it is, its cloud space, Delete my account and the two ways to sign out.
- * In the account box (AccountModal) and in World settings › Account. `onDone` runs once signed out or deleted.
+ * In the account box (AccountModal) and in World settings › Account. `onDone` runs once signed out or deleted
+ * (`onDeleted` instead of it for the second, where given).
  */
-export function AccountPanel({ user, onDone }: { user: User; onDone: () => void }) {
+export function AccountPanel({ user, onDone, onDeleted }: { user: User; onDone: () => void; onDeleted?: () => void }) {
   // The second way to sign out: everything off this device.
   const [leaving, setLeaving] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -423,11 +438,11 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
         across your devices.
       </p>
       <CloudSpace />
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="row spread">
         <span className="row small">
           <button
-            className="link danger-link"
+            className="link danger-link account-way"
             disabled={busy}
             onClick={async () => {
               const typed = await askFirst({
@@ -442,7 +457,9 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
               setError('')
               try {
                 await deleteMyAccount()
+                if (onDeleted) return onDeleted()
                 onDone()
+                toast(ACCOUNT_GONE)
               } catch (err) {
                 setError(cloudErrorMessage(err, { reader: 'anyone', doing: 'opening' }))
               } finally {
@@ -474,7 +491,8 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
                 // Don't leave the screen on a world that's just gone.
                 if (currentPath().startsWith('/w/')) goToPath('/')
               }
-              await supabase.auth.signOut()
+              // This device only (LIVE-2): with no scope the server signs every device of the account out, a game running on another one included.
+              await supabase.auth.signOut({ scope: 'local' })
               onDone()
             }}
           >
@@ -484,7 +502,7 @@ export function AccountPanel({ user, onDone }: { user: User; onDone: () => void 
         </span>
       </div>
       <p className="small">
-        <button className="link" onClick={() => setLeaving(true)}>
+        <button className="link account-way" onClick={() => setLeaving(true)}>
           Sign out and remove all worlds and keys from this device…
         </button>
       </p>
@@ -499,6 +517,7 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [gone, setGone] = useState(false)
   const [error, setError] = useState('')
   // Another of sign in, create account and forgot password starts clean: a note from the last one isn't about it (FIRSTRUN-15).
   const setMode = (m: typeof mode) => {
@@ -508,15 +527,27 @@ export function AccountModal({ onClose }: { onClose: () => void }) {
   }
   const [providers, setProviders] = useState<Provider[]>([])
   // The desktop app can't hand a Google or Facebook sign-in back to itself, so it keeps to email.
-  const desktop = '__TAURI_INTERNALS__' in window
+  const desktop = inApp()
   useEffect(() => {
 if (!desktop) enabledProviders().then(setProviders)
   }, [desktop])
 
+  // The account just deleted: the box says so, or it would only close on the signed-out front page (LIVE-12).
+  if (gone)
+    return (
+      <Modal title="Account deleted" onClose={onClose}>
+        <p role="status">{ACCOUNT_GONE}</p>
+        <div className="row end">
+          <button className="primary" autoFocus onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </Modal>
+    )
   if (user)
 return (
   <Modal title="Your account" onClose={onClose}>
-    <AccountPanel user={user} onDone={onClose} />
+    <AccountPanel user={user} onDone={onClose} onDeleted={() => setGone(true)} />
   </Modal>
 )
 
@@ -538,7 +569,7 @@ try {
     const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: invite ? appLink(`/join/${invite}`) : appUrl() } })
     if (error) throw error
     if (data.session) onClose()
-    else setMessage('Check your email and click the confirmation link, then sign in here.')
+    else setMessage(forDevice('Check your email and click the confirmation link, then sign in here.'))
   } else {
     askedForEmail(email)
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() })
@@ -613,9 +644,11 @@ try {
           onChange={(e) => setPassword(e.target.value)}
         />
         {mode === 'signup' && <small>{PASSWORD_RULE}</small>}
+        {/* Only email here, and an account made with Google has no password until one is set (LAUNCH-8). */}
+        {desktop && mode === 'signin' && <small>Signed up with Google? Press “Forgot password” to set a password for the same email.</small>}
       </label>
     )}
-    {error && <p className="error">{error}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
     {message && <p className="notice">{message}</p>}
     {mode !== 'reset' && (
       <p className="muted small">
@@ -631,7 +664,7 @@ try {
       </p>
     )}
     <div className="row spread">
-      <div className="row small">
+      <div className="row small auth-other">
         {mode !== 'signin' && (
           <button type="button" className="link" onClick={() => setMode('signin')}>
             Sign in instead

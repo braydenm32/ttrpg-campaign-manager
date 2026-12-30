@@ -14,6 +14,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 
 const NEW_PICTURE = 'e0000000-0000-4000-8000-00000000c0de'
 const NEW_PAGE = 'test-one-shot-new-page'
+const NEW_SESSION = 'test-one-shot-new-session'
 
 /** `SHOTS_DIR=<folder>` saves screenshots of the one-shot screens. */
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -93,6 +94,8 @@ test('a one-shot world resets for the next table, keeping a ticked fix and a rec
     await patchRecord(page, 'worlds', world.id, { showing: { id: 'x', kind: 'text', title: 'A note', text: 'Shown to players', at: Date.now() } })
     await patchRecord(page, 'sessions', session.id, { startedAt: Date.now() - 3_600_000, playedAt: Date.now(), recap: 'The party sang the warding song at the gate.' })
 
+    await putBack(page, 'sessions', [[NEW_SESSION, { ...sessionBefore!, id: NEW_SESSION, number: 99, title: 'ZZ Planned later', notes: 'A plan written since.' }]])
+
     await open(page, `/w/${world.slug}`)
     const card = page.locator('.one-shot-desk')
     await expect(card).toBeVisible()
@@ -104,6 +107,9 @@ test('a one-shot world resets for the next table, keeping a ticked fix and a rec
     await expect(dialog).toContainText('Dannic Rook')
     await expect(dialog).toContainText('Improvised Innkeeper')
     await expect(dialog).toContainText('1 session')
+    // A session planned since then isn't "back to how it was" but gone, and it says so by name (JOURNEYS-11).
+    await expect(dialog).toContainText('Taken away')
+    await expect(dialog).toContainText('session #99 ZZ Planned later with its plan')
     await dialog.locator('li', { hasText: fixed.name }).getByRole('checkbox').check()
     await shot(page, 'oneshot-dialog')
     await dialog.getByRole('button', { name: 'Reset now' }).click()
@@ -149,7 +155,7 @@ test('a one-shot world resets for the next table, keeping a ticked fix and a rec
       [NEW_PAGE, null],
       ...(logId ? ([[logId, null]] as [string, null][]) : []),
     ])
-    await putBack(page, 'sessions', [[session.id, sessionBefore]])
+    await putBack(page, 'sessions', [[session.id, sessionBefore], [NEW_SESSION, null]])
     await putBack(page, 'startingPoints', [[world.id, null]])
     await putBack(page, 'assets', [[NEW_PICTURE, null]])
     await deleteWhere(page, 'bin', { kind: 'reset', worldId: world.id })

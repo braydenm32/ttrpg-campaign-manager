@@ -4,6 +4,9 @@
 /* The whole window on the TV (or a player's laptop). */
 .tv-frame { width: 100vw; height: 100vh; height: 100dvh; container-type: size; overflow: hidden; position: relative; }
 .tv-frame > .players-screen { height: 100cqh; min-height: 0; box-sizing: border-box; overflow: hidden auto; }
+/* The way back in the desktop and phone apps: over everything while it shows, out of the way (and untouchable) when it doesn't. */
+.leave-table-screen { position: absolute; z-index: 1000; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); min-height: 44px; font-size: 1rem; box-shadow: 0 2px 12px rgb(0 0 0 / .5); transition: opacity .3s; }
+.leave-table-screen.away:not(:focus-visible) { opacity: 0; pointer-events: none; }
 
 /* What's shown fades in each time it changes. It's no box of its own, so the screen lays out as before. */
 .screen-show { display: contents; }
@@ -68,6 +71,7 @@
 .tv-piece .screen-box .turn-order ol { margin: 0; gap: .25em; }
 .tv-piece .screen-box .turn-order li { background: rgb(255 255 255 / .08); color: inherit; padding: .3em .6em; }
 .tv-piece .screen-box .turn-order li.active { background: #f3e7cc; color: #1b1508; font-weight: 700; }
+.tv-piece .screen-box .turn-order li .small { font-size: max(.8rem, .7em); text-transform: uppercase; letter-spacing: .06em; }
 .tv-piece .screen-box .turn-order li .muted, .tv-piece .screen-box .timer-list .muted { color: #d8ccb3; }
 .tv-piece .screen-box .timer-list { margin: 0; gap: .25em; }
 .tv-piece .screen-box .timer-list li { background: rgb(255 255 255 / .08); padding: .3em .6em; }
@@ -83,7 +87,7 @@
 .tv-label { display: inline-flex; align-items: center; gap: .35em; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 /* The curtain gets a row of its own; Peek and Arrange share the next, at equal widths (Brayden, December 2026: they crowded and wrapped unevenly). */
 .tv-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; }
-.tv-buttons > button { justify-content: center; min-width: 0; }
+.tv-buttons > button { justify-content: center; min-width: 0; white-space: normal; }
 .tv-buttons > .tv-curtain-button { grid-column: 1 / -1; }
 .tv-curtain-note { margin: 0; padding: .4em .7em; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .tv-layouts { gap: .35em; align-items: center; }
@@ -110,6 +114,13 @@
 .tv-arrange-piece:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .tv-arrange-name { position: absolute; left: 3px; top: 3px; font-size: 12px; line-height: 1.2; padding: 1px 5px; border-radius: 3px; background: var(--accent); color: var(--accent-ink, #1b1508); white-space: nowrap; max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .tv-arrange-piece .spread-resize { opacity: 1; }
+/* A small piece (a phone's copy of the screen): a small corner under the name, with a fingertip's room around it (LOOK-13). */
+.tv-arrange-piece { container-type: size; }
+.tv-arrange-name { z-index: 2; }
+@container (max-height: 56px) {
+  .tv-arrange-piece .spread-resize { width: 14px; height: 14px; font-size: 9px; }
+  .tv-arrange-piece .spread-resize::after { content: ''; position: absolute; inset: -6px -8px -8px -14px; }
+}
 .tv-piece .screen-box .timer-time { font-size: 1.2em; }
 .tv-piece:is(.piece-turns, .piece-timers, .piece-dice) { justify-content: flex-start; }
 .tv-arrange-note { margin: 0; padding: .4em .7em; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); display: flex; gap: .4em; align-items: baseline; }

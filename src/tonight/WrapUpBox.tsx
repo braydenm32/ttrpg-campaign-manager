@@ -214,7 +214,7 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
                     −
                   </button>
                   <span className={e.inspiration ? 'inspired' : 'muted'} title="Inspiration (players can see it)">
-                    <Ico as={Sparkle} /> {e.inspiration ?? 0}
+                    <Ico as={Sparkle} /> {e.inspiration ?? 0} <span className="small">inspiration</span>
                   </span>
                   <button type="button" className="ghost small" aria-label={`Give ${e.name} inspiration`} onClick={() => void give(e, 1)}>
                     +
@@ -237,7 +237,7 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
             </ul>
           )}
           <div className="row wrap tonight-award-add">
-            <input value={award} onChange={(e) => setAward(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addAward())} placeholder="An award: Bravest Fool, Level 2, 300 XP each…" aria-label="An award" />
+            <input value={award} onChange={(e) => setAward(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addAward())} placeholder="An award: Bravest Fool…" aria-label="An award" />
             <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Who won it">
               <option value="">The party</option>
               {party.map((e) => (

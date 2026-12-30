@@ -22,7 +22,7 @@ relations:
 Without it he must tax the company in full. With it, he can stop. He is close to tears about it.
 
 :::gm
-[[Ansel Mote]] took it. The form carries a Regency counter-seal in wax, and Mote has been using its blank reverse for his cipher reports to the Quiet Office (see the loose thread about the clerk's writing). It is in a locked drawer of Mote's desk at [[The Assessor's Office]], under a false bottom (Investigation DC 14 to find, Thieves' tools DC 13 to open).
+[[Ansel Mote]] took it. The form carries a Regency counter-seal in wax, and Mote has been using its blank reverse for his cipher reports to the Quiet Office (see the quest about the clerk's writing). It is in a locked drawer of Mote's desk at [[The Assessor's Office]], under a false bottom (Investigation DC 14 to find, Thieves' tools DC 13 to open).
 
 On its back, in a tiny, neat hand: columns of numbers that look like tax tables. They are a cipher, and the column widths are letters. A wizard or anyone with a week and a dictionary (Intelligence DC 16, or Ysse with an hour) gets four lines out:
 

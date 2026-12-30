@@ -59,7 +59,8 @@ function ClaudeJobWithAi({
   jobTitle: string
   /** The button, e.g. "Suggest prep". */
   label: string
-  build: () => JobRequest
+  /** `copy`: for a chat of the GM’s own, which has none of the app’s tools (it can’t open pages itself). */
+  build: (copy?: boolean) => JobRequest
   onResult: (text: string) => void
   disabled?: boolean
   /** Shown beside the buttons, e.g. a scope picker. */
@@ -143,7 +144,7 @@ function ClaudeJobWithAi({
   }
 
   const whole = () => {
-    const r = build()
+    const r = build(true)
     setToAttach(r.attachments?.length ?? 0)
     return `${r.system}\n\n${r.prompt}`
   }
@@ -218,7 +219,7 @@ function ClaudeJobWithAi({
           </div>
         </div>
       )}
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {cost && <p className="muted small">{cost}</p>}
     </div>
   )

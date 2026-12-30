@@ -5,6 +5,7 @@ import { giveNewItem } from './giveItem'
 import { partyOf } from './sessions'
 import { partyLoot, quantityLabel } from './counts'
 import { tidyPurse } from './purse'
+import { onePress } from './onePress'
 
 /**
  * Giving the party something they found (CAMPAIGN-5, JOURNEYS-12): one small form, used by the
@@ -40,7 +41,9 @@ export function LootGive({ world, entities, campaignId }: { world: World; entiti
         className="row wrap"
         onSubmit={(e) => {
           e.preventDefault()
-          void giveItem()
+          // One press, one item (CODE-1): Enter and a click together, or a double click, gave two.
+          // The item's own name is part of the press, so another item given straight after is never taken for the first.
+          void onePress(`loot:${world.id}:${to}:${item.trim().toLowerCase()}`, giveItem)
         }}
       >
         <input value={item} onChange={(e) => setItem(e.target.value)} placeholder="An item, e.g. Silver locket" aria-label="Item the party found" />

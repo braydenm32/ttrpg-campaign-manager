@@ -61,7 +61,7 @@ export function AskForm({ memberOf, entityId, placeholder }: { memberOf: string;
           {busy ? 'Sending…' : 'Ask'}
         </button>
       </div>
-      {error && <p className="error small">{error}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
     </form>
   )
 }
@@ -80,7 +80,7 @@ export function QuestionList({ questions, memberOf, pageName }: { questions: Pla
   }
   return (
     <ul className="questions">
-      {error && <li className="error small">{error}</li>}
+      {error && <li className="error small"><span role="alert">{error}</span></li>}
       {[...questions]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((q) => (

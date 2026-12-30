@@ -3,6 +3,7 @@
  * Everything is system-agnostic; prices are in generic "gp" so they read naturally for most fantasy games.
  */
 import { blankEntity, type Entity } from './db'
+import { capital, personWithLook, personWords, withA } from './saying'
 import { lodging, MENU_CHOICES, MENU_COINS, menuMarkdown, rollMenu, type House, type Menu, type MenuCoins } from './menu/menu'
 
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]
@@ -64,7 +65,7 @@ export function generateNpc(role = pick(['merchant', 'guard', 'farmer', 'priest'
 }
 
 export function npcMarkdown(n: GeneratedNpc) {
-  return `A ${n.manner} ${n.ancestry} ${n.role} with ${n.look}.\n\n**Wants:** ${n.wants}.\n\n:::gm\n**Secret:** ${n.secret}.\n:::`
+  return `${capital(personWithLook(n))}.\n\n**Wants:** ${n.wants}.\n\n:::gm\n**Secret:** ${n.secret}.\n:::`
 }
 
 const TAVERN_A = ['Prancing', 'Gilded', 'Drunken', 'Rusty', 'Sleeping', 'Laughing', 'Crooked', 'Salty', 'Silver', 'Wandering', 'Howling', 'Lucky']
@@ -111,10 +112,11 @@ export function generateTavern(coins: MenuCoins = MENU_COINS, menu?: Menu): Gene
   const beds = lodging(today, coins)
   const room = beds.length ? `${beds[beds.length > 2 ? 1 : 0].price} a night` : 'no beds'
   const body = [
-    `A tavern that's ${vibe}. Run by [[${keeper.name}]].`,
+    `A tavern that’s ${vibe}. Run by [[${keeper.name}]].`,
     menuMarkdown(today, coins),
-    `### Patrons\n${patrons.map((p) => `- [[${p.name}]], a ${p.manner} ${p.role}`).join('\n')}`,
-    `### Rumours\n:::gm\n${rumours.map((r) => `- ${r}`).join('\n')}\n:::`,
+    `### Patrons\n${patrons.map((p) => `- [[${p.name}]], ${withA(personWords({ manner: p.manner, role: p.role }))}`).join('\n')}`,
+    // The heading is inside the passage: outside it, players and readers would see “Rumours” with nothing under it (WORLDBUILDING-11).
+    `:::gm\n### Rumours\n${rumours.map((r) => `- ${r}`).join('\n')}\n:::`,
   ].join('\n\n')
   return { type: 'tavern', name, summary: `Tavern, ${vibe}`, body, keeper, patrons, fields: [{ key: 'Room', value: room }] }
 }
@@ -145,7 +147,7 @@ const SHOP_KINDS: Record<string, { names: readonly string[]; stock: readonly (re
     names: ['Curios & Cantrips', 'The Arcane Attic', 'Wands & Wonders', 'Glimmerglass Emporium'],
     stock: [
       ['Spell scroll (1st level)', '75 gp'], ['Bag of holding', '500 gp'], ['Driftglobe', '200 gp'], ['Cloak of protection', '600 gp'],
-      ['Wand of magic missiles', '400 gp'], ['Everburning torch', '25 gp'], ['Unidentified ring', '??? gp'],
+      ['Wand of magic missiles', '400 gp'], ['Everburning torch', '25 gp'], ['Unidentified ring', 'worth unknown'],
     ],
   },
 }
@@ -190,7 +192,7 @@ function stockLines(t: Pick<Entity, 'entries'>): (readonly [string, string])[] {
   return out
 }
 
-/** "15 gp" made cheaper or dearer: whole coins, never below 1; small change and "??? gp" stay as they are. */
+/** "15 gp" made cheaper or dearer: whole coins, never below 1; small change and "worth unknown" stay as they are. */
 export function scalePrice(price: string, by: number) {
   const m = price.match(/^(\D*?)(\d[\d,]*(?:\.\d+)?)(.*)$/)
   if (!m || by === 1) return price
@@ -233,7 +235,7 @@ export function generateShop(choice: ShopKind | Partial<ShopPick>, tables: Pick<
     'is short on a key material and will pay well for it', 'has a locked chest nobody can open', 'is being leaned on by a protection racket',
     'is looking for an apprentice', 'sold a cursed item by mistake and wants it back',
   ])
-  const body = [`A ${kind} run by [[${keeper.name}]], who ${haggle}.`, `:::gm\n**Hook:** the owner ${hook}.\n:::`].join('\n\n')
+  const body = [`${capital(withA(kind))} run by [[${keeper.name}]], who ${haggle}.`, `:::gm\n**Hook:** the owner ${hook}.\n:::`].join('\n\n')
   return { type: 'shop', name, summary: `${kind[0].toUpperCase()}${kind.slice(1)}`, body, keeper, patrons: [], fields: [{ key: 'Haggling', value: haggle }], items }
 }
 
@@ -265,7 +267,7 @@ export function npcGreeting(n: GeneratedNpc) {
 /** A generated NPC as a codex page (GM only to start with). */
 export function npcToEntity(worldId: string, n: GeneratedNpc, parentId?: string): Entity {
   const e = blankEntity(worldId, 'npc', n.name)
-  e.summary = `${n.manner} ${n.ancestry} ${n.role}`
+  e.summary = capital(personWords(n))
   e.body = npcMarkdown(n)
   e.parentId = parentId
   e.tags = ['generated']

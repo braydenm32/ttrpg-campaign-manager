@@ -204,6 +204,12 @@ test('a world made “Just building it for now” isn’t nagged: the quiet line
     const page = await context.newPage()
     const w = await newWorld(page, 'Quiet Building World')
     await expect(page.locator('.world-so-far')).toBeVisible()
+    // Its people are people every time it opens, never “npcs” while the app is still counting campaigns (FRAME-4).
+    for (let i = 0; i < 6; i++) {
+      await page.reload()
+      await expect(page.locator('.world-so-far .statline')).toContainText(/0 people/)
+      await expect(page.locator('.world-so-far .statline')).not.toContainText(/npc/i)
+    }
     await expect(page.getByRole('button', { name: 'Start a campaign in this world' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Start a campaign', exact: true })).toHaveCount(0)
     // The Toolbox keeps its game tools out of sight here (no “Plan a session first”).

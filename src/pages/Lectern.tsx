@@ -1,5 +1,6 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
 import { HappenedChip } from '../happened/HappenedChip'
+import { NotForPlayers } from '../NotForPlayers'
 import { NothingHere } from '../NothingHere'
 import { useGameSystem, useSessionSystem } from '../gameSystem'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -11,11 +12,11 @@ import { JourneyBody } from '../journey'
 import { FoldingProvider, LAYOUTS, LECTERN_PANELS, LecternPanel, PANEL_NAMES, useFolding, useLayout, type LayoutId } from '../lecternPanel'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { partyOf } from '../sessions'
+import { isPlayed, partyOf } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
-import { DraftText, Empty, Skeleton } from '../components'
+import { DraftText, Skeleton } from '../components'
 import { PagePicker } from '../PagePicker'
-import { ENTITY_LABELS, LIFE_STATUS, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
+import { LIFE_STATUS, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
 import { roll } from '../dice'
 import { addCombatants, fighterLineWords, foeCount, fromEntity, initiativeOrder, numberFrom, parseFighters } from '../encounters'
 import { useVisibleEntities, useWorld } from '../hooks'
@@ -28,6 +29,8 @@ import { openQuests } from '../counts'
 import { useViewMode } from '../viewMode'
 import { LecternPrep, runEncounter } from '../prep'
 import { Soundboard } from '../sound/Soundboard'
+import { keepFocus } from '../keepFocus'
+import { Said } from '../said'
 import { StatusBadge } from '../status'
 import { ShowPanel } from '../showing'
 import { TvControls } from '../tvScreen'
@@ -52,7 +55,7 @@ import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
-import { useOneHp } from '../oneHp'
+import { pageHp, useOneHp } from '../oneHp'
 import { DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
 import { endFight, useSteadyRows } from '../lecternFight'
 import { fightRule, foesWinTies, gameRule, initFor, initFrom, INIT_RULES, numbered, rollWords } from '../initiativeRules'
@@ -144,7 +147,7 @@ export default function Lectern() {
   useKeyboardLift()
 
   if (session === undefined) return <Skeleton />
-  if (!isGM) return <Empty>The Lectern is a GM tool. Switch back to the GM view to use it.</Empty>
+  if (!isGM) return <NotForPlayers what="The Lectern is" />
   if (session === null || session.worldId !== worldId) return <NothingHere what="session" />
 
   const lectern: LecternState = { ...blankLectern(), ...session.lectern }
@@ -290,7 +293,7 @@ export default function Lectern() {
           <div className="lectern-col">
             <Initiative lectern={lectern} edit={edit} entities={entities} tonight={party} live={live && !!world?.cloud?.enabled} world={world} campaignId={session.campaignId} session={session} />
             {world && <Party world={world} entities={entities} campaignId={session.campaignId} tonight={party} />}
-            <CallForRoll lectern={lectern} edit={edit} party={party} live={live} />
+            <CallForRoll lectern={lectern} edit={edit} party={party} live={live} system={system} />
             {world && (
               <DateTimePanel
                 world={world}
@@ -315,8 +318,8 @@ export default function Lectern() {
             {world && <Dice lectern={lectern} edit={edit} shareTo={shareTo} world={world} campaignId={session.campaignId} />}
             <Soundboard worldId={worldId} compact />
             {world?.cloud?.enabled && <CommonRoomPanel world={world} lectern={lectern} edit={edit} live={live} />}
-            <LecternPanel id="recording" sectionId="lectern-recording" name="Recording" keywords="record microphone audio transcript" title={<><Ico as={Microphone} /> Recording</>}>
-              <Recorder session={session} />
+            <LecternPanel id="recording" sectionId="lectern-recording" name="Recording" keywords="record microphone audio transcript" title={<><Ico as={Microphone} /> Recording <Help topic="recording" /></>}>
+              <Recorder session={session} inPanel />
             </LecternPanel>
             {world && (
               <BookmarksPanel world={world} entities={entities} />
@@ -486,6 +489,8 @@ function QuickNote({ session }: { session: Session }) {
   }
   // The line just added, for the chip when it reads like something happened (src/happened/HappenedChip.tsx).
   const [added, setAdded] = useState('')
+  // Once the night is finished, what the last line offered goes with it.
+  const over = isPlayed(session)
   return (
     <form
       className="quick-note"
@@ -500,9 +505,9 @@ function QuickNote({ session }: { session: Session }) {
       }}
     >
       <Ico as={NotePencil} />
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={onPhone() ? 'Quick note for What happened…' : 'Quick note… (Enter adds it to What happened, with the time)'} aria-label="Quick note" />
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Quick note…" title="Enter adds it to What happened, with the time" aria-label="Quick note" />
       <SavedMark />
-      <HappenedChip text={text || added} added={!text} worldId={session.worldId} sessionId={session.id} campaignId={session.campaignId} onRecorded={() => (setText(''), setAdded(''))} onDismiss={() => setAdded('')} />
+      <HappenedChip text={text || (over ? '' : added)} added={!text} worldId={session.worldId} sessionId={session.id} campaignId={session.campaignId} onRecorded={() => (setText(''), setAdded(''))} onDismiss={() => setAdded('')} />
       <button disabled={!text.trim()}>Add</button>
       <Help topic="quickNote" keep />
     </form>
@@ -693,7 +698,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
             .filter((e) => e.type === 'location' || e.type === 'shop')
             .map((e) => (
               <option key={e.id} value={e.id}>
-                {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {e.name}
+                {e.name}
               </option>
             ))}
         </select>
@@ -731,7 +736,7 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
         className="read-text scene-text"
         aria-label="Read-aloud text"
         value={lectern.sceneText}
-        placeholder="Read-aloud text, what's in the room, what happens next…"
+        placeholder="Read-aloud text, what’s in the room, what happens next…"
         onCommit={(v) => edit((l) => void (l.sceneText = v))}
       />
       {scenes.length > 0 && (
@@ -996,6 +1001,9 @@ function Initiative({
   // Tonight's party (the "At the table tonight" ticks), not yet in the fight.
   const pcs = tonight.filter((e) => !lectern.combat.combatants.some((c) => c.entityId === e.id))
   const pageOf = (c: Combatant) => (c.entityId ? byId.get(c.entityId) : undefined)
+  // Player characters whose page has no HP detail both sides can use (none, or GM only): theirs stay with this fight (src/oneHp.tsx).
+  const pcPages = list.flatMap((c) => (c.side === 'pc' && pageOf(c) ? [pageOf(c)!] : []))
+  const hpHere = pcPages.filter((e) => e.type !== 'pc' || !pageHp(e))
   const initMod = (c: Combatant) => (rule.how === 'roll' ? initFrom(rule, pageOf(c)) ?? 0 : 0)
   // Starting the fight keeps its way on it, so the players' phones and the battle map order it the same.
   const step = (dir: 1 | -1) => stepTurn(edit, dir, system)
@@ -1233,11 +1241,16 @@ function Initiative({
       {parsed && <p className="muted small smart-add-preview">Adds {fighterLineWords(parsed)}.</p>}
       {world && <AddFromRules worldId={world.id} system={system} edit={edit} />}
       {pcs.length > 0 && (
-        <button onClick={() => edit((l) => addCombatants(l, pcs.map(fromEntity)))}>
+        <button
+          onClick={() => {
+            keepFocus(() => document.querySelector<HTMLElement>('#lectern-initiative .fighter-name'))
+            void edit((l) => addCombatants(l, pcs.map(fromEntity)))
+          }}
+        >
           <Ico as={Shield} /> Add the party ({pcs.length})
         </button>
       )}
-      {list.some((c) => c.side === 'pc' && c.entityId) && (
+      {pcPages.length > hpHere.length && (
         <label className="row small muted one-hp">
           <input type="checkbox" checked={!lectern.scratchHp} onChange={(e) => {
             const on = e.target.checked
@@ -1246,6 +1259,12 @@ function Initiative({
           Player characters’ HP is the same number as on their page (and their phone)
           <Help topic="oneHp" />
         </label>
+      )}
+      {hpHere.length > 0 && !lectern.scratchHp && (
+        <p className="small muted hp-here">
+          {hpHere.length === pcPages.length ? 'Player characters’ hit points are' : `${hpHere.map((e) => e.name).join(', ')}: hit points are`} kept in this fight only, because {hpHere.length === 1 ? 'the page has' : 'their pages have'} no “HP” detail
+          that players can see. {hpHere.length === pcPages.length && <Help topic="oneHp" />}
+        </p>
       )}
     </LecternPanel>
   )
@@ -1396,7 +1415,14 @@ function Party({ world, entities, campaignId, tonight }: { world: World; entitie
   const out = everyone.filter((e) => !playing.includes(e))
   const [showOut, setShowOut] = useState(false)
   const party = showOut ? everyone : playing
-  if (!everyone.length) return null
+  if (!everyone.length)
+    return (
+      <LecternPanel id="party" sectionId="lectern-party" name="The party" keywords="characters pcs inspiration players ac perception glance" title={<><Ico as={Shield} /> The party</>}>
+        <p className="muted small">
+          No player characters yet. Add them on <Link to={`${worldPath(world.id)}/c/${campaignId}`}>the campaign’s page</Link>.
+        </p>
+      </LecternPanel>
+    )
   const give = (e: Entity, n: number) => db.entities.update(e.id, { inspiration: Math.max(0, (e.inspiration ?? 0) + n) || undefined, updatedAt: Date.now() })
   return (
     <LecternPanel id="party" sectionId="lectern-party" name="The party" keywords="characters pcs inspiration players ac perception glance" title={<><Ico as={Shield} /> The party <Help topic="inspiration" /></>}>
@@ -1506,7 +1532,7 @@ function Timers({ lectern, edit, shared }: PanelProps & { shared: boolean }) {
               {/* The players' screen (a TV) shows timers with or without cloud sync, so the eye is always there. */}
               <button
                 className="ghost small"
-                title={t.hidden ? 'GM only. Click so players see it too' : 'Players see this one. Click to make it GM only'}
+                title={forDevice(t.hidden ? 'GM only. Click so players see it too' : 'Players see this one. Click to make it GM only')}
                 aria-label={t.hidden ? `Show ${t.label || 'this timer'} to players` : `Hide ${t.label || 'this timer'} from players`}
                 onClick={() => change(t.id, (x) => void (x.hidden = !x.hidden || undefined))}
               >
@@ -1550,7 +1576,7 @@ function Timers({ lectern, edit, shared }: PanelProps & { shared: boolean }) {
       </div>
       {/* Said whether or not a timer is running yet: a new one is shown to players unless it's hidden. */}
       <p className="muted small timers-shown-note">
-        Players can see every timer you start: on the table screen{shared ? ' and, while you’re live, in their Common Room' : ''}. To keep one to yourself, press its eye to make it GM only.
+        Players see each timer you start on the table screen{shared ? ' and, while you’re live, in their Common Room' : ''}. To keep one to yourself, press its eye.
       </p>
     </LecternPanel>
   )
@@ -1564,7 +1590,19 @@ const SHOW_KEYS = 'lectern-show-keys'
  * it sticks at the top with the jump row (10b); on a laptop it sticks under the top bar from the first
  * combatant on, so Next stays in one place under the pointer through the whole fight (SESSION-1).
  */
-function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
+function FightBar(props: PanelProps & { system: string }) {
+  const { round, activeId, combatants } = props.lectern.combat
+  const turn = combatants.find((c) => c.id === activeId)
+  // (the words are said from outside the bar, which is made again when the fight starts: the first turn is said too)
+  return (
+    <>
+      <Said at={turn ? `${round} ${turn.id}` : ''} text={turn ? `${turn.name}’s turn, round ${round}` : ''} />
+      <FightBarRow {...props} />
+    </>
+  )
+}
+
+function FightBarRow({ lectern, edit, system }: PanelProps & { system: string }) {
   const { round, activeId } = lectern.combat
   const turn = lectern.combat.combatants.find((c) => c.id === activeId)
   const fighters = lectern.combat.combatants
@@ -1572,12 +1610,20 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
   // is already there when Start combat is pressed and nothing moves down under the pointer then.
   if (!turn && fighters.length)
     return (
-      <div className="fight-bar fight-bar-waiting" role="toolbar" aria-label="Combat">
+      <div key="waiting" className="fight-bar fight-bar-waiting" role="toolbar" aria-label="Combat">
         <span className="fight-bar-turn">
           <span className="muted">Fight · </span>
           {fighters.length} in it, not started
         </span>
-        <button className="primary" onClick={() => stepTurn(edit, 1, system)} disabled={!fighters.some((c) => !c.defeated)}>
+        <button
+          className="primary"
+          onClick={() => {
+            // (this bar is swapped for the one with Next)
+            keepFocus(() => document.querySelector<HTMLElement>('.fight-bar .primary'))
+            void stepTurn(edit, 1, system)
+          }}
+          disabled={!fighters.some((c) => !c.defeated)}
+        >
           Start combat ▶
         </button>
       </div>
@@ -1588,7 +1634,7 @@ function FightBar({ lectern, edit, system }: PanelProps & { system: string }) {
     row?.scrollIntoView({ behavior: glide(), block: 'center' })
   }
   return (
-    <div className="fight-bar" role="toolbar" aria-label="Combat">
+    <div key="on" className="fight-bar" role="toolbar" aria-label="Combat">
       <button className="ghost" onClick={() => stepTurn(edit, -1, system)} aria-label="Back a turn" title="Back a turn">
         ◀
       </button>

@@ -162,7 +162,7 @@ export function NewCharacterForm({ cloudId, onClose, onSent }: { cloudId: string
           {preview && <img src={preview} alt={`Picture of ${sheet.name || 'your character'}`} className="portrait-preview" />}
           <label className="button small">
             <Ico as={UserSquare} /> {picture ? 'Another picture' : 'Add a picture'}
-            <input type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Picture of your new character" onChange={(e) => (setPicture(e.target.files?.[0] ?? picture), (e.target.value = ''))} />
+            <input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Picture of your new character" onChange={(e) => (setPicture(e.target.files?.[0] ?? picture), (e.target.value = ''))} />
           </label>
           {picture && (
             <button type="button" className="ghost small" onClick={() => setPicture(undefined)}>
@@ -175,7 +175,7 @@ export function NewCharacterForm({ cloudId, onClose, onSent }: { cloudId: string
           About them
           <TextArea rows={6} value={sheet.playerBody} onChange={(e) => set({ playerBody: e.target.value })} maxLength={20000} placeholder="Where they come from, what they want, who they’ve left behind…" />
         </label>
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
         <div className="row">
           <button className="primary" disabled={busy || !sheet.name.trim()}>
             {busy ? 'Sending…' : 'Send to my GM'}
@@ -420,7 +420,7 @@ export function ReviewCharacter({ world, request, player, onClose, onDone }: { w
           A note for {player} (optional)
           <TextArea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Welcome aboard! Or: could they be from the coast instead?" />
         </label>
-        {error && <p className="error small">{error}</p>}
+        {error && <p className="error small" role="alert">{error}</p>}
         <div className="row wrap">
           <button className="primary" disabled={busy} onClick={() => run(true)}>
             ✓ Approve and make the page
