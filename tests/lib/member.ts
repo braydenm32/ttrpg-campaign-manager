@@ -12,7 +12,8 @@ export const ME = '00000000-0000-4000-8000-0000000000b2'
 
 type Answer = { status?: number; body?: unknown } | 'offline'
 
-export async function memberServer(page: Page) {
+/** `quiet`: no live rooms at all (false when the test brings a pretend realtime server of its own). */
+export async function memberServer(page: Page, quiet = true) {
   const sam = { id: ME, aud: 'authenticated', role: 'authenticated', email: 'sam@example.com', app_metadata: { provider: 'email' }, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
   const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
   const exp = Math.floor(Date.now() / 1000) + 24 * 3600
@@ -20,14 +21,20 @@ export async function memberServer(page: Page) {
   await page.addInitScript((value) => localStorage.setItem('sb-ysrxumagiiaoihlhofqt-auth-token', value), JSON.stringify(session))
   const asked: { what: string; body: unknown }[] = []
   const answers: Record<string, (body: unknown) => Answer> = {}
-  await page.routeWebSocket(/supabase\.co/, (ws) => ws.close())
+  if (quiet) await page.routeWebSocket(/supabase\.co/, (ws) => ws.close())
   await page.route('https://ysrxumagiiaoihlhofqt.supabase.co/**', async (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname
     if (path.startsWith('/auth/v1/user')) return route.fulfill({ json: sam })
     if (path.startsWith('/auth/v1/')) return route.fulfill({ json: session })
     const what = path.startsWith('/rest/v1/rpc/') ? path.slice('/rest/v1/rpc/'.length) : `${req.method()} ${path.replace(/^\/rest\/v1\//, '')}`
-    const body = req.postData() ? req.postDataJSON() : null
+    // A picture on its way up is no JSON: only that it was sent is noted.
+    let body: unknown = null
+    try {
+      body = req.postData() ? req.postDataJSON() : null
+    } catch {
+      body = 'a file'
+    }
     asked.push({ what, body })
     const a = answers[what]?.(body)
     if (a === 'offline') return route.abort()

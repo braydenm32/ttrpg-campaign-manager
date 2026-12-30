@@ -4,6 +4,8 @@ import { appLink, supabase } from './client'
 import { downloadFiles, storePlayerCopy, tellOtherPlayers, type MyChange, type SharedPayload } from './share'
 import { copyTail } from '../paths'
 import { readPrices, readsAsBefore } from '../purse'
+import { askRoomsAgain, leaveRooms, sendOnce } from './live'
+import { refusedUpload } from './storageSpace'
 
 /**
  * Players joining a world. The GM makes an invite link; a player opens it, signs in, and gets a
@@ -46,10 +48,16 @@ export async function revokeInviteLink(worldId: string) {
 
 // ---- Co-GMs (owner only) ----
 
-export async function getGmInviteToken(worldId: string): Promise<string | null> {
-  const { data, error } = await supabase.from('gm_invites').select('token').eq('world_id', worldId).maybeSingle()
+/**
+ * The co-GM link that is out, and when it stops working (7 days after it was made:
+ * 20261231203000_cogm_links_run_out.sql). No date on a server that doesn't keep one: its links don't run out.
+ */
+export async function getGmInvite(worldId: string): Promise<{ token: string; until?: number } | null> {
+  const { data, error } = await supabase.from('gm_invites').select('*').eq('world_id', worldId).maybeSingle()
   if (error) throw error
-  return (data?.token as string | null) ?? null
+  if (!data?.token) return null
+  const until = typeof data.expires_at === 'string' ? Date.parse(data.expires_at) : NaN
+  return { token: data.token as string, until: Number.isFinite(until) ? until : undefined }
 }
 
 /** Creates a new co-GM link, replacing any old one. Co-GMs who already joined stay in. */
@@ -200,6 +208,17 @@ export async function renamePlayer(worldId: string, userId: string, name: string
 export async function removePlayer(worldId: string, userId: string) {
   const { error } = await supabase.from('world_members').delete().eq('world_id', worldId).eq('user_id', userId)
   if (error) throw error
+  tellRemoved(worldId, userId)
+}
+
+/**
+ * Tells someone's app they were just taken out of a world, so it leaves the live table at once
+ * (LEAKS-9): a room already open lets them go on hearing it until their sign-in renews, up to an hour.
+ * Said in the GM's room, where only GMs can speak, and only a reason to ask: the app leaves when the
+ * server says it is no longer a player (loadMemberWorld). The rest of the table fetches the new list.
+ */
+export function tellRemoved(worldId: string, userId: string) {
+  void sendOnce(`table:${worldId}`, 'left', { uid: userId }).then(() => tellPlayers(worldId))
 }
 
 // ---- Player side ----
@@ -263,10 +282,12 @@ export async function loadMemberWorld(cloudId: string, mine?: MyChange): Promise
   if (error) throw error
   if (!data) {
     // Removed from the world by the GM (or left on another device): drop the stale copy.
+    leaveRooms(cloudId)
     const local = await db.worlds.get(memberWorldId(cloudId))
     if (local) await deleteLocalCopy(local.id)
     throw new Error('You’re no longer a player in this world. Ask your GM for a new invite.')
   }
+  askRoomsAgain(cloudId)
   const { data: session } = await supabase.auth.getSession()
   const access = session.session?.access_token
   const p = data as SharedPayload & Pick<SharedInfo, 'me' | 'members' | 'claims' | 'notes' | 'availability' | 'questions'>
@@ -388,6 +409,44 @@ export async function setMyPortrait(cloudId: string, localEntityId: string, pict
   if (error) throw error
   await loadMemberWorld(cloudId, { [cloudEntityId(localEntityId)]: ['new picture'] })
   tellOtherPlayers(cloudId)
+  // The picture this one took the place of goes, so only the one in use takes the GM's space.
+  await tidyMyPortraits(cloudId)
+}
+
+/**
+ * Whether a picture on a page of a joined world is one this player sent themselves: its name holds their
+ * account number, or, from a server that hides those (my_portrait_tag, LIVE-8), the tag it gives them.
+ */
+export async function isMyPortrait(imageId: string | undefined, me: string | undefined) {
+  if (!me || !imageId?.startsWith('portrait-')) return false
+  if (imageId.startsWith(`portrait-${me}-`)) return true
+  const { data: tag } = await supabase.rpc('my_portrait_tag')
+  return typeof tag === 'string' && !!tag && imageId.startsWith(`portrait-${tag}-`)
+}
+
+/**
+ * Deletes the pictures this player sent that are shown nowhere in the world any more. The server picks
+ * them (tidy_my_portraits) and checks each again as it goes, so one still on a page, a token, a handout
+ * or in anyone's words stays. A server without it keeps them all, as before; never worth an error.
+ */
+async function tidyMyPortraits(cloudId: string) {
+  try {
+    const { data, error } = await supabase.rpc('tidy_my_portraits', { wid: cloudId })
+    const files = error || !Array.isArray(data) ? [] : data.filter((f): f is string => typeof f === 'string')
+    if (files.length) await supabase.storage.from('assets').remove(files.map((f) => `${cloudId}/${f}`))
+  } catch {
+    // Offline half way: the next new picture tidies again.
+  }
+}
+
+/** A player takes the picture they sent off their character, and its file goes. A picture the GM chose stays. */
+export async function takeOffMyPortrait(cloudId: string, localEntityId: string) {
+  const { error } = await supabase.rpc('take_off_my_portrait', { wid: cloudId, eid: cloudEntityId(localEntityId) })
+  if (error?.code === 'PGRST202') throw new Error('You can’t take a picture off yourself yet. Your GM can, on the character’s page.')
+  if (error) throw error
+  await loadMemberWorld(cloudId)
+  tellOtherPlayers(cloudId)
+  await tidyMyPortraits(cloudId)
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -403,15 +462,27 @@ export async function uploadPortrait(cloudId: string, picture: Blob) {
   const me = who.user?.id
   if (!me) throw new Error('Sign in again to send a picture.')
   const jpeg = await portraitJpeg(picture)
-  const send = async (whose: string) => {
+  const upload = async (whose: string) => {
     const file = `portrait-${whose}-${crypto.randomUUID()}`
     const { error } = await supabase.storage.from('assets').upload(`${cloudId}/${file}`, jpeg, { contentType: 'image/jpeg', upsert: false })
     return { file, error }
   }
   const { data: tag } = await supabase.rpc('my_portrait_tag')
-  let up = await send(typeof tag === 'string' && UUID.test(tag) ? tag : me)
-  // The server gives tags but its rule for files doesn't take them (the two went live apart): the old name.
-  if (up.error && typeof tag === 'string' && /row-level security/i.test(up.error.message)) up = await send(me)
+  const tagged = typeof tag === 'string' && UUID.test(tag)
+  const send = async () => {
+    const first = await upload(tagged ? tag : me)
+    // The server gives tags but its rule for files doesn't take them (the two went live apart): the old name.
+    return first.error && tagged && /row-level security/i.test(first.error.message) ? upload(me) : first
+  }
+  let up = await send()
+  if (up.error && refusedUpload(up.error)) {
+    // Refused for room: old pictures of theirs may make some; if not, say which room it is that's short.
+    await tidyMyPortraits(cloudId)
+    const { data: room } = await supabase.rpc('portrait_room', { wid: cloudId })
+    if (room === 'full') throw new Error('The GM’s cloud space is full, so there’s no room for a new picture just now. Tell your GM: deleting files they no longer need makes some.')
+    if (room === 'many') throw new Error('You already have as many pictures in this world as a player may keep. Take one off a character first, then try again.')
+    if (room === 'ok') up = await send()
+  }
   if (up.error) throw up.error
   return up.file
 }
@@ -592,6 +663,7 @@ export async function leaveWorld(cloudId: string) {
   if (!auth.session) throw new Error('You’re signed out, so you’re still in this world. Sign in, then leave.')
   const { error } = await supabase.from('world_members').delete().eq('world_id', cloudId).eq('user_id', auth.session.user.id)
   if (error) throw error
+  leaveRooms(cloudId)
   await deleteLocalCopy(memberWorldId(cloudId))
   // What this device kept about it goes too: pages opened, unsent notes, the welcome, the view picked.
   // Every such key names the world by its long id. A GM's own copy of the world on this device has that very

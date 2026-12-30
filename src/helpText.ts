@@ -193,7 +193,7 @@ export const HELP = {
   myStory:
     'Your character’s story so far: the sessions they were at (newest first, each with its recap), the awards and lines your GM noted for them, and what people say of them. It’s built from what you can already see, and fills in as you play.',
   myPortrait:
-    'A picture of your character, from your own photos or drawings. It’s made smaller on your device, then your GM and everyone at the table see it on your character’s page. Your GM can change or remove it.',
+    'A picture of your character, from your own photos or drawings. It’s made smaller on your device, then your GM and everyone at the table see it on your character’s page. A new one takes its place, and Take it off removes it: the old picture is then deleted, unless it’s still shown somewhere else in the world. Your GM can change or remove it too.',
   shopChoices:
     'How the shop is rolled. Prices: bargain, fair or steep. Town: a village has fewer and cheaper things, one of each; a city has more of each and dearer prices. Stock: how full the shelves are. For any game, make a table whose name starts “Stock:” (“Stock: Spaceport chandler”), one thing per line with its price after a bar (“Plasma cell | 40 cr”), and it shows here as a kind of shop. Saving makes each thing an item page in the shop, GM only until you reveal it.',
   tavernMenu:
@@ -539,7 +539,7 @@ export const HELP = {
   gmPlayerNotes:
     'What your players have written together in Group notes. Only they can edit it, and their private notes stay private.',
   coGM:
-    'A co-GM sees and edits everything in this world, secrets included, from their own account. Only you can invite or remove co-GMs, manage players and links, or delete the cloud copy. Each co-GM link works once: make a new one for each co-GM.',
+    'A co-GM sees and edits everything in this world, secrets included, from their own account. Only you can invite or remove co-GMs, manage players and links, or delete the cloud copy. Each co-GM link works once, and only until the day shown under it: make a new one for each co-GM.',
   schedule:
     'Put a few weeks of days on offer (say every Friday and Saturday from 7 pm) and everyone marks the ones they can make: can make it, maybe or can’t. Best dates then says which days the whole group can play, and which miss only one person. Your own answers count too. Players who joined give theirs themselves; add anyone else by name and fill in what they told you. “I’m usually free on” fills in every date you haven’t answered at once (kept on this device). Send to your players gives a line and a link for your group chat (or the phone’s Share sheet, and Discord), and the link opens their Common Room right at the planner. Book it puts the date on the next session you haven’t played (making one if there is none) and players see it there. Times show in each person’s own time zone.',
   nextSession: 'The session in hand, with its stage (Planned, Preparing, Playing, Played), its date, how many scenes and clues you’ve written, and one main button for what comes next: prepare it, start playing, wrap it up, or plan the one after.',

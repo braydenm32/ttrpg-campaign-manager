@@ -102,8 +102,30 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   doesn't give away the account number, only its own player can use it, and old names still work.
 - `any_order.sh` puts the seven above on one database first to last and on another last to first, and
   compares every function and rule: they must end the same, so each can go live by itself.
-- `live_20261220.sql` lists the migrations that were live before those seven; `finish.sql` prints how many
-  checks passed and failed.
+- `gms_hear_changes.sql` checks `20261231200000_gms_hear_changes.sql`: a world's owner and co-GMs may
+  listen in the room `records:<world id>`; its players, a stranger, another world's GM and the signed
+  out may not; nobody at all may send there; odd room names are a no, never an error; the other rooms are
+  as they were. Realtime itself isn't on a scratch database, so that it asks this rule is on paper only
+  until someone tries a stranger, a player and a GM on a Supabase branch.
+- `cloud_limits.sql` checks `20261231201000_cloud_limits.sql`: a page, map or session of at most 2 MB, a
+  world of at most 50,000 things (100,000 rows with deleted ones), an account of at most 50 cloud
+  worlds, each refused in words, a full world still saving changes and deletes, and the whole Vael
+  Ardith example going in as one import.
+- `world_places.sql` checks `20261231202000_world_places.sql`: after its owner deletes a world's cloud
+  copy only that account can upload it again; a deleted account's places are free; nobody reads the list.
+- `cogm_links_run_out.sql` checks `20261231203000_cogm_links_run_out.sql`: a co-GM link works for 7
+  days whatever the app sends, a new one starts a new 7 days, one that ran out makes nobody a GM and says
+  why, player links and co-GMs who joined are untouched.
+- `portraits_make_room.sql` checks `20261231204000_portraits_make_room.sql`: a full world takes no
+  portrait, a player keeps at most 10 and 12 MB, takes their own off a character, and deletes only
+  portraits they sent that are shown nowhere (a page, a token, a handout, a page's words, notes, a new
+  character waiting: each tried).
+- `invite_check.sql` checks `20261231205000_invite_check.sql`: a signed-out holder of an invite link gets
+  the world's name and nothing else; every dead link gets the same empty answer.
+- `newest_claudes.sql` checks `20261231206000_newest_claudes.sql`: the players' Archivist takes the three
+  newest Claudes, a world set to an earlier one keeps it, nothing else is taken.
+- `live_20261220.sql` loads every migration that was live on 30 December 2026, for the tests above to
+  start from, and `finish.sql` ends them.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

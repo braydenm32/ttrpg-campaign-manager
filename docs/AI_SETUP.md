@@ -41,7 +41,7 @@ A few words you'll see:
 | Read recaps aloud | Always free (your device's own voices) | – | Free |
 | Spotlight stats | Always free (worked out in the app) | – | Free |
 
-You never have to guess: every one-click button shows its **estimated price before you press it**, and the **real cost afterwards** ("That recap cost about US$0.34 with Claude Opus 5.5"). Bigger worlds and longer sessions cost more, because Claude reads more.
+You never have to guess: every one-click button shows its **estimated price before you press it**, and the **real cost afterwards** ("That recap cost about US$0.34 with Claude Opus 5.6"). Bigger worlds and longer sessions cost more, because Claude reads more.
 
 Prices checked 29 October 2026 at [assemblyai.com/pricing](https://www.assemblyai.com/pricing) and in the Anthropic price list. The app's own numbers live in `src/ai/claude.ts`; if Anthropic changes its prices, ask Claude to update them there.
 
@@ -180,12 +180,13 @@ Then you get a list to look over before anything changes: untick pages you don't
 
 ## 6. Which Claude does which job
 
-The app uses two Claude models and picks for you. The button shows which one (hover over the little tag for why).
+The app uses two Claude models and picks for you. The button shows which one (hover over the little tag for why). For your players' questions you choose: **World settings › Features › Players ask the Archivist › Which Claude**.
 
 | Model | Price (US$ per million tokens, in / out) | Used for |
 | --- | --- | --- |
-| **Claude Opus 5.5**, the most capable | $4 / $20 | Recaps with world updates, contradiction checks, prep, reading hand-written notes |
-| **Claude Sonnet 5.5**, quicker and half the price | $2 / $10 | Archivist questions, flavour, NPC lines |
+| **Claude Opus 5.6**, the most capable | $4 / $20 | Recaps with world updates, contradiction checks, prep, reading hand-written notes |
+| **Claude Sonnet 5.6**, quicker and half the price | $2 / $10 | Archivist questions, flavour, NPC lines |
+| **Claude Haiku 5.5**, the cheapest | $0.10 / $0.50 | Players' questions to the Archivist, if you pick it |
 
 A token is about four letters of English. Big jobs that have to be right (changing your world, spotting contradictions) get Opus; small, quick ones get Sonnet. Both read your world's material once and remember it briefly (Anthropic calls it caching), so follow-up questions only pay for what's new.
 

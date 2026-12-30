@@ -29,6 +29,15 @@ interface Settings {
   daily_per_player: number
 }
 const START: Settings = { open: false, model: 'claude-sonnet-5-5', monthly_cap: 5, daily_per_player: 20 }
+/** What a server without archivist_models takes (20261231206000_newest_claudes.sql brings the newer ones). */
+const BEFORE: ClaudeModel[] = ['claude-sonnet-5-5', 'claude-opus-5-5']
+const MODEL_FOR: Record<ClaudeModel, string> = {
+  'claude-sonnet-5-6': 'quick, half the price of Opus',
+  'claude-haiku-5-5': 'the cheapest, simpler answers',
+  'claude-opus-5-6': 'most capable',
+  'claude-sonnet-5-5': 'quick, about half the price',
+  'claude-opus-5-5': 'most capable',
+}
 
 interface Month {
   spent: number
@@ -41,6 +50,8 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
   const { user } = useAuthSession()
   const synced = !!world.cloud?.enabled && !world.shared
   const [settings, setSettings] = useState<Settings>()
+  /** The Claudes the server takes, in the order the list shows them. */
+  const [models, setModels] = useState(BEFORE)
   const [month, setMonth] = useState<Month>()
   const [hasKey, setHasKey] = useState<boolean>()
   const [status, setStatus] = useState('')
@@ -54,15 +65,21 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
     if (!synced || !user) return
     let live = true
     ;(async () => {
-      const [s, m, k] = await Promise.all([
+      const [s, m, k, c] = await Promise.all([
         supabase.from('archivist_settings').select('open, model, monthly_cap, daily_per_player').eq('world_id', world.id).maybeSingle(),
         supabase.rpc('archivist_month', { wid: world.id }),
         supabase.from('ai_keys').select('anthropic_key').eq('user_id', user.id).maybeSingle(),
+        supabase.rpc('archivist_models'),
       ])
       if (!live) return
       // Before the server change is in, the table isn't there: say so rather than offer a switch that can't work.
       if (s.error) return setError(cloudErrorMessage(s.error, { reader: 'gm', doing: 'opening' }))
-      const now = s.data ? { ...START, ...s.data, monthly_cap: Number(s.data.monthly_cap), model: s.data.model in MODELS ? (s.data.model as ClaudeModel) : START.model } : START
+      const taken = Array.isArray(c.data) ? (c.data as string[]).filter((x): x is ClaudeModel => x in MODELS) : []
+      const offered = taken.length ? taken : BEFORE
+      const start = { ...START, model: offered[0] }
+      const now = s.data ? { ...start, ...s.data, monthly_cap: Number(s.data.monthly_cap), model: s.data.model in MODELS ? (s.data.model as ClaudeModel) : start.model } : start
+      // A world set to an earlier Claude keeps it, and sees it in the list, until its GM picks another.
+      setModels(offered.includes(now.model) ? offered : [...offered, now.model])
       setSettings(now)
       if (m.data) setMonth({ spent: Number(m.data.spent) || 0, questions: Number(m.data.questions) || 0 })
       setHasKey(!!k.data?.anthropic_key?.trim())
@@ -152,8 +169,11 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
             <label>
               Which Claude
               <select value={settings.model} onChange={(e) => save({ ...settings, model: e.target.value as ClaudeModel })}>
-                <option value="claude-sonnet-5-5">{MODELS['claude-sonnet-5-5'].name} (quick, about half the price)</option>
-                <option value="claude-opus-5-5">{MODELS['claude-opus-5-5'].name} (most capable)</option>
+                {models.map((id) => (
+                  <option key={id} value={id}>
+                    {MODELS[id].name} ({models === BEFORE || BEFORE.indexOf(id) < 0 ? MODEL_FOR[id] : 'an earlier one'})
+                  </option>
+                ))}
               </select>
             </label>
           </div>

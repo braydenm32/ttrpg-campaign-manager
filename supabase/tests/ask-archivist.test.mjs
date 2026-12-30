@@ -3,7 +3,7 @@
 //   node --disable-warning=ExperimentalWarning supabase/tests/ask-archivist.test.mjs
 // Node 22.18 or newer reads handler.ts as it is (types are skipped).
 import assert from 'node:assert/strict'
-import { clipRound, handle, nextRoundCost, plainAnswer, readHistory, replyCost, systemText, tokens, worldTools, worstCost, MAX_TOKENS, READ_LIMIT, ROUNDS, WORST } from '../functions/ask-archivist/handler.ts'
+import { clipRound, handle, MODELS, nextRoundCost, plainAnswer, readHistory, replyCost, systemText, tokens, worldTools, worstCost, MAX_TOKENS, READ_LIMIT, ROUNDS, WORST } from '../functions/ask-archivist/handler.ts'
 
 const W = '10000000-0000-4000-8000-000000000001'
 const ME = '00000000-0000-4000-8000-0000000000b1'
@@ -182,6 +182,44 @@ test('the last round must answer with what it has read', async () => {
   assert.equal(calls.claude.length, ROUNDS)
   assert.equal(calls.claude[0].tool_choice, undefined)
   assert.deepEqual(calls.claude.at(-1).tool_choice, { type: 'none' })
+})
+
+test('the newest Claudes: the one the GM picked is asked, at its own price', async () => {
+  for (const model of ['claude-opus-5-6', 'claude-sonnet-5-6']) {
+    const { deps, calls } = pretend({ settings: { open: true, model }, booked: { ok: true, id: 7, model, left: 4 }, script: [{ model, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Yes.' }], usage: { input_tokens: 1000, output_tokens: 100 } }] })
+    assert.equal((await handle(ask(), deps)).status, 200)
+    assert.equal(calls.claude[0].model, model)
+    assert.equal(calls.claude[0].fallbacks, 'default')
+    const p = MODELS[model]
+    assert.ok(Math.abs(calls.rpc.find((c) => c.fn === 'archivist_settle').args.actual - (1000 * p.input + 100 * p.output) / 1e6) < 1e-12)
+  }
+  assert.deepEqual(MODELS['claude-opus-5-6'], { input: 4, output: 20, cachedRead: 0.2, cacheWrite: 5 })
+  assert.deepEqual(MODELS['claude-sonnet-5-6'], { input: 2, output: 10, cachedRead: 0.1, cacheWrite: 2.5 })
+})
+
+test('Haiku has no stand-in, so none is asked for, and a long request pays its dearer price', async () => {
+  const model = 'claude-haiku-5-5'
+  const { deps, calls } = pretend({ settings: { open: true, model }, booked: { ok: true, id: 7, model, left: 4 }, script: [{ model, stop_reason: 'end_turn', content: [{ type: 'text', text: 'Yes.' }], usage: { input_tokens: 1000, output_tokens: 100 } }] })
+  assert.equal((await handle(ask(), deps)).status, 200)
+  assert.equal(calls.claude[0].model, model)
+  assert.equal('fallbacks' in calls.claude[0], false)
+  assert.equal('betas' in calls.claude[0], false)
+  const cost = (usage) => replyCost({ model, usage }, model)
+  assert.ok(Math.abs(cost({ input_tokens: 100_000, output_tokens: 1000 }) - (100_000 * 0.1 + 1000 * 0.5) / 1e6) < 1e-12)
+  // What is read from the cache, or put in it, counts towards the 100,000.
+  assert.ok(Math.abs(cost({ input_tokens: 1, cache_read_input_tokens: 60_000, cache_creation_input_tokens: 40_000, output_tokens: 1000 }) - (0.5 + 60_000 * 0.05 + 40_000 * 0.625 + 1000 * 2.5) / 1e6) < 1e-12)
+  const sent = 'x'.repeat(30000)
+  assert.ok(worstCost(model, sent) < worstCost('claude-sonnet-5-6', sent))
+  // The most it sets aside covers every round at the dearer price.
+  let input = 0
+  for (let r = 0; r < ROUNDS; r++) input += 30000 + r * (READ_LIMIT + MAX_TOKENS)
+  assert.ok(worstCost(model, sent) >= (input * 0.625 + ROUNDS * MAX_TOKENS * 2.5) / 1e6)
+})
+
+test('a world set to a Claude this function does not know is answered by Sonnet 5.6', async () => {
+  const { deps, calls } = pretend({ settings: { open: true, model: 'claude-future-9' }, booked: { ok: true, id: 7, model: 'claude-future-9', left: 4 } })
+  await handle(ask(), deps)
+  assert.equal(calls.claude[0].model, 'claude-sonnet-5-6')
 })
 
 test('a stand-in model is paid at its own price', () => {

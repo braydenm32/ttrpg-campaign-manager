@@ -55,6 +55,15 @@ set client_min_messages = warning;
 \ir ../migrations/20261230130001_pages_in_play.sql
 \ir ../migrations/20261230140001_shop_prices.sql
 \ir ../migrations/20261230150001_shop_piles.sql
+\o
+\ir ../migrations/20261231200000_gms_hear_changes.sql
+\ir ../migrations/20261231201000_cloud_limits.sql
+\ir ../migrations/20261231202000_world_places.sql
+\ir ../migrations/20261231203000_cogm_links_run_out.sql
+\ir ../migrations/20261231204000_portraits_make_room.sql
+\ir ../migrations/20261231205000_invite_check.sql
+\ir ../migrations/20261231206000_newest_claudes.sql
+\o /dev/null
 \ir ../migrations/20261231210001_portrait_names.sql
 \o
 

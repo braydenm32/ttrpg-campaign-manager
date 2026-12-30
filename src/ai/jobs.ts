@@ -27,7 +27,7 @@ export interface ClaudeJobState {
   asked?: string
   /** The finished answer, until its panel has used it. */
   result?: string
-  /** "That cost about US$0.04 with Claude Sonnet 5.5." */
+  /** "That cost about US$0.04 with Claude Sonnet 5.6." */
   note?: string
   /** Said alongside the answer when it isn't the whole of it. */
   warning?: string

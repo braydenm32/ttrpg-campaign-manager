@@ -1,7 +1,7 @@
 import { asQuest, db, PARTY, QUEST_STAGE, stageOf, type Asset, type Campaign, type Entity, type Pin, type Reputation, type Session, type SharedInfo, type World, type WorldMap } from '../db'
 import { worldLoading } from '../worldLoading'
 import { appLink, supabase, SUPABASE_URL } from './client'
-import { JOINED, joinRoom, sendOnce } from './live'
+import { askRoomsAgain, JOINED, joinRoom, REFUSED, sendOnce } from './live'
 import { stableStringify } from './sync'
 import { copyTail } from '../paths'
 import { cleanWorld } from '../incoming'
@@ -405,6 +405,7 @@ export function watchPlayerCopy(info: SharedInfo, onError?: (e: Error) => void, 
       // A joined world is fetched as the signed-in player. Signed out, there is nothing to ask for: the Common Room says so.
       if (info.memberOf && !(await supabase.auth.getSession()).data.session) return
       await refreshPlayerCopy(info)
+      if (info.token) askRoomsAgain(info.token)
       onFresh?.()
     } catch (e) {
       onError?.(e as Error)
@@ -455,6 +456,8 @@ export function watchPlayerCopy(info: SharedInfo, onError?: (e: Error) => void, 
   room.on('changed', refresh)
   // The live link coming back (after the phone slept, say) may have missed a "changed" while it was away.
   room.on(JOINED, catchUp)
+  // Let in before and not now: taken out of the world, or the link turned off. The copy says which.
+  room.on(REFUSED, (p: { was?: boolean }) => p.was && now())
   // The GM's broadcast is the main signal; this slow check only covers a missed one, and skips hidden tabs.
   const poll = setInterval(() => !document.hidden && refresh(), 5 * 60_000)
   const onVisible = () => !document.hidden && catchUp()
