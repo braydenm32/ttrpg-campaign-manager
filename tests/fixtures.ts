@@ -33,6 +33,13 @@ interface WorkerFixtures {
   atlas: { context: BrowserContext; world: World }
 }
 
+/**
+ * An address on the web that isn't the test server. Only http(s): in Safari's engine Playwright also asks about
+ * `blob:` addresses, which is how the app shows every picture kept on the device. Those have no host, so a rule
+ * that only compares hosts refuses them, and no picture is ever drawn there (Chromium and Firefox don't ask).
+ */
+const elsewhere = (url: URL) => /^https?:$/.test(url.protocol) && url.host !== `localhost:${PORT}`
+
 export const test = base.extend<Fixtures, WorkerFixtures>({
   device: ['laptop', { scope: 'worker', option: true }],
   atlas: [
@@ -57,7 +64,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       // waited four minutes for them. A profile in a folder of its own is an ordinary window.
       const folder = browserName === 'webkit' ? await mkdtemp(join(tmpdir(), 'atlas-webkit-')) : undefined
       const context = folder ? await playwright.webkit.launchPersistentContext(folder, { ...launchOptions, ...settings }) : await browser.newContext(settings)
-      await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
+      await context.route(elsewhere, (route) => route.abort())
       // The print screen opens the print dialog by itself; there's no one to close it here.
       await context.addInitScript(() => {
         window.print = () => {}
