@@ -352,6 +352,202 @@
   --initial-sits-high: .01em;
 }
 
+/* ---------- High contrast, dark: white on black with one yellow; every word 7:1 or more, every control edged 2 px, nothing said by colour alone ---------- */
+[data-theme='contrast'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --panel: #0c0c0c;
+  --panel-2: #1c1c1c;
+  --border: #8c8c8c;
+  --control-line: #ffffff;
+  --text: #ffffff;
+  --muted: #d9d9d9;
+  --accent: #ffd21f;
+  --accent-ink: #000000;
+  --accent-text: #ffd21f;
+  --danger: #ffa69e;
+  --danger-ink: #000000;
+  --danger-solid: #8f1d17;
+  --danger-solid-ink: #ffffff;
+  --good: #8df0a6;
+  --good-text: #8df0a6;
+  --accent-on-tint: var(--accent);
+  --good-on-tint: var(--good);
+  --warn: #ffbd75;
+  --link: #ffd21f;
+  --link-line: #ffd21f;
+  --heading: #ffffff;
+  --secret-bg: #000000;
+  --secret-border: #8fe6ff;
+  --secret-ink: #a8ecff;
+  --ward: #8fe6ff;
+  --map-bg: #000000;
+  --here: #a3c4ff;
+  --side-pc: #9bd4ff;
+  --sun: #ffbd75;
+  --moon: #d9e2ff;
+  --shadow: 0 0 #0000;
+  --cast: #0000;
+  --shade: rgb(0 0 0 / .85);
+  --speaker-0: #ffbd75; --speaker-1: #9bd4ff; --speaker-2: #aeeb96; --speaker-3: #f4b0ee; --speaker-4: #f3e382; --speaker-5: #95ebe0;
+  --chrome: #000000; --chrome-side: #000000; --chrome-ink: #ffffff; --chrome-muted: #d9d9d9; --chrome-danger: #ffa69e; --chrome-on: #2e2e2e; --chrome-search: #000000; --chrome-line: #8c8c8c; --chrome-accent: #ffd21f; --chrome-accent-ink: #000000;
+  --chrome-good: #8df0a6; --chrome-warn: #ffbd75; --chrome-bad: #ffa69e; --chrome-cool: #95ebe0;
+  --logo-band: #ffd21f; --logo-needle: #ffffff; --chrome-logo-band: #ffd21f; --chrome-logo-needle: #ffffff;
+  /* From here on the two High contrast looks are the same: change both. */
+  --party-ink: #000000;
+  --edge-w: 2px;
+  --line-w: 2px;
+  --link-w: 2px;
+  --radius: 4px;
+  --control-radius: 4px;
+  --window-radius: 4px;
+  --window-edge: 2px solid var(--text);
+  --bar-edge: 2px solid var(--chrome-ink);
+  --side-edge: 2px solid var(--chrome-ink);
+  --chrome-search-line: var(--control-line);
+  --map-tools-edge: 2px solid var(--text);
+  --chrome-on-bar: inset 4px 0 0 var(--chrome-accent);
+  --on-line: underline 2px;
+  /* A thick ring in the accent, a gap, and a second ring in the ink outside it: seen on any ground. */
+  --focus-w: 3px;
+  --focus-halo: 0 0 0 2px var(--bg), 0 0 0 7px var(--text);
+  --font-display: 'Inclusive Sans', Inter, system-ui, sans-serif;
+  --font-book: 'Inclusive Sans', Inter, system-ui, sans-serif;
+  --font-body: 'Inclusive Sans', Inter, system-ui, sans-serif;
+  --font-title: var(--font-display);
+  --heading-weight: 700;
+  --book-scale: .93;
+  /* (no taller first letter: it is one more thing to read round) */
+  --first-letter-size: 1em;
+  --first-letter-weight: 400;
+  --first-letter-ink: currentcolor;
+  --quote-bar: 4px solid var(--text);
+  --quote-ink: var(--text);
+  --quote-style: normal;
+  /* Said by a shape as well as a colour: GM only is dashed, the party's side is a whole bar, an ally's is double, a foe's is dashed; a dangerous button has a second edge and a sign; what is off is dashed and doesn't fade. */
+  --secret-edge: 2px dashed var(--secret-border);
+  --secret-bar: 6px solid var(--ward);
+  --secret-dash: dashed;
+  --ally-side: double;
+  --foe-side: dashed;
+  --fighter-w: 7px;
+  --turn-glow: var(--accent);
+  --foe-corner: 18%;
+  --ally-ring: double;
+  --ally-ring-w: 6px;
+  --primary-frame: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--accent-ink);
+  --danger-frame: inset 0 0 0 2px var(--bg), inset 0 0 0 3px var(--danger);
+  --danger-mark: '';
+  --least-seen: 1;
+  --off-edge: dashed;
+  /* Bars for ornaments: under a page's name, and at its end. */
+  --strip-line: transparent;
+  --ornament-title-on: '';
+  --ornament-title-h: 6px;
+  --ornament-title: linear-gradient(var(--accent), var(--accent)) left center / 72px 6px no-repeat, linear-gradient(var(--border), var(--border)) 84px 50% / calc(100% - 84px) 2px no-repeat;
+  --ornament-end: linear-gradient(var(--text), var(--text)) calc(50% - 20px) 50% / 8px 8px no-repeat, linear-gradient(var(--accent), var(--accent)) 50% 50% / 8px 8px no-repeat, linear-gradient(var(--text), var(--text)) calc(50% + 20px) 50% / 8px 8px no-repeat;
+  --ornament-end-h: 10px;
+  --ornament-end-letter: 0;
+}
+
+/* ---------- High contrast, light: its twin, black on white with one deep blue ---------- */
+[data-theme='contrast-light'] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --panel-2: #eeeeee;
+  --border: #595959;
+  --control-line: #000000;
+  --text: #000000;
+  --muted: #333333;
+  --accent: #0b3d91;
+  --accent-ink: #ffffff;
+  --accent-text: #0b3d91;
+  --danger: #8f0000;
+  --danger-ink: #ffffff;
+  --danger-solid: #8f1d17;
+  --danger-solid-ink: #ffffff;
+  --good: #0a5219;
+  --good-text: #0a5219;
+  --accent-on-tint: #092f70;
+  --good-on-tint: #063f12;
+  --warn: #703600;
+  --link: #0b3d91;
+  --link-line: #0b3d91;
+  --heading: #000000;
+  --secret-bg: #ffffff;
+  --secret-border: #55107f;
+  --secret-ink: #55107f;
+  --ward: #55107f;
+  --map-bg: #ffffff;
+  --here: #004f5c;
+  --side-pc: #0b4479;
+  --sun: #703600;
+  --moon: #2c3a66;
+  --shadow: 0 0 #0000;
+  --cast: #0000;
+  --shade: rgb(255 255 255 / .88);
+  --speaker-0: #703600; --speaker-1: #0b4479; --speaker-2: #1d520f; --speaker-3: #701b69; --speaker-4: #504500; --speaker-5: #09524a;
+  --chrome: #ffffff; --chrome-side: #ffffff; --chrome-ink: #000000; --chrome-muted: #333333; --chrome-danger: #8f0000; --chrome-on: #dedede; --chrome-search: #ffffff; --chrome-line: #595959; --chrome-accent: #0b3d91; --chrome-accent-ink: #ffffff;
+  --chrome-good: #0a5219; --chrome-warn: #703600; --chrome-bad: #8f0000; --chrome-cool: #09524a;
+  --logo-band: #0b3d91; --logo-needle: #000000; --chrome-logo-band: #0b3d91; --chrome-logo-needle: #000000;
+  /* From here on the two High contrast looks are the same: change both. */
+  --party-ink: #000000;
+  --edge-w: 2px;
+  --line-w: 2px;
+  --link-w: 2px;
+  --radius: 4px;
+  --control-radius: 4px;
+  --window-radius: 4px;
+  --window-edge: 2px solid var(--text);
+  --bar-edge: 2px solid var(--chrome-ink);
+  --side-edge: 2px solid var(--chrome-ink);
+  --chrome-search-line: var(--control-line);
+  --map-tools-edge: 2px solid var(--text);
+  --chrome-on-bar: inset 4px 0 0 var(--chrome-accent);
+  --on-line: underline 2px;
+  /* A thick ring in the accent, a gap, and a second ring in the ink outside it: seen on any ground. */
+  --focus-w: 3px;
+  --focus-halo: 0 0 0 2px var(--bg), 0 0 0 7px var(--text);
+  --font-display: 'Inclusive Sans', Inter, system-ui, sans-serif;
+  --font-book: 'Inclusive Sans', Inter, system-ui, sans-serif;
+  --font-body: 'Inclusive Sans', Inter, system-ui, sans-serif;
+  --font-title: var(--font-display);
+  --heading-weight: 700;
+  --book-scale: .93;
+  /* (no taller first letter: it is one more thing to read round) */
+  --first-letter-size: 1em;
+  --first-letter-weight: 400;
+  --first-letter-ink: currentcolor;
+  --quote-bar: 4px solid var(--text);
+  --quote-ink: var(--text);
+  --quote-style: normal;
+  /* Said by a shape as well as a colour: GM only is dashed, the party's side is a whole bar, an ally's is double, a foe's is dashed; a dangerous button has a second edge and a sign; what is off is dashed and doesn't fade. */
+  --secret-edge: 2px dashed var(--secret-border);
+  --secret-bar: 6px solid var(--ward);
+  --secret-dash: dashed;
+  --ally-side: double;
+  --foe-side: dashed;
+  --fighter-w: 7px;
+  --turn-glow: var(--accent);
+  --foe-corner: 18%;
+  --ally-ring: double;
+  --ally-ring-w: 6px;
+  --primary-frame: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--accent-ink);
+  --danger-frame: inset 0 0 0 2px var(--bg), inset 0 0 0 3px var(--danger);
+  --danger-mark: '';
+  --least-seen: 1;
+  --off-edge: dashed;
+  /* Bars for ornaments: under a page's name, and at its end. */
+  --strip-line: transparent;
+  --ornament-title-on: '';
+  --ornament-title-h: 6px;
+  --ornament-title: linear-gradient(var(--accent), var(--accent)) left center / 72px 6px no-repeat, linear-gradient(var(--border), var(--border)) 84px 50% / calc(100% - 84px) 2px no-repeat;
+  --ornament-end: linear-gradient(var(--text), var(--text)) calc(50% - 20px) 50% / 8px 8px no-repeat, linear-gradient(var(--accent), var(--accent)) 50% 50% / 8px 8px no-repeat, linear-gradient(var(--text), var(--text)) calc(50% + 20px) 50% / 8px 8px no-repeat;
+  --ornament-end-h: 10px;
+  --ornament-end-letter: 0;
+}
+
 /* ---------- Paper: a printed sheet, whatever look is worn (its faces are the usual ones, above). Every colour a look sets is set here too, or a look's pale greens and names would print on white. ---------- */
 .print-sheet {
   color-scheme: light;
