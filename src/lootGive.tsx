@@ -42,7 +42,8 @@ export function LootGive({ world, entities, campaignId }: { world: World; entiti
         onSubmit={(e) => {
           e.preventDefault()
           // One press, one item (CODE-1): Enter and a click together, or a double click, gave two.
-          void onePress(`loot:${world.id}`, giveItem)
+          // The item's own name is part of the press, so another item given straight after is never taken for the first.
+          void onePress(`loot:${world.id}:${to}:${item.trim().toLowerCase()}`, giveItem)
         }}
       >
         <input value={item} onChange={(e) => setItem(e.target.value)} placeholder="An item, e.g. Silver locket" aria-label="Item the party found" />

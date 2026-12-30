@@ -361,7 +361,7 @@ test('a map’s tool from the Toolbox says on the Maps list how to reach it, eac
   await expect(said).toHaveText(phone ? 'Open a map to use Fog of war: it is in All tools › What players see.' : 'Open a map to use Fog of war: it is in What players see.')
   // These four are done some other way than “it is in …” (it used to read “it is in click a door on it”).
   for (const [tool, start] of [
-    ['doors', `Open a map, then ${phone ? 'tap' : 'click'} a door`],
+    ['doors', 'Open a map, then press a door’s badge'],
     ['drawing', 'Open the map you’re showing players to draw on it: press '],
     ['drawon', 'Open an uploaded map to draw on it: press '],
     ['partyview', 'Open a map to use Party’s view, where the map uncovers itself: it is in '],
