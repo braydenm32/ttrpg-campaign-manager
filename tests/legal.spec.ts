@@ -12,6 +12,8 @@ import { PORT } from './lib/server'
  */
 
 const PAGES = ['privacy', 'terms', 'data-deletion']
+/** Other plain pages of the site these link to (tests/site.spec.ts and licences.spec.ts have their own checks). */
+const BESIDE = /^(support|licences)\.html$/
 const text = (file: string) => readFileSync(new URL(`../public/${file}.html`, import.meta.url), 'utf8')
 
 for (const name of PAGES)
@@ -54,6 +56,7 @@ test('every link inside the legal pages lands', async () => {
   for (const name of PAGES)
     for (const [, href] of text(name).matchAll(/href="([^"]+)"/g)) {
       const m = /^(?:(privacy|terms|data-deletion)\.html)?(?:#(.+))?$/.exec(href)
+      if (BESIDE.test(href)) continue
       if (!m) {
         // The front page, the page of licences, the page's own picture, another website, or mail.
         expect(href, name).toMatch(/^(\.\/|\/licences|favicon\.svg|https:\/\/\S+|mailto:support@wardedatlas\.com(\?subject=\S+)?)$/)
@@ -71,7 +74,8 @@ test('the privacy policy names every outside service the app may contact', async
     [/^api\.assemblyai\.com$/, 'AssemblyAI'],
     [/(^|\.)(huggingface\.co|hf\.co)$/, 'Hugging Face'],
     [/^cdn\.jsdelivr\.net$/, 'jsDelivr'],
-    [/^packs\.wardedatlas\.com$|(^|\.)cloudflare\.com$/, 'Cloudflare'],
+    // (the site itself, which the apps ask for the notice for everyone, and the map pieces: both come from Cloudflare)
+    [/^(packs\.)?wardedatlas\.com$|(^|\.)cloudflare\.com$/, 'Cloudflare'],
     [/(^|\.)discord(app)?\.com$/, 'Discord'],
     [/^syrinscape\.com$/, 'Syrinscape'],
     [/(^|\.)dndbeyond\.com$|^media-waterdeep\.cursecdn\.com$/, 'D&amp;D Beyond'],
@@ -112,7 +116,8 @@ test('nobody’s own mail address is in the code, the docs or the published file
       return []
     }
   })
-  const read = [...files, join(root, 'index.html'), join(root, 'README.md')].filter((f) => /\.(tsx?|jsx?|mjs|css|html|json|md|txt|webmanifest)$|_headers$/.test(f) && statSync(f).isFile())
+  // The page of licences is left out: a licence is shown word for word, with whatever address its author put in it.
+  const read = [...files.filter((f) => !f.endsWith('dist/licences.html')), join(root, 'index.html'), join(root, 'README.md')].filter((f) => /\.(tsx?|jsx?|mjs|css|html|json|md|txt|webmanifest)$|_headers$/.test(f) && statSync(f).isFile())
   expect(read.length).toBeGreaterThan(300)
   // Only the file is named, never the address itself: these results are public.
   expect(read.filter((f) => own.test(readFileSync(f, 'utf8'))).map((f) => f.slice(root.length))).toEqual([])
