@@ -305,6 +305,11 @@ export interface World {
    * box: the server's own switch (archivist_settings) decides, and it reads the world as each player.
    */
   playersAsk?: boolean
+  /**
+   * The GM switched “Filter coarse words in what players write” off (src/softWords.ts), so what players
+   * write shows as they typed it. Unset: filtered. Players' apps get it too (it's only a yes or no).
+   */
+  coarseWords?: boolean
   /** "Hide game tools" (src/building.tsx): the world shows its worldbuilding face even with a campaign in it. Nothing is deleted. */
   hideGame?: boolean
   /** How the world's coats of arms are drawn: hatched ink, or flat colour when unset. Players get it with the world. */

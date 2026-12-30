@@ -32,6 +32,8 @@ import { CharacterOwnerBox } from '../players/Characters'
 import { NameClashNotice, nameClashes } from '../players/NewCharacters'
 import { PlayerNotesBox } from '../players/Notes'
 import { CopyPlayerLink } from '../players/copyLink'
+import { ReportButton } from '../report'
+import { useSoftWords } from '../softWords'
 import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
@@ -52,7 +54,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast, warnUntilClosed } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
+import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Flag, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
 import { isExampleGuide } from '../firstRun'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheetButton'
@@ -132,6 +134,7 @@ export default function EntityPage() {
 }
 
 function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: string) => void }) {
+  const soft = useSoftWords()
   const { worldId, world } = useWorld()
   const { isGM, canSee, previewAs } = useViewMode()
   const words = useWords()
@@ -373,6 +376,12 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {isGM && !e.template && <PinOnMapButton entity={e} className="ghost" />}
             <PrintButton to={`${worldPath(worldId)}/print/e/${e.id}`} />
             <CopyPlayerLink entity={e} world={world} isGM={isGM} />
+            {/* Someone else's world: what is on it can be reported (LAUNCH-4). */}
+            {world?.shared && (
+              <ReportButton className="ghost" about={{ kind: 'page', world, page: e }}>
+                <Ico as={Flag} /> Report this page
+              </ReportButton>
+            )}
             {isGM && world && !e.template && e.type !== 'custom' && <NewPageLines world={world} type={e.type} />}
             {isGM && !e.template && <DuplicateButton entity={e} />}
             {isGM && !e.template && <MergeButton entity={e} />}
@@ -429,7 +438,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           {e.playerBody && (
             <section className="player-written">
               <h2><Ico as={PenNib} /> In the player’s words</h2>
-              <Markdown text={e.playerBody} entities={entities} worldId={worldId} showSecrets={false} playerWritten />
+              <Markdown text={soft(e.playerBody)} entities={entities} worldId={worldId} showSecrets={false} playerWritten />
             </section>
           )}
           {gmNotes && (
