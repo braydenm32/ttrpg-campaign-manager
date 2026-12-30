@@ -726,22 +726,13 @@ export function DownList({ down, change, edit }: { down: Combatant[]; change: Ch
  * Lectern): the same as one tick in "Hit several", with its note and Undo. A player character's
  * page gets the new number too, as at the Lectern (unless the GM keeps the tracker as a scratch copy).
  */
-export function MapHitBox({ c, edit, toPage, thresholds }: { c: Combatant; edit: EditL; toPage?: (c: Combatant) => void; thresholds?: { major: number; severe: number } }) {
+export function MapHitBox({ c, edit, thresholds }: { c: Combatant; edit: EditL; thresholds?: { major: number; severe: number } }) {
   const [n, setN] = useState('')
   const amount = Math.floor(Number(n))
   const tracked = c.hp != null || c.maxHp != null
   const hit = async (how: 'damage' | 'heal') => {
     if (!(amount > 0)) return
-    // Each change (the hit, and its Undo) goes to the page as well.
-    const withPage: EditL = async (fn) => {
-      let after: Combatant | undefined
-      await edit((l) => {
-        fn(l)
-        after = structuredClone(l.combat.combatants.find((x) => x.id === c.id))
-      })
-      if (after) toPage?.(after)
-    }
-    await hitSeveral(withPage, [c.id], amount, how, () => thresholds)
+    await hitSeveral(edit, [c.id], amount, how, () => thresholds)
     setN('')
   }
   if (!tracked) return <span className="muted small">{c.name}’s hit points aren’t kept here.</span>

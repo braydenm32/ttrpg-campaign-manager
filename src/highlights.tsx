@@ -83,6 +83,24 @@ export function HighlightLine({ h, entities, worldId }: { h: SessionHighlight; e
   )
 }
 
+/** Changes a session's highlights from what is saved, so two quick removals are two and one just added elsewhere stays. */
+const changeHighlights = (sessionId: string, next: (now: SessionHighlight[]) => SessionHighlight[]) =>
+  db.sessions
+    .where('id')
+    .equals(sessionId)
+    .modify((s) => {
+      const list = next(s.highlights ?? [])
+      s.highlights = list.length ? list : undefined
+    })
+
+/** Undo of a removal: the highlight back where it was among the rest. */
+const backIn = (now: SessionHighlight[], h: SessionHighlight, was: SessionHighlight[]) => {
+  if (now.some((x) => x.id === h.id)) return now
+  const next = [...now]
+  next.splice(Math.min(was.indexOf(h), next.length), 0, h)
+  return next
+}
+
 /** A session's highlights: read-only for players, and for the GM with a way to add and remove them. */
 export function Highlights({ session, entities, worldId, isGM }: { session: Session; entities: Entity[]; worldId: string; isGM: boolean }) {
   const list = session.highlights ?? []
@@ -90,7 +108,7 @@ export function Highlights({ session, entities, worldId, isGM }: { session: Sess
   const [text, setText] = useState('')
   const [who, setWho] = useState('')
   if (!isGM && !list.length) return null
-  const set = (next: SessionHighlight[]) => db.sessions.update(session.id, { highlights: next.length ? next : undefined })
+  const set = (next: (now: SessionHighlight[]) => SessionHighlight[]) => changeHighlights(session.id, next)
   return (
     <section className="highlights">
       <h2>
@@ -106,7 +124,7 @@ export function Highlights({ session, entities, worldId, isGM }: { session: Sess
                   className="ghost small"
                   title="Remove"
                   aria-label="Remove this highlight"
-                  onClick={() => removeWithUndo('Highlight removed.', () => set(list.filter((x) => x.id !== h.id)), () => set(list))}
+                  onClick={() => removeWithUndo('Highlight removed.', () => set((now) => now.filter((x) => x.id !== h.id)), () => set((now) => backIn(now, h, list)))}
                 >
                   ×
                 </button>
@@ -121,7 +139,8 @@ export function Highlights({ session, entities, worldId, isGM }: { session: Sess
           onSubmit={(e) => {
             e.preventDefault()
             if (!text.trim()) return
-            set([...list, { id: newId(), kind, text: text.trim(), who: kind !== 'moment' && who.trim() ? who.trim() : undefined }])
+            const made: SessionHighlight = { id: newId(), kind, text: text.trim(), who: kind !== 'moment' && who.trim() ? who.trim() : undefined }
+            void set((now) => [...now, made])
             setText('')
             setWho('')
           }}
@@ -176,7 +195,8 @@ export function HighlightsDraft({ session, entities, worldId }: { session: Sessi
         <button
           disabled={!keep.length || added}
           onClick={async () => {
-            await db.sessions.update(session.id, { highlights: [...(session.highlights ?? []), ...keep] })
+            // (each once, whatever is pressed twice)
+            await changeHighlights(session.id, (now) => [...now, ...keep.filter((h) => !now.some((x) => x.id === h.id))])
             setAdded(true)
           }}
         >

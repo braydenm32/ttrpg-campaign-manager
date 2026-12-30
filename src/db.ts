@@ -2614,6 +2614,14 @@ export async function saveEntity(next: Entity) {
   await db.entities.put(next)
 }
 
+/** Changes one thing on a page from a button, starting from the page as it is saved now (the copy on screen can be a moment old), keeping the version it replaces. */
+export async function changeEntity(id: string, change: (now: Entity) => Entity) {
+  await db.transaction('rw', db.entities, db.history, async () => {
+    const now = await db.entities.get(id)
+    if (now) await saveEntity({ ...change(now), updatedAt: Date.now() })
+  })
+}
+
 export function blankEntity(worldId: string, type: EntityType, name = ''): Entity {
   const now = Date.now()
   return {

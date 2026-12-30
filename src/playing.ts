@@ -5,6 +5,7 @@ import { initiativeOrder } from './encounters'
 import { fightRule, foesWinTies, numbered } from './initiativeRules'
 import { addHappened, timedLine } from './sessions'
 import { shareRoll } from './cloud/table'
+import { pcHps, writeHpToPages } from './oneHp'
 import { toast } from './undo'
 
 /**
@@ -18,20 +19,36 @@ export type Edit = (fn: (l: LecternState) => void) => unknown
 /**
  * Changes a session's Lectern atomically, starting from what's saved, so quick clicks never
  * overwrite each other. Anyone who turns up in a scene is also listed as featured in the session.
+ * A player character's hit points changed here are written on their page in the same write
+ * (src/oneHp.tsx), so there is never a moment when the page's old number could win over a hit.
  */
 export const editLectern =
   (sessionId: string): Edit =>
-  (fn) =>
-    db.sessions
-      .where('id')
-      .equals(sessionId)
-      .modify((s) => {
-        s.lectern = { ...blankLectern(), ...s.lectern }
-        fn(s.lectern)
-        settleOpening(s.lectern.combat)
-        const fresh = s.lectern.presentIds.filter((id) => !s.entityIds.includes(id))
-        if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
-      })
+  async (fn) => {
+    // The pages are only held for a fight with player characters in it: the rest never waits for them.
+    const now = (await db.sessions.get(sessionId))?.lectern
+    const change = async () => {
+      let hurt: ReturnType<typeof pcHps> | undefined
+      await db.sessions
+        .where('id')
+        .equals(sessionId)
+        .modify((s) => {
+          s.lectern = { ...blankLectern(), ...s.lectern }
+          const before = pcHps(s.lectern)
+          fn(s.lectern)
+          settleOpening(s.lectern.combat)
+          const fresh = s.lectern.presentIds.filter((id) => !s.entityIds.includes(id))
+          if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
+          hurt = s.lectern.scratchHp ? undefined : new Map([...pcHps(s.lectern)].filter(([id, x]) => before.has(id) && before.get(id)!.hp !== x.hp))
+        })
+      return hurt
+    }
+    if (!now || now.scratchHp || !pcHps({ ...blankLectern(), ...now }).size) return void (await change())
+    await db.transaction('rw', db.sessions, db.entities, async () => {
+      const hurt = await change()
+      if (hurt?.size) await writeHpToPages([...hurt.values()])
+    })
+  }
 
 /**
  * Who in a running fight has no number yet, by name, in the order the list shows them (8.1): a fight

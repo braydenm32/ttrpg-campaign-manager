@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Storefront } from '@phosphor-icons/react'
 import { DraftText } from './components'
-import { db, newId, saveEntity, type Entity, type World } from './db'
+import { changeEntity, db, newId, saveEntity, type Entity, type World } from './db'
 import { PRICE_LABELS, SHOP_KIND_NAMES, stockTables, STOCK_LABELS, TOWN_LABELS, type ShopPick } from './generators'
 import { Help } from './help'
 import { WantThis } from './atTheTable'
@@ -97,7 +97,10 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
       </h2>
       {isGM && holder.type === 'shop' && (
         <label className="check small">
-          <input type="checkbox" checked={open} onChange={(ev) => saveEntity({ ...holder, shopOpen: ev.target.checked || undefined, updatedAt: Date.now() })} /> Players can buy here
+          <input type="checkbox" checked={open} onChange={(ev) => {
+            const shopOpen = ev.target.checked || undefined
+            void changeEntity(holder.id, (now) => ({ ...now, shopOpen }))
+          }} /> Players can buy here
           <Help topic="shopOpen" />
         </label>
       )}
@@ -121,7 +124,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
                   {i.summary && <div className="muted small">{i.summary}</div>}
                 </td>
                 <td>{i.quantity ?? 1}</td>
-                <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => saveEntity(withPrice(i, v))} /> : priceOf(i, false) || '—'}</td>
+                <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => changeEntity(i.id, (now) => withPrice(now, v))} /> : priceOf(i, false) || '—'}</td>
                 {!isGM && wants && world && (
                   <td>
                     {i.quantity === 0 ? <span className="muted small">None left</span> : open && readPrices(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}

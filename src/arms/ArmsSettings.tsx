@@ -3,6 +3,7 @@
  * players see the same) and whether the maker gives a herald's advice (the GM's own). In the maker
  * and in World settings › The world.
  */
+import { changeScreen } from '../changeScreen'
 import { db, type World } from '../db'
 import { LOOKS, LOOK_NAMES, worldLook, type Look } from './look'
 
@@ -10,7 +11,7 @@ function saveLook(world: World, l: Look) {
   void db.worlds.update(world.id, { armsLook: l === 'ink' ? 'ink' : undefined, updatedAt: Date.now() })
 }
 function saveFree(world: World, on: boolean) {
-  void db.worlds.update(world.id, { gmScreen: { pages: [], rolls: [], ...(world.gmScreen ?? {}), armsFree: on || undefined }, updatedAt: Date.now() })
+  void changeScreen(world.id, (g) => void (g.armsFree = on || undefined))
 }
 
 export function ArmsSettings({ world }: { world: World }) {

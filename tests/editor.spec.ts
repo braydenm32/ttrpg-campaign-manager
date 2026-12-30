@@ -7,6 +7,7 @@ import { parseLoose, parseMarkdown, schema, secretLines, serializeMarkdown, shap
 import { parseExampleFiles } from '../src/example/parse'
 import { splitSecrets } from '../src/secretText'
 import { plainLinks } from '../src/text'
+import { markersOf, typedWhileWaiting } from '../src/waitingText'
 import { expect, open, setView, test, type Page } from './fixtures'
 import { allText } from './lib/checks'
 import { getRecord, putBack } from './lib/records'
@@ -673,6 +674,133 @@ test('a long text being written: the line stays above the Save bar, and the form
     await page.getByRole('button', { name: 'Cancel', exact: true }).first().click()
     await page.getByRole('button', { name: 'Throw away my changes' }).click()
   } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('what is typed in the box that waits for the editor never touches a passage’s marker, wherever the caret is', () => {
+  for (const text of [...TRICKY, 'Open.\n\n:::gm\nZZSECRET\n:::\n\nMore open.', ':::gm::: ZZSECRET :::\nopen', ':::for Wren\nZZSECRET\n:::']) {
+    for (let at = 0; at <= text.length; at++)
+      for (const words of ['x', ' ', '\n', 'gm', ':', ':::', '\n:::\n']) {
+        const r = typedWhileWaiting(text, text.slice(0, at) + words + text.slice(at), at + words.length)
+        if (!r) continue
+        expect(markersOf(r.text)).toBe(markersOf(text))
+        // Every line that was in a passage is in it still, and none of them came out for players.
+        if (text.includes('ZZSECRET')) expect(playersGet(r.text)).not.toContain('ZZSECRET')
+        // Nothing typed is dropped, and the caret stands right after it.
+        expect(r.text.slice(r.caret - words.length, r.caret)).toBe(words)
+        expect(r.text.length).toBeGreaterThanOrEqual(text.length + words.length)
+      }
+    // An ordinary word is never refused.
+    for (let at = 0; at <= text.length; at++) expect(typedWhileWaiting(text, `${text.slice(0, at)}x${text.slice(at)}`, at + 1), JSON.stringify([text, at])).toBeTruthy()
+    // Rubbing out can't take a marker with it.
+    for (let at = 1; at <= text.length; at++) {
+      const r = typedWhileWaiting(text, text.slice(0, at - 1) + text.slice(at), at - 1)
+      if (r) expect(markersOf(r.text)).toBe(markersOf(text))
+    }
+  }
+})
+
+test('typing before the formatted editor has come is kept: the box takes it, and the caret goes on in the editor where it was', async ({ page, world, device }) => {
+  const id = `early-typing-${device}`
+  const s1 = world.session(1)
+  const now = Date.now()
+  await open(page, `/w/${world.slug}`)
+  const session = (await getRecord(page, 'sessions', s1.id))!
+  const row = { id, worldId: world.id, type: 'lore', name: 'Early typing', summary: '', body: 'First **bold** line.\n\nMiddle line.\n\n* starred\n\nLast line.', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now + 1 }
+  await putBack(page, 'entities', [[id, row]])
+  // A slow connection: the editor's file waits until the test lets it go.
+  let letGo = () => {}
+  const hold = async () => {
+    const gate = new Promise<void>((r) => (letGo = r))
+    await page.unroute(/FormattedEditor-[^/]*\.js/)
+    await page.route(/FormattedEditor-[^/]*\.js/, async (route) => {
+      await gate
+      await route.continue()
+    })
+  }
+  const box = page.getByRole('textbox', { name: 'Description' })
+  const waiting = page.locator('textarea[aria-label="Description"]')
+  const formatted = page.locator('.pm-text[aria-label="Description"]')
+  try {
+    // At the end: a new paragraph and a space just typed are still there when the editor takes over.
+    await hold()
+    await page.goto(`/w/${world.slug}/p/${id}?edit=1`)
+    await waiting.click()
+    await page.keyboard.press('Control+End')
+    await page.keyboard.type('\n\nThe duke ')
+    letGo()
+    await expect(formatted).toBeFocused()
+    await page.keyboard.type('lies, always')
+    await expect(box.locator('p').last()).toHaveText('The duke lies, always')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    // (nothing else on the page is written differently)
+    await expect.poll(async () => (await getRecord(page, 'entities', id))?.body).toBe(`${row.body}\n\nThe duke lies, always`)
+
+    // In the middle of a line, with every key a while apart and the swap somewhere among them.
+    await putBack(page, 'entities', [[id, row]])
+    await hold()
+    await page.goto(`/w/${world.slug}/p/${id}?edit=1`)
+    await waiting.click()
+    await waiting.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.indexOf(' line.\n\n*'), el.value.indexOf(' line.\n\n*')))
+    const words = ' of the night, when nobody is looking and the bells have stopped,'
+    const typing = page.keyboard.type(words, { delay: 15 })
+    setTimeout(() => letGo(), 200)
+    await typing
+    await expect(formatted).toBeFocused()
+    await expect(box).toContainText(`Middle${words} line.`)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', id))?.body).toBe(row.body.replace('Middle', `Middle${words}`))
+
+    // Only clicked, nothing typed: the caret is handed on and the text is the same to the letter.
+    await putBack(page, 'entities', [[id, row]])
+    await hold()
+    await page.goto(`/w/${world.slug}/p/${id}?edit=1`)
+    await waiting.click()
+    await page.keyboard.press('Control+End')
+    letGo()
+    await expect(formatted).toBeFocused()
+    await page.keyboard.type('!')
+    await expect(box.locator('p').last()).toHaveText('Last line.!')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(async () => (await getRecord(page, 'entities', id))?.body).toBe(`${row.body}!`)
+
+    // A page that ends in a GM-only passage: words typed after its last line are players' to read, the passage isn't.
+    const secret = { ...row, visibility: 'players', body: 'Open.\n\n:::gm\nZZSECRET plan\n:::' }
+    await putBack(page, 'entities', [[id, secret]])
+    await hold()
+    await page.goto(`/w/${world.slug}/p/${id}?edit=1`)
+    await waiting.click()
+    await waiting.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.indexOf('gm') + 2, el.value.indexOf('gm') + 2))
+    await page.keyboard.type('hidden ')
+    await page.keyboard.press('Control+End')
+    await page.keyboard.type('Shown ')
+    letGo()
+    await expect(formatted).toBeFocused()
+    await page.keyboard.type('later')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(async () => playersGet(String((await getRecord(page, 'entities', id))?.body))).toContain('Shown later')
+    const saved = String((await getRecord(page, 'entities', id))?.body)
+    expect(playersGet(saved)).not.toContain('ZZSECRET')
+    expect(playersGet(saved)).not.toContain('hidden')
+    expect(saved).toContain('hidden')
+
+    // A box that saves behind each key (a session's recap), where the saved text comes back a moment late.
+    await hold()
+    await page.goto(`/w/${world.slug}/s/${s1.id}?end=1`)
+    const recap = page.locator('textarea[aria-label="The players’ recap"]')
+    await recap.click()
+    await page.keyboard.press('Control+End')
+    const more = 'And then the lamps went out, one by one, along the whole of the river.'
+    const recapping = page.keyboard.type(more)
+    setTimeout(() => letGo(), 60)
+    await recapping
+    await expect(page.locator('.pm-text[aria-label="The players’ recap"]')).toBeFocused()
+    await page.keyboard.type(' All of them.')
+    await expect.poll(async () => String((await getRecord(page, 'sessions', s1.id))?.recap)).toContain(`${more} All of them.`)
+  } finally {
+    letGo()
+    await putBack(page, 'sessions', [[s1.id, session]])
     await putBack(page, 'entities', [[id, null]])
   }
 })

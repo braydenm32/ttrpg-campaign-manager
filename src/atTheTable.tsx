@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { changeInspiration } from './inspiration'
+import { onePress } from './onePress'
 import { db, type Entity, type Session, type World } from './db'
 import { roll, rollName, statRoll, typedRoll, type Roll } from './dice'
 import { DiceRoller, RollResult, useDeviceRolls, type ShownRoll } from './diceRoller'
@@ -188,8 +190,7 @@ export function TableSignals({ world }: { world: World }) {
           {s.kind === 'inspiration' && s.entityId && (
             <button
               onClick={async () => {
-                const e = await db.entities.get(s.entityId!)
-                if (e) await db.entities.update(e.id, { inspiration: Math.max(0, (e.inspiration ?? 0) - 1), updatedAt: Date.now() })
+                await onePress(`inspiration:${s.id}`, () => changeInspiration(s.entityId!, -1))
                 answerSignal(world.id, s.id)
               }}
             >
