@@ -3,6 +3,7 @@ import { ShareNetwork, X } from '@phosphor-icons/react'
 import { appLink } from './cloud/client'
 import type { World } from './db'
 import { getWebhook, postToDiscord } from './discord'
+import { ownWords } from './errorWords'
 import { Help } from './help'
 import { Ico } from './icons'
 
@@ -72,7 +73,8 @@ function OfferCard({ offer }: { offer: Offer }) {
       await postToDiscord(offer.worldId, offer.text, link)
       return ' Posted to Discord too.'
     } catch (e) {
-      return ` Discord didn’t take it: ${(e as Error).message}`
+      console.warn('Posting to Discord failed', e)
+      return ` Discord didn’t take it. ${ownWords(e) ? e.message : 'Check you’re online, then try again.'}`
     }
   }
   const copy = async () => {

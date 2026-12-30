@@ -859,7 +859,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           console.warn('Map save failed', e)
           // still waiting to be saved: leaving the page, the next stroke or Try again saves it
           unsaved.current ??= latest.current
-          setSaveError(e instanceof Error && /quota/i.test(e.name + e.message) ? 'this device has run out of room.' : 'something went wrong.')
+          setSaveError(e instanceof Error && /quota/i.test(e.name + e.message) ? 'this device has run out of room.' : 'try again in a moment, and keep this page open until it says Saved.')
         }
         inFlight.current--
         if (latest.current === lastSaved.current) setSaved(true)

@@ -402,7 +402,7 @@ function pictureWaits(key: string, id: string, uploaded: boolean, party: Readonl
   }
   return true
 }
-const TOO_BIG = 'too big: the free plan allows 50 MB per file'
+const TOO_BIG = 'too big: a file can be up to 50 MB'
 /** An upload that failed (not a download): its newer copy is still to go up. */
 const uploadFailed = (meta: SyncMeta | undefined) => !!meta?.failed && meta.failed !== DOWNLOAD_FAILED && meta.failed !== WAITING
 /** A transcript that came before its session (or its recording) reached this device: kept in its sync note until they come. */
@@ -1290,7 +1290,7 @@ async function sendTranscripts(worldId: string, records: Send[]) {
   } catch (e) {
     // (Sent with other rows too: only the cloud refusing the kind of row is this.)
     if (!refusedKind(e) || !/records_table_name_check/.test(String((e as Error)?.message))) throw e
-    throw new Error('The cloud isn’t ready for transcripts yet (its server update 20261214100000_transcripts is missing), so this world’s changes are waiting on this device.')
+    throw new Error('The cloud can’t take transcripts yet, so this world’s changes are waiting on this device.')
   }
 }
 
@@ -1806,7 +1806,7 @@ export function stopSync() {
  */
 export async function enableCloud(worldId: string) {
   const world = await db.worlds.get(worldId)
-  if (!world) throw new Error('World not found')
+  if (!world) throw new Error('This world isn’t on this device any more.')
   const { data: auth } = await supabase.auth.getUser()
   if (!auth.user) throw new Error('Sign in first, then turn sync on.')
   const { data: row, error: readError } = await supabase.from('cloud_worlds').select('id, owner').eq('id', worldId).maybeSingle()

@@ -9,6 +9,7 @@ import { Help } from './help'
 import { toast } from './undo'
 import { inApp } from './saveFile'
 import { useSyncSignedOut } from './cloud/auth'
+import { ownWords } from './errorWords'
 
 /**
  * A nudge on the Desk to download a backup now and then. A world kept only on this device is
@@ -111,10 +112,11 @@ export function BackupButton({
       if (!saved) return
       // The browser can't tell the app whether the file really landed (a cancelled save, a phone
       // that ignores downloads), so the first time it asks the GM to look. The app saved it where the GM chose.
-      toast(inApp() ? 'Backup saved.' : firstBackup() ? 'Backup downloaded — check it’s in your Downloads (or Files) folder.' : 'Backup downloaded.')
+      toast(inApp() ? 'Backup saved.' : firstBackup() ? 'Backup downloaded. Check it’s in your Downloads (or Files) folder.' : 'Backup downloaded.')
       onDone?.()
     } catch (e) {
-      setError(`The backup couldn’t be made (${(e as Error).message || 'something went wrong'}). If this device is short of space, free some up and try again.`)
+      console.warn('The backup failed', e)
+      setError(ownWords(e) ? e.message : 'The backup couldn’t be made. If this device is short of space, free some up, then try again.')
     } finally {
       setProgress(undefined)
     }

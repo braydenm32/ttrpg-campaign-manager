@@ -128,7 +128,7 @@ function TranscriptPanelWithAi({
       if (engine === 'device') await runDevice(asset!.blob, abort.signal, progress)
       else await runCloud(asset?.blob, abort.signal, progress)
     } catch (err) {
-      if ((err as Error).name !== 'AbortError') setError((err as Error).message || 'Transcription failed.')
+      if ((err as Error).name !== 'AbortError') setError((err as Error).message || 'The transcript couldn’t be made. The recording is safe: try again.')
     } finally {
       running.current = undefined
       setJob(undefined)

@@ -105,7 +105,7 @@ export async function exportMap(name: string, d: Drawing, W: number, H: number, 
   // let the browser have the memory back straight away
   canvas.width = canvas.height = 0
   drawnArt.width = drawnArt.height = 0
-  if (!png || png.size < 100) throw new Error('This device could not make a picture that big. Try a smaller size.')
+  if (!png || png.size < 100) throw new Error('This device couldn’t make a picture that big. Try a smaller size.')
   const file = c.format === 'vtt' ? await vttFile(d, W, H, png, Math.round((d.gridSize || 70) * c.scale)) : png
   await saveFile(file, `${name.trim().replace(/[^\w-]+/g, '_') || 'map'}.${c.format === 'vtt' ? 'dd2vtt' : 'png'}`)
 }

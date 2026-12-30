@@ -11,6 +11,7 @@ import { ImportNotesButton } from './notes/ImportNotes'
 import { outOfRoom, toast } from './undo'
 import { inApp } from './saveFile'
 import { ZipError } from './zipSafe'
+import { ownWords } from './errorWords'
 
 const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; folder?: boolean }[] = [
   { id: 'markdown', label: 'Obsidian or Markdown', hint: 'Pick your vault folder, a .zip of it, or some .md files.', accept: '.md,.markdown,.zip', folder: true },
@@ -24,6 +25,9 @@ const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; 
     folder: true,
   },
 ]
+
+/** Why a file couldn't be read: the app's own words, never the computer's (WORDS-8; those go to the console). */
+const cantRead = (e: unknown) => (ownWords(e) ? e.message : 'That file couldn’t be read. Nothing was added. Check it’s the whole export, not a part of it, and try again.')
 
 /**
  * World settings: bring pages in from other tools, or take them out as Markdown. `compact` is the
@@ -51,8 +55,8 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       if (!p.pages.length && !p.maps?.length) setError(`Couldn’t find any pages in those files. Check you picked the ${SOURCES.find((s) => s.id === source)!.label} export.`)
       else setPlan(p)
     } catch (e) {
-      if (e instanceof ZipError) console.warn('Reading the import:', e.reason)
-      setError((e as Error).message)
+      console.warn('Reading the import:', e instanceof ZipError ? e.reason : e)
+      setError(cantRead(e))
     } finally {
       setBusy('')
     }
@@ -117,7 +121,8 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
               setPicked({ ...picked, files })
               setPlan(await planImport(picked.source, files))
             } catch (e) {
-              setError((e as Error).message)
+              console.warn('Reading the pictures:', e)
+              setError(cantRead(e))
             } finally {
               setBusy('')
             }
@@ -155,7 +160,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
                   setError(
                     outOfRoom(e)
                       ? 'Not enough room on this device for these pages and their pictures, so nothing was added. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.'
-                      : `Couldn’t add the pages, so nothing was added: ${(e as Error).message}`,
+                      : `Couldn’t add the pages, so nothing was added. ${ownWords(e) ? e.message : 'Try again.'}`,
                   )
                 } finally {
                   setBusy('')
@@ -226,8 +231,8 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
         setReplace(new Set())
       }
     } catch (e) {
-      if (e instanceof ZipError) console.warn('Reading the update:', e.reason)
-      setError((e as Error).message)
+      console.warn('Reading the update:', e instanceof ZipError ? e.reason : e)
+      setError(cantRead(e))
     } finally {
       setBusy('')
     }
@@ -251,7 +256,8 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
       setSaid(`✓ ${plural(updated, 'page')} updated, ${plural(added, 'new page')} added (${words.hidden}).`)
       setU(undefined)
     } catch (e) {
-      setError(outOfRoom(e) ? 'Not enough room on this device for the update, so nothing was changed. Free some space, then try again.' : `Couldn’t update, so nothing was changed: ${(e as Error).message}`)
+      console.warn('Updating from notes failed', e)
+      setError(outOfRoom(e) ? 'Not enough room on this device for the update, so nothing was changed. Free some space, then try again.' : `Couldn’t update, so nothing was changed. ${ownWords(e) ? e.message : 'Try again.'}`)
     } finally {
       setBusy('')
     }

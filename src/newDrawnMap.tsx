@@ -85,7 +85,7 @@ export function NewDrawnMap({
             onCreated(id)
           } catch (err) {
             console.warn('Could not make the map', err)
-            setError(err instanceof Error && /quota/i.test(err.name + err.message) ? 'This device has run out of room for a new map.' : 'Could not make the map. Try a smaller size, or try again.')
+            setError(err instanceof Error && /quota/i.test(err.name + err.message) ? 'This device has run out of room for a new map.' : 'Couldn’t make the map. Try a smaller size, or try again.')
             setBusy(false)
           }
         }}

@@ -82,7 +82,7 @@ export const backupStore = {
  */
 export async function exportWorld(worldId: string, onProgress?: (done: number, total: number) => void, { recordings = false }: { recordings?: boolean } = {}) {
   const world = await db.worlds.get(worldId)
-  if (!world) throw new Error('World not found')
+  if (!world) throw new Error('This world isn’t on this device any more.')
   const campaigns = await db.campaigns.where({ worldId }).toArray()
   const maps = await db.maps.where({ worldId }).toArray()
   const { cloud: _cloud, shared: _shared, ...plainWorld } = world

@@ -80,7 +80,7 @@ export function RecordingTroubleNote({ live, onError }: { live: LiveRecording; o
     <span className="recording-trouble error small" role="alert">
       ⚠️ {text}
       {t.kind !== 'muted' && (
-        <button className="small primary" onClick={() => saveAndRecordAgain().catch((e) => onError((e as Error).message || 'The recording could not start again.'))}>
+        <button className="small primary" onClick={() => saveAndRecordAgain().catch((e) => onError((e as Error).message || 'The recording couldn’t start again. Check the microphone, then press Record.'))}>
           Save and record again
         </button>
       )}
