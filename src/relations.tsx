@@ -143,6 +143,11 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
     form.scrollIntoView({ block: 'center' })
     form.querySelector('input')?.focus({ preventScroll: true })
   }, [adding])
+  // Pressed while the page is still being read, its links arrive above the open form and push it off the screen: bring it back.
+  useEffect(() => {
+    const form = box.current?.querySelector<HTMLElement>('.add-relation')
+    if (form?.contains(document.activeElement)) form.scrollIntoView({ block: 'center' })
+  }, [links.length])
   if (!links.length && !isGM) return null
   if (!links.length && !adding)
     return (
