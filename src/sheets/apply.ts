@@ -1,7 +1,7 @@
 import { blankEntity, db, saveEntity, type Entity } from '../db'
 import { saveFileAsAsset } from '../hooks'
 import { outOfRoom } from '../undo'
-import type { Gear, Sheet } from './parse'
+import { reallyIs, type Gear, type Sheet } from './parse'
 
 /**
  * Putting an imported sheet on a character page. Importing again (after a level-up) updates the same
@@ -10,6 +10,9 @@ import type { Gear, Sheet } from './parse'
  *
  * Gear becomes item pages carried by the character (for the GM), or a list in the sheet section (for
  * a player, who can't make pages).
+ *
+ * What is only for the GM (Gear.secrets, the passages in a sheet's body) goes in GM-only passages of a
+ * page's own text, which every server takes out; never in a summary or a detail.
  */
 
 const HEADING = '## Character sheet'
@@ -22,7 +25,10 @@ export function sheetSection(sheet: Sheet, gearAsList = false) {
     gearAsList && sheet.gear?.length
       ? `\n\n### Gear\n\n${gearOf(sheet)
           .map((g) => `- ${gearLine(g)}`)
-          .join('\n')}`
+          .join('\n')}\n\n${gearOf(sheet)
+          .map((g) => reallyIs(g, false))
+          .filter(Boolean)
+          .join('\n\n')}`
       : ''
   const body = (sheet.body + list).trim().replace(/^#{1,2} /gm, '### ')
   return `${HEADING}\n\n*Imported from ${sheet.source} on ${when}.*\n\n${body}`.trim()
@@ -50,13 +56,18 @@ export function mergeFields(old: Entity['fields'], incoming: Sheet['fields']) {
   return out
 }
 
-/** The sheet's gear with repeats added together ("Dagger" twice is 2 daggers). */
+const both = (a: string | undefined, b: string | undefined) => (!b || a?.includes(b) ? a : a ? `${a}\n\n${b}` : b)
+
+/**
+ * The sheet's gear with repeats added together ("Dagger" twice is 2 daggers). Two unidentified things of
+ * one name may be anything, so both sets of words are kept.
+ */
 export function gearOf(sheet: Sheet): Gear[] {
   const out = new Map<string, Gear>()
   for (const g of sheet.gear ?? []) {
     const k = g.name.toLowerCase()
     const had = out.get(k)
-    out.set(k, had ? { ...had, quantity: had.quantity + g.quantity, equipped: had.equipped || g.equipped } : { ...g })
+    out.set(k, had ? { ...had, quantity: had.quantity + g.quantity, equipped: had.equipped || g.equipped, ...((had.secrets || g.secrets) && { description: both(had.description, g.description), secrets: [...(had.secrets ?? []), ...(g.secrets ?? [])] }) } : { ...g })
   }
   return [...out.values()]
 }
@@ -65,6 +76,9 @@ const WORN = 'Worn or in hand'
 
 /** "Rope (2) ✓" (✓: worn or in hand). */
 export const gearLine = (g: Gear) => `${g.name}${g.quantity > 1 ? ` (${g.quantity})` : ''}${g.equipped ? ' ✓' : ''}`
+
+/** An item page's text: what the sheet says of it, and what it really is for the GM. */
+const itemText = (g: Gear) => [g.description, reallyIs(g)].filter(Boolean).join('\n\n')
 
 /**
  * Each piece of gear as an item page carried by the character. Items they already carry with the same
@@ -86,14 +100,14 @@ async function applyGear(character: Entity, sheet: Sheet) {
     const summary = g.equipped ? WORN : ''
     if (had) {
       // Their own summary stays; only the one the import wrote changes with the sheet.
-      const next = { quantity: g.quantity, summary: had.summary && had.summary !== WORN ? had.summary : summary, body: had.body || g.description || '' }
+      const next = { quantity: g.quantity, summary: had.summary && had.summary !== WORN ? had.summary : summary, body: had.body || itemText(g) }
       if (next.quantity !== had.quantity || next.summary !== had.summary || next.body !== had.body) await saveEntity({ ...had, ...next, updatedAt: now })
     } else {
       const item = blankEntity(character.worldId, 'item', g.name)
       added.push({
         ...item,
         summary,
-        body: g.description ?? '',
+        body: itemText(g),
         heldBy: character.id,
         quantity: g.quantity,
         visibility: character.visibility,

@@ -1,4 +1,5 @@
-import { htmlToMarkdown } from '../importers'
+import { foundryHtmlToMarkdown, gmOnly, htmlToMarkdown } from '../importers'
+import { splitSecrets } from '../secretText'
 
 /**
  * Reading character sheets from other tools into one shape the app understands:
@@ -9,7 +10,13 @@ import { htmlToMarkdown } from '../importers'
  *  - Fillable PDF sheets (see pdf.ts): the official D&D sheet, D&D Beyond's PDF and most others.
  *  - Anything else: Claude reads the text (see claude.ts in this folder), returning our own shape.
  * Formats change over time, so every reader is forgiving and leaves out what it can't make sense of.
- * Sheets never hold GM secrets, so nothing here is marked GM only.
+ *
+ * A GM's own file holds the GM's secrets, and an imported character starts visible to players. So what
+ * the other tool keeps from players (a Foundry secret passage, the Keeper's notes, what an unidentified
+ * item really is) goes in a GM-only passage of `body` or in `Gear.secrets`, and never in the name, the
+ * summary or a detail: a server may send those whole (docs/notes/visibility.md). Which tools have any:
+ * Foundry (all games), Fantasy Grounds (unidentified items), a PDF's “GM Notes” box and what Claude marks
+ * in a pasted sheet. D&D Beyond, Pathbuilder, Shadowdarklings, DiceCloud and Hero Lab have none.
  */
 
 export interface Sheet {
@@ -38,6 +45,8 @@ export interface Gear {
   equipped?: boolean
   /** What the other tool says about it, as Markdown. */
   description?: string
+  /** What only the GM may know of it: what it really is and does, while nobody has identified it. */
+  secrets?: { name?: string; text?: string }[]
 }
 
 export type Obj = Record<string, unknown>
@@ -79,6 +88,8 @@ export const sections = (...parts: string[]) => parts.filter(Boolean).join('\n\n
 
 /** A PDF box's text keeps its line breaks: short lines as a list, longer ones as paragraphs. */
 function lines(text: string) {
+  // One with a secret passage stays as it is: made into a list, its marks would hide nothing.
+  if (text.includes(':::')) return text.trim()
   const ls = text
     .trim()
     .split(/\n/)
@@ -96,10 +107,52 @@ function lines(text: string) {
 const ancestryOf = (heritage: string, ancestry: string) =>
   heritage.toLowerCase().includes(ancestry.toLowerCase()) && ancestry ? heritage : [heritage, ancestry].filter(Boolean).join(' ')
 
-/** Text that may be HTML (Foundry and D&D Beyond both write HTML) as Markdown. */
+const isHtml = (s: string) => /<[a-z][\s\S]*>/i.test(s)
+/** Text that may be HTML (Foundry and D&D Beyond both write HTML) as Markdown, its secret passages GM only. */
 export const prose = (v: unknown) => {
   const s = str(v)
-  return /<[a-z][\s\S]*>/i.test(s) ? htmlToMarkdown(s) : s
+  return isHtml(s) ? foundryHtmlToMarkdown(s) : s
+}
+/** The same with nothing in it marked, for text that is all the GM's already. */
+const plain = (v: unknown) => {
+  const s = str(v)
+  return isHtml(s) ? htmlToMarkdown(s) : s
+}
+/** Text that is all the GM's, as one GM-only passage with its title inside (a heading over nothing tells players there is something). */
+const forGm = (title: string, v: unknown) => {
+  const text = plain(v)
+  return text ? gmOnly(`${title ? `### ${title}\n\n` : ''}${text}`) : ''
+}
+
+// ---------- the GM's own parts of a sheet ----------
+
+const count = (text: string | undefined) => splitSecrets(text ?? '').filter((s) => s.kind === 'gm').length
+/** How many things in a sheet are for the GM alone: its secret passages, and items nobody has identified. */
+export const secretsIn = (s: Sheet) => count(s.body) + (s.gear ?? []).reduce((n, g) => n + count(g.description) + (g.secrets?.length ?? 0), 0)
+
+const open = (text: string) =>
+  splitSecrets(text)
+    .flatMap((s) => (s.kind === 'text' ? [s.body] : []))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+/** The sheet without them, for a player bringing in their own file. */
+export const withoutSecrets = (s: Sheet): Sheet => ({
+  ...s,
+  body: open(s.body),
+  gear: s.gear?.map(({ secrets: _gm, ...g }) => ({ ...g, description: open(g.description ?? '') || undefined })),
+})
+
+/** What an item really is, in a GM-only passage: its own words with it (`full`), or the name alone, in a list. */
+export function reallyIs(g: Gear, full = true) {
+  return (g.secrets ?? [])
+    .map(({ name, text }) => {
+      const is = name ? `**${full ? 'Really' : `${g.name} is really`}:** ${name}` : ''
+      return [is, full ? text : ''].filter(Boolean).join('\n\n')
+    })
+    .filter(Boolean)
+    .map(gmOnly)
+    .join('\n\n')
 }
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
@@ -155,7 +208,7 @@ export function fromOurs(json: Obj, source = 'Pasted sheet'): Sheet {
       description: str(g.description) || undefined,
     }))
     .filter((g) => g.name)
-  return { source, name, summary: str(json.summary), fields: cleanFields(fields), body: str(json.body), gear: gear.length ? gear : undefined }
+  return { source, name, summary: str(json.summary), fields: cleanFields(fields), body: sections(str(json.body), forGm('', json.secret)), gear: gear.length ? gear : undefined }
 }
 
 // ---------- Foundry VTT ----------
@@ -201,21 +254,53 @@ function guessFoundrySystem(sys: Obj) {
 
 type Read = (actor: Obj, sys: Obj, items: Obj[]) => Omit<Sheet, 'source' | 'name'>
 
+/**
+ * An item the players haven't identified: the name and words they have for it, or nothing for an ordinary
+ * item. D&D 5e and Pathfinder 1e say `identified: false`, Pathfinder 2e keeps a status, Level Up a tick.
+ */
+function unidentified(i: Obj): { name: string; description: string } | undefined {
+  const s = isObj(i.system) ? i.system : isObj(i.data) ? i.data : {}
+  const status = str(get(s, 'identification.status'))
+  if (s.identified !== false && s.unidentified !== true && (!status || status === 'identified')) return undefined
+  const first = (...paths: string[]) => paths.map((p) => prose(get(s, p))).find(Boolean) ?? ''
+  return {
+    name: first('unidentified.name', 'identification.unidentified.name', 'identification.misidentified.name') || 'Unidentified item',
+    description: first(
+      'unidentified.description',
+      'identification.unidentified.data.description.value',
+      'identification.misidentified.data.description.value',
+      'description.unidentified.value',
+      'description.unidentified',
+      'unidentifiedDescription',
+    ),
+  }
+}
+/** An item's name as the players have it. */
+const nameOf = (i: Obj) => unidentified(i)?.name ?? str(i.name)
+/** For things only listed by name: what the unidentified ones among them are, for the GM. */
+const listedSecrets = (items: Obj[]) =>
+  items
+    .filter(unidentified)
+    .map((i) => forGm('', `**${nameOf(i)} is really:** ${str(i.name)}`))
+    .join('\n\n')
+
 const itemsOf = (items: Obj[], ...types: string[]) => items.filter((i) => types.includes(str(i.type)))
-const names = (items: Obj[]) => items.map((i) => str(i.name))
+const names = (items: Obj[]) => items.map(nameOf)
 /** "Rope (2)" when there's more than one. */
 const withQty = (i: Obj) => {
   const q = num(get(i, 'system.quantity')) ?? num(get(i, 'data.quantity'))
-  return `${str(i.name)}${q && q > 1 ? ` (${q})` : ''}`
+  return `${nameOf(i)}${q && q > 1 ? ` (${q})` : ''}`
 }
-/** Foundry items as gear: how many, whether worn or held, and their description. */
+/** Foundry items as gear: how many, whether worn or held, and their description. One not identified goes by what players know of it. */
 const foundryGear = (items: Obj[]): Gear[] =>
   items
-    .map((i) => ({
-      name: str(i.name),
+    .map((i) => ({ i, hidden: unidentified(i) }))
+    .map(({ i, hidden }) => ({
+      name: hidden?.name ?? str(i.name),
       quantity: num(get(i, 'system.quantity')) ?? num(get(i, 'data.quantity')) ?? 1,
       equipped: get(i, 'system.equipped') === true || get(i, 'system.equipped.inSlot') === true || (num(get(i, 'system.equipped.handsHeld')) ?? 0) > 0,
-      description: prose(get(i, 'system.description.value')) || undefined,
+      description: (hidden ? hidden.description : prose(get(i, 'system.description.value'))) || undefined,
+      ...(hidden && { secrets: [{ name: str(i.name), text: plain(get(i, 'system.description.value') ?? get(i, 'data.description.value') ?? get(i, 'system.description')) || undefined }] }),
     }))
     .filter((g) => g.name)
 const coins = (c: unknown, order = ['pp', 'gp', 'ep', 'sp', 'cp']) =>
@@ -295,6 +380,7 @@ const foundryPf2e: Read = (_actor, sys, items) => {
     return { key: ABILITY_NAMES[a], value: m !== undefined ? signed(m) : v !== undefined ? signed(mod(v)) : '' }
   })
   const hp = get(sys, 'attributes.hp')
+  const story = prose(get(sys, 'details.biography.backstory')) ? 'backstory' : 'appearance'
   const spells = itemsOf(items, 'spell').map((s) => ({
     name: str(s.name),
     level: (get(s, 'system.traits.value') as string[] | undefined)?.includes?.('cantrip') ? 0 : (num(get(s, 'system.level.value')) ?? 1),
@@ -314,7 +400,9 @@ const foundryPf2e: Read = (_actor, sys, items) => {
       section('Feats', names(itemsOf(items, 'feat'))),
       section('Spells', spellList(spells)),
       section('Money', itemsOf(items, 'treasure').map(withQty)),
-      section('Backstory', prose(get(sys, 'details.biography.backstory')) || prose(get(sys, 'details.biography.appearance'))),
+      listedSecrets(itemsOf(items, 'treasure')),
+      // Each part of the biography has its own tick for whether the others at the table may read it.
+      get(sys, `details.biography.visibility.${story}`) === false ? forGm('Backstory', get(sys, `details.biography.${story}`)) : section('Backstory', prose(get(sys, `details.biography.${story}`))),
     ),
     gear: foundryGear(itemsOf(items, 'weapon', 'armor', 'shield', 'equipment', 'consumable', 'backpack', 'book')),
   }
@@ -351,7 +439,8 @@ const foundryCoc: Read = (_actor, sys, items) => {
         'Skills',
         skills.map((s) => `${s.name} ${s.v}%`),
       ),
-      section('Backstory', prose(get(sys, 'biography.personalDescription.value')) || prose(get(sys, 'description.keeper'))),
+      section('Backstory', prose(get(sys, 'biography.personalDescription.value'))),
+      forGm('Keeper’s notes', get(sys, 'description.keeper')),
     ),
     gear: foundryGear(itemsOf(items, 'item', 'weapon', 'armor')),
   }
@@ -386,6 +475,7 @@ const foundryGeneral: Read = (_actor, sys, items) => {
       ...[...byType.entries()].map(([t, ns]) =>
         section(`${t.charAt(0).toUpperCase()}${t.slice(1).replace(/([a-z])([A-Z])/g, '$1 $2')}${t.endsWith('s') ? '' : 's'}`, ns),
       ),
+      listedSecrets(items.filter((i) => !isGear(i))),
       section('Biography', bio),
     ),
     gear: foundryGear(items.filter(isGear)),
@@ -804,6 +894,8 @@ const PDF_TEXT: [RegExp, string][] = [
   [/^savemodifiers$/, 'Saving throw notes'],
   [/^(additionalnotes|notes)\d*$/, 'Notes'],
 ]
+/** Boxes for the GM's eyes, whatever the game calls them: “GM Notes”, “Keeper notes”, “Secrets”. */
+const PDF_GM = /^((gm|dm|keeper|referee|judge|narrator|storyteller)s?(only|notes?|secrets?|info)|secrets?(notes?)?)\d*$/
 const PDF_NAME = /^(charactername|name|charname|investigatorname)\d*$/
 /** Skill boxes on D&D sheets (squashed), as they're shown. */
 const PDF_SKILLS: Record<string, string> = Object.fromEntries(
@@ -850,6 +942,7 @@ export function fromPdfFields(boxes: { name: string; value: string }[], fileName
   const fields: { key: string; value: string }[] = []
   const text = new Map<string, string[]>()
   const other: string[] = []
+  const secret: string[] = []
   const saves: string[] = []
   const skills: string[] = []
   const attacks: string[] = []
@@ -864,7 +957,9 @@ export function fromPdfFields(boxes: { name: string; value: string }[], fileName
     if (base !== k && seen.get(base) === v) continue
     if (!seen.has(k)) seen.set(k, v)
     let m: RegExpMatchArray | null
-    if (PDF_NAME.test(k)) {
+    if (PDF_GM.test(k)) {
+      secret.push(`**${(b.name.split('.').pop() ?? b.name).trim()}:** ${v}`)
+    } else if (PDF_NAME.test(k)) {
       if (!name) name = v
     } else if ((m = k.match(/^eqname(\d+)$/))) {
       gear.push({ name: v, quantity: num(value.get(`eqqty${m[1]}`)) ?? 1 })
@@ -932,6 +1027,7 @@ export function fromPdfFields(boxes: { name: string; value: string }[], fileName
       ),
       section('Money', money ?? []),
       other.length ? section('Everything else on the sheet', other.join('\n\n')) : '',
+      forGm('', secret.join('\n\n')),
     ),
     gear: gear.length ? gear : undefined,
   }
