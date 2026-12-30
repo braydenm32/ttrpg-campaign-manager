@@ -6,13 +6,16 @@ import { getWebhook, postToDiscord } from './discord'
 import { ownWords } from './errorWords'
 import { Help } from './help'
 import { Ico } from './icons'
+import { alsoOnNextNote, toast } from './undo'
 
 /**
- * "Post a link for the group": nothing reaches a player's phone unless they come looking, so when
- * the GM puts something out for players (a recap, an answer, a handout) a small card offers to tell
- * the group chat. It copies a short line and the Common Room's link, or opens the phone's Share sheet
- * (WhatsApp, Messages…), and posts to Discord too when the world has a webhook (ticked by default
- * then). Only plain words go out: never the recap's text, an answer or a page.
+ * A link for the group: nothing reaches a player's phone unless they come looking, so when the GM puts
+ * something out for players (a recap, an answer, a handout) the note that says so has “Copy a link”
+ * (`linkInNote`): a short line and the Common Room's link, for the group chat, and then “Post to
+ * Discord” when the world has a webhook. It was a card of its own that opened at every showing and
+ * stayed until closed (MAPSPLAY-5, the owner's 7.4a). The card is still what the date planner's “Send
+ * to your players” opens (`offerGroupPost`), which asks for it: it also has the phone's Share sheet
+ * (WhatsApp, Messages…). Only plain words go out: never the recap's text, an answer or a page.
  */
 
 interface Offer {
@@ -33,10 +36,50 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l)
 }
 
+/** Whether there is anyone to tell: a world players can reach (synced), or one with a Discord webhook; never a player's own copy. */
+const canTell = (world: Pick<World, 'id' | 'cloud' | 'shared'> | null | undefined): world is Pick<World, 'id' | 'cloud' | 'shared'> => !!world && !world.shared && (!!world.cloud?.enabled || !!getWebhook(world.id))
+
+/**
+ * Puts “Copy a link” on the note about what just went out to players. Call it just before that note is
+ * raised; where none comes, `text` is said in a note of its own (`now`: at once, where the screen has no note).
+ */
+export function linkInNote(world: Pick<World, 'id' | 'cloud' | 'shared'> | null | undefined, text: string, now?: boolean) {
+  if (!canTell(world)) return
+  const link = commonRoomLink(world.id)
+  const discord = getWebhook(world.id)
+    ? {
+        label: 'Post to Discord',
+        run: async () => {
+          try {
+            await postToDiscord(world.id, text, link)
+            return { said: 'It’s on Discord too.' }
+          } catch (e) {
+            console.warn('Posting to Discord failed', e)
+            return { said: `Discord didn’t take it. ${ownWords(e) ? e.message : 'Check you’re online, then try again.'}` }
+          }
+        },
+      }
+    : undefined
+  alsoOnNextNote(
+    {
+      label: 'Copy a link',
+      run: async () => {
+        try {
+          await navigator.clipboard.writeText(`${text} ${link}`)
+        } catch {
+          return { said: `Couldn’t copy here. The link is ${link}`, next: discord }
+        }
+        return { said: 'The link is copied: paste it in your group chat.', next: discord }
+      },
+    },
+    text,
+  )
+  if (now) toast(text)
+}
+
 /** Offers the card, for a world players can reach (synced) or with a Discord webhook. */
 export function offerGroupPost(world: Pick<World, 'id' | 'cloud' | 'shared'> | null | undefined, text: string, at?: string) {
-  if (!world || world.shared) return
-  if (!world.cloud?.enabled && !getWebhook(world.id)) return
+  if (!canTell(world)) return
   current = { id: next++, worldId: world.id, text, ...(at ? { at } : {}) }
   emit()
 }

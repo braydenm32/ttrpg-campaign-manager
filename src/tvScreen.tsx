@@ -554,6 +554,20 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
             ))}
           </ul>
         </div>
+        {/* (its own switch, not part of a layout: it goes up at once, also while arranging) */}
+        <label className="row small tv-fill">
+          <input
+            type="checkbox"
+            checked={!!live.fillMap}
+            onChange={(e) => {
+              const v = e.target.checked
+              void editScreen(world.id, (s) => ({ ...s, fillMap: v || undefined }))
+            }}
+          />
+          <span>
+            Fill the screen with what’s uncovered <span className="muted">(a covered map comes in close on the part players can see, and moves out as they see more)</span>
+          </span>
+        </label>
       </details>
     </div>
   )

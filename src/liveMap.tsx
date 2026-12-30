@@ -847,7 +847,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const canOpen = !!map && (own || map.visibility === 'players')
   const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} {...more} />
+      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).

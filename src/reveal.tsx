@@ -12,6 +12,7 @@ import { namesRevealed, openLines } from './SecretNamesWarning'
 import { asRead, handMarked, linesOf, markedWords, pageLine, textOf, type Goes } from './revealWords'
 import { hiddenCampaignLine } from './campaignReveal'
 import { useWorldPlayers } from './players/Secrets'
+import type { PinsWithMap } from './pinsWithMap'
 import { curtainDown, revealAndShow, revealShowNote, stopShowing } from './showing'
 import { toast } from './undo'
 import { forDevice } from './onPhone'
@@ -296,6 +297,7 @@ export function VisibilityControl({
   warn,
   compact,
   fact,
+  also,
 }: {
   value: Visibility
   onChange: (v: Visibility) => unknown
@@ -308,6 +310,8 @@ export function VisibilityControl({
   compact?: boolean
   /** A single fact (a pin) says "Players know" when revealed; a whole thing (a map, a file) says "Players can see this". */
   fact?: boolean
+  /** More that can go out with it, asked in the same review (a map's pins: src/pinsWithMap.tsx), with its own line of what is still kept. */
+  also?: () => Promise<(PinsWithMap & { kept: ReactNode[] }) | undefined>
 }) {
   const { ask, dialog } = useReview()
   // A worldbuilding world has no players: Public and Private there, as on a page.
@@ -315,10 +319,17 @@ export function VisibilityControl({
   const shared = words.building ? words.shown : fact ? 'Players know' : 'Players can see this'
   const flip = async () => {
     if (value === 'gm') {
-      const ok = await ask(words.building ? { title: `Make ${name} public?`, see, kept, warn, confirm: 'Make it public' } : { title: `Reveal ${name} to players?`, see, kept, warn, confirm: 'Reveal to players' })
+      const more = await also?.()
+      const lists = { see, kept: more?.kept ?? kept, warn, more: more?.node }
+      const ok = await ask(words.building ? { title: `Make ${name} public?`, ...lists, confirm: 'Make it public' } : { title: `Reveal ${name} to players?`, ...lists, confirm: 'Reveal to players' })
       if (!ok) return
       await onChange('players')
-      toast(words.building ? `${name.charAt(0).toUpperCase()}${name.slice(1)} is public.` : `Revealed ${name} to players.`, () => onChange('gm'))
+      const with_ = await more?.done()
+      const pins = with_ ? `, with ${plural(with_.count, 'pin')}` : ''
+      toast(words.building ? `${name.charAt(0).toUpperCase()}${name.slice(1)} is public${pins}.` : `Revealed ${name} to players${pins}.`, async () => {
+        await onChange('gm')
+        await with_?.undo()
+      })
     } else {
       await onChange('gm')
       toast(`${name.charAt(0).toUpperCase()}${name.slice(1)} is ${words.building ? 'private' : 'GM only'} again.`, () => onChange('players'))

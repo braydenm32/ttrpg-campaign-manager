@@ -21,7 +21,7 @@ type Relinks = NonNullable<BinItem['relinks']>
 /** The pins or pages a relink touches. */
 const linkTable = (l: Relinks[number]) => db[l.table] as unknown as Table<Record<string, unknown>, string>
 
-const BIN_TABLES = [db.bin, db.worlds, db.campaigns, db.sessions, db.assets, db.boards, db.sounds, db.maps, db.pins, db.entities, db.reputation]
+export const BIN_TABLES = [db.bin, db.worlds, db.campaigns, db.sessions, db.assets, db.boards, db.sounds, db.maps, db.pins, db.entities, db.reputation]
 
 /** Moves the rows to the bin as one item, and returns its id (for an Undo note's restoreFromBin). */
 async function moveToBin(worldId: string, kind: BinItem['kind'], label: string, rows: Rows, relinks: Relinks = []) {

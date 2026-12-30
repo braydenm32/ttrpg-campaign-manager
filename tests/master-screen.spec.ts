@@ -567,8 +567,6 @@ test('locked, the master screen shows only what players get, and a drag there is
 
     // The GM hides a token from the laptop, with the Hidden box on its card on the GM's own map, and the
     // master screen drops it at once; unticked, it is back (answer 25: nothing new on the laptop).
-    const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
-    if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
     await (await mapTool(page, 'Tokens')).click()
     await page.locator('.token-row').filter({ hasText: 'Isolde' }).getByRole('button').first().click()
     const hidden = page.locator('.token-card').getByRole('checkbox', { name: 'Hidden from players' })
@@ -1302,8 +1300,6 @@ test('in Party’s view, locked: a foe dragged at the table behind a wall goes o
 
     // The table can't drag it back: the master screen draws only what players get. The GM drags it back
     // on the laptop to where Wren sees it: shown again, in the write of that drag (never stored hidden there).
-    const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
-    if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
     // (A taller window: with Play's tools, the Tokens bar and the notes above it, the foot of the map can
     // fall below a 860 px window where the fonts set the bars on more lines, and a drag there never lands.)
     await page.setViewportSize({ width: 1366, height: 1100 })
@@ -1387,8 +1383,6 @@ test('on a dark map in Party’s view a foe carrying a torch the GM hid: Reveal 
     await master.locator('.gm-corner-panel').getByRole('button', { name: 'Lock' }).click()
 
     // The laptop: Hidden ticked on Enemy 1 and unticked again, then unticked on Enemy 2: the same answers.
-    const postLink = page.getByRole('complementary', { name: 'Post a link for the group' })
-    if (await postLink.isVisible()) await postLink.getByRole('button', { name: 'Close' }).click()
     await (await mapTool(page, 'Tokens')).click()
     const card = page.locator('.token-card')
     const hidden = card.getByRole('checkbox', { name: 'Hidden from players' })

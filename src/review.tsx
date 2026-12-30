@@ -21,6 +21,8 @@ export interface Review {
   warn?: ReactNode
   /** Any other words, under the title. */
   note?: ReactNode
+  /** A choice of the asker's own, under the lists (“Also show the 3 pins…”, src/pinsWithMap.tsx). */
+  more?: ReactNode
   /** The main button's words, and any other choices beside it (each answers with its value). */
   confirm: string
   others?: { label: ReactNode; value: string }[]
@@ -171,6 +173,7 @@ function ReviewDialog({ review: r, onDone }: { review: Review; onDone: (v: strin
             <Ico as={Warning} /> {r.warn}
           </p>
         )}
+        {r.more}
         {r.input ? (
           <form
             className="form"

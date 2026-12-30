@@ -121,6 +121,8 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
   .kit-backdrop { display: block; position: fixed; z-index: 870; inset: 0 0 var(--bottombar-h, 0px) 0; width: auto; height: auto; padding: 0; margin: 0; border: none; border-radius: 0; background: var(--shade); }
   .app-shell:has(.playing-dock) .map-page { height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - var(--bottombar-h, 0px) - var(--playbar-h)); }
   .app-shell:has(.playing-dock) .content { padding-bottom: calc(var(--bottombar-h, 0px) + var(--playbar-h)); }
+  /* (a map's page already ends above the bottom bar: without this an empty strip was left over the playing bar, 6.3a) */
+  .app-shell:has(.playing-dock) .content:has(.map-page) { padding-bottom: var(--playbar-h); }
   /* Out of the way while drawing a map or writing a page, like the areas' bar. */
   .app-shell:is(:has(.map-page.builder), :has(.editor-bar)) :is(.playing-dock, .kit-backdrop) { display: none; }
 }

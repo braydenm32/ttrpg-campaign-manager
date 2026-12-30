@@ -1,4 +1,5 @@
 import { db, type WorldMap } from './db'
+import { pinsWithMap } from './pinsWithMap'
 import type { Review } from './review'
 
 /**
@@ -9,13 +10,14 @@ import type { Review } from './review'
 /**
  * "Show this map (live)" on a map that is GM only: players would get its picture under a made-up
  * name and nothing on it. The review offers to reveal the map first ('ok'), or to show the picture
- * alone ('picture'); null is Cancel.
+ * alone ('picture'); null is Cancel. Pins of pages players already read may go out with it (7.2a).
  */
 export async function askMapFirst(ask: (r: Review) => Promise<string | null>, map: WorldMap) {
+  const more = await pinsWithMap(map.id)
   const pins = await db.pins.where({ mapId: map.id }).toArray()
   const shown = pins.filter((p) => p.visibility === 'players' && !p.token).length
   const tokens = pins.filter((p) => p.visibility === 'players' && p.token).length
-  return ask({
+  const how = await ask({
     title: `“${map.name}” is GM only`,
     note: 'Players don’t see this map yet. Shown as it is, they get its picture under another name, with no pins and no tokens on it. Reveal it to show it whole.',
     see: [
@@ -23,7 +25,9 @@ export async function askMapFirst(ask: (r: Review) => Promise<string | null>, ma
       'its name',
       `${shown} revealed ${shown === 1 ? 'pin' : 'pins'} and ${tokens} ${tokens === 1 ? 'token' : 'tokens'} players can see${map.fog?.on ? ' (where you’ve uncovered)' : ''}`,
     ],
+    more: more?.node,
     confirm: 'Reveal the map and show it',
     others: [{ label: 'Show the picture only', value: 'picture' }],
   })
+  return { how, pins: more }
 }

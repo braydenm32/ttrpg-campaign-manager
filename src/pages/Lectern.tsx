@@ -58,6 +58,7 @@ import { useLiveRecording } from '../recordingStore'
 import { pageHp, useOneHp } from '../oneHp'
 import { DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
 import { endFight, useSteadyRows } from '../lecternFight'
+import { NoNumberLine } from '../noNumber'
 import { fightRule, foesWinTies, gameRule, initFor, initFrom, INIT_RULES, numbered, rollWords } from '../initiativeRules'
 import { AddFromRules, StatBlock } from '../statBlocks'
 import { conditionsFor, gameOf, isField, sheetFor, sheetKindOf, sheetValue, thresholdsOf } from '../sheetSetup'
@@ -1101,6 +1102,7 @@ function Initiative({
         <Help topic="initiativeRule" keep />
         {round === 0 && <span className="muted init-rule-note">{rule.note}</span>}
       </div>
+      <NoNumberLine combat={lectern.combat} system={system} />
 
       {asking && (
         <p className="small ask-initiative" role="status">

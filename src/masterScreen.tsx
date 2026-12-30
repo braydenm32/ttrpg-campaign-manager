@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, ArrowsIn, ArrowsOut, Minus, Plus, UserCircle } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, ArrowsIn, ArrowsOut, FrameCorners, Minus, Plus, UserCircle } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type L from 'leaflet'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -43,6 +43,7 @@ import { fightPlayersSee, sameSpot, STOP_WORDS, WHY_WORDS } from './tokenMoves'
 import { PlayersScreen } from './tvScreen'
 import { dismissToast, onToastChange } from './undo'
 import { ForcePlayerView } from './viewMode'
+import { showWholeMap, WHOLE_MAP } from './wholeMap'
 import './liveMap.css'
 import './masterScreen.css'
 
@@ -951,6 +952,9 @@ function MasterMap({
             </span>
           )}
         </span>
+        <button type="button" className="master-full" aria-label={WHOLE_MAP} title="Bring all of the map into view" onClick={() => leaflet.current && showWholeMap(leaflet.current, [[0, 0], size])}>
+          <Ico as={FrameCorners} />
+        </button>
         <FullScreenButton />
       </div>
       <MasterDock

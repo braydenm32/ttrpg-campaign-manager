@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { DotsThreeOutline } from '@phosphor-icons/react'
 import { Ico } from './icons'
@@ -6,7 +6,9 @@ import { Help } from './help'
 import { toast } from './undo'
 import { canPrint } from './appKind'
 import { PrintElsewhere } from './printButton'
+export { useNarrow } from './narrow'
 import './mapPhoneTools.css'
+import './mapSideways.css'
 
 /**
  * The map's tools on a phone (src/pages/MapView.tsx; a laptop has its toolbar, Build | Play, src/mapToolbar.tsx):
@@ -48,22 +50,6 @@ const BAR_SIZE = 5
 const FIRST_BAR: Record<'gm' | 'player', string[]> = {
   gm: ['select', 'tokens', 'measure', 'pin', 'see', 'ping', 'trip', 'print'],
   player: ['measure', 'ping', 'shape', 'print', 'time'],
-}
-
-// ---------- A phone, by the width the app's own phone layout starts at ----------
-
-const NARROW = '(max-width: 800px)'
-function onNarrow(change: () => void) {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
-  const q = window.matchMedia(NARROW)
-  q.addEventListener('change', change)
-  return () => q.removeEventListener('change', change)
-}
-const narrowNow = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NARROW).matches
-
-/** True on a phone (the app's phone layout, 800 px wide or less), and follows a turn of the phone or a resize. */
-export function useNarrow() {
-  return useSyncExternalStore(onNarrow, narrowNow, () => false)
 }
 
 // ---------- Which tools are on the bar: this device's own choice ----------
@@ -289,7 +275,7 @@ export function AllToolsSheet({
           </button>
         </header>
         <p className="muted small map-all-hint">
-          {picking ? 'Tap a tool to put it on the bar or take it off.' : 'Hold a tool to put it on the bar along the foot of the map, or take it off.'}{' '}
+          {picking ? 'Tap a tool to put it on the bar or take it off.' : 'Hold a tool to put it on the map’s bar, or take it off.'}{' '}
           <Help topic="mapToolBar" keep />
         </p>
         {(building ? [GROUPS[1], GROUPS[2], { ...GROUPS[0], label: 'Measure and show' }] : GROUPS).map((g) => {

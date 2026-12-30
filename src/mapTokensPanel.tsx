@@ -56,7 +56,7 @@ export type Armed =
   | { kind: 'fighter'; id: string }
   | { kind: 'page'; id: string; side: TokenSide }
   | { kind: 'quick'; name: string; side: TokenSide }
-  | { kind: 'party' }
+  | { kind: 'party'; /** Started from What players see, which comes back once they are down. */ back?: boolean }
 
 /**
  * The bar while the Tokens tool is on: one row, so the map keeps its room in a fight (the owner's 11a):

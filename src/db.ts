@@ -430,6 +430,8 @@ export interface TableScreen {
   layoutId?: string
   /** The curtain is down: table screens show the title card, and what the GM shows waits (gmScreen.held). */
   curtain?: boolean
+  /** A map on the table screen comes in on what's uncovered, instead of fitting whole (src/seenGround.ts). Not part of a saved layout. */
+  fillMap?: boolean
 }
 
 /** A table screen layout the GM saved, to put up again with one tap (or from a scene card). */
@@ -2014,9 +2016,10 @@ export interface LecternState {
   planSceneId?: string
   /**
    * The fight. `rule`: how initiative works in it (an id from src/initiativeRules.ts), once the GM has
-   * picked one or started it; until then the campaign's game decides.
+   * picked one or started it; until then the campaign's game decides. `opening`: who has the first turn of
+   * a fight started before everyone had a number, until the first Next (settleOpening in src/playing.ts).
    */
-  combat: { round: number; activeId?: string; combatants: Combatant[]; rule?: string }
+  combat: { round: number; activeId?: string; combatants: Combatant[]; rule?: string; opening?: string }
   /** The GM's rolls at the Lectern, newest first. `typed`: typed in from real dice. */
   rolls: { id: string; expr: string; total: number; detail: string; crit?: 'high' | 'low'; outcome?: string; typed?: boolean; at: number }[]
   /** Player characters' hit points stay on the tracker only (a scratch copy) instead of following their pages. */

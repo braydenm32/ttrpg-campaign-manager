@@ -20,7 +20,7 @@ import { pagePath, storyPath, worldPath } from '../paths'
 import { pieceStory } from '../story'
 import { toast } from '../undo'
 import { askToReveal, useReview } from '../reveal'
-import { offerGroupPost } from '../groupPost'
+import { linkInNote } from '../groupPost'
 import { FeedbackInInbox } from '../players/StarsWishes'
 import { TextArea } from '../stretch'
 import { useSoftWords } from '../softWords'
@@ -335,7 +335,7 @@ function QuestionItem({
           act(async () => {
             const first = !q.answer
             await answerQuestion(world.id, q.id, answer)
-            if (first && answer.trim()) offerGroupPost(world, `Your GM answered ${who}’s question. It’s waiting in the Common Room.`)
+            if (first && answer.trim()) linkInNote(world, `Your GM answered ${who}’s question. It’s waiting in the Common Room.`, true)
           })
         }}
       >

@@ -11,7 +11,7 @@ import { Ico } from '../icons'
 import { worldPath } from '../paths'
 import { needsAnswer } from '../counts'
 import { removeWithUndo, toast } from '../undo'
-import { offerGroupPost } from '../groupPost'
+import { linkInNote } from '../groupPost'
 import { TextArea } from '../stretch'
 import { useSoftWords } from '../softWords'
 
@@ -232,7 +232,7 @@ export function DowntimeItem({ cloudId, d, who, onChange, onDelete, head }: { cl
           e.preventDefault()
           act(async () => {
             await answerDowntime(cloudId, d.id, answer)
-            if (!d.answer && answer.trim()) offerGroupPost(await db.worlds.get(cloudId), `Your GM answered ${who}’s downtime. It’s waiting in the Common Room.`)
+            if (!d.answer && answer.trim()) linkInNote(await db.worlds.get(cloudId), `Your GM answered ${who}’s downtime. It’s waiting in the Common Room.`, true)
           })
         }}
       >

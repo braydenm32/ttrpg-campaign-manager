@@ -26,6 +26,14 @@ export interface Toast {
   undoLabel?: string
   /** Runs once the note goes without Undo being pressed (timed out, closed, replaced or the page left). */
   onGone?: () => unknown
+  /** One more thing to press beside Undo (“Copy a link”, src/groupPost.tsx). It answers with what to add to the note's words; Undo stays. */
+  also?: NoteExtra
+}
+
+/** A second button on a note: `run` answers with words to add to the note, and perhaps another button in its place. */
+export interface NoteExtra {
+  label: string
+  run: () => Promise<{ said: string; next?: NoteExtra } | undefined>
 }
 
 let current: Toast | undefined
@@ -56,10 +64,28 @@ export function toast(text: string, undo?: () => unknown, undoLabel?: string) {
       pressesUndone()
     }
   })
-  current = { id: nextId++, text, undo: back, undoLabel }
+  current = { id: nextId++, text, undo: back, undoLabel, also: takeExtra() }
   letGo(before)
   emit()
   return current.id
+}
+
+/** A button waiting for the note that is about to say what was done (see alsoOnNextNote). */
+let waitingExtra: { also: NoteExtra; timer: ReturnType<typeof setTimeout> } | undefined
+function takeExtra() {
+  const w = waitingExtra
+  waitingExtra = undefined
+  if (w) clearTimeout(w.timer)
+  return w?.also
+}
+
+/**
+ * Puts one more button on the note the screen is about to raise (what was shown, a recap revealed).
+ * Where no note comes within a couple of seconds (an answer sent), `text` is said in one of its own.
+ */
+export function alsoOnNextNote(also: NoteExtra, text: string) {
+  takeExtra()
+  waitingExtra = { also, timer: setTimeout(() => toast(text), 2000) }
 }
 
 /**
@@ -182,7 +208,7 @@ export function ToastHost() {
   useEffect(() => () => letGo(current), [])
   useEffect(() => {
     if (!t || held) return
-    const timer = setTimeout(() => dismissToast(t.id), t.undo ? SHOW_FOR : readFor(t.text))
+    const timer = setTimeout(() => dismissToast(t.id), t.also ? Math.max(SHOW_FOR, readFor(t.text)) : t.undo ? SHOW_FOR : readFor(t.text))
     return () => clearTimeout(timer)
   }, [t, held])
   // The live region is always on the page, empty, so a screen reader hears the note when its text arrives.
@@ -193,9 +219,9 @@ export function ToastHost() {
       {t && (
       <div
         key={t.id}
-        // On a phone the buttons go under the words, so those keep the width, when the way back is long
-        // ("Not started after all") or the words would run past two lines beside it (LOOK-23).
-        className={`undo-toast${t.undo && ((t.undoLabel?.length ?? 0) > 10 || t.text.length > 48) ? ' long-action' : ''}`}
+        // On a phone the buttons go under the words, so those keep the width, when there are two of them, when
+        // the way back is long ("Not started after all") or the words would run past two lines beside it (LOOK-23).
+        className={`undo-toast${t.also || (t.undo && ((t.undoLabel?.length ?? 0) > 10 || t.text.length > 48)) ? ' long-action' : ''}`}
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
         onFocus={(e) => {
@@ -205,6 +231,28 @@ export function ToastHost() {
         onBlur={() => setHeld(false)}
       >
         <span>{t.text}</span>
+        {t.also && (
+          <button
+            className="undo-button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                const r = await t.also!.run()
+                // (unless another note took its place meanwhile: the same note, with the words added and its Undo kept)
+                if (r && current?.id === t.id) {
+                  if (!r.next) back()
+                  current = { ...t, text: `${t.text} ${r.said}`, also: r.next }
+                  emit()
+                }
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {t.also.label}
+          </button>
+        )}
         {t.undo && (
           <button
             className="undo-button"

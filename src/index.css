@@ -1284,6 +1284,11 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .site-notice-words a { white-space: nowrap; }
 body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .showing-banner { justify-content: flex-start; flex-wrap: wrap; }
+/* A live map run from a phone (6.3a): “Live · Stop” in one slim line. */
+.showing-banner.slim { flex-wrap: nowrap; justify-content: center; gap: .5em; padding: 0 .8em; min-height: 44px; }
+.showing-banner.slim .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); flex: none; }
+.showing-banner.slim > strong::after { content: ' ·'; font-weight: 400; }
+.showing-banner.slim > button { min-width: 44px; min-height: 44px; padding: 0 .5em; }
 .show-thumbs { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; max-height: 220px; overflow: auto; }
 .show-thumb { padding: 0; width: 64px; height: 64px; overflow: hidden; border-radius: 6px; }
 .show-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
@@ -1736,6 +1741,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .you-hp { font-weight: 700; font-variant-numeric: tabular-nums; }
 .table-screen-link { margin-left: auto; gap: .3em; }
 .ask-initiative { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; margin: .4em 0; }
+.no-number-line { margin: .4em 0; }
 .room-turn.yours b { color: var(--accent-text); }
 .room-live-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1em; }
 @media (min-width: 800px) {
@@ -2298,6 +2304,18 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .show-tabs button { background: none; border: none; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); min-height: 44px; padding: 0 .6em; }
 .show-tabs button:hover { color: var(--text); }
 .show-tabs button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+/* Its Maps tab (src/showing.tsx): a row a map, its picture, its name and the two ways to put it up; the buttons go under the name where the panel is narrow. */
+.show-maps { display: flex; flex-direction: column; gap: .6em; container-type: inline-size; }
+.show-maps-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6em; max-height: 60vh; overflow-y: auto; }
+.show-map-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: .3em .7em; align-items: center; }
+.show-map-thumb { width: 64px; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--panel-2); }
+.show-map-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.show-map-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.show-map-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; }
+@container (max-width: 480px) {
+  .show-map-row { grid-template-columns: 64px minmax(0, 1fr); }
+  .show-map-buttons { grid-column: 1 / -1; }
+}
 /* (the room above and below is the row's, not the box's, so + Upload lines up with it) */
 .show-find { gap: .5em; flex-wrap: nowrap; margin: .5em 0 1em; }
 .show-find .search { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; margin-block: 0; }
@@ -2497,6 +2515,10 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .vis-control.compact { font-size: .8rem; }
 .review-step h3 { display: flex; align-items: center; gap: .35em; margin: .8em 0 .2em; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .review-step ul { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: .2em; }
+.pins-with-map { margin-top: .8em; }
+.pins-with-map > label.inline-check { display: flex; align-items: flex-start; gap: .5em; margin: 0; white-space: normal; min-width: 0; }
+.pins-with-map > label.inline-check > input { flex: none; margin-top: .3em; }
+.pins-with-map ul { margin-top: .3em; max-height: 11em; overflow-y: auto; }
 .review-step-buttons { margin-top: 1.2em; }
 /* (one warning, one paragraph) */
 .review-step .secret-names { white-space: pre-line; }
@@ -2669,6 +2691,9 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 @media (pointer: coarse) {
   .leaflet-touch .leaflet-control-zoom a, .leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 22px !important; }
 }
+/* “Whole map” under them (src/wholeMap.tsx). */
+.leaflet-control-zoom a.map-whole { display: grid; place-items: center; font-size: 16px !important; }
+@media (max-width: 800px), (pointer: coarse) { .leaflet-control-zoom a.map-whole { font-size: 20px !important; } }
 /* + and − in the look's own colours; they were plain white in both (MAPSPLAY-24, MAPSBUILD-24). */
 .leaflet-container .leaflet-control-zoom a { background: var(--panel); color: var(--text); border-bottom-color: var(--border); }
 .leaflet-container .leaflet-control-zoom a:is(:hover, :focus-visible) { background: var(--panel-2); color: var(--text); }
@@ -2763,12 +2788,6 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .group-post .row { margin: 0; gap: .4em; }
 .group-post-text { margin: 0; overflow-wrap: anywhere; }
 .group-post-close { min-width: 44px; min-height: 44px; }
-/* On a map with a panel open it stands beside the panel, never over its buttons (MAPSPLAY-5). */
-@media (min-width: 801px) {
-  body:has(.map-page .map-panel) .group-post { right: calc(340px + 1em); }
-  /* (there the note is under it: above the playing bar it stands higher, and so does this) */
-  body:has(.playing-dock):has(.map-page .map-panel) .group-post { bottom: calc(var(--playbar-h, 0px) + 5.5em); }
-}
 @media (max-width: 700px) {
   /* (above the note as well as the bars at the foot: the note about what was shown came down on top of it, MAPSPLAY-5) */
   .group-post { right: 1em; bottom: calc(var(--bottombar-h, 0px) + 5.5em + env(safe-area-inset-bottom)); }
