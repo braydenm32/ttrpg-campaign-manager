@@ -67,6 +67,7 @@ set client_min_messages = warning;
 \ir ../migrations/20261231206000_newest_claudes.sql
 \o /dev/null
 \ir ../migrations/20261231210001_portrait_names.sql
+\ir ../migrations/20261231220000_invites_together.sql
 \o
 
 \ir lib.sql
@@ -307,6 +308,25 @@ select t.check('the example world sends no GM-only page (' || label || ')',
   not exists (select 1 from jsonb_array_elements(t.v('latest', label)->'entities') e where e->>'visibility' = 'gm'
     and not exists (select 1 from public.records r where r.world_id = '20000000-0000-4000-8000-000000000002' and r.table_name = 'entities' and r.id = e->>'id' and r.data ? 'revealedTo')))
 from t.views where world = 'VA';
+
+-- Invites, on the functions as the last file leaves them: the block list, a co-GM link's 7 days and the
+-- answer to someone signed out, all at once (invites_together.sql has the whole of it)
+select t.check('signed out, an invite link says it works and the world''s name, and nothing else', t.ask($q$public.invite_check('w1-invite-token-0123456789abcdef')$q$, null) = '{"works": true, "world": "Test Realm"}');
+select t.check('the owner blocks Bob', t.run(format($q$select public.block_player('10000000-0000-4000-8000-000000000001', %L)$q$, t.who('bob')), t.who('gm')) is null);
+select t.check('someone blocked: no name, a dead link, and no way in (' || token || ')',
+  t.ask(format('public.invite_preview(%L)', token), t.who('bob')) is null
+  and t.ask(format('public.invite_check(%L)', token), t.who('bob')) = '{"works": false}'
+  and t.ask(format('public.join_world(%L, ''Bob'')', token), t.who('bob')) is null
+  and not exists (select 1 from public.world_members where world_id = '10000000-0000-4000-8000-000000000001' and user_id = t.who('bob')))
+from (values ('w1-invite-token-0123456789abcdef'), ('w1-cogm-token-0123456789abcdef')) x(token);
+alter table public.gm_invites disable trigger gm_invite_seven_days;
+update public.gm_invites set expires_at = now() - interval '1 second';
+alter table public.gm_invites enable trigger gm_invite_seven_days;
+select t.check('a co-GM link past its 7 days: dead signed out, names no world, makes nobody a GM',
+  t.ask($q$public.invite_check('w1-cogm-token-0123456789abcdef')$q$, null) = '{"works": false}'
+  and t.ask($q$public.invite_preview('w1-cogm-token-0123456789abcdef')$q$, t.who('stranger')) is null
+  and t.ask($q$public.join_world('w1-cogm-token-0123456789abcdef', 'Dave')$q$, t.who('dave'))->>'error' like '%has run out%'
+  and not exists (select 1 from public.world_members where world_id = '10000000-0000-4000-8000-000000000001' and user_id = t.who('dave')));
 \o
 
 \pset footer off

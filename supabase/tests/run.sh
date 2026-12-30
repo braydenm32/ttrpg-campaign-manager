@@ -129,6 +129,8 @@ db -U postgres -d atlas21 -f "$here/reports.sql"
 db -U supabase_admin -d postgres -c 'create database atlas22 owner postgres'
 db -U supabase_admin -d atlas22 -f "$here/stubs.sql"
 db -U postgres -d atlas22 -f "$here/block_players.sql"
+# What an invite link says once blocking, links that run out and the signed-out answer are all in.
+fresh atlas23; db -U postgres -d atlas23 -f "$here/invites_together.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

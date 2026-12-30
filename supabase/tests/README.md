@@ -137,6 +137,9 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   a co-GM link, another name), is told only what a dead link says, and keeps no claim; Unblock lets them
   in again; only the world's owner blocks, unblocks and sees the list; everyone else and every other
   world joins as before; and nothing players receive changes.
+- `invites_together.sql` checks `20261231220000_invites_together.sql`: with blocking, co-GM links that run out
+  and `invite_check` all in, a blocked account gets a dead link's answer everywhere, a run-out co-GM link
+  names no world and makes nobody a GM, and everyone else's links work as before.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
