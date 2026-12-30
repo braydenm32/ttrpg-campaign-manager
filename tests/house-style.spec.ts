@@ -12,19 +12,20 @@ test('every screen’s heading has its icon, and they are all one size', async (
   test.slow()
   const w = `/w/${world.slug}`
   await open(page, w)
-  const sizes: Record<string, string> = {}
+  const size = (l: ReturnType<Page['locator']>) => l.evaluate((el) => getComputedStyle(el).fontSize)
+  const one = '28.5px'
   for (const url of ['/more', '/everything', '/summary', '/settings?tab=device', '/reputation', '/clocks', '/timeline', '/maps', '/generators', '/date', '/npcs', '/quests', `/s/${world.session(1).id}`]) {
     await go(page, w + url)
     const h1 = page.locator('main h1:visible').first()
     await h1.waitFor()
-    sizes[url] = await h1.evaluate((el) => getComputedStyle(el).fontSize)
+    // (asked again while the screen is still taking the place of its skeleton)
+    await expect.poll(() => size(h1), { message: url }).toBe(one)
     // (a session's title is its number and name, typed in place, with its stage beside it)
     if (!url.startsWith('/s/')) await expect(h1.locator('svg:visible').first(), url).toBeVisible()
   }
-  expect([...new Set(Object.values(sizes))], JSON.stringify(sizes)).toHaveLength(1)
   await go(page, `${w}/c/${world.dump.campaigns[0].id}`)
   await expect(page.locator('.title-with-icon svg').first()).toBeVisible()
-  expect(await page.getByLabel('Campaign name').evaluate((el) => getComputedStyle(el).fontSize)).toBe(sizes['/more'])
+  expect(await size(page.getByLabel('Campaign name'))).toBe(one)
 })
 
 test('a screen’s “+ New…” is the gold button at the top right', async ({ page, world }) => {
@@ -45,7 +46,7 @@ test('a screen’s “+ New…” is the gold button at the top right', async ({
 const lastTwo = (page: Page, row: string) => page.locator(row).locator('button').evaluateAll((all) => all.slice(-2).map((b) => b.textContent!.trim()))
 
 test('Merge, Something happened and Coat of arms end with Cancel, then the main button', async ({ page, world }) => {
-  await open(page, `/w/${world.slug}/p/${world.page('Ferrow Gant').slug}`)
+  await open(page, `/w/${world.slug}/p/${world.page('Ferrow Gant').id}`)
   for (const [line, row, main] of [[/Merge/, '.merge-go', 'Merge'], [/Something happened/, '.hap-go', 'Record it']] as const) {
     await page.locator('.page-more-toggle').click()
     await page.locator('.page-more').getByRole('button', { name: line }).click()
@@ -62,7 +63,7 @@ test('Merge, Something happened and Coat of arms end with Cancel, then the main 
 
 test('on a phone, a page’s More menu is a sheet from the foot, over the bottom bar, that a tap outside or ✕ closes (LOOK-26)', async ({ page, world }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await open(page, `/w/${world.slug}/p/${world.page('Ferrow Gant').slug}`)
+  await open(page, `/w/${world.slug}/p/${world.page('Ferrow Gant').id}`)
   const sheet = page.locator('.page-more')
   await page.locator('.page-more-toggle').click()
   const box = (await sheet.boundingBox())!

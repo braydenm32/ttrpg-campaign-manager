@@ -46,7 +46,7 @@ for (const { id, name, light } of LOOKS) {
       await open(page, w)
       await expect(page.locator('html')).toHaveAttribute('data-theme', id)
       const SCREENS = {
-        Desk: w, People: `${w}/npcs`, 'A page': `${w}/p/${world.page('Ferrow Gant').slug}`, 'A page being edited': `${w}/p/${world.page('Ferrow Gant').slug}?edit=1`, Everything: `${w}/everything`, Maps: `${w}/maps`,
+        Desk: w, People: `${w}/npcs`, 'A page': `${w}/p/${world.page('Ferrow Gant').id}`, 'A page being edited': `${w}/p/${world.page('Ferrow Gant').id}?edit=1`, Everything: `${w}/everything`, Maps: `${w}/maps`,
         Quests: `${w}/quests`, Clocks: `${w}/clocks`, Reputation: `${w}/reputation`, 'The timeline': `${w}/timeline`, 'The date': `${w}/date`, 'The web': `${w}/web`, 'A session': `${w}/s/${s}`, Lectern: `${w}/s/${s}/lectern`,
         Generators: `${w}/generators`, 'Show players': `${w}/handouts`, Stories: `${w}/stories`, More: `${w}/more`, Settings: `${w}/settings?tab=device`, Printing: `/w/${world.id}/print/e/${world.page('Ferrow Gant').id}`,
       }
@@ -70,7 +70,7 @@ for (const { id, name, light } of LOOKS) {
         await page.locator('.sidebar-new > button').click()
         await read('New')
       }
-      await open(page, `${w}/p/${world.page('Ferrow Gant').slug}`)
+      await open(page, `${w}/p/${world.page('Ferrow Gant').id}`)
       await page.locator('.page-more-toggle').click()
       await read('A page’s More menu')
       expect(bad, `Words too faint in ${name}: change the colour in its block in src/looks.css`).toEqual([])
@@ -80,7 +80,7 @@ for (const { id, name, light } of LOOKS) {
       await setView(page, world, 'player')
       const w = `/w/${world.slug}`
       const bad: string[] = []
-      for (const [screen, url] of Object.entries({ 'Common Room': w, 'A page': `${w}/p/${world.page('Ford Street').slug}`, 'The world': `${w}/everything`, 'Who can they see': `${w}/npcs` })) {
+      for (const [screen, url] of Object.entries({ 'Common Room': w, 'A page': `${w}/p/${world.page('Ford Street').id}`, 'The world': `${w}/everything`, 'Who can they see': `${w}/npcs` })) {
         await open(page, url)
         await page.waitForTimeout(500)
         bad.push(...(await faint(page)).map((x) => `${screen}: ${x}`))
@@ -105,13 +105,14 @@ for (const { id, name, light } of LOOKS) {
  * (Printed paper is another: its screen isn't opened here.) A new one goes here only if a look really
  * shouldn't change it.
  */
-const OWN_COLOURS = /world-cover|leaflet/
+const OWN_COLOURS = /world-cover|leaflet|#f3e9d6/ // (--cover-ink: the “?” beside the name over a cover)
 
 test('no screen has a colour of its own that a look can’t change', async ({ page, world, device }) => {
   test.skip(device !== 'laptop', 'the same styles draw both')
   test.slow()
   const w = `/w/${world.slug}`
-  const names = Object.keys(usual).filter((k) => k !== 'color-scheme' && isColour(usual[k]))
+  await page.addInitScript(() => localStorage.setItem('theme', 'candlelit'))
+  const names = [...new Set(LOOKS.flatMap((l) => Object.entries(lookBlock(l.id)).filter(([k, v]) => k !== 'color-scheme' && isColour(v)).map(([k]) => k)))]
   const found = new Set<string>()
   const s = world.session(1).id
   const check = async (p: Page, screen: string) => {
@@ -120,7 +121,7 @@ test('no screen has a colour of its own that a look can’t change', async ({ pa
   await open(page, w)
   await paintBlue(page, names)
   for (const [screen, url] of Object.entries({
-    Desk: w, People: `${w}/npcs`, 'A page': `${w}/p/${world.page('Ferrow Gant').slug}`, 'A page being edited': `${w}/p/${world.page('Ferrow Gant').slug}?edit=1`, Everything: `${w}/everything`, Quests: `${w}/quests`, Clocks: `${w}/clocks`, Reputation: `${w}/reputation`,
+    Desk: w, People: `${w}/npcs`, 'A page': `${w}/p/${world.page('Ferrow Gant').id}`, 'A page being edited': `${w}/p/${world.page('Ferrow Gant').id}?edit=1`, Everything: `${w}/everything`, Quests: `${w}/quests`, Clocks: `${w}/clocks`, Reputation: `${w}/reputation`,
     'The timeline': `${w}/timeline`, 'The date': `${w}/date`, 'The web': `${w}/web`, 'A session': `${w}/s/${s}`, Lectern: `${w}/s/${s}/lectern`, Generators: `${w}/generators`, 'Show players': `${w}/handouts`, More: `${w}/more`, Settings: `${w}/settings?tab=device`,
   })) {
     await go(page, url)
@@ -136,7 +137,7 @@ test('ornaments are off, and one turned on is drawn on a page and never at the L
   const w = `/w/${world.slug}`
   const under = () => page.locator('.entity-head').first().evaluate((el) => getComputedStyle(el, '::after').content)
   const corner = (of: string) => page.locator(of).first().evaluate((el) => getComputedStyle(el).backgroundImage)
-  await open(page, `${w}/p/${world.page('Ferrow Gant').slug}`)
+  await open(page, `${w}/p/${world.page('Ferrow Gant').id}`)
   await page.locator('.entity-main').waitFor()
   expect(await under()).toBe('none')
   expect(await corner('.entity-main')).not.toContain('gradient')
