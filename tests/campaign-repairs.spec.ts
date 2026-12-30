@@ -332,6 +332,31 @@ test.describe('a joined player', () => {
     }
   })
 
+  test('leaving takes this device’s settings for the player’s copy only: those of a GM’s own copy of the same world stay (PLAYERS-4)', async ({ page }) => {
+    const server = await memberServer(page)
+    server.answers.member_world = () => ({ body: memberPayload([pc, npc], 'pc1') })
+    server.answers['DELETE world_members'] = () => ({ status: 200, body: [] })
+    const mine = { id: CLOUD_ID, name: 'The Test Marches, mine', description: '', system: 'D&D 5e (2024)', createdAt: 1, updatedAt: 1 } as unknown as Row
+    try {
+      await open(page, `/w/${CLOUD_ID}?tab=me`)
+      await expect(page.locator('.room-me')).toContainText('Varra Quill', { timeout: 30_000 })
+      await putBack(page, 'worlds', [[CLOUD_ID, mine]])
+      const [gms, players] = [`codex.backup.saved.${CLOUD_ID}`, `atlas.recentPages.${MEMBER_WORLD}`]
+      await page.evaluate((keys) => keys.forEach((k) => localStorage.setItem(k, '1')), [gms, players])
+      await page.getByRole('button', { name: 'Leave this world' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Leave the world' }).click()
+      await expect(page).toHaveURL(/\/$/)
+      expect(await getRecord(page, 'worlds', MEMBER_WORLD)).toBeUndefined()
+      expect((await getRecord(page, 'worlds', CLOUD_ID))?.name).toBe('The Test Marches, mine')
+      const left = await page.evaluate(() => Object.keys(localStorage))
+      expect(left).toContain(gms)
+      expect(left.filter((k) => k.includes(MEMBER_WORLD))).toEqual([])
+    } finally {
+      await putBack(page, 'worlds', [[CLOUD_ID, null]])
+      await clear(page)
+    }
+  })
+
   test('the X-card stays in reach on a tablet, and “Your turn!” can be read in both looks (PLAYERS-5, PLAYERS-1)', async ({ page }) => {
     const server = await memberServer(page)
     server.answers.member_world = () => ({ body: memberPayload([pc, npc], 'pc1', { safety: { lines: [], veils: [], notes: '', xcard: true } }) })

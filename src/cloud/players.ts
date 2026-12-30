@@ -579,9 +579,11 @@ export async function leaveWorld(cloudId: string) {
   if (error) throw error
   await deleteLocalCopy(memberWorldId(cloudId))
   // What this device kept about it goes too: pages opened, unsent notes, the welcome, the view picked.
-  // Every such key names the world by its long id.
+  // Every such key names the world by its long id. A GM's own copy of the world on this device has that very
+  // id, so with one here only what names the player's copy goes: the rest is the GM's own settings.
+  const names = (await db.worlds.get(cloudId)) ? memberWorldId(cloudId) : cloudId
   try {
-    for (const store of [localStorage, sessionStorage]) for (const key of Object.keys(store)) if (key.includes(cloudId)) store.removeItem(key)
+    for (const store of [localStorage, sessionStorage]) for (const key of Object.keys(store)) if (key.includes(names)) store.removeItem(key)
   } catch {
     // Storage blocked: nothing was kept.
   }
