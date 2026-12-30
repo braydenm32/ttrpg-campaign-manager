@@ -3,7 +3,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { withoutEmptyHeadings } from '../src/emptyHeadings'
 import { countedDice, parseCall, readCallDice } from '../src/rollCall'
-import { handMarked } from '../src/revealWords'
+import { handMarked, markedWords } from '../src/revealWords'
 import { startPage } from '../src/startHere'
 
 /**
@@ -50,6 +50,12 @@ test('lines marked as secret by hand are found, and ordinary words are not', () 
   // One in a real GM-only passage is hidden already.
   expect(handMarked([`:::gm\nGM: ${MARK}\n:::`])).toEqual([])
   expect(handMarked(['The gm rolled well. The OGM: a clerk. Ask the DM about it.'])).toEqual([])
+  // Where a sentence starts, a bracket or a dash, in the middle of a line too.
+  for (const line of [`He sells eels. GM: ${MARK}`, `He sells eels - DM only: ${MARK}`, `- **GM only**: ${MARK}`, `| Trade | GM: ${MARK} |`, `“Eels!” GM: ${MARK}`]) expect(handMarked([line]), line).toHaveLength(1)
+  // A guide that talks about GM notes marks nothing (the example's own Start Here once set the warning off).
+  expect(handMarked(['Some passages sit in a box headed **Warded · GM only**: players never see them.', 'His mimicry is a gift to the GM: he can repeat any voice.'])).toEqual([])
+  // Quoted as plain words.
+  expect(markedWords(handMarked([`> - **GM:** the *ferryman* is [[Hob|her brother]]`]), false)).toContain('“GM: the ferryman is her brother”')
 })
 
 test('the number to beat comes out of the dice, so players are only told it when the GM says so (N3)', () => {
@@ -114,12 +120,6 @@ test('a reveal shows the actual words that go out, not the ones that stay, and w
   }
 })
 
-test('the GM still sees a heading with nothing under it, on the page and in the editor', async ({ page, world }) => {
-  await page.goto('/')
-  await plant(page, [row(world.id, 'rw-bare', { name: 'The Bare Tavern', visibility: 'players', body: '## Rumours\n\n## Staff\n\nOne cook.' })])
-  try {
-    await open(page, `/w/${world.slug}/p/rw-bare`)
-    await expect(page.locator('main').getByRole('heading', { name: 'Rumours' })).toBeVisible()
 const inView = (page: Page, el: ReturnType<Page['locator']>) => el.evaluate((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth })
 
 test('six long pages on a small laptop and a phone: the warnings are on the screen first, the buttons always in view, and cut words say how many there are', async ({ page, world }) => {
@@ -190,6 +190,12 @@ test('a warning too long for the window holds the reveal back until its end has 
   }
 })
 
+test('the GM still sees a heading with nothing under it, on the page and in the editor', async ({ page, world }) => {
+  await page.goto('/')
+  await plant(page, [row(world.id, 'rw-bare', { name: 'The Bare Tavern', visibility: 'players', body: '## Rumours\n\n## Staff\n\nOne cook.' })])
+  try {
+    await open(page, `/w/${world.slug}/p/rw-bare`)
+    await expect(page.locator('main').getByRole('heading', { name: 'Rumours' })).toBeVisible()
     await setView(page, world, 'player')
     await open(page, `/w/${world.slug}/p/rw-bare`)
     await expect(page.locator('main').getByRole('heading', { name: 'Staff' })).toBeVisible()
