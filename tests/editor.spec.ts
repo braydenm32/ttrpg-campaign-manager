@@ -2,10 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Node as PMNode } from 'prosemirror-model'
 import { Transform } from 'prosemirror-transform'
-import { webAddress } from '../src/editor/commands'
+import { placeCaret } from '../src/editor/caretPlace'
+import { secretsAround, webAddress } from '../src/editor/commands'
 import { parseLoose, parseMarkdown, schema, secretLines, serializeMarkdown, shapeOf, stripSids } from '../src/editor/markdownDoc'
 import { parseExampleFiles } from '../src/example/parse'
-import { splitSecrets } from '../src/secretText'
+import { CLOSER, readOpener, splitSecrets } from '../src/secretText'
 import { plainLinks } from '../src/text'
 import { markersOf, typedWhileWaiting } from '../src/waitingText'
 import { expect, open, setView, test, type Page } from './fixtures'
@@ -678,26 +679,327 @@ test('a long text being written: the line stays above the Save bar, and the form
   }
 })
 
+/**
+ * Which passage a caret in the Markdown box is in ("" for none), read line by line with no help from
+ * the editor. On a marker's own line: outside at the opening line's start and the closing line's end, inside otherwise.
+ */
+function passageAt(text: string, caret: number): string {
+  const around: string[] = []
+  let from = 0
+  for (const line of text.split('\n')) {
+    const at = caret - from
+    const here = at >= 0 && at <= line.length
+    const past = at >= line.trimEnd().length
+    const o = readOpener(line)
+    if (o) {
+      const tag = `/${o.kind === 'for' ? `for:${o.names.map((n) => n.toLowerCase()).join(',')}` : o.kind}`
+      if (here) return around.join('') + (at > 0 && !(o.one !== undefined && past) ? tag : '')
+      if (o.one === undefined) around.push(tag)
+    } else if (CLOSER.test(line) && around.length) {
+      if (here && !past) return around.join('')
+      around.pop()
+      if (here) return around.join('')
+    } else if (here) return around.join('')
+    from += line.length + 1
+  }
+  return around.join('')
+}
+
+/** Two passages, one in the other's neighbourhood of a link, a list, a table and the rest of what the editor knows. */
+const FULL_PAGE = [
+  '# The Hall',
+  'Open words about [[Wren Ash]] and [a map](https://maps.example/a_b "t").',
+  ':::gm\nKilled by [[Wren|the thief]] at night. ZZSECRET\n\n- one [[Ash]]\n- two\n\n  under two\n\n| A | [[B]] |\n|:--|---|\n| 1 | 2 |\n\n:::',
+  '1. first\n2. second\n   - inner\n\n3. third',
+  '> a quote\n> goes on\n\n---',
+  ':::for Wren and Silas\n## Only for you ZZSECRET\n```js\nlet a = 1\n\nlet b\n```\n:::gm\ninner ZZSECRET\n:::\n\n:::',
+  `![a picture](asset:${A_PICTURE})`,
+  '- [x] done\n- [ ] roll:1d8+3 and `roll:2d6`',
+  '| x | y |\n| --- | --- |\n| **bold.** | 🐉 |',
+  ':::gm::: ZZSECRET on one line :::\nLast paragraph. 🐉',
+].join('\n\n')
+const CARET_TEXTS = [...TRICKY, FULL_PAGE, `${FULL_PAGE}\n\n:::gm\nZZSECRET\n\n`, 'Open.\n\n:::gm\nZZSECRET\n:::\n\nMore open.', ':::gm::: ZZSECRET :::\nopen', ':::for Wren\nZZSECRET\n:::', 'Open.\n:::gm ZZSECRET first\n\n\nand more\n:::  \nEnd.', 'Open.\n:::gm ZZSECRET never closed\nmore\n\n', 'Open.\n\n- one\n- ', 'Open.\n\n:::gm\nZZSECRET\n\n1. one\n2. \n:::', 'Open.\n\n:::gm\nZZSECRET\n\n1. one\n2. ']
+
+/** Many thousands of looks: Playwright's own expect is too slow for these two. */
+const must = (ok: boolean, what: string, where: unknown) => {
+  if (!ok) throw new Error(`${what}: ${JSON.stringify(where)}`)
+}
+
 test('what is typed in the box that waits for the editor never touches a passage’s marker, wherever the caret is', () => {
-  for (const text of [...TRICKY, 'Open.\n\n:::gm\nZZSECRET\n:::\n\nMore open.', ':::gm::: ZZSECRET :::\nopen', ':::for Wren\nZZSECRET\n:::']) {
-    for (let at = 0; at <= text.length; at++)
-      for (const words of ['x', ' ', '\n', 'gm', ':', ':::', '\n:::\n']) {
+  for (const text of CARET_TEXTS.map((t) => t.replace(/\r\n?/g, '\n'))) {
+    const same = (t: string) => markersOf(t) === markersOf(text)
+    for (let at = 0; at <= text.length; at++) {
+      const where = passageAt(text, at)
+      for (const words of ['x', ' ', '\n', 'gm', ':', ':::', 'two words', '\n:::\n']) {
         const r = typedWhileWaiting(text, text.slice(0, at) + words + text.slice(at), at + words.length)
+        const line = [text, at, words, r]
+        if (words === 'x' || words === 'two words') must(!!r, 'an ordinary word is never refused', line)
         if (!r) continue
-        expect(markersOf(r.text)).toBe(markersOf(text))
-        // Every line that was in a passage is in it still, and none of them came out for players.
-        if (text.includes('ZZSECRET')) expect(playersGet(r.text)).not.toContain('ZZSECRET')
-        // Nothing typed is dropped, and the caret stands right after it.
-        expect(r.text.slice(r.caret - words.length, r.caret)).toBe(words)
-        expect(r.text.length).toBeGreaterThanOrEqual(text.length + words.length)
+        must(same(r.text), 'every marker is as it was', line)
+        must(!where || passageAt(r.text, r.caret) === where, 'the caret is in the passage it was in', line)
+        must(!playersGet(r.text).includes('ZZSECRET'), 'nothing in a passage comes out for players', line)
+        must(r.text.slice(r.caret - words.length, r.caret) === words, 'nothing typed is dropped, and the caret is right after it', line)
+        must(r.text.length >= text.length + words.length, 'nothing else is dropped', line)
       }
-    // An ordinary word is never refused.
-    for (let at = 0; at <= text.length; at++) expect(typedWhileWaiting(text, `${text.slice(0, at)}x${text.slice(at)}`, at + 1), JSON.stringify([text, at])).toBeTruthy()
-    // Rubbing out can't take a marker with it.
-    for (let at = 1; at <= text.length; at++) {
-      const r = typedWhileWaiting(text, text.slice(0, at - 1) + text.slice(at), at - 1)
-      if (r) expect(markersOf(r.text)).toBe(markersOf(text))
     }
+    // Rubbing out, or cutting any stretch, can't take a marker with it.
+    for (let at = 1; at <= text.length; at++)
+      for (const cut of [1, 2, 7, 40]) {
+        const from = Math.max(0, at - cut)
+        const r = typedWhileWaiting(text, text.slice(0, from) + text.slice(at), from)
+        if (r) must(same(r.text) && passageAt(r.text, r.caret) === passageAt(text, from), 'a cut changes no passage', [text, from, at])
+      }
+  }
+})
+
+test('the caret handed from that box to the editor stays in its passage, from every place in every text', () => {
+  for (const text of CARET_TEXTS)
+    for (let at = 0; at <= text.replace(/\r\n/g, '\n').length; at++)
+      for (const wrote of [false, true]) {
+        const where = [text, at, wrote]
+        const { doc, sources, pos } = placeCaret(text, [at, at], wrote)
+        // The text is as it was, to the letter (a space or a list line just typed aside), with every passage.
+        // (a passage with words on its marker's line is written the usual way once an empty line is put in it)
+        const still = serializeMarkdown(doc, sources)
+        must(still.safe && markersOf(still.text).replaceAll(':true', ':false\nclose').replace(/\nclose$/, '') === markersOf(text).replaceAll(':true', ':false\nclose').replace(/\nclose$/, ''), 'every passage is as it was', [...where, still])
+        if (!wrote && !/^[ \t]*:::[ \t]*(gm[ \t:]*[^ \t:\n\r]|.*:::)/im.test(text)) must(still.text === text, 'the text is as it was', [...where, still])
+        // A word typed there is in the very passage the caret was in: read from the text it is saved as.
+        const typed = serializeMarkdown(new Transform(doc).insert(pos, schema.text('aZQXa')).doc, sources)
+        const line = secretLines(typed.text).filter((l) => l[1].includes('ZQX'))
+        must(typed.safe && line.length === 1 && line[0][0] === passageAt(text.replace(/\r\n?/g, '\n'), at), 'the next word is in the caret’s passage', [...where, typed])
+        must(!playersGet(typed.text).includes('ZZSECRET'), 'nothing in a passage comes out for players', [...where, typed])
+      }
+  // A selection across an edge: the side in the passage is the one that counts.
+  const text = 'Open.\n\n:::gm\nZZSECRET\n:::\n\nMore.'
+  for (const [from, to] of [[2, 16], [16, text.length]] as const) {
+    const { doc, pos } = placeCaret(text, [from, to], false)
+    expect(secretsAround(doc.resolve(pos))).toBe('/gm:')
+  }
+})
+
+/** A page being written on a slow connection: the plain box waits, and `letGo` lets the formatted editor arrive. */
+async function slowly(page: Page, slug: string, row: Record<string, unknown> & { id: string }) {
+  await putBack(page, 'entities', [[row.id, row]])
+  let letGo = () => {}
+  const gate = new Promise<void>((r) => (letGo = r))
+  await page.unroute(/FormattedEditor-[^/]*\.js/)
+  await page.route(/FormattedEditor-[^/]*\.js/, async (route) => {
+    await gate
+    await route.continue()
+  })
+  await page.goto(`/w/${slug}/p/${row.id}?edit=1`)
+  const waiting = page.locator('textarea[aria-label="Description"]')
+  await waiting.click()
+  const formatted = page.locator('.pm-text[aria-label="Description"]')
+  return {
+    waiting,
+    formatted,
+    letGo,
+    select: (from: number, to = from) => waiting.evaluate((el: HTMLTextAreaElement, [a, b]) => el.setSelectionRange(a, b), [from, to]),
+    now: () => waiting.evaluate((el: HTMLTextAreaElement) => ({ text: el.value, sel: [el.selectionStart, el.selectionEnd] })),
+    arrive: async () => {
+      letGo()
+      await expect(formatted).toBeFocused()
+    },
+    save: async () => {
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(page).not.toHaveURL(/edit=1/)
+      return String((await getRecord(page, 'entities', row.id))?.body)
+    },
+  }
+}
+const slowPage = (id: string, worldId: string, body: string) => ({ id, worldId, type: 'lore', name: 'Slow page', summary: '', body, gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: Date.now(), updatedAt: Date.now() + 1 })
+
+test('a key refused in the box that waits for the editor leaves the caret where it was: the next words stay in the GM-only passage', async ({ page, world, device, atlas }) => {
+  test.setTimeout(120_000)
+  const id = `refused-${device}`
+  const body = 'Open words.\n\n:::gm\nThe duke is dead.\n:::\n\nMiddle words.\n\n:::for Wren\nOnly for Wren.\n:::\n\nThe last paragraph everyone reads.'
+  const at = (s: string, past = false) => body.indexOf(s) + (past ? s.length : 0)
+  const afterWords = at('The duke is dead.', true)
+  const insert = (text: string) => page.evaluate((t) => document.execCommand('insertText', false, t), text)
+  const back = (n = 1) => async () => {
+    for (let i = 0; i < n; i++) await page.keyboard.press('Backspace')
+  }
+  const del = (n = 1) => async () => {
+    for (let i = 0; i < n; i++) await page.keyboard.press('Delete')
+  }
+  const cases: [string, number, number, () => Promise<unknown>][] = [
+    ['Backspace at the start of the passage', at('The duke'), at('The duke'), back()],
+    ['Backspace at the end of the opening line', at(':::gm', true), at(':::gm', true), back()],
+    ['Backspace in the opening line', at(':::gm') + 3, at(':::gm') + 3, back()],
+    ['Delete at the start of the opening line', at(':::gm'), at(':::gm'), del()],
+    ['Delete at the end of the opening line', at(':::gm', true), at(':::gm', true), del()],
+    ['Delete at the end of the passage', afterWords, afterWords, del()],
+    ['Backspace at the end of the closing line', at('\n:::\n\nMiddle') + 4, at('\n:::\n\nMiddle') + 4, back()],
+    ['Backspace at the start of the closing line', at('\n:::\n\nMiddle') + 1, at('\n:::\n\nMiddle') + 1, back()],
+    ['Delete in the closing line', at('\n:::\n\nMiddle') + 2, at('\n:::\n\nMiddle') + 2, del()],
+    ['Backspace in a name', at('for Wren', true), at('for Wren', true), back()],
+    ['Backspace at the start of Wren’s passage', at('Only for'), at('Only for'), back()],
+    ['Delete at the end of Wren’s passage', at('for Wren.', true), at('for Wren.', true), del()],
+    ['a cut across the opening line', at('words.\n\n:::gm'), at('duke'), () => page.keyboard.press('Control+x')],
+    ['a cut across the closing line', at('dead'), at('Middle'), () => page.keyboard.press('Control+x')],
+    ['the whole page chosen and typed over', 0, body.length, () => page.keyboard.type('ZQall')],
+    ['typing over a choice that crosses an edge', at('dead'), at('Middle'), () => page.keyboard.type('ZQover')],
+    ['a passage pasted in', at('Middle'), at('Middle'), () => insert('\n:::gm\nx\n:::\n')],
+    ['a closing line pasted in', at('is dead'), at('is dead'), () => insert('x\n:::\ny')],
+    ['Backspace held at the start of the passage', at('The duke'), at('The duke'), back(25)],
+    ['Delete held at the end of the passage', afterWords, afterWords, del(25)],
+  ]
+  await open(page, `/w/${world.slug}`)
+  try {
+    const slow = await slowly(page, world.slug, slowPage(id, world.id, body))
+    for (const [what, from, to, act] of cases) {
+      await slow.select(from, to)
+      await act()
+      // Nothing changed, not even the caret.
+      expect(await slow.now(), what).toEqual({ text: body, sel: [from, to] })
+    }
+    await expect(page.locator('.undo-toast')).toContainText('where a hidden passage starts or ends')
+
+    // And what is typed after a refusal is where the caret was: every one of these is in the GM-only passage.
+    let words = 0
+    for (const [from, act] of [[':::gm\n', back()], [':::gm', back()], ['is dead.', del()], [':::gm\n', back(12)]] as const) {
+      const now = (await slow.now()).text
+      await slow.select(now.indexOf(from) + from.length)
+      await act()
+      await page.keyboard.type(`ZQWORD${++words} `)
+    }
+    // A new line in the middle of a marker's line goes beside it, inside.
+    const now = (await slow.now()).text
+    await slow.select(now.indexOf(':::gm') + 4)
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('ZQWORD5 ')
+    expect((await slow.now()).text).toContain(':::gm\n\nZQWORD5 ')
+    // Held in the second word, it rubs out to the marker and no further.
+    const duke = (await slow.now()).text.indexOf('duke')
+    await slow.select(duke)
+    await back(60)()
+    await page.keyboard.type('ZQWORD6 ')
+    // The editor arrives, and the words go on where they were.
+    await slow.arrive()
+    await page.keyboard.type('ZQWORD7')
+    const saved = await slow.save()
+    for (const i of [3, 6, 7]) expect(saved).toContain(`ZQWORD${i}`)
+    expect(playersGet(saved)).toBe(playersGet(body))
+    expect(passages(saved)).toBe(passages(body))
+    const player = await atlas.context.newPage()
+    try {
+      await setView(player, world, 'player')
+      await open(player, `/w/${world.slug}/p/${id}`)
+      await expect(player.locator('.entity-prose')).toContainText('The last paragraph everyone reads.')
+      const read = await allText(player)
+      expect(read).not.toContain('ZQWORD')
+      expect(read).not.toContain('dead')
+    } finally {
+      await player.close()
+    }
+  } finally {
+    await page.evaluate((key) => localStorage.setItem(key, 'gm'), `viewMode.${world.id}`)
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('a word put together by a phone’s keyboard on a passage’s own line keeps its letters, once each, inside the passage', async ({ page, world, device }) => {
+  const id = `composed-${device}`
+  const body = 'Open words.\n\n:::gm\nThe duke is dead.\n:::\n\nEnd.'
+  await open(page, `/w/${world.slug}`)
+  const cdp = await page.context().newCDPSession(page)
+  const compose = async (word: string, done = true) => {
+    for (let i = 1; i <= word.length; i++) await cdp.send('Input.imeSetComposition', { text: word.slice(0, i), selectionStart: i, selectionEnd: i })
+    if (done) await cdp.send('Input.insertText', { text: word })
+  }
+  try {
+    const slow = await slowly(page, world.slug, slowPage(id, world.id, body))
+    await slow.select(body.indexOf(':::gm') + 5)
+    await compose('hidden')
+    expect((await slow.now()).text).toBe(body.replace(':::gm\n', ':::gm\nhidden\n'))
+    await page.keyboard.type(' too')
+    // The editor arriving in the middle of a word keeps its letters.
+    await slow.select((await slow.now()).text.indexOf(':::\n\nEnd'))
+    await compose('later', false)
+    await slow.arrive()
+    await page.keyboard.type('+on')
+    const saved = await slow.save()
+    expect(saved).toBe('Open words.\n\n:::gm\nhidden too The duke is dead. later+on\n:::\n\nEnd.')
+    expect(playersGet(saved)).toBe(playersGet(body))
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('the editor arriving with the caret just before a heading, a list, a table or anything else keeps it as it is', async ({ page, world, device }) => {
+  test.setTimeout(240_000)
+  const id = `before-blocks-${device}`
+  const blocks: [string, string][] = [
+    ['heading', '# The Hall'],
+    ['bullet list', '- one\n- two'],
+    ['numbered list', '1. first\n2. second'],
+    ['ticked list', '- [x] done\n- [ ] not'],
+    ['table', '| A | B |\n| --- | --- |\n| 1 | 2 |'],
+    ['quote', '> said the duke\n> twice'],
+    ['code', '```\nlet a = 1\n```'],
+    ['line', '---'],
+    ['picture', `![a picture](asset:${A_PICTURE})`],
+    ['link', '[[Wren Ash]] walks'],
+    ['roll', '`roll:2d6` and roll:1d8+3'],
+    ['GM-only passage', ':::gm\nZZSECRET plan\n:::'],
+    ['Wren’s passage', ':::for Wren\nZZSECRET gift\n:::'],
+  ]
+  await open(page, `/w/${world.slug}`)
+  try {
+    for (const [what, block] of blocks) {
+      const body = `Text.\n\n${block}\n\nEnd`
+      const slow = await slowly(page, world.slug, slowPage(id, world.id, body))
+      // A new line in front of it, and the editor arrives: the next edit is somewhere else.
+      await slow.select(body.indexOf(block))
+      await page.keyboard.press('Enter')
+      await slow.arrive()
+      await page.keyboard.press('Control+End')
+      await page.keyboard.type('!')
+      const saved = await slow.save()
+      expect(saved, what).toBe(`Text.\n\n\n${block}\n\nEnd!`)
+      expect(playersGet(saved), what).not.toContain('ZZSECRET')
+    }
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
+
+test('a tap in the waiting box, then words typed once the editor is there: they go where the tap was, never out of a passage', async ({ page, world, device }) => {
+  test.setTimeout(240_000)
+  const id = `tapped-${device}`
+  const gm = (inside: string) => `Open words.\n\n:::gm\n${inside}\n:::\n\nEnd.`
+  // (¦ is the tap; what is saved then, with the word typed)
+  const taps: [string, string][] = [
+    [gm('Killed by [[Wr¦en]] at night.'), gm('Killed by [[Wren]]ZQ at night.')],
+    [gm('Killed by [Wren](https://x.exam¦ple/a) at night.'), ''],
+    [gm('Secret.\n¦'), gm('Secret.\n\nZQ')],
+    [gm('Secret.\n\n| A | B |\n| --¦- | --- |\n| 1 | 2 |'), gm('Secret.\n\n| A | BZQ |\n| --- | --- |\n| 1 | 2 |')],
+    [gm('- one\n- two\n\n![a](asset:123e¦4567-e89b-12d3-a456-426614174000)'), ''],
+    ['Open words.\n\n:::for Wren¦\nSecret.\n:::\n\nEnd.', 'Open words.\n\n:::for Wren\nZQ\n\nSecret.\n:::\n\nEnd.'],
+    ['Open words.\n\n:::gm\nSecret.\n:¦::\n\nEnd.', 'Open words.\n\n:::gm\nSecret.\n\nZQ\n:::\n\nEnd.'],
+    // And in the open text, a tap is where it was.
+    ['Open words.\n\nSee [[Wr¦en]] now.\n\nEnd.', 'Open words.\n\nSee [[Wren]]ZQ now.\n\nEnd.'],
+    ['# The H¦all\n\n1. one\n2. two', '# The HZQall\n\n1. one\n2. two'],
+    ['# The Hall\n\n1. one\n2. t¦wo', '# The Hall\n\n1. one\n2. tZQwo'],
+    // Lines as Windows ends them.
+    ['One.\r\n\r\nTwo.\r\n\r\n:::gm\r\nsecret p¦lan\r\n:::\r\n\r\nEnd.', 'One.\r\n\r\nTwo.\r\n\r\n:::gm\r\nsecret pZQlan\r\n:::\r\n\r\nEnd.'],
+  ]
+  await open(page, `/w/${world.slug}`)
+  try {
+    for (const [tapped, wanted] of taps) {
+      const body = tapped.replace('¦', '')
+      const slow = await slowly(page, world.slug, slowPage(id, world.id, body))
+      await slow.select(tapped.replace(/\r\n/g, '\n').indexOf('¦'))
+      await slow.arrive()
+      await page.keyboard.type('ZQ')
+      const saved = await slow.save()
+      if (wanted) expect(saved, tapped).toBe(wanted)
+      expect(saved, tapped).toContain('ZQ')
+      if (tapped.includes(':::')) expect(playersGet(saved), tapped).toBe(playersGet(body))
+    }
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
   }
 })
 

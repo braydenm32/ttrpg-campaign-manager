@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useWords } from './building'
 import { monthDays } from './calendar'
-import { db, type Pin, type PinWhen, type WorldCalendar } from './db'
+import { db, type Pin, type PinStage, type PinWhen, type WorldCalendar } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { cleanWhen, dayText, endOf, eventAt, existsAt, hasTime, keptBack, nowDay, snapDay as snap, stageAt, stagesOf, startOf, whenOfDay, whenText, withStage, type BarEvent, type MapChange } from './mapTime'
@@ -376,6 +376,16 @@ export function PinTimes({ pin, calendar, t, isNow, onShow }: { pin: Pin; calend
   const [draft, setDraft] = useState<PinWhen | undefined>(() => (isNow ? undefined : whenOfDay(calendar, t)))
   const [added, setAdded] = useState<PinWhen>()
   const update = (patch: Partial<Pin>) => db.pins.update(pin.id, patch)
+  // Its moves are changed on the pin as it is saved, never written back from the pin as it was drawn: a tick on one and a Remove on
+  // another, pressed quickly, would put the first back without its “GM only”. A move is known by its date, which no two share.
+  const changeStages = (fn: (now: Pin) => PinStage[]) =>
+    db.pins
+      .where('id')
+      .equals(pin.id)
+      .modify((p) => {
+        p.stages = fn(p)
+      })
+  const sameWhen = (a: PinStage, b: PinStage) => JSON.stringify(cleanWhen(a.at)) === JSON.stringify(cleanWhen(b.at))
   const since = cleanWhen(pin.since)
   const until = cleanWhen(pin.until)
   const stages = stagesOf(pin, calendar)
@@ -432,14 +442,14 @@ export function PinTimes({ pin, calendar, t, isNow, onShow }: { pin: Pin; calend
                 <button type="button" className="small" onClick={() => onShow(s.t)} aria-label={`Show it from ${whenText(calendar, cleanWhen(s.stage.at))}`}>
                   Show
                 </button>
-                <button type="button" className="small" onClick={() => void update({ stages: pin.stages!.filter((_, n) => n !== s.i) })} aria-label={`Remove the ${point ? 'move' : 'change'} of ${whenText(calendar, cleanWhen(s.stage.at))}`}>
+                <button type="button" className="small" onClick={() => void changeStages((p) => (p.stages ?? []).filter((x) => !sameWhen(x, s.stage)))} aria-label={`Remove the ${point ? 'move' : 'change'} of ${whenText(calendar, cleanWhen(s.stage.at))}`}>
                   Remove
                 </button>
                 <KeepMine
                   on={!!s.stage.gm}
                   what={`the ${point ? 'move' : 'change'} of ${whenText(calendar, cleanWhen(s.stage.at))}`}
                   only={only}
-                  onChange={(on) => void update({ stages: pin.stages!.map((x, n) => (n === s.i ? (({ gm: _gm, ...rest }) => (on ? { ...rest, gm: true } : rest))(x) : x)) })}
+                  onChange={(on) => void changeStages((p) => (p.stages ?? []).map((x) => (sameWhen(x, s.stage) ? (({ gm: _gm, ...rest }) => (on ? { ...rest, gm: true } : rest))(x) : x)))}
                 />
               </li>
             ))}
@@ -454,7 +464,7 @@ export function PinTimes({ pin, calendar, t, isNow, onShow }: { pin: Pin; calend
             disabled={!draft}
             onClick={async () => {
               if (!draft) return
-              await update({ stages: withStage(pin, calendar, draft) })
+              await changeStages((p) => withStage(p, calendar, draft))
               onShow(startOf(calendar, draft))
               setAdded(draft)
               setDraft(undefined)

@@ -27,6 +27,7 @@ import { claimHere, DEAD_GRACE, hostLooksGone, noteClaimHeard, onClaimHeard, rel
 import { rulerWords, type MarkToken, type Point } from './tableMarks'
 import type { DrawnOn } from './mapDrawings'
 import { worldPath } from './paths'
+import { askIfPicturesKept, CANT_KEEP_PICTURES, useCantKeepPictures } from './pictures'
 import './liveMap.css'
 
 /** The map itself (Leaflet), only loaded when a map is on screen. */
@@ -719,7 +720,17 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // Where tokens stand on it and how big they are (none: a map this device doesn't have).
   const ground = useMemo(() => (map ? tokenGround(map) : undefined), [map])
   const assetId = world === undefined || map === undefined ? undefined : own && map ? playersCopyId(map) : showing.assetId
-  const asset = useLiveQuery(async () => (assetId ? ((await db.assets.get(assetId)) ?? null) : null), [assetId])
+  const asset = useLiveQuery(
+    async () =>
+      (assetId &&
+        (await db.assets.get(assetId).catch(() => {
+          void askIfPicturesKept()
+          return undefined
+        }))) ||
+      null,
+    [assetId],
+  )
+  const cantKeep = useCantKeepPictures()
   const picture = useLoadedPicture(asset && asset.id === assetId ? asset : undefined)
   const gmAsset = memberOf && showing.assetId ? gmIdOf(showing.assetId) : undefined
   const live = useLiveMap(memberOf, gmAsset)
@@ -843,7 +854,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     const t = setTimeout(() => setSlow(showing.id), 8000)
     return () => clearTimeout(t)
   }, [waiting, showing.id])
-  if (waiting) return <p className="muted">{slow === showing.id ? 'This map hasn’t reached this device. Ask your GM to show it again.' : 'Loading the map…'}</p>
+  if (waiting) return <p className="muted">{cantKeep ? CANT_KEEP_PICTURES : slow === showing.id ? 'This map hasn’t reached this device. Ask your GM to show it again.' : 'Loading the map…'}</p>
   const canOpen = !!map && (own || map.visibility === 'players')
   const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>

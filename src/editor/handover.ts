@@ -5,8 +5,10 @@
  * typed in that moment is lost (it was: the box took no typing, and the caret went with it).
  */
 export interface Handover {
-  /** The words in the box, once something was typed there (the saved text can lag behind them). */
+  /** The words in the box, while the saved text lags behind them. */
   text?: string
-  /** The caret or selection, when the box had the focus as it went. */
+  /** Something was typed there (a space at the end of a line, which the text as it is read doesn't show, is kept). */
+  wrote?: boolean
+  /** The caret or selection, when the box had the focus as it went (src/editor/caretPlace.ts finds the place in the editor). */
   caret?: [number, number]
 }

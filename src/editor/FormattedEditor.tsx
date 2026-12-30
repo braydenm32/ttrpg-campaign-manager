@@ -16,7 +16,7 @@ import { Ico, TypeIcon } from '../icons'
 import { findLinkPages, shortNames, useLinkPages, type LinkPage } from '../linkPages'
 import { forNames } from '../secretText'
 import { saveFailed, toast } from '../undo'
-import { markersOf } from '../waitingText'
+import { placeCaret } from './caretPlace'
 import {
   addColumn,
   addRow,
@@ -82,34 +82,6 @@ export interface FormattedEditorProps {
   margin?: Margin
   /** What was typed in the plain box that stood here while this was being fetched, and where its caret was: taken once, as the editor opens. */
   handover?: RefObject<Handover | null>
-}
-
-/** A mark nobody types, put where the caret was to find the same place in the document. */
-const HERE = '\uE0C5'
-
-/**
- * Where a caret in the Markdown text is in the document. `typed`: words were typed there, so the block
- * it is in is kept as read with the mark in it (a space or a line just typed stays); otherwise the
- * document is the text as it is, and only the place is taken from the mark.
- */
-function caretIn(text: string, at: number, typed: boolean): { doc?: PMNode; pos: number; sources?: Sources } | undefined {
-  if (text.includes(HERE)) return undefined
-  const marked = text.slice(0, at) + HERE + text.slice(at)
-  // (on a passage's own marker line the mark would break the passage: then it only says about where)
-  const whole = markersOf(marked) === markersOf(text)
-  const { doc, sources } = parseMarkdown(marked)
-  let pos = -1
-  doc.descendants((n, p) => {
-    if (pos < 0 && n.isText) {
-      const i = n.text!.indexOf(HERE)
-      if (i >= 0) pos = p + i
-    }
-    return pos < 0
-  })
-  if (pos < 0) return undefined
-  if (!typed || !whole) return { pos }
-  const clean = EditorState.create({ doc }).tr.delete(pos, pos + 1).doc
-  return serializeMarkdown(clean, sources).safe ? { doc: clean, pos, sources } : { pos }
 }
 
 /** Puts Markdown into the text from outside the editor. */
@@ -221,12 +193,9 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       current.current = handed.text
       caught.current = handed.text === value
     }
-    const caret = handed?.caret && caretIn(current.current, handed.caret[1], handed.text !== undefined)
-    let doc = read(current.current)
-    if (caret?.doc) {
-      doc = withLastLine(caret.doc)
-      sources.current = caret.sources!
-    }
+    const caret = handed?.caret && placeCaret(current.current, handed.caret, !!handed.wrote)
+    const doc = caret ? withLastLine(caret.doc) : read(current.current)
+    if (caret) sources.current = caret.sources
     const plugins = [
       typingRules(),
       ...editorKeys(() => openLink.current()),
@@ -255,7 +224,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       marginPlugin(marginNow),
     ]
     const v = new EditorView(host.current!, {
-      state: EditorState.create({ doc, plugins, selection: caret ? TextSelection.near(doc.resolve(Math.min(caret.pos, doc.content.size))) : undefined }),
+      state: EditorState.create({ doc, plugins, selection: caret ? TextSelection.create(doc, caret.pos) : undefined }),
       // Keep the line being typed clear of what sticks over the text: the buttons above it, the Save bar below (PAGES-6).
       scrollThreshold: clearOfBars(host),
       scrollMargin: clearOfBars(host),

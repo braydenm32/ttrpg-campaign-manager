@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, open, setView, settle, test } from './fixtures'
+import { expectPicture, hear } from './lib/pictures'
 import { getRecord, patchRecord } from './lib/records'
 
 /**
@@ -47,12 +48,43 @@ test('words typed in the formatted editor are saved, and are still there after c
 
 test('a map shows its picture and its pins', async ({ page, world, pageErrors }) => {
   const map = world.dump.maps.find((m) => world.dump.pins.some((p) => p.mapId === m.id))!
+  const heard = hear(page)
   await open(page, `/w/${world.slug}/maps/${map.id}`)
   await expect(page.locator('.leaflet-container')).toBeVisible()
   await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible()
   // The picture itself, not only its frame.
-  await expect.poll(() => page.locator('.leaflet-image-layer').first().evaluate((el) => (el instanceof HTMLImageElement ? el.complete && el.naturalWidth > 0 : true))).toBe(true)
+  await expectPicture(page, page.locator('.leaflet-image-layer').first(), heard, map.imageId)
   expect(pageErrors).toEqual([])
+})
+
+test('a page shows its picture, also after the picture’s file was changed and saved again', async ({ page, world, atlas }) => {
+  // Safari has lost pictures that were read from the device and saved again (WebKit bug 235687), and that is what
+  // renaming a file, tagging it or showing it to players does: the whole row is written once more, picture and all.
+  const person = world.dump.entities.find((e) => e.type === 'npc' && e.imageId && !e.template)!
+  const file = person.imageId!
+  await open(page, `/w/${world.slug}/assets`)
+  const name = String((await getRecord(page, 'assets', file))!.name)
+  const seen = async () => {
+    const tab = await atlas.context.newPage()
+    const heard = hear(tab)
+    await open(tab, `/w/${world.slug}/p/${world.pageSlug(person.name)}`)
+    await expectPicture(tab, tab.locator('img.portrait').first(), heard, file)
+    await tab.close()
+  }
+  await seen()
+  await page.getByLabel('Filter files').fill(name)
+  await page.locator('.asset-tile-open').first().click()
+  const box = page.getByRole('dialog').getByLabel('File name')
+  await expect(box).toHaveValue(name)
+  try {
+    await box.fill('Saved again.webp')
+    await expect.poll(async () => (await getRecord(page, 'assets', file))?.name).toBe('Saved again.webp')
+    await seen()
+  } finally {
+    // On the screen, not with patchRecord: a picture doesn't survive the trip out of the page and back.
+    await box.fill(name)
+    await expect.poll(async () => (await getRecord(page, 'assets', file))?.name).toBe(name)
+  }
 })
 
 test('search opens from the keyboard and goes to a page', async ({ page, world }) => {
