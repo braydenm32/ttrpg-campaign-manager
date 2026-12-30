@@ -238,7 +238,7 @@ export default function JoinWorld() {
   )
 }
 
-/** A link the server says doesn't work: said at once, before anyone makes an account for it (S13). */
+/** A link the server says doesn't work: said at once, before anyone makes an account for it (S13). A player's link is for the whole table, so only a co-GM's can have been used up. */
 function DeadLink({ asGM }: { asGM: boolean }) {
   const who = asGM ? 'the world’s owner' : 'your GM'
   return (
@@ -247,7 +247,7 @@ function DeadLink({ asGM }: { asGM: boolean }) {
         <Ico as={asGM ? BookOpen : MaskHappy} /> This invite link doesn’t work any more
       </h2>
       <p>
-        It has been used, turned off or replaced{asGM ? ', or it ran out' : ''}. Ask {who} for a new one.
+        {asGM && 'It has been used, turned off or replaced, or it ran out. '}Ask {who} for a new one.
       </p>
       <p className="muted small">If you joined with it before, you don’t need it: sign in from your worlds and the world is there.</p>
       <div className="join-actions">

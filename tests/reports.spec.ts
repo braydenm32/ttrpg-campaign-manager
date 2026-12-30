@@ -329,6 +329,37 @@ test.describe('the GM', () => {
   })
 })
 
+test.describe('the GM renames', () => {
+  test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
+  test('a name shown with dots: the box starts from the real one, so the dots are never saved over it (N1)', async ({ browser, device }) => {
+    test.setTimeout(120_000)
+    const state = emptyCloud({ world_members: [member('u-rude', `Rude ${SLUR}`), { ...member('u-co', `Co ${SLUR}`), role: 'gm' }] })
+    const g = await gm(browser, device, state)
+    try {
+      const { page, w } = g
+      await open(page, `${w}/settings?tab=players&at=coarse-words`)
+      for (const [real, shown] of [[`Rude ${SLUR}`, `Rude ${DOTS}`], [`Co ${SLUR}`, `Co ${DOTS}`]]) {
+        const row = page.locator('.player-list li', { hasText: shown }).first()
+        await expect(row).toBeVisible()
+        await row.getByRole('button', { name: 'Rename' }).click()
+        // (the row's words are now in a box: find it by that)
+        const box = page.getByLabel('New name')
+        await expect(box).toHaveValue(real)
+        await box.fill(`${await box.inputValue()} B`)
+        await box.press('Enter')
+        await expect(box).toHaveCount(0)
+      }
+      expect(state.world_members.map((m) => m.display_name)).toEqual([`Rude ${SLUR} B`, `Co ${SLUR} B`])
+      expect(JSON.stringify(state.world_members)).not.toContain('•')
+      // Still dots on the screen.
+      await expect(page.locator('.player-list').first()).toContainText(`${DOTS} B`)
+      await expect(page.locator('main')).not.toContainText(SLUR)
+    } finally {
+      await g.context.close()
+    }
+  })
+})
+
 test.describe('a player and a reader', () => {
   test('a joined player reports the world, a page and what someone wrote; signed out and offline it is an email', async ({ page, world, device }) => {
     await offline(page)

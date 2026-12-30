@@ -156,8 +156,8 @@ export function PlayersSettings({ world }: { world: World }) {
         <ul className="player-list">
           {members.map((m) => {
             const mine = claims.filter((c) => c.userId === m.userId)
-            const others = everyone.filter((x) => x.userId !== m.userId).map((x) => x.name)
-            const wrong = nameNow(m.name, others)
+            const others = everyone.filter((x) => x.userId !== m.userId).map((x) => x.typed)
+            const wrong = nameNow(m.typed, others)
             return (
               <li key={m.userId}>
                 <div>
@@ -197,7 +197,7 @@ export function PlayersSettings({ world }: { world: World }) {
                   </span>
                 </div>
                 <div className="row member-actions">
-                  <RenameButton current={m.name} taken={others} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
+                  <RenameButton current={m.typed} taken={others} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
                   <RemovePlayer world={world} member={m} canBlock={!!blocked} hasLink={!!token} busy={busy} run={run} onRemoved={setNote} />
                 </div>
               </li>
@@ -325,7 +325,7 @@ export function CoGmSettings({ world }: { world: World }) {
             <li key={m.userId}>
               <strong className="member-name">{m.name}</strong>
               <div className="row member-actions">
-                <RenameButton current={m.name} taken={everyone.filter((x) => x.userId !== m.userId).map((x) => x.name)} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
+                <RenameButton current={m.typed} taken={everyone.filter((x) => x.userId !== m.userId).map((x) => x.typed)} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
                 <button
                   className="ghost small"
                   disabled={busy}
