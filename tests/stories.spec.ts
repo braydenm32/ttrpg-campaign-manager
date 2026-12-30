@@ -5,7 +5,7 @@ import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
-import { readDatabase, TEST_STORY } from './lib/world'
+import { readDatabase, TEST_STORY, type World } from './lib/world'
 import type { Entity, Session } from '../src/db'
 import { bookTitle, chaptersOf, checkPrompt, countWords, dropText, inBook, moveChapter, pagesNamedIn, paragraphsOf, partTitle, pieceLine, pieceStory, placesOf, readersText, sessionBits, storyNote, usedIn, withComment, withStoryNote } from '../src/story'
 import { blocksOf, bookOf, fileName, fitCover, hasChapters, toDocx, toEpub } from '../src/storyExport'
@@ -214,9 +214,9 @@ test('comments in the margin: found again by their words, kept beside the chapte
   expect(withStoryNote({ gmScreen: gm }, 'a', { comments: [] }).storyNotes).toBeUndefined()
 })
 
-/** Stories and chapters now in the database that the tests' own story isn't. */
-async function madeHere(page: Page) {
-  const own = new Set<string>([TEST_STORY.id, ...TEST_STORY.chapters.map((c) => c.id)])
+/** Stories and chapters now in the database that are neither the tests' own story nor the example world's. */
+async function madeHere(page: Page, world: World) {
+  const own = new Set<string>([TEST_STORY.id, ...TEST_STORY.chapters.map((c) => c.id), ...world.dump.entities.map((e) => e.id)])
   const dump = await readDatabase(page)
   return dump.entities.filter((e) => e.type === 'custom' && (e.customType === 'story' || e.customType === 'chapter') && !own.has(e.id))
 }
@@ -229,6 +229,8 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
   const worldBefore = await getRecord(page, 'worlds', world.id)
   const sessionBefore = await patchRecord(page, 'sessions', session.id, {
     recap: 'The pay did not come.\n\nBy dusk the company was under the ford.',
+    // The example's own write-up is left out, so the counts below are this test's.
+    happened: '',
     highlights: [
       { id: 'hl1', kind: 'moment', text: 'Ilse held the ford alone with a lit wick-lamp.' },
       { id: 'hl2', kind: 'quote', text: 'Which lantern is lit?', who: 'The Cold Captain' },
@@ -244,7 +246,7 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
     await about.getByLabel('Written by').fill('Brayden')
     await about.getByRole('button', { name: 'Save' }).click()
     await expect(page.locator('main h1')).toContainText('The Lantern Road')
-    const made = await madeHere(page)
+    const made = await madeHere(page, world)
     const story = made.find((e) => e.customType === 'story')!
     const first = made.find((e) => e.customType === 'chapter')!
     expect(first).toMatchObject({ parentId: story.id, visibility: 'gm' })
@@ -288,7 +290,7 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
     await expect(page.getByLabel('Chapter title')).toHaveValue('')
     await page.getByLabel('Chapter title').fill('The Assessor')
     await expect(page.getByRole('navigation', { name: 'Chapters' }).locator('.chapter-list').first().locator('li')).toHaveText([/1\. Payday/, /2\. The Assessor/])
-    await expect.poll(async () => (await madeHere(page)).length).toBe(3)
+    await expect.poll(async () => (await madeHere(page, world)).length).toBe(3)
     await page.getByRole('button', { name: 'More for this chapter' }).click()
     await page.getByRole('menuitem', { name: 'Move earlier' }).click()
     await expect(page.getByRole('navigation', { name: 'Chapters' }).locator('.chapter-list').first().locator('li')).toHaveText([/1\. The Assessor/, /2\. Payday/])
@@ -320,7 +322,7 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
     await expect(page.locator('.print-book')).toContainText('Beside her stood Ilse Marrow')
   } finally {
     await page.goto('/')
-    const made = await madeHere(page)
+    const made = await madeHere(page, world)
     await putBack(page, 'entities', made.map((e) => [e.id, null] as [string, null]))
     await putBack(page, 'sessions', [[session.id, sessionBefore]])
     await putBack(page, 'worlds', [[world.id, worldBefore]])
@@ -339,7 +341,7 @@ test('a new story left at once leaves nothing behind, typed words ask before the
     await page.keyboard.press('Escape')
     await expect(about).toHaveCount(0)
     await expect(page).toHaveURL(new RegExp(`/w/${world.slug}/stories$`))
-    await expect.poll(async () => (await madeHere(page)).length).toBe(0)
+    await expect.poll(async () => (await madeHere(page, world)).length).toBe(0)
 
     // A title typed, then a click beside the box: it asks once, and Keep editing keeps the words.
     await page.getByRole('button', { name: '+ New story' }).click()
@@ -357,11 +359,11 @@ test('a new story left at once leaves nothing behind, typed words ask before the
     await page.keyboard.type('The last line before the lid came down.')
     await page.reload()
     await expect(page.locator('.story-desk .ProseMirror')).toContainText('The last line before the lid came down.')
-    const chapterId = (await madeHere(page)).find((e) => e.customType === 'chapter')!.id
+    const chapterId = (await madeHere(page, world)).find((e) => e.customType === 'chapter')!.id
     await expect.poll(async () => ((await getRecord(page, 'entities', chapterId)) as unknown as Entity).body).toContain('The last line before the lid came down.')
   } finally {
     await page.goto('/')
-    const made = await madeHere(page)
+    const made = await madeHere(page, world)
     await putBack(page, 'entities', made.map((e) => [e.id, null] as [string, null]))
     await page.evaluate(() => {
       for (const k of Object.keys(localStorage)) if (k.startsWith('codex.chapterDraft.')) localStorage.removeItem(k)

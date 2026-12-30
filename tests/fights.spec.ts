@@ -28,7 +28,8 @@ test('one HP number, temporary hit points, half and double damage, and Hit sever
   await open(page, `/w/${world.slug}`)
   const session = (await getRecord(page, 'sessions', s1.id))!
   const page0 = (await getRecord(page, 'entities', borrin.id))!
-  await patchRecord(page, 'entities', borrin.id, { fields: [...(page0.fields as object[]), { key: 'HP', value: '13' }] })
+  const noHp = (page0.fields as { key: string }[]).filter((f) => f.key !== 'HP')
+  await patchRecord(page, 'entities', borrin.id, { fields: [...noHp, { key: 'HP', value: '13' }] })
   await patchRecord(page, 'sessions', s1.id, {
     lectern: {
       ...(session.lectern as object),
@@ -56,7 +57,7 @@ test('one HP number, temporary hit points, half and double damage, and Hit sever
     await expect.poll(() => hpDetail(page, borrin.id)).toBe('9 / 13')
 
     // A change on the page (the player's phone) is what the tracker shows next time.
-    await patchRecord(page, 'entities', borrin.id, { fields: [...(page0.fields as object[]), { key: 'HP', value: '11 / 13' }] })
+    await patchRecord(page, 'entities', borrin.id, { fields: [...noHp, { key: 'HP', value: '11 / 13' }] })
     await open(page, lectern)
     await expect.poll(async () => fighter(await sessionOf(page, s1.id), 'oh-pc').hp).toBe(11)
 

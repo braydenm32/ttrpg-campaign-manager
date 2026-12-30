@@ -1,5 +1,5 @@
 import { expect, open, setView, test, type Device, type Page } from './fixtures'
-import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { getRecord, patchRecord, play5e, putBack, type Row } from './lib/records'
 import type { Entity, Pin, World, WorldMap } from '../src/db'
 import { answersFor, prepareAnswers, readGive, type Answer, type AnswerFacts, type RulesEntry } from '../src/answers/answers'
 
@@ -198,6 +198,7 @@ test('each answer shows at the top of search, and Enter on a roll rolls again an
     await open(page, w)
     return getRecord(page, 'sessions', session.id)
   })()
+  const back5e = await play5e(page, world)
   try {
     // Session #1 is being played (started, not marked played): a roll made again goes in its What happened.
     await patchRecord(page, 'sessions', session.id, { startedAt: Date.now(), playedAt: undefined, happened: '' })
@@ -233,6 +234,7 @@ test('each answer shows at the top of search, and Enter on a roll rolls again an
     await expect(page.getByRole('searchbox', { name: 'Look up' })).toHaveValue('Prone')
   } finally {
     await putBack(page, 'sessions', [[session.id, before]])
+    await back5e()
   }
 })
 

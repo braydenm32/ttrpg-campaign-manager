@@ -199,7 +199,7 @@ test('on a player’s phone: the initiative prompt takes real dice, and the “Y
   const mine = (await getRecord(page, 'entities', mineId))!
   // The GM's id of the character (a real copy's ids end in "@m" and 8 letters of the GM's world id; the test copy's don't).
   const gmId = mineId.replace(/@m[0-9a-f]{8}$/, '')
-  await patchRecord(page, 'entities', mineId, { fields: [...((mine.fields as object[]) ?? []), { key: 'HP', value: '13/20' }] })
+  await patchRecord(page, 'entities', mineId, { fields: [...((mine.fields as { key: string }[]) ?? []).filter((f) => f.key !== 'HP'), { key: 'HP', value: '13/20' }] })
   try {
     await open(page, `/w/${copy.id}`)
     await expect.poll(() => [...rt.joined]).toContain('realtime:table:testcopy')
