@@ -17,7 +17,8 @@ import { getAiSettings, setAiSettings, useAiSettings } from './settings'
  */
 export type AiService = 'claude' | 'chatgpt' | 'archivist'
 
-const privacy = (
+// (a part of its own, so the address is only asked for when it is drawn: the tests read this file with no page)
+const PrivacyLink = () => (
   <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">
     Privacy policy
   </a>
@@ -29,7 +30,7 @@ const QUESTIONS: Record<AiService, { title: string; note: ReactNode; confirm: st
     title: 'Send this to Claude?',
     note: (
       <>
-        Claude’s buttons send what the job needs from your world (your pages, notes and transcripts, private ones too) to Anthropic, the company in the United States that makes Claude. It goes only when you press one of them. This is asked once on this device, and you can take your OK back in World settings › This device. {privacy}
+        Claude’s buttons send what the job needs from your world (your pages, notes and transcripts, private ones too) to Anthropic, the company in the United States that makes Claude. It goes only when you press one of them. This is asked once on this device, and you can take your OK back in World settings › This device. <PrivacyLink />
       </>
     ),
     confirm: 'OK, send it',
@@ -38,7 +39,7 @@ const QUESTIONS: Record<AiService, { title: string; note: ReactNode; confirm: st
     title: 'Send this to ChatGPT?',
     note: (
       <>
-        “Open in ChatGPT” opens a new chat with what the job needs from your world filled in (your pages, notes and transcripts, private ones too). It goes to OpenAI, the company in the United States that makes ChatGPT, under your own account there. This is asked once on this device, and you can take your OK back in World settings › This device. {privacy}
+        “Open in ChatGPT” opens a new chat with what the job needs from your world filled in (your pages, notes and transcripts, private ones too). It goes to OpenAI, the company in the United States that makes ChatGPT, under your own account there. This is asked once on this device, and you can take your OK back in World settings › This device. <PrivacyLink />
       </>
     ),
     confirm: 'OK, open it',
@@ -47,7 +48,7 @@ const QUESTIONS: Record<AiService, { title: string; note: ReactNode; confirm: st
     title: 'Send your question to Claude?',
     note: (
       <>
-        Your question, the last few you asked here with their answers, and everything you can read in this world go through the Warded Atlas’s server to Anthropic, the company in the United States that makes Claude, which writes the answer. It runs on your GM’s account there. This is asked once on this device, and you can take your OK back here. {privacy}
+        Your question, the last few you asked here with their answers, and everything you can read in this world go through the Warded Atlas’s server to Anthropic, the company in the United States that makes Claude, which writes the answer. It runs on your GM’s account there. This is asked once on this device, and you can take your OK back here. <PrivacyLink />
       </>
     ),
     confirm: 'OK, ask it',
