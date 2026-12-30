@@ -9,6 +9,8 @@ import type { Combatant, LecternState } from './db'
 import { marksFor } from './sheetSetup'
 import { initiativeOrder } from './encounters'
 import { foesWinTies } from './initiativeRules'
+import { ConditionChips, ConditionTag } from './conditionChips'
+import type { CountRules } from './conditions'
 
 /**
  * One fighter in the Lectern's Initiative list: a single line (name, initiative, HP bar, quick
@@ -21,38 +23,6 @@ export { CONDITIONS } from './encounters'
 export const toNumber = (v: string) => {
   const n = parseInt(v, 10)
   return Number.isNaN(n) ? null : n
-}
-
-/**
- * A condition ending in a small number, like “Burning 2”, counts that many turns: it goes down by
- * one at the end of the fighter's turn and comes off at 0. Notes like “ends round 5” are left alone.
- */
-const COUNTING = /^(.*\S)\s+(\d{1,2})$/
-export const countsDown = (k: string) => {
-  const m = k.match(COUNTING)
-  return !!m && Number(m[2]) <= 10 && Number(m[2]) > 0 && !/\b(round|rounds|ends?|until|dc|level)\b/i.test(m[1])
-}
-
-/** Ticks a fighter's counting conditions down by one. Returns the ones that just ran out. */
-/** A condition as a chip says it: “Burning 2” is “Burning · 2 rounds”, so the number reads as rounds left. */
-export function conditionWords(k: string) {
-  const m = countsDown(k) ? k.match(COUNTING) : null
-  return m ? `${m[1]} · ${m[2]} round${m[2] === '1' ? '' : 's'}` : k
-}
-
-export function tickConditions(c: Combatant) {
-  const ended: string[] = []
-  c.conditions = c.conditions.flatMap((k) => {
-    if (!countsDown(k)) return [k]
-    const m = k.match(COUNTING)!
-    const left = Number(m[2]) - 1
-    if (left <= 0) {
-      ended.push(m[1])
-      return []
-    }
-    return [`${m[1]} ${left}`]
-  })
-  return ended
 }
 
 /**
@@ -183,7 +153,7 @@ function ConditionPicker({ c, options, onAdd }: { c: Combatant; options: string[
           onKeyDown={(e) => e.key === 'Escape' && setCustom(undefined)}
           placeholder="e.g. Burning 2 or Marked"
           aria-label={`Condition for ${c.name}`}
-          title="A number at the end counts down each turn, like “Burning 2”."
+          title="A number at the end counts down each turn, like “Burning 2”. A level, like “Exhausted 2”, stays until you change it."
         />
         <button className="small" disabled={!custom.trim()}>
           Add
@@ -280,6 +250,8 @@ export function Fighter({
   onSpotlight,
   statBlock,
   conditionOptions,
+  counts,
+  worldId,
   pick,
   line,
   thresholds,
@@ -303,6 +275,10 @@ export function Fighter({
   /** Their page's stat block, a tap away (see src/statBlocks.tsx). */
   statBlock?: ReactNode
   conditionOptions: string[]
+  /** Which conditions with a number count down in this game and this world (src/conditions.ts). */
+  counts?: CountRules
+  /** The world, so a condition can be turned round for all of it. */
+  worldId?: string
   /** "Hit several": a tick on the line, to hit everyone ticked at once. */
   pick?: { on: boolean; toggle: () => void }
   /** Details from their page's sheet ticked "Initiative line" (Passive Perception 13, Hope 2 / 6). */
@@ -465,9 +441,7 @@ export function Fighter({
       {c.conditions.length > 0 && !open && (
         <div className="tags fighter-conds small">
           {c.conditions.map((k) => (
-            <span key={k} className="tag" title={countsDown(k) ? 'Counts down at the end of their turn' : undefined}>
-              {conditionWords(k)}
-            </span>
+            <ConditionTag key={k} k={k} rules={counts} />
           ))}
         </div>
       )}
@@ -571,26 +545,7 @@ export function Fighter({
           </div>
           {statBlock}
           <div className="row wrap">
-            <span className="tags">
-              {c.conditions.map((k) => (
-                <span key={k} className="tag" title={countsDown(k) ? 'Counts down at the end of their turn' : undefined}>
-                  {conditionWords(k)}
-                  <button
-                    title="Remove"
-                    aria-label={`Remove ${k}`}
-                    onClick={() =>
-                      removeWithUndo(
-                        `${k} taken off ${c.name}.`,
-                        () => change(c.id, (x) => void (x.conditions = x.conditions.filter((y) => y !== k))),
-                        () => change(c.id, (x) => void (x.conditions = [...new Set([...x.conditions, k])])),
-                      )
-                    }
-                  >
-                    ✕
-                  </button>
-                </span>
-              ))}
-            </span>
+            <ConditionChips c={c} rules={counts} change={change} worldId={worldId} />
             <ConditionPicker c={c} options={conditionOptions} onAdd={(v) => change(c.id, (x) => void (x.conditions = [...new Set([...x.conditions, v])]))} />
           </div>
         </div>

@@ -525,6 +525,11 @@ export interface GmScreen {
    */
   conditions?: string[]
   /**
+   * Conditions with a number whose way the GM turned round, by name (“burning”): true goes down by one each
+   * turn, false is a level that stays. Unset: the game's own way (src/conditions.ts).
+   */
+  conditionCounts?: Record<string, boolean>
+  /**
    * Boards for showing several handouts at once (src/showBoard.tsx), each named ("Crime scene",
    * "The letters") so they can be set up in prep and put up with one tap. Kept here because
    * public.player_view never sends gmScreen, so nothing on them reaches players until Show.

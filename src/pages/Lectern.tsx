@@ -63,6 +63,7 @@ import { endFight, useSteadyRows } from '../lecternFight'
 import { NoNumberLine } from '../noNumber'
 import { fightRule, foesWinTies, gameRule, initFor, initFrom, INIT_RULES, numbered, rollWords } from '../initiativeRules'
 import { AddFromRules, StatBlock } from '../statBlocks'
+import { countsOf } from '../conditions'
 import { conditionsFor, gameOf, isField, sheetFor, sheetKindOf, sheetValue, thresholdsOf } from '../sheetSetup'
 import { pagesNamed } from '../finder'
 import { addNoteLine, editLectern, noteDraftKey, passSpotlight, rollOnLectern, stepTurn, type Edit } from '../playing'
@@ -1076,7 +1077,7 @@ function Initiative({
         {rule.how === 'spotlight' && activeId && up.some((c) => c.side === 'foe') && (
           <button
             title="The foes act: the spotlight goes to the next foe still up"
-            onClick={() => void passSpotlight(edit, 'foes')}
+            onClick={() => void passSpotlight(edit, 'foes', system)}
           >
             <Ico as={Sword} /> GM’s turn
           </button>
@@ -1169,9 +1170,11 @@ function Initiative({
             initMod={initMod(c)}
             initDie={rule.how === 'roll' ? rule.die ?? 20 : 0}
             numbered={withNumbers}
-            onSpotlight={withNumbers ? undefined : () => void passSpotlight(edit, c.id)}
+            onSpotlight={withNumbers ? undefined : () => void passSpotlight(edit, c.id, system)}
             statBlock={world && <StatBlock page={pageOf(c)} entities={entities} worldId={world.id} />}
             conditionOptions={[...conditions, ...customConditions]}
+            counts={{ system, counts: countsOf(world) }}
+            worldId={world?.id}
             line={lineOf(c)}
             thresholds={thresholdsFor(c)}
             pick={ticked ? { on: ticked.has(c.id), toggle: () => setTicked((t) => (t?.has(c.id) ? new Set([...t].filter((x) => x !== c.id)) : new Set([...(t ?? []), c.id]))) } : undefined}
