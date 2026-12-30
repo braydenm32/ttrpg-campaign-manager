@@ -55,6 +55,7 @@ import {
   UsersThree,
 } from '@phosphor-icons/react'
 import type { EntityType } from './db'
+import { canPrint, PRINT_ELSEWHERE, tableScreenOpens } from './appKind'
 import { masterPath, screenPath, sectionType, worldPath } from './paths'
 
 /**
@@ -169,7 +170,7 @@ export interface NavTab {
   keywords?: string
   /** One line about it, for the More page. */
   blurb?: string
-  /** Opens in a new tab (the table screen for a TV). */
+  /** Opens in a new tab, or the desktop app's second window (the table screen for a TV). */
   external?: boolean
   /**
    * Left off the More page (true, or while this holds) but still a "Go to" place in search: things
@@ -529,7 +530,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         to: (f) => (f.touch ? masterPath(f.worldId) : screenPath(f.worldId)),
         who: own,
         external: true,
-        blurb: 'Opens in a new tab: put it on a second screen and show the players pictures and pages. With “Usable with a touchscreen” ticked beside its button at Show players, everyone at the table can move tokens on it.',
+        blurb: `Opens ${tableScreenOpens()}: put it on a second screen and show the players pictures and pages. With “Usable with a touchscreen” ticked beside its button at Show players, everyone at the table can move tokens on it.`,
         keywords: 'tv second screen show players players’ screen players screen master screen touchscreen touch screen usable with a touchscreen tabletop middle of the table move tokens gm corner pin',
       },
       {
@@ -699,7 +700,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         blurb: 'The first steps for a new world, on the Desk again if you hid them.',
         keywords: 'getting started first steps new world checklist tutorial how to begin onboarding',
       },
-      { id: 'print', label: 'Print', icon: Printer, to: () => undefined, who: own, searchOnly: true, blurb: 'Every page, session and map has a Print button, for the players’ copy or your own.', keywords: 'pdf paper player copy gm copy players’ copy your copy' },
+      { id: 'print', label: 'Print', icon: Printer, to: () => undefined, who: own, searchOnly: true, blurb: canPrint() ? 'Every page, session and map has a Print button, for the players’ copy or your own.' : PRINT_ELSEWHERE, keywords: 'pdf paper player copy gm copy players’ copy your copy' },
     ],
   },
 ]
@@ -726,7 +727,7 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
         who: players,
         external: true,
         searchOnly: true,
-        blurb: 'Opens in a new tab: what your GM shows the table, full size, for a laptop or TV of your own.',
+        blurb: `Opens ${tableScreenOpens()}: what your GM shows the table, full size, for a laptop or TV of your own.`,
         keywords: 'tv second screen big screen cast players screen table screen',
       },
       {
@@ -1055,7 +1056,7 @@ export const TOOLS: NavTool[] = [
   { id: 'fog', label: 'Fog of war', icon: MapTrifold, to: (f) => w(f, 'maps?for=fog'), who: own, game: true, ...onMap('What players see'), keywords: 'fog fog of war hide reveal uncover cover region regions room' },
   { id: 'gmcorner', label: 'GM corner (table screen with touch on)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the table screen usable with a touchscreen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen usable with a touchscreen table screen' },
   { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps?for=showmap'), who: own, game: true, ...onMap('Show this map (live)', 'open a map', 'Play'), keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
-  { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps?for=printmap'), who: own, ...onMap('Print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
+  { id: 'printmap', label: 'Print a map', icon: MapTrifold, to: (f) => w(f, 'maps?for=printmap'), who: own, when: canPrint, ...onMap('Print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps?for=ruler'), who: own, ...onMap('Ruler', 'open a map', 'Play'), keywords: 'ruler measure distance scale shared ruler everyone sees it' },
   { id: 'hideai', label: 'AI tools on or off', icon: SlidersHorizontal, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Features', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
   { id: 'calendar', label: 'Calendar', buildLabel: 'Edit the calendar', icon: Hourglass, to: (f) => w(f, 'date?calendar=edit'), who: own, where: 'Date and time (Edit calendar)', keywords: 'calendar date dates months weeks seasons weather climate' },
@@ -1105,7 +1106,7 @@ export const TOOLS: NavTool[] = [
   { id: 'pagehistory', label: 'Page history', icon: Hourglass, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › History)', keywords: 'history versions undo earlier version changes restore' },
   { id: 'mergepages', label: 'Merge two pages', icon: SquaresFour, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › Merge into another page…)', keywords: 'merge combine join fold duplicate pages same person twice' },
   { id: 'happened', label: 'Something happened…', icon: Hourglass, to: (f) => w(f, 'npcs'), who: own, where: 'any page (More › Something happened…)', searchNames: ['Died', 'Record a death', 'Still says'], keywords: 'something happened died dead death killed captured destroyed renamed moved changed hands sold stolen timeline event still says lines update' },
-  { id: 'printpage', label: 'Print a page', icon: Printer, to: (f) => w(f, 'everything'), who: own, where: 'any page or session (More › Print)', keywords: 'print pdf paper player copy gm copy players’ copy your copy' },
+  { id: 'printpage', label: 'Print a page', icon: Printer, to: (f) => w(f, 'everything'), who: own, when: canPrint, where: 'any page or session (More › Print)', keywords: 'print pdf paper player copy gm copy players’ copy your copy' },
   { id: 'pinpage', label: 'Put a page on a map', icon: MapTrifold, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › Pin on a map)', keywords: 'pin on a map put on map place marker' },
   { id: 'wants', label: 'Wants and hooks', icon: UsersThree, to: (f) => w(f, 'npcs'), who: own, game: true, where: 'a player character’s page', keywords: 'wants hooks goals desires motivations player character backstory' },
   { id: 'margin', label: 'Margin comments', icon: BookOpenText, to: (f) => w(f, 'stories'), who: own, where: 'Stories (open a chapter)', keywords: 'margin comments notes on a chapter writing feedback' },

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { Empty, Modal } from './components'
 import { Help } from './help'
 import { Ico } from './icons'
+import { newTab } from './appKind'
 import { MUSEUMS, museumPage, searchObjects, type Museum, type RealObject } from './realObjects'
 import { GivenUp, NoPicture, keepPicture } from './realObjectsSave'
 import { SHELVES, onShelf, type Shelf } from './realObjectsShelf'
@@ -171,7 +172,7 @@ export function ObjectFinder({ use }: { use?: { label: string; doing: string; ru
                     </button>
                   )}
                   {page && (
-                    <a className="small" href={page} target="_blank" rel="noreferrer" aria-label={`${MUSEUMS[o.source].open}: ${o.title} (opens in a new tab)`}>
+                    <a className="small" href={page} target="_blank" rel="noreferrer" aria-label={`${MUSEUMS[o.source].open}: ${o.title} (opens in ${newTab()})`}>
                       {MUSEUMS[o.source].open} <Ico as={ArrowSquareOut} />
                     </a>
                   )}

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { db } from './db'
 import { Ico } from './icons'
 import { Sparkle } from '@phosphor-icons/react'
-import { inApp } from './saveFile'
+import { inDesktopApp, inTableWindow } from './appKind'
 import { Help } from './help'
 
 /**
@@ -107,8 +107,6 @@ export const partNotFetched = (error: { name?: string; message?: string }) =>
 
 /** How often an app left open looks again. */
 const LOOK_EVERY = 6 * 60 * 60_000
-/** A phone or tablet: its store updates the app. (An iPad says it is a Mac, but a Mac has no touch screen.) */
-const onPhone = () => /android|iphone|ipad/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 
 /** The desktop app: a newer version is fetched in the background, then a restart puts it in. */
 async function lookOnDesktop() {
@@ -127,9 +125,9 @@ async function lookOnDesktop() {
   changed()
 }
 
-/** Starts looking for a newer desktop app (nothing in a browser, where the offline worker does it, nor on a phone, where the store does). */
+/** Starts looking for a newer desktop app (nothing in a browser, where the offline worker does it, nor on a phone, where the store does, nor in the table screen's own window: the GM's looks). */
 export function startAppUpdates() {
-  if (!inApp() || onPhone() || !import.meta.env.PROD) return
+  if (!inDesktopApp() || inTableWindow() || !import.meta.env.PROD) return
   const look = () => lookOnDesktop().catch((err) => console.warn('Looking for a newer version of the app', err))
   // Not straight away: opening the app comes first.
   setTimeout(look, 20_000)

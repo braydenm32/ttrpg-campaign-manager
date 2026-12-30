@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
 import { onPhone } from '../onPhone'
+import { newTab } from '../appKind'
 import { blankEntity, db, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
 import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
@@ -263,7 +264,7 @@ export default function Lookup() {
         )}
         {refs && !answering && (
           <>
-            <p className="small muted lookup-refs-lead">These open in a new tab{words.trim() ? `, already searching for “${words.trim()}”` : '. Type what you’re after above and each link searches for it'}:</p>
+            <p className="small muted lookup-refs-lead">These open in {newTab()}{words.trim() ? `, already searching for “${words.trim()}”` : '. Type what you’re after above and each link searches for it'}:</p>
             <ul className="lookup-refs" aria-label="Reference sites">
               {links.map((s) => (
                 <li key={s.id}>
@@ -278,7 +279,7 @@ export default function Lookup() {
         )}
         {(!refs || answering) && links.length > 0 && (
           <p className="small lookup-links">
-            {source ? 'Also look on: ' : `We don’t keep this game’s rules in the app, so ${links.length === 1 ? 'this opens' : 'these open'} in a new tab${typed ? '' : ' (type a word above to look it up there)'}: `}
+            {source ? 'Also look on: ' : `We don’t keep this game’s rules in the app, so ${links.length === 1 ? 'this opens' : 'these open'} in ${newTab()}${typed ? '' : ' (type a word above to look it up there)'}: `}
             {links.map((s, i) => (
               <span key={s.id}>
                 {i > 0 && ' · '}
@@ -315,7 +316,7 @@ export default function Lookup() {
                 ))}
               </ul>
               <p className="muted small">
-                Each opens on the {hits[0].source.name} in a new tab.{isGM && ' Its words and pictures aren’t free to copy, so nothing here can be kept as a page: write what you learn in your own words.'}
+                Each opens on the {hits[0].source.name} in {newTab()}.{isGM && ' Its words and pictures aren’t free to copy, so nothing here can be kept as a page: write what you learn in your own words.'}
               </p>
             </>
           ) : hits.length ? (

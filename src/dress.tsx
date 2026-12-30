@@ -1,11 +1,12 @@
 import { ArrowSquareOut } from '@phosphor-icons/react'
 import { DRESS_IDEAS, type DressLink } from './fashion'
 import { Ico } from './icons'
+import { newTab } from './appKind'
 
 /** The link beside a Dress detail: what was worn in the period it names, on another site (a new tab; the apps hand it to the browser). */
 export function DressOut({ link }: { link: DressLink }) {
   return (
-    <a className="dress-link" href={link.url} target="_blank" rel="noreferrer" title={`What was worn: ${link.about}, on ${link.site === 'Wikipedia' ? 'Wikipedia' : 'the Fashion History Timeline'} (opens in a new tab)`}>
+    <a className="dress-link" href={link.url} target="_blank" rel="noreferrer" title={`What was worn: ${link.about}, on ${link.site === 'Wikipedia' ? 'Wikipedia' : 'the Fashion History Timeline'} (opens in ${newTab()})`}>
       What was worn <Ico as={ArrowSquareOut} />
     </a>
   )

@@ -79,6 +79,7 @@ import { MyStory } from '../players/myStory'
 import { journalPart, JournalTabs, usePhoneLayout } from '../players/journalTabs'
 import { RoomWelcome, WelcomeAgain } from '../players/roomWelcome'
 import { LeaveWorld } from '../players/leaveWorld'
+import { tableScreenOpens } from '../appKind'
 
 /**
  * The Common Room: the players' home in a world, made for a phone in one hand. Its tabs (Now, Me,
@@ -575,7 +576,7 @@ function PlayerTables({ ctx }: { ctx: RoomContext }) {
 function TableScreenLink({ worldId }: { worldId: string }) {
   return (
     <span className="row table-screen-link">
-      <Link className="button small" to={screenPath(worldId)} target="_blank" title="Opens what your GM shows the table, full size, in a new tab: for a laptop or TV of your own">
+      <Link className="button small" to={screenPath(worldId)} target="_blank" title={`Opens what your GM shows the table, full size, ${tableScreenOpens()}: for a laptop or TV of your own`}>
         <Ico as={Television} /> Table screen
       </Link>
       <Help topic="playersScreen" />
@@ -775,7 +776,7 @@ function RoomFoot({ ctx }: { ctx: RoomContext }) {
       )}
       {/* Live, the table screen is in the session's own card. */}
       {ctx.memberOf && ctx.stage !== 'during' && (
-        <Link to={screenPath(worldId)} target="_blank" title="Opens what your GM shows the table, full size, in a new tab: for a laptop or TV of your own">
+        <Link to={screenPath(worldId)} target="_blank" title={`Opens what your GM shows the table, full size, ${tableScreenOpens()}: for a laptop or TV of your own`}>
           <Ico as={Television} /> Table screen
         </Link>
       )}

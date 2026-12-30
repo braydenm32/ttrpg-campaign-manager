@@ -4,6 +4,7 @@ import { useBuilding } from './building'
 import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
 import { inApp } from './saveFile'
+import { inTableWindow } from './appKind'
 import { ToastHost } from './undo'
 import { AskHost } from './review'
 import { useTuckingTopBar } from './phoneFrame'
@@ -313,7 +314,8 @@ function ScreenRoute() {
     <ForcePlayerView>
       <div className="tv-frame">
         <PlayersScreen world={world} />
-        {inApp() && <LeaveTableScreen worldId={world.id} />}
+        {/* (in a window of its own, closing the window is the way out) */}
+        {inApp() && !inTableWindow() && <LeaveTableScreen worldId={world.id} />}
       </div>
     </ForcePlayerView>
   )
