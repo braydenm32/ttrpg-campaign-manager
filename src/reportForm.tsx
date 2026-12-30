@@ -118,7 +118,7 @@ export default function ReportForm({ about, onClose }: { about: ReportAbout; onC
   }
 
   const send = () =>
-    onePress(`report ${report.words}`, async () => {
+    onePress(`report ${JSON.stringify(report)}`, async () => {
       setBusy(true)
       setDone(await sendReport(report))
       setBusy(false)
