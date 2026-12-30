@@ -554,7 +554,6 @@ function NumberBox({ value, min, max, any, onCommit, ...rest }: { value: number;
 export function CalendarEditor({ world }: { world: World }) {
   // Read as cleaned, so a calendar that came in the wrong shape can still be seen to and put right here.
   const c = cleanCalendar(world.calendar)
-  const set = (next: WorldCalendar | undefined) => db.worlds.update(world.id, { calendar: next, updatedAt: Date.now() })
   const { ask, dialog } = useReview()
   /**
    * Another calendar, or none: asks first in the app's own dialog, saying what goes, then keeps a
@@ -599,7 +598,16 @@ export function CalendarEditor({ world }: { world: World }) {
         await db.worlds.update(world.id, { calendar: before.calendar, gmScreen, updatedAt: Date.now() })
       })
   }
-  const change = (patch: Partial<WorldCalendar>) => c && set({ ...c, ...patch })
+  // On the calendar as it is saved, so two boxes changed one after the other are both kept.
+  const change = (patch: Partial<WorldCalendar>) =>
+    c &&
+    db.worlds
+      .where('id')
+      .equals(world.id)
+      .modify((w) => {
+        w.calendar = { ...(cleanCalendar(w.calendar) ?? c), ...patch }
+        w.updatedAt = Date.now()
+      })
   /** Removes a holiday, season or moon at once, with Undo putting it back in its place. */
   const takeOut = (key: 'holidays' | 'seasons' | 'moons', i: number, what: string) => {
     const list: { name: string }[] = c?.[key] ?? []
