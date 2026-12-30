@@ -68,9 +68,16 @@ export function GridLines({ grid, width, height }: { grid: MapGrid; width: numbe
 export function SquaresSetting({ map, onMark }: { map: WorldMap; onMark: () => void }) {
   const g = map.grid
   const set = (grid: MapGrid | undefined) => db.maps.update(map.id, { grid })
-  const change = (patch: Partial<MapGrid>) => g && set({ ...g, ...patch })
+  // From what is saved, so the arrows pressed quickly each count.
+  const change = (patch: Partial<MapGrid> | ((now: MapGrid) => Partial<MapGrid>)) =>
+    db.maps
+      .where('id')
+      .equals(map.id)
+      .modify((m) => {
+        if (m.grid) m.grid = { ...m.grid, ...(typeof patch === 'function' ? patch(m.grid) : patch) }
+      })
   const across = g ? Math.round((map.width / g.size) * 100) / 100 : 0
-  const wrap = (n: number) => (g ? ((n % g.size) + g.size) % g.size : 0)
+  const wrap = (n: number, size: number) => ((n % size) + size) % size
   return (
     <div className="label squares-setting">
       <label className="inline-check">
@@ -114,22 +121,22 @@ export function SquaresSetting({ map, onMark }: { map: WorldMap; onMark: () => v
           </span>
           <span className="row wrap squares-nudge" role="group" aria-label="Line the squares up">
             <span className="small">Line them up</span>
-            <button type="button" className="small" onClick={() => change({ size: Math.max(3, g.size - 0.5) })} title="Squares a little smaller" aria-label="Smaller squares">
+            <button type="button" className="small" onClick={() => change((now) => ({ size: Math.max(3, now.size - 0.5) }))} title="Squares a little smaller" aria-label="Smaller squares">
               −
             </button>
-            <button type="button" className="small" onClick={() => change({ size: g.size + 0.5 })} title="Squares a little bigger" aria-label="Bigger squares">
+            <button type="button" className="small" onClick={() => change((now) => ({ size: now.size + 0.5 }))} title="Squares a little bigger" aria-label="Bigger squares">
               +
             </button>
-            <button type="button" className="small" onClick={() => change({ x: wrap(g.x - 1) })} aria-label="Move the lines left">
+            <button type="button" className="small" onClick={() => change((now) => ({ x: wrap(now.x - 1, now.size) }))} aria-label="Move the lines left">
               ←
             </button>
-            <button type="button" className="small" onClick={() => change({ x: wrap(g.x + 1) })} aria-label="Move the lines right">
+            <button type="button" className="small" onClick={() => change((now) => ({ x: wrap(now.x + 1, now.size) }))} aria-label="Move the lines right">
               →
             </button>
-            <button type="button" className="small" onClick={() => change({ y: wrap(g.y - 1) })} aria-label="Move the lines up">
+            <button type="button" className="small" onClick={() => change((now) => ({ y: wrap(now.y - 1, now.size) }))} aria-label="Move the lines up">
               ↑
             </button>
-            <button type="button" className="small" onClick={() => change({ y: wrap(g.y + 1) })} aria-label="Move the lines down">
+            <button type="button" className="small" onClick={() => change((now) => ({ y: wrap(now.y + 1, now.size) }))} aria-label="Move the lines down">
               ↓
             </button>
           </span>

@@ -3,6 +3,7 @@
  * pictures they were drawn with (a piece's rev) until the GM says "Use the new pictures" in World
  * settings › Map pieces; then the maps are pointed at the newest rev and their pictures redrawn.
  */
+import { changeScreen } from '../changeScreen'
 import { db, newId, type PackPiece, type World, type WorldMap } from '../db'
 import { classicBlob, loadMapFonts, playersCopy, renderClassic } from '../mapArt/classic'
 import { hasSecrets, type Drawing } from '../mapDrawing'
@@ -45,8 +46,7 @@ export const newerPictures = (uses: PieceUse[], world: World) => uses.filter((u)
 
 /** Leaves a world's maps with a piece's old pictures, and stops asking about this set of new ones. */
 export async function keepOldPictures(world: World, pieceId: string, rev: number) {
-  const gmScreen = { pages: [], rolls: [], ...(world.gmScreen ?? {}) }
-  await db.worlds.update(world.id, { gmScreen: { ...gmScreen, packKept: { ...(gmScreen.packKept ?? {}), [pieceId]: rev } }, updatedAt: Date.now() })
+  await changeScreen(world.id, (g) => void (g.packKept = { ...g.packKept, [pieceId]: rev }))
 }
 
 /**

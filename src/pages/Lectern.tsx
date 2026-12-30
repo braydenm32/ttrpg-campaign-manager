@@ -55,6 +55,7 @@ import { changeCoin } from '../purse'
 import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
+import { changeInspiration } from '../inspiration'
 import { pageHp, useOneHp } from '../oneHp'
 import { GiveHp } from '../giveHp'
 import { DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
@@ -218,7 +219,7 @@ export default function Lectern() {
         />
       </div>
       <TakeAnswers lectern={lectern} edit={edit} cloudId={world?.cloud?.enabled ? worldId : undefined} />
-      <OneHp lectern={lectern} edit={edit} entities={entities} />
+      <OneHp sessionId={session.id} lectern={lectern} entities={entities} />
       <LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} system={system} />
       <section className="session-strip lectern-strip" aria-label="This session">
         <div className="strip-title">
@@ -444,8 +445,8 @@ function FightSwitch({ fighters, layout }: { fighters: number; layout: ReturnTyp
 }
 
 /** Player characters' hit points: the tracker and their pages agree (src/oneHp.tsx). Draws nothing. */
-function OneHp({ lectern, edit, entities }: PanelProps & { entities: Entity[] }) {
-  useOneHp(lectern, edit, entities)
+function OneHp({ sessionId, lectern, entities }: { sessionId: string; lectern: LecternState; entities: Entity[] }) {
+  useOneHp(sessionId, lectern, entities)
   return null
 }
 
@@ -1429,7 +1430,7 @@ function Party({ world, entities, campaignId, tonight }: { world: World; entitie
         </p>
       </LecternPanel>
     )
-  const give = (e: Entity, n: number) => db.entities.update(e.id, { inspiration: Math.max(0, (e.inspiration ?? 0) + n) || undefined, updatedAt: Date.now() })
+  const give = (e: Entity, n: number) => changeInspiration(e.id, n)
   return (
     <LecternPanel id="party" sectionId="lectern-party" name="The party" keywords="characters pcs inspiration players ac perception glance" title={<><Ico as={Shield} /> The party <Help topic="inspiration" /></>}>
       <PartyGlance

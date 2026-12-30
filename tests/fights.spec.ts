@@ -204,3 +204,68 @@ test('a page’s details merge one by one when two devices changed them', () => 
   // A detail removed here and untouched there stays removed.
   expect(mergeFields(base, base.slice(1), base).value.map((d) => d.key)).toEqual(['AC', 'Level'])
 })
+
+test('a hit is on the fight and on the page in one write, so nothing can come between them; hits as fast as keys go all count', async ({ page, world }) => {
+  const s1 = world.session(1)
+  const borrin = world.page('Borrin Halt')
+  await open(page, `/w/${world.slug}`)
+  const session = (await getRecord(page, 'sessions', s1.id))!
+  const page0 = (await getRecord(page, 'entities', borrin.id))!
+  const fields = [...(page0.fields as { key: string }[]).filter((f) => f.key !== 'HP'), { key: 'HP', value: '13' }]
+  await patchRecord(page, 'entities', borrin.id, { fields })
+  await patchRecord(page, 'sessions', s1.id, {
+    lectern: { ...(session.lectern as object), combat: { round: 0, combatants: [{ id: 'fh-pc', name: 'Borrin Halt', init: 15, hp: 13, maxHp: 13, side: 'pc', conditions: [], entityId: borrin.id }] } },
+  })
+  // Which saves were made together: each hit point number written, with the number of the write it was part of.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __hp: { write: number; what: string; hp: unknown }[] }
+    w.__hp = []
+    const writes = new WeakMap<IDBTransaction, number>()
+    let n = 0
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: Parameters<typeof put>) {
+      const v = a[0] as { lectern?: { combat?: { combatants?: { id: string; hp?: number }[] } }; fields?: { key: string; value: string }[] }
+      const hp = this.name === 'sessions' ? v.lectern?.combat?.combatants?.find((c) => c.id === 'fh-pc')?.hp : this.name === 'entities' ? v.fields?.find((f) => f.key === 'HP')?.value : undefined
+      if (hp !== undefined) {
+        if (!writes.has(this.transaction)) writes.set(this.transaction, ++n)
+        w.__hp.push({ write: writes.get(this.transaction)!, what: this.name, hp })
+      }
+      return put.apply(this, a)
+    }
+  })
+  try {
+    await page.goto(`/w/${world.slug}/s/${s1.id}/lectern`)
+    const row = page.locator('#lectern-initiative .combatant', { hasText: 'Borrin Halt' })
+    await row.locator('.fighter-name').click()
+    const box = row.getByRole('textbox', { name: 'Damage or healing for Borrin Halt' })
+    await box.fill('4')
+    await box.press('Enter')
+    await expect.poll(async () => fighter(await sessionOf(page, s1.id), 'fh-pc').hp).toBe(9)
+    // The page had it in that same write. (It used to follow once the screen had drawn both again: a hit in the
+    // Lectern's first moment, before the world's pages were read, was then overwritten by the page's old number.)
+    expect(await hpDetail(page, borrin.id)).toBe('9 / 13')
+    const saves = await page.evaluate(() => (window as unknown as { __hp: { write: number; what: string; hp: unknown }[] }).__hp)
+    const hit = saves.find((x) => x.what === 'sessions' && x.hp === 9)!
+    expect(saves.filter((x) => x.write === hit.write).map((x) => `${x.what} ${x.hp}`)).toEqual(['sessions 9', 'entities 9 / 13'])
+    await page.waitForTimeout(600)
+    expect(fighter(await sessionOf(page, s1.id), 'fh-pc').hp).toBe(9)
+    expect(await hpDetail(page, borrin.id)).toBe('9 / 13')
+    // Two different hits as fast as keys go: the second starts from the first.
+    await page.evaluate(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      const el = document.querySelector<HTMLInputElement>('input[aria-label="Damage or healing for Borrin Halt"]')!
+      for (const n of ['2', '3', '2']) {
+        set.call(el, n)
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      }
+    })
+    await expect.poll(async () => fighter(await sessionOf(page, s1.id), 'fh-pc').hp).toBe(2)
+    await page.waitForTimeout(600)
+    expect(fighter(await sessionOf(page, s1.id), 'fh-pc').hp).toBe(2)
+    expect(await hpDetail(page, borrin.id)).toBe('2 / 13')
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, session]])
+    await putBack(page, 'entities', [[borrin.id, page0]])
+  }
+})

@@ -29,7 +29,16 @@ export default function SafetyPage() {
   const { isGM } = useViewMode()
   if (!world) return <Skeleton />
   const safety = { ...blank(), ...world.safety }
-  const update = (patch: Partial<Safety>) => db.worlds.update(world.id, { safety: { ...safety, ...patch }, updatedAt: Date.now() })
+  // From what is saved, not from what is on screen: two lines added (or removed) quickly are both kept.
+  const change = (fn: (now: Safety) => Partial<Safety>) =>
+    db.worlds
+      .where('id')
+      .equals(world.id)
+      .modify((w) => {
+        const now = { ...blank(), ...w.safety }
+        w.safety = { ...now, ...fn(now) }
+        w.updatedAt = Date.now()
+      })
   // Puts a removed line or veil back where it was, starting from what's saved now.
   const putBack = (list: 'lines' | 'veils', item: string, at: number) =>
     db.worlds
@@ -71,7 +80,7 @@ export default function SafetyPage() {
             hint="Never in the game, not even off screen."
             items={safety.lines}
             isGM={isGM}
-            onChange={(lines) => update({ lines })}
+            onChange={(next) => change((now) => ({ lines: next(now.lines) }))}
             onRemoved={(x, i) => toast(`Line “${x}” removed`, () => putBack('lines', x, i))}
             placeholder="e.g. Harm to children"
           />
@@ -81,7 +90,7 @@ export default function SafetyPage() {
             hint="Can happen, but off screen: we fade to black."
             items={safety.veils}
             isGM={isGM}
-            onChange={(veils) => update({ veils })}
+            onChange={(next) => change((now) => ({ veils: next(now.veils) }))}
             onRemoved={(x, i) => toast(`Veil “${x}” removed`, () => putBack('veils', x, i))}
             placeholder="e.g. Torture"
           />
@@ -95,7 +104,7 @@ export default function SafetyPage() {
               multiline
               rows={4}
               value={safety.notes}
-              onCommit={(notes) => update({ notes })}
+              onCommit={(notes) => change(() => ({ notes }))}
               placeholder="e.g. Anyone can call a break. We check in after heavy scenes. Stars and wishes at the end of each session."
             />
           ) : (
@@ -109,7 +118,10 @@ export default function SafetyPage() {
             <Ico as={HandPalm} /> X-card <Help topic="xcard" />
           </h2>
           <label className="inline-check">
-            <input type="checkbox" checked={!!safety.xcard} onChange={(e) => update({ xcard: e.target.checked || undefined })} />
+            <input type="checkbox" checked={!!safety.xcard} onChange={(e) => {
+                const xcard = e.target.checked || undefined
+                void change(() => ({ xcard }))
+              }} />
             Give players an X-card button
           </label>
           <p className="muted small">
@@ -128,6 +140,9 @@ export default function SafetyPage() {
   )
 }
 
+/** The list without one of that line (a line written twice loses one). */
+const without = (list: string[], x: string) => list.filter((_, i) => i !== list.indexOf(x))
+
 function SafetyList({
   title,
   icon,
@@ -143,7 +158,7 @@ function SafetyList({
   hint: string
   items: string[]
   isGM: boolean
-  onChange: (items: string[]) => unknown
+  onChange: (next: (now: string[]) => string[]) => unknown
   onRemoved: (item: string, at: number) => void
   placeholder: string
 }) {
@@ -160,7 +175,7 @@ function SafetyList({
           <li key={i}>
             {x}
             {isGM && (
-              <button className="ghost small" aria-label={`Remove ${x}`} onClick={async () => (await onChange(items.filter((_, j) => j !== i)), onRemoved(x, i))}>
+              <button className="ghost small" aria-label={`Remove ${x}`} onClick={async () => (await onChange((now) => without(now, x)), onRemoved(x, i))}>
                 ×
               </button>
             )}
@@ -173,7 +188,8 @@ function SafetyList({
           onSubmit={(e) => {
             e.preventDefault()
             if (!draft.trim()) return
-            onChange([...items, draft.trim()])
+            const line = draft.trim()
+            onChange((now) => [...now, line])
             setDraft('')
           }}
         >

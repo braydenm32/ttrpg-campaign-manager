@@ -2,6 +2,7 @@ import { Lock, Stack } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { DraftText } from './components'
 import { useWords } from './building'
+import { changeScreen } from './changeScreen'
 import { db, type MapLayer, type Pin, type World } from './db'
 import { layerOf, layersOf, NO_LAYER, type LayerRow } from './mapLayerList'
 import { Help } from './help'
@@ -57,9 +58,7 @@ export function LayersBar({ layers, hidden, setHidden, fold }: { layers: LayerRo
 
 const listFor = (world: World, mapId: string) => world.gmScreen?.mapLayers?.[mapId] ?? []
 
-function saveList(world: World, mapId: string, list: MapLayer[]) {
-  return db.worlds.update(world.id, { gmScreen: { pages: [], rolls: [], ...(world.gmScreen ?? {}), mapLayers: { ...(world.gmScreen?.mapLayers ?? {}), [mapId]: list } }, updatedAt: Date.now() })
-}
+const saveList = (world: World, mapId: string, list: MapLayer[]) => changeScreen(world.id, (g) => void (g.mapLayers = { ...g.mapLayers, [mapId]: list }))
 
 /** How many of the world's other maps have a layer of that name (on a pin, or on the GM's list). */
 async function onOtherMaps(worldId: string, mapId: string, name: string) {

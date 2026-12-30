@@ -2,7 +2,6 @@ import { MapHitBox } from '../fighters'
 import { MarkLine } from '../markLine'
 import { NothingHere } from '../NothingHere'
 import { gameOf, thresholdsOf } from '../sheetSetup'
-import { pageHp, writePageHp } from '../oneHp'
 import { useGameSystem } from '../gameSystem'
 import { binPin, deletedNote } from '../bin'
 import { DeleteMapButton } from '../deleteAsk'
@@ -1445,11 +1444,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 c={c}
                 edit={editFight}
                 thresholds={gameOf(system) === 'daggerheart' && c.entityId ? thresholdsOf(byId.get(c.entityId)) : undefined}
-                toPage={(x) => {
-                  // As at the Lectern: a player character's page keeps the same number (unless the tracker is a scratch copy).
-                  const page = x.side === 'pc' && x.entityId ? byId.get(x.entityId) : undefined
-                  if (page?.type === 'pc' && !fightSession?.lectern?.scratchHp && x.hp != null && pageHp(page)?.hp != null) void writePageHp(page.id, x.hp, x.maxHp)
-                }}
               />
             ) : null
           }

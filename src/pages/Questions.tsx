@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Skeleton } from '../components'
 import { answerQuestion, type CharacterRequest, type PageSuggestion } from '../cloud/players'
 import { cloudErrorMessage } from '../cloud/client'
-import { db, saveEntity, type PlayerQuestion, type World } from '../db'
+import { changeEntity, db, saveEntity, type PlayerQuestion, type World } from '../db'
 import { Help } from '../help'
 import { useWorld } from '../hooks'
 import { AskForm, pageLink, QuestionList } from '../players/Questions'
@@ -355,7 +355,8 @@ function QuestionItem({
                   if (!e) return
                   const ok = await askToReveal(ask, [e], { title: `Reveal “${e.name}” to ${who}?`, note: `Only ${who} gets it; the rest of the table doesn’t.`, confirm: `Reveal to ${who}`, some: true })
                   if (!ok) return
-                  await saveEntity({ ...e, revealedTo: [...new Set([...(e.revealedTo ?? []), q.userId!])], updatedAt: Date.now() })
+                  // (the page as it is once the question is answered: it may have been written in meanwhile)
+                  await changeEntity(e.id, (now) => ({ ...now, revealedTo: [...new Set([...(now.revealedTo ?? []), q.userId!])] }))
                   toast(`${page.name} revealed to ${who}.`, async () => {
                     const now = await db.entities.get(page.id)
                     if (now) await saveEntity({ ...now, revealedTo: e.revealedTo, updatedAt: Date.now() })

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { db, type Entity, type LecternState } from './db'
+import { db, type Combatant, type Entity, type LecternState } from './db'
 import { hpPair } from './encounters'
-import type { Edit } from './playing'
 
 /**
  * One HP number for each player character: in a fight, a player character's row in the initiative
@@ -39,27 +38,66 @@ export function hpWords(old: string, hp: number, max: number | null | undefined)
   return lone ? old.replace(lone[0], String(hp)) : String(hp)
 }
 
-/** Writes a character's hit points on their page quietly: no version in History for each click (sync still sends it). */
-export async function writePageHp(entityId: string, hp: number, max: number | null | undefined) {
-  await db.entities
-    .where('id')
-    .equals(entityId)
-    .modify((e) => {
-      const i = pageHpIndex(e)
-      if (i < 0) return
-      const words = hpWords(e.fields[i].value, hp, max)
-      if (words === e.fields[i].value) return
-      e.fields[i] = { ...e.fields[i], value: words }
-      e.updatedAt = Date.now()
-    })
+/** The player characters with a page in a fight, by their place in it, as they are now (a copy: the fight can change under it). */
+export const pcHps = (l: LecternState) =>
+  new Map(l.combat.combatants.flatMap((c) => (c.side === 'pc' && c.entityId ? [[c.id, { entityId: c.entityId, hp: c.hp, maxHp: c.maxHp }] as const] : [])))
+
+/**
+ * Writes characters' hit points on their pages quietly: no version in History for each click (sync still sends it).
+ * `editLectern` (src/playing.ts) calls it inside the write that changed the fight, so a hit is on both or on neither.
+ */
+export async function writeHpToPages(list: { entityId: string; hp?: Combatant['hp']; maxHp?: Combatant['maxHp'] }[]) {
+  for (const { entityId, hp, maxHp } of list) {
+    if (hp == null) continue
+    await db.entities
+      .where('id')
+      .equals(entityId)
+      .modify((e) => {
+        const i = e.type === 'pc' ? pageHpIndex(e) : -1
+        if (i < 0) return
+        const words = hpWords(e.fields[i].value, hp, maxHp)
+        if (words === e.fields[i].value) return
+        e.fields[i] = { ...e.fields[i], value: words }
+        e.updatedAt = Date.now()
+      })
+  }
 }
 
 /**
- * Keeps the tracker's player characters and their pages agreeing, while the Lectern is open. The
- * first look takes the page's number (a player may have changed it since). After that, whichever
- * side changed since they last agreed wins; if both did, the tracker (the GM, at the table) wins.
+ * One character's two numbers settled, from what is saved now and not from what a screen last drew (a
+ * hit can land between the two): the page takes the fight's number, or the fight takes the page's,
+ * but only while the fight still says `mine`, what the screen judged it by.
  */
-export function useOneHp(lectern: LecternState, edit: Edit, entities: Entity[]) {
+async function settle(sessionId: string, id: string, way: 'page' | 'tracker', mine: number | null) {
+  await db.transaction('rw', db.sessions, db.entities, async () => {
+    const s = await db.sessions.get(sessionId)
+    const c = s?.lectern?.combat.combatants.find((x) => x.id === id)
+    if (!c?.entityId || s?.lectern?.scratchHp) return
+    if (way === 'page') return writeHpToPages([{ entityId: c.entityId, hp: c.hp, maxHp: c.maxHp }])
+    const e = await db.entities.get(c.entityId)
+    const page = e && pageHp(e)
+    if (!page || page.hp === null || (c.hp ?? null) !== mine || page.hp === mine) return
+    await db.sessions
+      .where('id')
+      .equals(sessionId)
+      .modify((x) => {
+        const f = x.lectern?.combat.combatants.find((y) => y.id === id)
+        if (!f) return
+        f.hp = page.hp
+        if (page.max !== null && page.max !== page.hp) f.maxHp = page.max
+        else if (f.maxHp == null) f.maxHp = page.max
+      })
+  })
+}
+
+/**
+ * Keeps the tracker's player characters and their pages agreeing, while the Lectern is open. A change
+ * made to the fight is already on the page (`editLectern` writes both at once), so what this hears is a
+ * change from elsewhere: a player on their phone, the page's editor, another device. The first look
+ * takes the page's number (a player may have changed it since). After that, whichever side changed
+ * since they last agreed wins; if both did, the tracker (the GM, at the table) wins.
+ */
+export function useOneHp(sessionId: string, lectern: LecternState, entities: Entity[]) {
   const agreed = useRef(new Map<string, number | null>())
   // A change on its way to one side (the page, or the tracker): until it has landed, that side's old
   // number is stale and mustn't be copied back. Given up on after a few seconds (a change that couldn't be written).
@@ -83,33 +121,33 @@ export function useOneHp(lectern: LecternState, edit: Edit, entities: Entity[]) 
       const toPage = (hp: number) => {
         agreed.current.set(c.id, hp)
         waiting.current.set(c.id, { hp, to: 'page', at: Date.now() })
-        void writePageHp(e.id, hp, c.maxHp)
+        void settle(sessionId, c.id, 'page', hp)
       }
       const takePage = () => {
         const hp = page.hp!
         agreed.current.set(c.id, hp)
         waiting.current.set(c.id, { hp, to: 'tracker', at: Date.now() })
-        void edit((l) => {
-          const x = l.combat.combatants.find((y) => y.id === c.id)
-          if (!x) return
-          x.hp = hp
-          if (page.max !== null && page.max !== hp) x.maxHp = page.max
-          else if (x.maxHp == null) x.maxHp = page.max
-        })
+        void settle(sessionId, c.id, 'tracker', mine)
       }
       const due = waiting.current.get(c.id)
       if (due) {
         const late = Date.now() - due.at >= 3000
         if (due.to === 'page') {
           // The GM changed it again before the last number reached the page: send the newer one.
-          if (mine !== null && mine !== due.hp) toPage(mine)
-          else if (page.hp === due.hp || late) waiting.current.delete(c.id)
+          if (mine !== null && mine !== due.hp) {
+            toPage(mine)
+            continue
+          }
+          if (page.hp !== due.hp && !late) continue
+          waiting.current.delete(c.id)
+          // (late and still another number: the page was changed meanwhile, so it is judged afresh below)
+          if (page.hp === due.hp) continue
+        } else {
+          // The player changed it again before the last number reached the tracker: take the newer one.
+          if (page.hp !== due.hp) takePage()
+          else if (mine === due.hp || late) waiting.current.delete(c.id)
           continue
         }
-        // The player changed it again before the last number reached the tracker: take the newer one.
-        if (page.hp !== due.hp) takePage()
-        else if (mine === due.hp || late) waiting.current.delete(c.id)
-        continue
       }
       const was = agreed.current.get(c.id)
       if (was === undefined) {
@@ -129,5 +167,5 @@ export function useOneHp(lectern: LecternState, edit: Edit, entities: Entity[]) 
     if (waiting.current.size === 0) return
     const t = setTimeout(() => setTick((n) => n + 1), 3100)
     return () => clearTimeout(t)
-  }, [combatants, entities, on, edit, tick])
+  }, [combatants, entities, on, sessionId, tick])
 }
