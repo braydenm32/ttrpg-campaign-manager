@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { fakeCloud, GM, putRows, type CloudState } from './lib/cloud'
 import { PORT } from './lib/server'
+import { memberPayload, memberServer } from './lib/member'
 
 /**
  * Data from outside this device can't run a script or lock the GM out of a world: a backup someone
@@ -207,6 +208,57 @@ test('a crafted backup comes in safe: piece ids are replaced, and a calendar wit
     await removeWorld(page, String(made.id))
   }
 })
+
+/** Home as it opens for someone with a world on this device: never the note that the saved worlds can't be opened. */
+async function homeOpens(page: Page, name: string) {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /New world/ })).toBeVisible()
+  await expect(page.locator('.start-note')).toHaveCount(0)
+  await expect(page.locator('body')).toContainText(name)
+}
+
+test('a backup whose own kind of page has no plural never locks the app: it is given its names, and a world saved like that before still lets Home open', async ({ page }) => {
+  test.setTimeout(120_000)
+  const W = crypto.randomUUID()
+  const [raw, numbered] = [crypto.randomUUID(), crypto.randomUUID()]
+  const kinds = [{ id: 'x', one: 'Ship' }, { id: 'y', many: 'Spells', icon: '✨' }, { one: 'No id' }, { id: 'z', one: 'Fox', many: 'Foxes', icon: '🦊' }]
+  const backup = { format: 'campaign-codex-world', version: 1, exportedAt: new Date().toISOString(), world: worldRow(W, 'ZZ Odd Kinds', { customTypes: kinds }), campaigns: [], entities: [], maps: [], pins: [], sessions: [], assets: [] }
+  await home(page)
+  const had = new Set((await rows(page, 'worlds')).map((w) => w.id))
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'odd.codex.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await page.waitForURL(/\/w\/[^/]+/)
+  const made = (await rows(page, 'worlds')).find((w) => !had.has(w.id))!
+  try {
+    await homeOpens(page, 'ZZ Odd Kinds')
+    expect((made.customTypes as { one: string; many: string; icon: string }[]).map((c) => [c.one, c.many, c.icon])).toEqual([
+      ['Ship', 'Ships', '📄'],
+      ['Spells', 'Spells', '✨'],
+      ['Fox', 'Foxes', '🦊'],
+    ])
+    // Rows as a device may already hold them, from before what comes in was cleaned.
+    await putRows(page, 'worlds', [worldRow(raw, 'ZZ Raw Kinds', { customTypes: [{ id: 'x', one: 'Ship' }, { one: 'No id' }, null] }), { ...worldRow(numbered, ''), name: 7 } as never])
+    await homeOpens(page, 'ZZ Raw Kinds')
+  } finally {
+    for (const id of [String(made.id), raw, numbered]) await removeWorld(page, id)
+  }
+})
+
+for (const [what, odd] of [['a name that is a number', { name: 7 }], ['a kind of page with no plural', { customTypes: [{ id: 'x', one: 'Ship' }] }]] as const)
+  test(`a shared link to a world with ${what} opens, and so does Home the next time`, async ({ page }) => {
+    const server = await memberServer(page)
+    server.answers.shared_world = () => ({ body: memberPayload([{ id: 'p1', type: 'npc', name: 'Old Wick' }], undefined, odd) })
+    const had = new Set((await (await home(page), rows(page, 'worlds'))).map((w) => w.id))
+    await page.goto('/shared/abcdefabcdefabcdefabcdef')
+    await page.waitForURL(/\/w\/[^/]+/)
+    const made = (await rows(page, 'worlds')).find((w) => !had.has(w.id))!
+    try {
+      await homeOpens(page, String(made.name))
+      expect(typeof made.name).toBe('string')
+      for (const c of (made.customTypes ?? []) as { many?: unknown }[]) expect(typeof c.many).toBe('string')
+    } finally {
+      await removeWorld(page, String(made.id))
+    }
+  })
 
 test('a world whose calendar is the wrong shape still opens, shows what it can of its date, and its calendar can be fixed', async ({ page }) => {
   const [monthless, odd] = [crypto.randomUUID(), crypto.randomUUID()]

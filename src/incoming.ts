@@ -27,6 +27,14 @@ export function cleanWorld<T extends object>(world: T): T {
     if (Array.isArray(v)) out[k] = v.filter(ok)
     else if (v !== undefined) delete out[k]
   }
+  // The world's own kinds of page: each told apart by its id, and with a name for one and for several (the app reads both).
+  if (Array.isArray(out.customTypes))
+    out.customTypes = (out.customTypes as Loose[])
+      .filter((c) => typeof c.id === 'string' && !!c.id)
+      .map((c) => {
+        const one = typeof c.one === 'string' ? c.one : text(c.one) || text(c.many) || 'Other'
+        return { ...c, one, many: typeof c.many === 'string' ? c.many : text(c.many) || `${one}s`, icon: typeof c.icon === 'string' ? c.icon : '📄' }
+      })
   for (const k of SETTINGS) if (w[k] != null && !isLoose(w[k])) delete out[k]
   if (w.calendar !== undefined) out.calendar = cleanCalendar(w.calendar)
   return out as unknown as T

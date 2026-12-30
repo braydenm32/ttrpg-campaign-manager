@@ -4,6 +4,7 @@ import { appLink, supabase, SUPABASE_URL } from './client'
 import { JOINED, joinRoom, sendOnce } from './live'
 import { stableStringify } from './sync'
 import { copyTail } from '../paths'
+import { cleanWorld } from '../incoming'
 import { loadMemberWorld } from './players'
 
 /**
@@ -231,15 +232,17 @@ export async function storePlayerCopy(
   await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.reputation], async () => {
     for (const t of [db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.reputation] as const) await t.where({ worldId }).delete()
     await db.assets.bulkDelete(goneAssets)
-    const showing = p.world?.showing
+    // As with a backup or a synced row, one odd value in the world must not stop it (or the app) from opening here.
+    const world = p.world && cleanWorld(p.world)
+    const showing = world?.showing
     await db.worlds.put({
-      ...(p.world ?? { name: 'Shared world', description: '', system: '', createdAt: now }),
+      ...(world ?? { name: 'Shared world', description: '', system: '', createdAt: now }),
       showing: showing ? { ...showing, assetId: opt(showing.assetId), entityId: opt(showing.entityId), ...(showing.mapId ? { mapId: id(showing.mapId) } : {}) } : null,
-      handouts: p.world?.handouts?.map((h) => ({ ...h, assetId: opt(h.assetId), entityId: opt(h.entityId), ...(h.mapId ? { mapId: id(h.mapId) } : {}) })),
+      handouts: world?.handouts?.map((h) => ({ ...h, assetId: opt(h.assetId), entityId: opt(h.entityId), ...(h.mapId ? { mapId: id(h.mapId) } : {}) })),
       // The cover picture is stored under the copy's id like every other file (PLAYER-6).
-      ...(p.world?.coverId ? { coverId: opt(p.world.coverId) } : {}),
+      ...(world?.coverId ? { coverId: opt(world.coverId) } : {}),
       // Scene art is a file like the rest, under the copy's id.
-      sceneArt: p.world?.sceneArt?.assetId ? { ...p.world.sceneArt, assetId: id(p.world.sceneArt.assetId) } : null,
+      sceneArt: world?.sceneArt?.assetId ? { ...world.sceneArt, assetId: id(world.sceneArt.assetId) } : null,
       id: worldId,
       updatedAt: now,
       cloud: undefined,
