@@ -36,6 +36,34 @@ async function showPanel(page: Page) {
   return panel
 }
 
+test('a world with a cover shows it large and still on the title card of the table screen', async ({ page, world }) => {
+  await page.goto('/')
+  const picture = world.dump.entities.find((e) => (e as { imageId?: string }).imageId && e.visibility === 'players') as unknown as { imageId: string }
+  const was = await patchRecord(page, 'worlds', world.id, { coverId: picture.imageId, showing: null, spread: null, screen: undefined, sceneArt: undefined })
+  try {
+    for (const [w, h] of [
+      [1366, 860],
+      [1920, 1080],
+      [820, 1180],
+    ]) {
+      await page.setViewportSize({ width: w, height: h })
+      await page.goto(`/screen/${world.slug}`)
+      const cover = page.locator('.players-screen .title-cover')
+      await cover.evaluate((el: HTMLImageElement) => el.decode())
+      const got = await cover.evaluate((el) => {
+        const s = getComputedStyle(el)
+        return { width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height, opacity: s.opacity, moves: s.animationName }
+      })
+      // The mark of a screen with nothing on it is 120 px at most, faint, and breathes: a cover is none of these.
+      expect(got.width, `${w} px wide`).toBeGreaterThan(Math.min(w * 0.55, 850))
+      expect(got.height, `${w} px wide`).toBeGreaterThan(200)
+      expect([got.opacity, got.moves]).toEqual(['1', 'none'])
+    }
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+  }
+})
+
 test('the curtain: the TV shows the title card, a picture waits behind it, phones get no fight, and opening it puts it all up', async ({ page, world }) => {
   const rt = await fakeRealtime(page)
   const w = `/w/${world.slug}`
