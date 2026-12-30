@@ -1667,7 +1667,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const selectionStyle = (picked.length ? picked : selectedId ? [selectedId] : [])
     .map((id) => {
       const sel = CSS.escape(id)
-      return `[data-id="${sel}"] { stroke: #ffd36b; stroke-opacity: .5; } rect.hit-box[data-id="${sel}"] { stroke-opacity: 1; stroke-width: ${2 * upp}; stroke-dasharray: ${6 * upp} ${4 * upp}; fill: rgba(255,211,107,.08); } .hit-room:is(rect, ellipse)[data-id="${sel}"] { stroke-opacity: 1; stroke-width: 3px; stroke-dasharray: 8 5; fill: rgba(255,211,107,.12); }`
+      return `[data-id="${sel}"] { stroke: var(--pick); stroke-opacity: .5; } rect.hit-box[data-id="${sel}"] { stroke-opacity: 1; stroke-width: ${2 * upp}; stroke-dasharray: ${6 * upp} ${4 * upp}; fill: color-mix(in srgb, var(--pick) 8%, transparent); } .hit-room:is(rect, ellipse)[data-id="${sel}"] { stroke-opacity: 1; stroke-width: 3px; stroke-dasharray: 8 5; fill: color-mix(in srgb, var(--pick) 12%, transparent); }`
     })
     .join(' ')
   // What's picked that is still on the map (an Undo can take a picked thing away), and the part of it that can be copied or saved.
@@ -1801,14 +1801,14 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             <g dangerouslySetInnerHTML={{ __html: html }} />
             {selectionStyle && <style>{selectionStyle}</style>}
             {box && (
-              <rect className="pick-box" x={Math.min(box.a[0], box.b[0])} y={Math.min(box.a[1], box.b[1])} width={Math.abs(box.b[0] - box.a[0])} height={Math.abs(box.b[1] - box.a[1])} fill="rgba(255,211,107,.1)" stroke="#ffd36b" strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
+              <rect className="pick-box" x={Math.min(box.a[0], box.b[0])} y={Math.min(box.a[1], box.b[1])} width={Math.abs(box.b[0] - box.a[0])} height={Math.abs(box.b[1] - box.a[1])} fill="color-mix(in srgb, var(--pick) 10%, transparent)" stroke="var(--pick)" strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
             )}
             <rect width={W} height={H} fill="none" stroke="#000" strokeOpacity={0.4} strokeWidth={2 * upp} pointerEvents="none" />
             {tool === 'stamp' && (
-              <circle ref={ringRef} className="scatter-ring" r={spray.spread} fill="none" stroke="#e0b354" strokeOpacity={0.7} strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
+              <circle ref={ringRef} className="scatter-ring" r={spray.spread} fill="none" stroke="var(--gm-mark)" strokeOpacity={0.7} strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
             )}
             {tool === 'stamp' && (
-              <path ref={ghostRef} className="snap-ghost" fill="rgba(224,179,84,.3)" stroke="#e0b354" strokeWidth={1.5 * upp} strokeDasharray={`${4 * upp} ${3 * upp}`} pointerEvents="none" style={{ display: 'none' }} />
+              <path ref={ghostRef} className="snap-ghost" fill="color-mix(in srgb, var(--gm-mark) 30%, transparent)" stroke="var(--gm-mark)" strokeWidth={1.5 * upp} strokeDasharray={`${4 * upp} ${3 * upp}`} pointerEvents="none" style={{ display: 'none' }} />
             )}
             {roomDraft && <RoomPreview room={roomDraft} upp={upp} />}
             {draftPath &&
@@ -1816,19 +1816,19 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 <path
                   d={draftPath}
                   fill="none"
-                  stroke={brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'rgba(224,179,84,.45)'}
+                  stroke={brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'color-mix(in srgb, var(--gm-mark) 45%, transparent)'}
                   strokeWidth={brush.size}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   pointerEvents="none"
                 />
               ) : tool === 'line' && wayOf(lineStyle, drawing) ? (
-                <path d={draftPath} fill="none" stroke={lineStyle === 'river' ? '#6fa3c4' : '#e0b354'} strokeOpacity={0.45} strokeWidth={(lineOpts.ft[wayOf(lineStyle, drawing)!] / 5) * gs} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+                <path d={draftPath} fill="none" stroke={lineStyle === 'river' ? '#6fa3c4' : 'var(--gm-mark)'} strokeOpacity={0.45} strokeWidth={(lineOpts.ft[wayOf(lineStyle, drawing)!] / 5) * gs} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
               ) : tool === 'land' ? (
                 <path
                   d={draftPath}
                   fill="none"
-                  stroke={top ? groundColour(groundBrush.ground, tintOf(drawing)) : brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'rgba(224,179,84,.45)'}
+                  stroke={top ? groundColour(groundBrush.ground, tintOf(drawing)) : brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'color-mix(in srgb, var(--gm-mark) 45%, transparent)'}
                   strokeOpacity={top ? 0.6 : undefined}
                   strokeWidth={top ? groundBrush.size : brush.size}
                   strokeLinecap="round"
@@ -1839,7 +1839,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 <path
                   d={draftPath}
                   fill="none"
-                  stroke="#e0b354"
+                  stroke="var(--gm-mark)"
                   strokeWidth={2 * upp}
                   strokeDasharray={`${6 * upp} ${4 * upp}`}
                   pointerEvents="none"
@@ -3012,8 +3012,8 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
 
 /** The outline of a room while it's being dragged out: gold to dig, red to fill in. */
 function RoomPreview({ room, upp }: { room: RoomStroke; upp: number }) {
-  const colour = room.mode === 'dig' ? '#e0b354' : '#d0604a'
-  const fill = room.mode === 'dig' ? 'rgba(224,179,84,.25)' : 'rgba(208,96,74,.25)'
+  const colour = room.mode === 'dig' ? 'var(--gm-mark)' : 'var(--cut-mark)'
+  const fill = room.mode === 'dig' ? 'color-mix(in srgb, var(--gm-mark) 25%, transparent)' : 'color-mix(in srgb, var(--cut-mark) 25%, transparent)'
   const dash = `${6 * upp} ${4 * upp}`
   const [[ax, ay], [bx, by]] = [room.points[0], room.points[room.points.length - 1]]
   if (room.shape === 'rect')

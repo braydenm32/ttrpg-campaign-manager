@@ -6,6 +6,7 @@ import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, ph
 import { inApp } from './saveFile'
 import { ToastHost } from './undo'
 import { AskHost } from './review'
+import { StatusBarColour } from './theme'
 import { useTuckingTopBar } from './phoneFrame'
 import { TipsSwitch } from './help'
 import type { AreaId } from './nav'
@@ -104,6 +105,7 @@ export default function App() {
       {/* Where a question asked by askFirst() shows, over every screen (src/review.tsx). */}
       <AskHost />
       <Router>
+        <StatusBarColour />
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/shared/:token" element={<SharedWorld />} />

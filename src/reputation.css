@@ -14,7 +14,7 @@
 .rep-dot.on.fame { background: var(--good); border-color: var(--good); }
 .rep-dot.on.infamy { background: var(--danger); border-color: var(--danger); }
 .rep-dot.on.mixed { background: var(--accent); border-color: var(--accent); }
-.rep-lean-word.fame { color: var(--good-text, var(--good)); }
+.rep-lean-word.fame { color: var(--good-text); }
 .rep-lean-word.infamy { color: var(--danger); }
 .rep-moves { gap: .4em; }
 .rep-moves button[aria-pressed='true'] { border-color: var(--accent); }

@@ -367,7 +367,7 @@ test.describe('a joined player', () => {
         await page.setViewportSize({ width, height: 1180 })
         await expect(page.getByRole('button', { name: 'X-card' }).first()).toBeInViewport()
       }
-      for (const theme of ['dark', 'light']) {
+      for (const theme of ['candlelit', 'parchment']) {
         await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme)
         // The banner drawn with the app's own styles, as a game in play would.
         const lows = await page.evaluate(() => {

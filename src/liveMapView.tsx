@@ -227,7 +227,7 @@ export default function LiveMapView({
               key={p.id}
               positions={p.points}
               interactive={false}
-              pathOptions={p.piece ? { color: '#ffd36b', weight: 1.5, opacity: 0.5, fillOpacity: 0 } : { color: colourOf(p.color), weight: 1.5, fillOpacity: 0.15 }}
+              pathOptions={p.piece ? { color: 'var(--pick)', weight: 1.5, opacity: 0.5, fillOpacity: 0 } : { color: colourOf(p.color), weight: 1.5, fillOpacity: 0.15 }}
             >
               <Tooltip permanent direction="center" className={p.number ? 'pin-number' : 'pin-name'} interactive={false}>
                 {p.number ? Math.round(p.number) : label}

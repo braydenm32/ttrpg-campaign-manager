@@ -78,7 +78,7 @@
 
   /* The tool's options: a sheet over the foot of the map, one line until it's opened. It scrolls inside
      itself and never moves the map or the page. */
-  .builder .builder-panel { position: absolute; left: 0; right: 0; bottom: var(--dock-h); z-index: 1000; width: auto; max-height: 58%; box-sizing: border-box; padding: 0 1em 1em; border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .35); overflow-y: auto; overscroll-behavior: contain; }
+  .builder .builder-panel { position: absolute; left: 0; right: 0; bottom: var(--dock-h); z-index: 1000; width: auto; max-height: 58%; box-sizing: border-box; padding: 0 1em 1em; border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 35%, transparent); overflow-y: auto; overscroll-behavior: contain; }
   .builder .builder-panel:not(.sheet-open) { overflow: hidden; padding-bottom: 0; }
   .builder .builder-panel:not(.sheet-open) > :not(.sheet-handle) { display: none; }
   .sheet-handle { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-start; gap: .5em; width: calc(100% + 2em); min-height: 50px; margin: 0 -1em .3em; padding: 12px 1em 0; background: var(--panel); border: none; border-radius: 16px 16px 0 0; color: var(--text); font-weight: 600; }

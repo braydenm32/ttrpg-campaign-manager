@@ -1,7 +1,7 @@
 /* History › Summary (src/pages/CampaignSummary.tsx) and its print (src/campaignSummaryView.tsx). */
 .summary-controls { gap: .6em 1em; align-items: center; margin: 0 0 .8em; }
 .summary-controls label { gap: .4em; align-items: center; }
-.summary-ticks { display: flex; flex-wrap: wrap; gap: .3em 1.1em; border: 1px solid var(--control-line, var(--border)); border-radius: 8px; padding: .4em .9em .6em; margin: 0 0 .8em; }
+.summary-ticks { display: flex; flex-wrap: wrap; gap: .3em 1.1em; border: 1px solid var(--control-line); border-radius: 8px; padding: .4em .9em .6em; margin: 0 0 .8em; }
 .summary-ticks legend { padding: 0 .3em; }
 .summary-ticks .tick { display: inline-flex; flex: none; width: auto; align-items: center; gap: .35em; white-space: nowrap; margin: 0; }
 .summary-take { gap: .5em .8em; align-items: center; margin: 0 0 1.2em; }

@@ -106,9 +106,21 @@ export function ShapesLayer({ shapes, preview }: { shapes: MapShape[]; preview?:
       })}
       {preview &&
         (() => {
-          const style = { color: '#fff', weight: 1.5, dashArray: '6 5', fillColor: '#fff', fillOpacity: 0.12 }
+          const style = { color: 'var(--on-picture)', weight: 1.5, dashArray: '6 5', fillColor: 'var(--on-picture)', fillOpacity: 0.12 }
+          // (a dark line under the white one, or it is lost on a pale map)
+          const under = { color: 'var(--pick-edge)', weight: 3.5, opacity: 0.6, dashArray: '6 5', fill: false }
           const pts = outline(preview)
-          return pts ? <Polygon positions={pts} pathOptions={style} interactive={false} /> : <Circle center={preview.at} radius={preview.size} pathOptions={style} interactive={false} />
+          return pts ? (
+            <>
+              <Polygon positions={pts} pathOptions={under} interactive={false} />
+              <Polygon positions={pts} pathOptions={style} interactive={false} />
+            </>
+          ) : (
+            <>
+              <Circle center={preview.at} radius={preview.size} pathOptions={under} interactive={false} />
+              <Circle center={preview.at} radius={preview.size} pathOptions={style} interactive={false} />
+            </>
+          )
         })()}
     </>
   )

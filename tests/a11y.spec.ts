@@ -321,7 +321,7 @@ test('search finds clocks by name, and Markdown, Obsidian and Player view', asyn
 test('Parchment: buttons, muted text and chips are readable (4.5 to 1)', async ({ page, world }) => {
   await page.addInitScript(() => localStorage.setItem('theme', 'light'))
   await open(page, `/w/${world.slug}`)
-  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'parchment'))
   const ratios = await page.evaluate(() => {
     const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number)
     const lum = ([r, g, b]: number[]) => {
@@ -375,7 +375,7 @@ const colourContrasts = (page: Page, pairs: [string, string][]) =>
 
 test('the edge of a text box or button stands out 3 to 1 from the page and panels, in both looks (POLISH-6)', async ({ page, world }) => {
   const pairs: [string, string][] = ['--bg', '--panel', '--panel-2'].map((b) => ['var(--control-line)', `var(${b})`])
-  for (const theme of ['dark', 'light']) {
+  for (const theme of ['candlelit', 'parchment']) {
     await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
     await open(page, `/w/${world.slug}`)
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)

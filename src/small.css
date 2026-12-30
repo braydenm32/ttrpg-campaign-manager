@@ -61,10 +61,8 @@
 .print-controls .print-go { margin-left: auto; }
 .print-controls .print-note { flex-basis: 100%; margin: 0; }
 .print-sheet {
-  /* Paper is paper, whatever the theme. */
-  --bg: #fffdf8; --panel: #fffdf8; --panel-2: #f3eee4; --border: #d8cfbf; --text: #231c16; --muted: #62574b; --heading: #2f2218;
-  --link: #231c16; --link-line: transparent; --accent: #8a6418; --secret-bg: #f1f4ef; --secret-border: #9bb3a6; --secret-ink: #2d5a50;
-  color-scheme: light; background: var(--bg); color: var(--text); padding: 2.2em 2.4em; border-radius: 4px; box-shadow: var(--shadow), 0 0 0 1px rgb(0 0 0 / .06);
+  /* Paper is paper, whatever the look: its colours are in src/looks.css. */
+  background: var(--bg); color: var(--text); padding: 2.2em 2.4em; border-radius: 4px; box-shadow: var(--shadow), 0 0 0 1px rgb(0 0 0 / .06);
 }
 .print-sheet h1 { color: var(--heading); }
 .print-missing { display: flex; flex-direction: column; align-items: flex-start; gap: .6em; }
@@ -85,7 +83,7 @@
 }
 @media print {
   body { background: #fff !important; }
-  .print-sheet { padding: 0; box-shadow: none; border-radius: 0; --bg: #fff; --panel: #fff; --text: #000; --muted: #555; --heading: #000; }
+  .print-sheet { padding: 0; box-shadow: none; border-radius: 0; }
 }
 
 /* ——— The players' screen on a TV: big, quiet, readable from across the room ——— */

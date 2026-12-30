@@ -1,4 +1,5 @@
 import { MapHitBox } from '../fighters'
+import { MarkLine } from '../markLine'
 import { NothingHere } from '../NothingHere'
 import { gameOf, thresholdsOf } from '../sheetSetup'
 import { pageHp, writePageHp } from '../oneHp'
@@ -10,7 +11,7 @@ import { Help } from '../help'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Polyline, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, Modal, VisibilityBadge } from '../components'
 import { SHOW_MAP, ShowMapButton } from '../showing'
@@ -1912,9 +1913,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   positions={p.points}
                   pathOptions={{
                     className: `piece-pin${p.id === selectedId ? ' on' : ''}${isGM ? ' for-gm' : ''}`,
-                    color: '#ffd36b',
+                    color: 'var(--pick)',
                     weight: 2,
-                    fillColor: '#ffd36b',
+                    fillColor: 'var(--pick)',
                     dashArray: p.visibility === 'gm' ? '6 4' : undefined,
                   }}
                   eventHandlers={handlers}
@@ -2004,7 +2005,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               </Marker>
             )
           })}
-          {draft.length > 0 && <Polyline positions={tool === 'line' && !lineLook(lineKind).straight ? smooth(draft) : draft} pathOptions={{ color: '#fff', dashArray: '4 4' }} interactive={false} />}
+          {draft.length > 0 && <MarkLine positions={tool === 'line' && !lineLook(lineKind).straight ? smooth(draft) : draft} dash="4 4" />}
           {(tool === 'line' || tool === 'region') && draft.map((pt, i) => <Marker key={i} position={pt} icon={measureDot} interactive={false} />)}
           {reshaping && selected && (
             <Reshape
@@ -2019,7 +2020,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           {tool === 'trip' && trip.length > 0 && (
             <>
-              <Polyline positions={trip.map((t) => t.at)} pathOptions={{ color: '#ffd36b', weight: 4, className: 'trip-line' }} interactive={false} />
+              <MarkLine positions={trip.map((t) => t.at)} colour="var(--pick)" weight={4} className="trip-line" />
               {trip.map((t, i) => (
                 <Marker key={i} position={t.at} icon={measureDot} interactive={false} />
               ))}
@@ -2027,7 +2028,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           {tool === 'measure' && measure.length > 0 && (
             <>
-              <Polyline positions={measure} pathOptions={{ color: '#ffd36b', weight: 3, dashArray: '8 6', className: 'measure-line' }} interactive={false} />
+              <MarkLine positions={measure} colour="var(--pick)" dash="8 6" className="measure-line" />
               {measure.map((pt, i) => (
                 <Marker key={i} position={pt} icon={measureDot} interactive={false} />
               ))}
@@ -2603,7 +2604,7 @@ function FogBrush({ radius, mode, onStroke }: { radius: number; mode: 'reveal' |
       map.dragging.enable()
     }
   }, [map])
-  const colour = mode === 'reveal' ? '#ffd36b' : '#9aa4b4'
+  const colour = mode === 'reveal' ? 'var(--pick)' : 'var(--hide-mark)'
   return (
     <>
       {trail.map((p, i) => (

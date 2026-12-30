@@ -1,0 +1,29 @@
+/**
+ * The looks a person can pick on this device, in the order the picker shows them. A look is a block of
+ * colours in src/looks.css plus its line here (and its bar colours in public/look.js, which runs before
+ * the app: tests/look-sweep.spec.ts checks the three agree). How to add one: docs/notes/looks.md.
+ */
+export type Look = 'candlelit' | 'parchment'
+
+export const LOOKS: { id: Look; name: string; light: boolean; line: string }[] = [
+  { id: 'candlelit', name: 'Candlelit', light: false, line: 'Dark, with candle gold' },
+  { id: 'parchment', name: 'Parchment', light: true, line: 'Light: warm paper in a leather frame' },
+]
+
+/** What is kept on the device: a look by its name, or “match this device”. Before looks had names, Candlelit was kept as 'dark' and Parchment as 'light'. */
+export type LookChoice = Look | 'system'
+
+export function readChoice(kept: string | null): LookChoice {
+  if (kept === 'system') return 'system'
+  if (kept === 'light') return 'parchment'
+  return LOOKS.find((l) => l.id === kept)?.id ?? 'candlelit'
+}
+
+/** The look a choice comes to: “match this device” is Parchment on a device in light mode, Candlelit otherwise. */
+export const wornLook = (choice: LookChoice, deviceIsLight: boolean): Look => (choice !== 'system' ? choice : deviceIsLight ? 'parchment' : 'candlelit')
+
+/**
+ * One of the look's variables, as the browser worked it out ('--accent'). For what cannot read a variable
+ * itself: a canvas, the phone's status bar. Read it once, before drawing, and hand it on.
+ */
+export const lookColour = (name: `--${string}`, from: Element = document.documentElement) => getComputedStyle(from).getPropertyValue(name).trim()

@@ -52,7 +52,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .pm-text table { border-collapse: collapse; margin: .6em 0; max-width: 100%; }
 .pm-text th, .pm-text td { border: 1px solid var(--border); padding: .3em .6em; min-width: 3em; vertical-align: top; text-align: left; }
 .pm-text th { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
-.pm-text pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: .5em .7em; margin: 0 0 .6em; font: .9em/1.45 ui-monospace, Menlo, monospace; }
+.pm-text pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: .5em .7em; margin: 0 0 .6em; font: .9em/1.45 var(--mono); }
 .pm-text pre.pm-raw { border-style: dashed; padding-top: 1.7em; position: relative; }
 .pm-text pre.pm-raw::before { content: 'Kept as typed (Markdown)'; position: absolute; top: .35em; left: .7em; font: 600 .8rem/1.4 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .pm-text .pm-wikilink { color: var(--link); text-decoration: underline; text-decoration-color: var(--link-line); cursor: pointer; border-radius: 3px; }
