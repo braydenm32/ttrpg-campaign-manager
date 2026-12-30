@@ -6,6 +6,7 @@ import { stripSecrets } from './Markdown'
 import { IMPORT_ZIP, openZip } from './zipSafe'
 import { saveFile } from './saveFile'
 import { PIN_COLOURS } from './mapLineKinds'
+import { mapSum, type ImportMade } from './lastImport'
 
 /**
  * Bringing pages in from other tools, and out again as Markdown.
@@ -116,7 +117,7 @@ export function gmOnly(text: string) {
 
 /** Stands in for a piece of text while the text around it is worked on; never left in what's imported. */
 const MARK = '\uE000'
-const MARKS = /\uE000/g
+const MARKS = /[\uE000\uE002]/g
 
 function mimeOf(path: string) {
   const ext = path.split('.').pop()?.toLowerCase() ?? ''
@@ -207,18 +208,87 @@ const SECRET_TITLE = /^\W*(((gm|dm)|game ?master|dungeon ?master)('?s)?([ _-]*(o
 /** A line straight after a callout that starts something of its own, so it isn't the end of the callout's last paragraph. */
 const OWN_LINE = /^[ \t]*(#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|```|~~~|:::|([-*_])([ \t]*\2){2,}[ \t]*$)/
 
+/** Whether a callout's first line says it is not for players, by its kind or its title. */
+const isSecretCallout = (m: RegExpMatchArray, plain: (t: string) => string) => SECRET_KIND.test(m[3]) || SECRET_TITLE.test(plain(m[4]))
+
+/** Whether each line is inside a block of code (its fences counted in), where marks are only letters. */
+function inCode(lines: string[]) {
+  let fence = ''
+  return lines.map((line) => {
+    const f = line.match(/^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})/)?.[1]
+    if (!fence) return !!(fence = f ?? '')
+    if (f && f[0] === fence[0] && f.length >= fence.length) fence = ''
+    return true
+  })
+}
+
+/**
+ * Obsidian's highlights ("==so==") as plain words: the app has no highlighter, so the signs were only
+ * in the way (FIRSTRUN-16). Never inside code or a link's address. Done before anything secret is looked
+ * for, and a line that would then start ":::" is left alone, so it can't end a secret passage early.
+ */
+function withoutHighlights(text: string) {
+  const lines = text.split('\n')
+  const code = inCode(lines)
+  return lines
+    .map((line, i) => {
+      if (code[i] || !line.includes('==')) return line
+      const kept: string[] = []
+      const tidy = line
+        .replace(/(`+)[^`]*\1|\]\([^)]*\)/g, (m) => `\uE002${kept.push(m) - 1}\uE002`)
+        .replace(/==(?![\s=])(.*?[^\s=])==(?!=)/g, '$1')
+        .replace(/\uE002(\d+)\uE002/g, (_m, n: string) => kept[Number(n)])
+      return /^[\s>]*:::/.test(tidy) ? line : tidy
+    })
+    .join('\n')
+}
+
+/**
+ * Every callout that isn't for the GM ("> [!note] The bridge") as the quote it is in Markdown, with its
+ * title as a bold line over its words; one with no title is headed with its kind, as Obsidian shows it.
+ */
+function calloutsAsQuotes(text: string, plain: (t: string) => string) {
+  const lines = text.split('\n')
+  const code = inCode(lines)
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const m = code[i] ? null : lines[i].match(CALLOUT)
+    if (!m || isSecretCallout(m, plain)) {
+      out.push(lines[i])
+      continue
+    }
+    const kind = m[3].trim().replace(/[-_]+/g, ' ')
+    const title = m[4].trim() || kind.charAt(0).toUpperCase() + kind.slice(1)
+    const marks = m[1].replace(/[^ \t]/g, ' ') + m[2].trimEnd()
+    out.push(`${m[1]}${m[2]}${/[*_\uE000]/.test(title) ? title : `**${title}**`}`)
+    const next = lines[i + 1]
+    if (!next?.trim()) continue
+    // The words under it are a paragraph of their own; ones written without a ">" still belong to the box.
+    if (/^[ \t]*>/.test(next)) out.push(marks)
+    else if (!OWN_LINE.test(next)) out.push(marks, `${marks} ${lines[++i]}`)
+  }
+  return out.join('\n')
+}
+
+/** The first line of a note, when it is only the page's name again as a heading, taken off: the page has its name at the top (FIRSTRUN-16). */
+function withoutItsTitle(text: string, name: string) {
+  const first = text.match(/^\s*#{1,2}[ \t]+(.+?)[ \t]*#*[ \t]*(?:\n|$)/)
+  const said = (s: string) => s.replace(/[*_]/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').trim().toLowerCase()
+  return first && said(first[1]) === said(name) ? text.slice(first[0].length).trim() : text
+}
+
 /**
  * Obsidian's callouts for the GM ("> [!secret] She is a spy", with any "> " lines under it) as GM-only
  * passages, so a secret kept that way never becomes page text players read once the page is revealed
  * (JOURNEYS-1). A line straight under the callout with no ">" still belongs to it, as Obsidian reads it.
- * Every other callout stays the quote it was. `plain` puts back what the text's marks stand for.
+ * Every other callout is a quote by now (calloutsAsQuotes). `plain` puts back what the text's marks stand for.
  */
 function secretCallouts(text: string, plain: (t: string) => string) {
   const out: string[] = []
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(CALLOUT)
-    if (!m || !(SECRET_KIND.test(m[3]) || SECRET_TITLE.test(plain(m[4])))) {
+    if (!m || !isSecretCallout(m, plain)) {
       out.push(lines[i])
       continue
     }
@@ -251,12 +321,12 @@ function convertObsidian(body: string, images: string[]) {
   // closed hides the rest of the note, as it does in Obsidian. They wait as marks while the secret
   // callouts are found, so one can sit inside the other and both stay secret.
   const comments: string[] = []
-  const written = body
-    .replace(MARKS, '')
+  const written = withoutHighlights(body.replace(MARKS, ''))
     .split('%%')
     .map((part, i) => (i % 2 ? `${MARK}${comments.push(part) - 1}${MARK}` : part))
     .join('')
-  const text = secretCallouts(written, (t) => t.replace(/\uE000(\d+)\uE000/g, (_m, i: string) => comments[Number(i)])).replace(
+  const plain = (t: string) => t.replace(/\uE000(\d+)\uE000/g, (_m, i: string) => comments[Number(i)])
+  const text = secretCallouts(calloutsAsQuotes(written, plain), plain).replace(
     /\uE000(\d+)\uE000/g,
     (_m, i: string) => `\n${gmOnly(comments[Number(i)].trim())}\n`,
   )
@@ -384,7 +454,7 @@ export async function planMarkdown(files: Map<string, Blob>): Promise<ImportPlan
       name: name.trim(),
       type,
       summary: typeof data.summary === 'string' ? data.summary : typeof data.description === 'string' ? data.description : '',
-      body: rest,
+      body: withoutItsTitle(rest, name),
       ...(found.lines ? { entries: found.lines.map((l) => l.item) } : {}),
       ...(type === 'table' && (one('roll with') || yes(one('each line once')) || yes(one('players can roll')))
         ? { table: { ...(one('roll with') ? { tableDie: one('roll with').slice(0, 20) } : {}), ...(yes(one('each line once')) ? { tableOnce: true } : {}), ...(yes(one('players can roll')) ? { playersRoll: true } : {}) } }
@@ -752,8 +822,9 @@ export function planImport(source: ImportSource, files: Map<string, Blob>): Prom
 
 // ---------- applying ----------
 
-/** Adds the planned pages (and maps) to a world, all GM only. Returns how many pages were added; `counts.maps` says how many maps. */
-export async function applyImport(worldId: string, plan: ImportPlan, skipExisting: boolean, counts?: { maps: number }) {
+/** Adds the planned pages (and maps) to a world, all GM only. Returns how many pages were added; `counts.maps` says how many maps, and `counts.made` what exactly, so it can be taken back (src/lastImport.ts). */
+export async function applyImport(worldId: string, plan: ImportPlan, skipExisting: boolean, counts?: { maps: number; made?: ImportMade }) {
+  const made: ImportMade = { at: Date.now(), pages: [], maps: [], assets: [] }
   const existing = await db.entities.where({ worldId }).toArray()
   const ages = (await db.worlds.get(worldId))?.ages ?? []
   const taken = new Set(existing.map((e) => e.name.trim().toLowerCase()))
@@ -801,7 +872,7 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
       // A place it names that it can't also sit in (or a page it can't sit under) is kept as a detail, so nothing is lost.
       if (place && place !== e.id && place !== e.parentId && !e.fields.some((f) => /^located in$/i.test(f.key)))
         e.fields = [...e.fields, { key: isPlace(kindOf.get(place)!) ? 'Located in' : 'Part of', value: kindOf.get(place)!.name }]
-      if (p.image) e.imageId = await saveFileAsAsset(worldId, p.image.blob, p.image.name, [p.name])
+      if (p.image) made.assets.push((e.imageId = await saveFileAsAsset(worldId, p.image.blob, p.image.name, [p.name])))
       rows.push(e)
     }
     // Who carries an item: the party's stash, or a character (once every page has its id).
@@ -817,6 +888,7 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
     for (const { m, image, width, height } of maps) {
       const mapId = newId()
       const imageId = await saveFileAsAsset(worldId, image.blob, image.name, ['map'])
+      made.assets.push(imageId)
       const g = m.grid
       const grid =
         g && g.across > 0 && g.across * width >= 8
@@ -830,8 +902,12 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
           return { id: newId(), worldId, mapId, label: p.label, kind: 'point' as const, position: [height * (1 - p.down), width * p.across] as [number, number], color: PIN_COLOURS[0], visibility: 'gm' as const, note: '', ...(entityId ? { entityId } : {}) }
         }),
       )
+      made.maps.push([mapId, await mapSum(mapId)])
     }
-    if (counts) counts.maps = maps.length
+    if (counts) {
+      made.pages = rows.map((r) => [r.id, r.updatedAt])
+      Object.assign(counts, { maps: maps.length, made })
+    }
     // Notes remember their pages, so "Update from Obsidian" can refresh them later.
     if (plan.source === 'Markdown' && rows.length) await rememberNotes(worldId, pages.map((p, i) => [rows[i], p] as const), plan)
     return rows.length
@@ -951,7 +1027,7 @@ export async function planNotesUpdate(worldId: string, plan: ImportPlan): Promis
   return out
 }
 
-/** Carries out an update: the refreshed pages, the ones the GM ticked, and the new notes. Returns how many of each. */
+/** Carries out an update: the refreshed pages, the ones the GM ticked, and the new notes. Returns how many of each, and what the new notes made. */
 export async function updateFromNotes(worldId: string, u: NotesUpdate, replace: Set<string>) {
   const ages = (await db.worlds.get(worldId))?.ages ?? []
   const chosen = [...u.refresh, ...u.ask.filter((a) => replace.has(a.id))]
@@ -972,8 +1048,9 @@ export async function updateFromNotes(worldId: string, u: NotesUpdate, replace: 
     }
     if (pairs.length) await rememberNotes(worldId, pairs, u.plan)
   })
-  const added = u.added.length ? await applyImport(worldId, { ...u.plan, pages: u.added }, true) : 0
-  return { updated: pairs.length, added }
+  const counts: { maps: number; made?: ImportMade } = { maps: 0 }
+  const added = u.added.length ? await applyImport(worldId, { ...u.plan, pages: u.added }, true, counts) : 0
+  return { updated: pairs.length, added, made: counts.made }
 }
 
 // ---------- export ----------

@@ -276,6 +276,9 @@ export function typePath(worldId: string, type: string, customId?: string) {
   return `${worldPath(worldId)}/${section}/${customSlug.get(`${worldId}/${customId}`) ?? customId}`
 }
 
+/** The pages the last import brought in, together in a table (src/newPages.tsx). */
+export const newPagesPath = (worldId: string) => `${worldPath(worldId)}/everything?new=1`
+
 /**
  * The tidy form of an address inside a world: names instead of codes, section words instead of
  * "type/…". Undefined when it's already tidy (or not a world address).

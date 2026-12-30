@@ -12,6 +12,7 @@ import { pagePath, typePath } from '../paths'
 import { SeenMark } from '../reveal'
 import { Empty, Skeleton } from '../components'
 import { hasTag } from '../tagLinks'
+import { NewPages } from '../newPages'
 
 /**
  * Everything: every kind of page in the world, with how many there are, including the GM's own
@@ -33,6 +34,8 @@ export default function Everything() {
   const query = params.get('q') ?? ''
   // A tag clicked anywhere opens here with every page of any kind that has it (PAGES-5).
   const tag = params.get('tag')?.trim() ?? ''
+  // What the last import brought in, together (the owner's own world only: src/newPages.tsx).
+  const fresh = params.get('new') === '1' && isGM && !!world && !world.shared
   const counts = countByType(entities, world)
   const n = (key: string) => counts.get(key) ?? 0
   // How many of each kind players can read, for the GM.
@@ -73,7 +76,8 @@ export default function Everything() {
           <CampaignFilter worldId={worldId} />
         </div>
       </header>
-      <input
+      {fresh && (stillReading(every) ? <Skeleton /> : <NewPages worldId={worldId} world={world} all={every} />)}
+      {!fresh && <input
         className="search everything-search"
         type="search"
         placeholder="Find a page of any kind…"
@@ -85,8 +89,8 @@ export default function Everything() {
           else next.delete('q')
           setParams(next, { replace: true })
         }}
-      />
-      {tag && (
+      />}
+      {!fresh && tag && (
         <p className="everything-tag">
           Pages tagged <span className="tag">{tag}</span>{' '}
           <span className="muted small">{stillReading(entities) ? '' : `${found.length} ${found.length === 1 ? 'page' : 'pages'} of every kind`}</span>{' '}
@@ -95,7 +99,7 @@ export default function Everything() {
           </button>
         </p>
       )}
-      {q || tag ? (
+      {fresh ? null : q || tag ? (
         found.length ? (
           <ul className="entity-list everything-found">
             {found.map((e) => (
