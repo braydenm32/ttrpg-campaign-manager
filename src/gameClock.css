@@ -39,6 +39,9 @@
 .game-time-words { display: flex; flex-direction: column; gap: .1em; min-width: 0; }
 .game-clock .section-header { flex-wrap: wrap; gap: .5em; }
 .game-clock select { max-width: 100%; }
+/* A choice or a box takes a line of its own rather than cutting its words. */
+.game-clock-controls select { flex: 0 0 auto; width: auto; }
+.game-clock-controls form > input:not([type='time']) { flex: 1 1 19em; min-width: min(100%, 17em); }
 
 /* The players' screen for a TV. */
 .screen-clock-corner { position: fixed; z-index: 20; padding: .5em; border-radius: 50%; }

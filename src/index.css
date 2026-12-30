@@ -1239,6 +1239,16 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .cal-input { flex-wrap: wrap; }
 .year-input, .calendar-editor input.year-input { width: 6.5em; flex: none; }
 .calendar-editor details { margin: .25em 0; }
+.calendar-editor details > .inline-check { flex-wrap: wrap; }
+/* A month, holiday, season or moon: its name always has room, and what doesn't fit beside it goes on the next line. On a phone each is a card, the name and its × on top. */
+.calendar-editor .cal-row > input:first-child { flex: 1 1 11em; min-width: 9em; width: auto; }
+.calendar-editor .cal-row > select { flex: 0 1 auto; width: auto; min-width: 0; }
+@media (max-width: 800px) {
+  .calendar-editor .cal-row { padding: .5em; margin-bottom: .5em; border: 1px solid var(--border); border-radius: var(--radius); }
+  .calendar-editor .cal-row > * { order: 2; }
+  .calendar-editor .cal-row > input:first-child { order: 0; flex: 1 1 calc(100% - 60px); }
+  .calendar-editor .cal-row > button.ghost { order: 1; margin-left: auto; }
+}
 /* The day and month of today's date are as wide as what they hold, not the whole form. */
 .calendar-editor .cal-input select { width: auto; flex: none; }
 .month-grid-wrap { margin: 1em 0; }
@@ -1271,9 +1281,10 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .web-node.focus rect { stroke: var(--accent); stroke-width: 3; }
 .web-node text { fill: var(--text); font-size: 13px; pointer-events: none; }
 .web-edge path { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .8; }
-.web-edge.tone-hostile path { stroke: var(--danger); }
-.web-edge.tone-friendly path { stroke: var(--good); }
-.web-edge text { fill: var(--muted); font-size: 12px; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.web-edge path.web-edge-reach { stroke: transparent; stroke-width: 14; }
+.web-edge.tone-hostile path:not(.web-edge-reach) { stroke: var(--danger); }
+.web-edge.tone-friendly path:not(.web-edge-reach) { stroke: var(--good); }
+.web-edge text { fill: var(--muted); font-size: 12px; pointer-events: none; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .web-arrow { fill: var(--muted); }
 .family-line, .family-partner { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .family-partner { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 3; }
@@ -1324,6 +1335,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 
 @media (max-width: 800px) {
   .web-layout { flex-direction: column; }
+  .web-wrap { flex: none; width: 100%; }
   .web-side { width: 100%; }
   .month-day { min-height: 3.2em; }
 }
@@ -1495,6 +1507,7 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .wiki-home > .world-cover { margin-bottom: 1.2em; }
 .web-wrap { flex: 1; min-width: 0; position: relative; }
 .web-zoom { position: absolute; top: .5em; right: .5em; display: flex; gap: .3em; }
+.web-zoom button { justify-content: center; }
 
 /* Corkboards on phones: the "Pin a page" list keeps its width and long board names wrap. */
 .board-toolbar select { flex: 0 0 auto; max-width: 100%; }
@@ -1712,7 +1725,9 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .new-character .field-row input:first-child { max-width: 10em; }
 .holiday { color: var(--accent-text, var(--accent)); display: inline-flex; align-items: center; gap: .3em; }
 .month-day.festival { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
-.month-item.holiday { font-size: max(.8rem, .78em); }
+.month-item.holiday { font-size: max(.8rem, .78em); flex: none; max-width: 100%; }
+.month-item.holiday > svg { flex: none; }
+.holiday-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* The Archivist and other Claude tools */
 .claude-job { display: flex; flex-direction: column; gap: .5em; }
@@ -2526,8 +2541,9 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .thread-legend { margin: -.3em 0 1em; }
 .clock-seen { display: block; color: var(--muted); }
 .clock-seen.on { color: var(--good-text, var(--good)); }
-.new-clock { align-items: center; margin-bottom: 1em; }
+.new-clock { flex-direction: row; align-items: center; margin-bottom: 1em; }
 .new-clock input { flex: 1 1 14em; }
+.new-clock select { flex: none; }
 .timeline-era { scroll-margin-top: calc(var(--topbar-h) + 4em); }
 @media (max-width: 800px) {
   .thread-actions button, .thread-switch, .clock-row .row button, .clock-row label.inline-check { min-height: 44px; min-width: 44px; justify-content: center; }

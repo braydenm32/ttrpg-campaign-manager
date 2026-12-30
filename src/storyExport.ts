@@ -2,7 +2,7 @@ import { strToU8, zipSync, type Zippable } from 'fflate'
 import { marked, type Token, type Tokens } from 'marked'
 import type { Entity } from './db'
 import { chapterTitle, fontOf, isPart, pageOf, partLabel, placesOf, readersText, type StoryFont, type StoryPage } from './story'
-import { plainLinks } from './text'
+import { plainLinks, typedTags } from './text'
 import { saveFile as saveAnyFile } from './saveFile'
 
 /**
@@ -70,6 +70,18 @@ export interface Book {
 
 type Style = Pick<Run, 'bold' | 'italic' | 'code'>
 
+/** What the writer typed between < and > in a stretch Markdown reads as HTML (with the plain words round it), or nothing when it is only HTML. */
+function wordsInHtml(html: string) {
+  const [open, close] = ['\u0001', '\u0002']
+  const marked = typedTags(html, (typed) => `${open}${typed.slice(1, -1)}${close}`)
+  if (!marked.includes(open)) return ''
+  return marked
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^<>]*>/g, '')
+    .replaceAll(open, '<')
+    .replaceAll(close, '>')
+}
+
 function inline(tokens: Token[] | undefined, style: Style, out: Run[]) {
   for (const t of tokens ?? []) {
     switch (t.type) {
@@ -91,9 +103,14 @@ function inline(tokens: Token[] | undefined, style: Style, out: Run[]) {
       case 'br':
         out.push({ text: '', br: true })
         break
+      case 'html': {
+        // Raw HTML is not part of the book's words; “<blinked>”, typed as words, is.
+        const typed = wordsInHtml((t as Tokens.HTML).text)
+        if (typed) out.push({ ...style, text: typed })
+        break
+      }
       case 'image':
-      case 'html':
-        // Pictures and raw HTML are not part of the book's words.
+        // Pictures are not part of the book's words.
         break
       case 'escape':
         out.push({ ...style, text: (t as Tokens.Escape).text })
@@ -160,6 +177,11 @@ function blocks(tokens: Token[], out: Block[], quote: boolean, depth: number) {
           })
           if (runs.some((r) => r.text.trim())) out.push({ kind: 'p', runs })
         }
+        break
+      }
+      case 'html': {
+        const typed = wordsInHtml((t as Tokens.HTML).text).trim()
+        if (typed) out.push({ kind: quote ? 'quote' : 'p', runs: [{ text: typed.replace(/\s*\n\s*/g, ' ') }] })
         break
       }
       default:

@@ -5,6 +5,7 @@ import { Help } from './help'
 import { db, newId, type Entity, type Relation } from './db'
 import { Ico, TypeIcon } from './icons'
 import { CaretDown, Graph } from '@phosphor-icons/react'
+import { kindsToMake } from './pickerMake'
 import { toast } from './undo'
 import { useWordsHere } from './building'
 import { pagePath, worldPath } from './paths'
@@ -214,6 +215,12 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
 
 const KNOWN_KEY = 'codex.relationKnown'
 
+/** Whether “is” goes before a relationship's words: “Tibbet is rival of…”, but “Tibbet serves…”, “Tibbet has member…”. */
+const needsIs = (kind: string) => {
+  const first = norm(kind).split(' ')[0]
+  return !!first && !/^(?:is|was|were|has|had)$/.test(first) && !/[^s]s$/.test(first)
+}
+
 /** The add form, for a page's Relationships box and the web's side panel. */
 export function AddRelation({ entity, entities, onDone }: { entity: Entity; entities: Entity[]; onDone: () => void }) {
   const words = useWordsHere()
@@ -228,6 +235,9 @@ export function AddRelation({ entity, entities, onDone }: { entity: Entity; enti
     }
   })
   const candidates = entities.filter((x) => x.id !== entity.id && x.type !== 'table')
+  // A person's tie, or a family one, is to a person first, also in a world that has no other person yet (JOURNEYS-14).
+  const usual = kindsToMake(candidates)
+  const makes = entity.type === 'npc' || entity.type === 'pc' || familyOf(kind) ? [{ type: 'npc' as const }, ...usual.filter((k) => k.type !== 'npc')].slice(0, 4) : usual
   return (
     <form
       className="row wrap add-relation"
@@ -245,14 +255,17 @@ export function AddRelation({ entity, entities, onDone }: { entity: Entity; enti
         onDone()
       }}
     >
-      <span className="muted">{entity.name} is</span>
+      <span className="muted">
+        {entity.name}
+        {needsIs(kind) && ' is'}
+      </span>
       <RelationKindPicker
         value={kind}
         onChange={setKind}
         entities={entities}
         onChosen={(input) => input.closest('form')?.querySelector<HTMLInputElement>('.relation-who input')?.focus()}
       />
-      <PagePicker entities={candidates} value={to} onPick={setTo} placeholder="Who? Type a name…" label="Who" recent className="relation-who" />
+      <PagePicker entities={candidates} value={to} onPick={setTo} placeholder="Who? Type a name…" label="Who" recent make={makes} className="relation-who" />
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" className="relation-note" aria-label="Note" />
       <label className="small inline-check" title={`${words.building ? 'Readers' : 'Players'} can see this link and its note (when they can see both pages)`}>
         <input type="checkbox" checked={known} onChange={(e) => setKnown(e.target.checked)} /> {words.building ? 'Public' : 'Players know'}

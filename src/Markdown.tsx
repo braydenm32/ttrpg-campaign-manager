@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { db, kindLabel, LEAD_LABEL, type Entity } from './db'
 import { useAssetUrl } from './hooks'
 import { StatusBadge } from './status'
-import { plainLinks } from './text'
+import { plainLinks, typedTags } from './text'
 import { nameIndex, namesOf } from './links'
 import { characterNames, useViewMode } from './viewMode'
 import { TypeIcon } from './icons'
@@ -110,7 +110,7 @@ export function renderMarkdown(text: string, o: RenderOptions): string {
   const md = new Marked({
     renderer: {
       // HTML a player typed shows as they typed it, as plain text.
-      html: ({ text: t, block }) => (o.playerWritten ? (block ? `<p>${escapeHtml(t)}</p>` : escapeHtml(t)) : t),
+      html: ({ text: t, block }) => (o.playerWritten ? (block ? `<p>${escapeHtml(t)}</p>` : escapeHtml(t)) : typedTags(t, escapeHtml)),
       // A "- [x]" list's boxes are the app's own (typed text can't have inputs).
       checkbox: ({ checked }) => `${put({ tag: 'input', attrs: { type: 'checkbox', disabled: '', ...(checked ? { checked: '' } : {}) } }, '')} `,
     },

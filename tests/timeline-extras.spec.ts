@@ -141,6 +141,20 @@ test('a drag re-dates an event: by days close in, by whole years further out, a 
   expect(redate(at('Godsdawn'), line.bands[0], calendar, 0, 2, 'all')).toBeUndefined()
 })
 
+test('a drag to the edge of an age never leaves it (HISTORY-10)', () => {
+  const line = buildLine([{ ...eras[2], items: [event('Hanging', { eventWhen: { year: 2995, month: 10, day: 12 } })] }], calendar)
+  const [b] = line.bands
+  for (const [t, year] of [
+    [b.t0!, 2981],
+    [b.t1!, 3011],
+  ]) {
+    const moved = redate(line.events[0], b, calendar, t, 0.01, 'all')!.eventWhen!
+    expect(toDays(calendar, moved)).toBeGreaterThanOrEqual(b.t0!)
+    expect(toDays(calendar, moved)).toBeLessThanOrEqual(b.t1!)
+    expect(Math.abs(moved.year - year)).toBeLessThanOrEqual(1)
+  }
+})
+
 test('a whole-year move never writes a day that year does not have', () => {
   // Shieldmeet comes every fourth year: moved three years on, the event lands on a real day.
   const harptos: WorldCalendar = { ...CALENDAR_PRESETS.harptos.calendar, era: 'DR', today: { year: 1492, month: 0, day: 1 } }
@@ -351,7 +365,7 @@ test('sessions are marked along the foot of the line, and a player gets only the
 test('“True to scale” makes a long quiet age wider than a short busy one, and is remembered', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   await open(page, `${w}/timeline`)
-  const band = (name: string) => page.locator('.tl-band', { has: page.locator('.tl-band-name', { hasText: name }) })
+  const band = (name: string) => page.locator('.tl-band', { hasText: name })
   const wide = async (name: string) => (await band(name).boundingBox())!.width
   const toScale = page.getByRole('button', { name: 'True to scale' })
   try {

@@ -370,6 +370,90 @@ test('the relationship web opens showing all of it, and Fit changes nothing', as
   expect(tall).toBeGreaterThan(10)
 })
 
+test('in the relationship web no name or word lies on another, however many ties two people have, and every name is inside the frame (HISTORY-7, PAINT-6)', async ({ page, world }) => {
+  const tibbet = world.page('Tibbet Marlowe')
+  const skarra = world.page('Skarra')
+  await open(page, `/w/${world.slug}/web`)
+  const before = await getRecord(page, 'entities', tibbet.id)
+  try {
+    const kinds = ['rival of', 'secretly the long-lost cousin of', 'owes', 'admires']
+    await patchRecord(page, 'entities', tibbet.id, { relations: [...((before!.relations as unknown[]) ?? []), ...kinds.map((kind, i) => ({ id: `web-test-${i}`, to: skarra.id, kind }))] })
+    for (const [w, h] of [
+      [1440, 900],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width: w, height: h })
+      await open(page, `/w/${world.slug}/web?focus=${tibbet.id}`)
+      await expect(page.locator('.web-node').first()).toBeVisible()
+      const bad = await page.locator('svg.web-graph').evaluate((svg) => {
+        const frame = svg.getBoundingClientRect()
+        const names = [...svg.querySelectorAll('.web-node')].map((g) => ({ text: g.querySelector('title')!.textContent!, r: g.querySelector('rect')!.getBoundingClientRect() }))
+        const words = [...svg.querySelectorAll('.web-edge text')].map((t) => ({ text: t.textContent!, r: t.getBoundingClientRect() }))
+        const all = [...names, ...words]
+        return [
+          ...names.filter((n) => n.r.left < frame.left || n.r.right > frame.right || n.r.top < frame.top || n.r.bottom > frame.bottom).map((n) => `off the edge: ${n.text}`),
+          ...all.flatMap((a, i) => all.slice(i + 1).flatMap((b) => (a.r.left + 2 < b.r.right && a.r.right > b.r.left + 2 && a.r.top + 2 < b.r.bottom && a.r.bottom > b.r.top + 2 ? [`${a.text} / ${b.text}`] : []))),
+        ]
+      })
+      expect(bad).toEqual([])
+    }
+  } finally {
+    await putBack(page, 'entities', [[tibbet.id, before]])
+  }
+})
+
+test('+ Relationship reads as a sentence, and a new name can be made a person where the world has none (HISTORY-17, JOURNEYS-14)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/web?focus=${world.page('Tibbet Marlowe').id}`)
+  await page.getByRole('button', { name: '+ Relationship' }).click()
+  const form = page.locator('form.add-relation')
+  const kind = form.getByRole('combobox').first()
+  await kind.fill('serves')
+  await expect(form.locator('> span').first()).toHaveText('Tibbet Marlowe')
+  await kind.fill('rival of')
+  await expect(form.locator('> span').first()).toHaveText('Tibbet Marlowe is')
+  await form.getByRole('button', { name: 'Cancel' }).click()
+
+  await page.goto('/')
+  const made = await page.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const idb = req.result
+          const tx = idb.transaction(['worlds', 'entities'], 'readwrite')
+          const now = Date.now()
+          const row = { worldId: 'kin-test', summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now }
+          tx.objectStore('worlds').put({ id: 'kin-test', name: 'Kin Test', description: '', createdAt: now, updatedAt: now })
+          tx.objectStore('entities').put({ ...row, id: 'kin-queen', type: 'npc', name: 'Queen Isolde' })
+          tx.objectStore('entities').put({ ...row, id: 'kin-place', type: 'location', name: 'The Hall' })
+          tx.objectStore('entities').put({ ...row, id: 'kin-event', type: 'event', name: 'The Crowning' })
+          tx.oncomplete = () => (idb.close(), resolve('kin-queen'))
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+  )
+  try {
+    await open(page, `/w/kin-test/p/${made}`)
+    await page.getByRole('button', { name: /^\+ Relationship/ }).first().click()
+    const f = page.locator('form.add-relation')
+    await f.getByRole('combobox').first().fill('is mother of')
+    await f.locator('.relation-who input').fill('Alder Hale')
+    await expect(page.locator('.page-picker-make-kinds button').first()).toHaveText(/Person|NPC/)
+  } finally {
+    await putBack(page, 'entities', [['kin-queen', null], ['kin-place', null], ['kin-event', null]])
+    await putBack(page, 'worlds', [['kin-test', null]])
+  }
+})
+
+test('+ New clock is one row of boxes, not a tall square (CAMPAIGN-4)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/clocks`)
+  await page.getByRole('button', { name: '+ New clock' }).click()
+  const box = (await page.getByLabel('What happens when it fills').boundingBox())!
+  expect(box.height).toBeLessThan(60)
+  expect(box.width).toBeGreaterThan(150)
+})
+
 test('on a phone, the timeline’s place filter shows “Everywhere” in full', async ({ page, world }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, `/w/${world.slug}/timeline`)

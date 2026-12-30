@@ -1,7 +1,7 @@
 import { expect, here, open, setView, test } from './fixtures'
 import { getRecord, patchRecord, putBack } from './lib/records'
-import { CALENDAR_PRESETS, formatSpan, toDays } from '../src/calendar'
-import { ageOfDate, buildLine, dateForNew, eventDays, ticks, yearsIn, type Era } from '../src/timelineScale'
+import { CALENDAR_PRESETS, formatDate, formatSpan, toDays } from '../src/calendar'
+import { ageOfDate, buildLine, dateForNew, eventDays, inTimeOrder, ticks, yearsIn, type Era } from '../src/timelineScale'
 import type { Entity, WorldCalendar } from '../src/db'
 
 /**
@@ -301,14 +301,136 @@ test('Ages of history fits its dialog; a dated event sits in the age of its date
     await open(page, `/w/${world.slug}/timeline?view=list`)
     await page.locator('.page-header').getByRole('button', { name: '+ New event' }).click()
     const date = page.locator('form.editor label', { hasText: 'Date on the calendar' })
+    // Clearing the day keeps the month and the year, in the boxes and in the words (JOURNEYS-13).
     await date.getByLabel('Day').selectOption('')
-    await expect(date.getByLabel('Year')).toHaveValue('')
+    await expect(date.getByLabel('Year')).toHaveValue('3011')
+    await expect(date.getByLabel('Month')).toHaveValue('8')
+    await expect(page.locator('form.editor').getByPlaceholder(/1492 DR/)).toHaveValue('Ashfall 3011 AW')
+    await date.getByLabel('Month').selectOption('')
     await date.getByLabel('Year').fill('2900')
     await expect(date.getByLabel('Day')).toHaveValue('')
     await expect(page.locator('form.editor').getByPlaceholder(/1492 DR/)).toHaveValue('2900 AW')
     await page.locator('form.editor').getByRole('button', { name: 'Cancel' }).first().click()
   } finally {
     await putBack(page, 'entities', [[ev.id, was!]])
+  }
+})
+
+test('the List’s order is the Line’s: a day or a written year by when it was, one with no date where its number fits (HISTORY-3)', () => {
+  const e = (name: string, more: Partial<Entity>) => ({ id: name, name, type: 'event', createdAt: 1, ...more }) as Entity
+  // As Meridew ships: a rising with a day (331) and toll years only written down (262 to 331), numbered the other way round.
+  const list = [
+    e('Rising', { eventWhen: { year: 331, month: 2, day: 4 }, eventOrder: 10 }),
+    e('Tolls', { eventDate: '262 to 331 AW', eventOrder: 20 }),
+    e('Myth', { eventOrder: 5 }),
+    e('After the rising', { eventOrder: 11 }),
+    e('Last', { eventOrder: 99 }),
+    e('Old', { eventDate: '12', eventOrder: 1 }),
+  ]
+  const names = (es: Entity[]) => es.map((x) => x.name)
+  expect(names(inTimeOrder(list, calendar))).toEqual(['Old', 'Myth', 'Tolls', 'Rising', 'After the rising', 'Last'])
+  expect(names(inTimeOrder([...list].reverse(), calendar))).toEqual(['Old', 'Myth', 'Tolls', 'Rising', 'After the rising', 'Last'])
+  // The Line, handed them in that order, draws them in it.
+  const line = buildLine([{ key: 'pre', era: 'pre', title: 'History', items: inTimeOrder(list, calendar) }], calendar)
+  expect(names([...line.events].sort((a, b) => a.u - b.u).map((x) => x.e))).toEqual(['Old', 'Myth', 'Tolls', 'Rising', 'After the rising', 'Last'])
+  // A loose event after a long bar and before a short one stays between them on the Line too.
+  const bars = inTimeOrder([e('Reign', { eventDate: '100 to 160', eventOrder: 1 }), e('Rumour', { eventOrder: 2 }), e('Fire', { eventDate: '120', eventOrder: 3 })], undefined)
+  const drawn = buildLine([{ key: 'pre', era: 'pre', title: 'History', items: bars }], undefined)
+  expect(names([...drawn.events].sort((a, b) => a.u - b.u).map((x) => x.e))).toEqual(['Reign', 'Rumour', 'Fire'])
+})
+
+test('a day the calendar doesn’t have reads as the real day it falls on (HISTORY-11)', () => {
+  const realms = CALENDAR_PRESETS.harptos.calendar
+  const shieldmeet = realms.months.findIndex((m) => m.name === 'Shieldmeet')
+  expect(formatDate(realms, { year: 1372, month: shieldmeet, day: 1 }, false)).toBe('Shieldmeet 1372 DR')
+  expect(formatDate(realms, { year: 1373, month: shieldmeet, day: 1 }, false)).toBe('1 Eleasis 1373 DR')
+  const greyhawk = CALENDAR_PRESETS.greyhawk.calendar
+  expect(formatDate(greyhawk, { year: 576, month: 8, day: 22 }, false)).toBe('15 Reaping 576 CY')
+  expect(formatDate(greyhawk, { year: 576, month: 8, day: 3 }, false)).toBe('3rd day of Richfest 576 CY')
+})
+
+test('nothing on the Line is printed over anything else: names, Today, session marks, and the ages’ names in full on a phone (HISTORY-8, -12, PAINT-6)', async ({ page, world }) => {
+  const clashes = () =>
+    page.locator('.tl-box').evaluate((box) => {
+      const b = box.getBoundingClientRect()
+      const rows = [...box.querySelectorAll<HTMLElement>('.tl-name, .tl-today span, .tl-played, .tl-band-name')]
+        .map((el) => ({ text: el.textContent ?? '', r: el.getBoundingClientRect() }))
+        .filter((x) => x.r.width > 1 && x.r.right > b.left && x.r.left < b.right)
+        // the line box of a name is taller than its letters
+        .map((x) => ({ text: x.text, l: Math.max(x.r.left, b.left) + 1, t: x.r.top + 2, r: Math.min(x.r.right, b.right) - 1, b: x.r.bottom - 2 }))
+      return rows.flatMap((x, i) => rows.slice(i + 1).flatMap((y) => (x.l < y.r && x.r > y.l && x.t < y.b && x.b > y.t ? [`${x.text} / ${y.text}`] : [])))
+    })
+  for (const [w, h] of [
+    [1440, 900],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width: w, height: h })
+    await open(page, `/w/${world.slug}/timeline?view=line`)
+    await expect(page.locator('.tl-ev').first()).toBeVisible()
+    await expect(page.locator('.tl-band-name')).toHaveCount(6)
+    // Whole, but for a word that is longer by itself than its age is wide.
+    await expect.poll(() => page.locator('.tl-band-name').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2).map((el) => el.textContent))).toEqual([])
+    expect(await clashes()).toEqual([])
+    for (let i = 0; i < 4; i++) {
+      await page.getByRole('button', { name: 'Zoom in' }).click()
+      await page.waitForTimeout(350)
+      expect(await clashes()).toEqual([])
+    }
+  }
+})
+
+test('removing an age has an Undo that puts it back in its place (HISTORY-15)', async ({ page, world }) => {
+  const before = await (async () => {
+    await open(page, `/w/${world.slug}/timeline?view=list`)
+    return getRecord(page, 'worlds', world.id)
+  })()
+  const names = async () => ((await getRecord(page, 'worlds', world.id))!.ages as { name: string }[]).map((a) => a.name)
+  const all = await names()
+  try {
+    await page.getByRole('button', { name: 'Ages of history' }).click()
+    await page.locator('.ages-list li').nth(2).getByRole('button', { name: 'Remove' }).click()
+    await page.locator('.modal, [role=dialog]').getByRole('button', { name: 'Save' }).click()
+    await expect.poll(names).toEqual(all.filter((_, i) => i !== 2))
+    await expect(page.locator('.undo-toast')).toContainText(`Removed “${all[2]}”`)
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(names).toEqual(all)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('naming the first month of a calendar of your own never folds the months shut, and a number being typed is left alone (HISTORY-4, CODE-12)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/date`)
+  const before = await getRecord(page, 'worlds', world.id)
+  try {
+    await patchRecord(page, 'worlds', world.id, { calendar: { ...CALENDAR_PRESETS.custom.calendar, preset: 'custom' } })
+    await open(page, `/w/${world.slug}/date`)
+    await page.getByRole('button', { name: 'Edit calendar' }).click()
+    const month = page.getByLabel('Month name').first()
+    await expect(month).toBeVisible()
+    await month.click()
+    await month.press('ControlOrMeta+a')
+    await page.keyboard.type('Frostmonth', { delay: 40 })
+    await expect(month).toBeVisible()
+    await expect(month).toHaveValue('Frostmonth')
+    const months = async () => ((await getRecord(page, 'worlds', world.id))!.calendar as WorldCalendar).months[0]
+    await expect.poll(months).toMatchObject({ name: 'Frostmonth' })
+    const days = page.locator('.cal-row').first().getByLabel('Days', { exact: true })
+    await days.fill('')
+    await expect(days).toHaveValue('')
+    await days.pressSequentially('28')
+    await expect(days).toHaveValue('28')
+    await expect.poll(months).toMatchObject({ days: 28 })
+    await days.fill('300000')
+    await days.blur()
+    await expect(days).toHaveValue('1000')
+    // On a phone every month's name is in sight in full (HISTORY-6), and the page is no wider than the phone.
+    await month.fill('The Long Month of the Drowned Bell')
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect((await month.boundingBox())!.width).toBeGreaterThan(220)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
   }
 })
 

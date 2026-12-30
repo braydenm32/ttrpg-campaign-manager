@@ -1,6 +1,6 @@
 import { PrintedLines } from './mapLines'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { blankPrep, db, typeLabel, type Entity, type Session, type World } from './db'
 import { foeCount } from './encounters'
@@ -22,6 +22,7 @@ import { ArrowLeft, Eye, Lock, Printer } from '@phosphor-icons/react'
 import { Skeleton } from './components'
 import { Highlights } from './highlights'
 import { showDay } from './text'
+import { useWords } from './building'
 import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
@@ -75,6 +76,7 @@ function PrintBody({ world }: { world: World }) {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const { isGM } = useViewMode()
+  const words = useWords()
   // Opened straight from a link or in a new tab, there's nothing to go back to: Back opens the page or session instead.
   const back = () => {
     const first = ((window.history.state as { idx?: number } | null)?.idx ?? 0) === 0
@@ -83,6 +85,25 @@ function PrintBody({ world }: { world: World }) {
     else navigate(-1)
   }
   const playerCopy = !!world.shared || params.get('copy') === 'players' || kind === 'k'
+  // The tab is named after what is on the sheet (its own heading, so a players' copy never says more than it shows):
+  // browsers offer that name for the PDF, and PDF readers show it.
+  const sheet = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = sheet.current
+    if (!el) return
+    const before = document.title
+    const name = () => {
+      const words = el.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim()
+      if (words && document.title !== words) document.title = words
+    }
+    name()
+    const watch = new MutationObserver(name)
+    watch.observe(el, { childList: true, subtree: true, characterData: true })
+    return () => {
+      watch.disconnect()
+      document.title = before
+    }
+  }, [kind, id])
   useEffect(() => {
     // Give pictures a moment to load before the print window opens.
     const t = setTimeout(() => window.print(), 600)
@@ -109,10 +130,10 @@ function PrintBody({ world }: { world: World }) {
           <Ico as={Printer} /> Print or save as PDF
         </button>
         <p className="muted small print-note">
-          {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? 'The book as a reader gets it: private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.' : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
+          {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
         </p>
       </div>
-      <div className="print-sheet">
+      <div className="print-sheet" ref={sheet}>
         {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'c' ? <PrintSummary world={world} id={id} /> : kind === 'k' ? <PrintKeepsake world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
       </div>
     </div>

@@ -84,6 +84,11 @@ test('the files: a Word document and an ebook, without private passages or chapt
   expect(book.chapters.map((c) => c.title)).toEqual(['The Assessor', 'Chapter 2'])
   expect(blocksOf(body).map((b) => b.kind)).toEqual(expect.arrayContaining(['p', 'h', 'li', 'quote', 'rule']))
   expect(fileName(story.name)).toBe('The Road a Tale 1')
+  // Words typed between < and > are words; a web page's own tags and comments are not (HISTORY-33).
+  const said = (text: string) => blocksOf(text).map((b) => b.runs.map((r) => r.text).join(''))
+  expect(said('never once <blinked>.')).toEqual(['never once <blinked>.'])
+  expect(said('<sighs> She left.')).toEqual(['<sighs> She left.'])
+  expect(said('A <b>bold</b> word<!-- HIDDENWORD -->, <note text="HIDDENWORD">.')).toEqual(['A bold word, .'])
 
   const docx = unzipSync(toDocx(book))
   expect(Object.keys(docx)).toEqual(expect.arrayContaining(['[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/styles.xml']))
@@ -510,10 +515,39 @@ test('reading: the GM reads every chapter of the book, players only what is mark
   // The hidden chapter's address shows the story without it.
   await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}?ch=${two.id}`)
   await expect(page.locator('main')).not.toContainText('second ledger')
-  // The printed book is the same book.
-  await open(page, `/w/${world.id}/print/b/${TEST_STORY.id}?copy=players`)
+  // The printed book is the same book, by the link in “Take it with you” (HISTORY-2), and names the file it is saved as (HISTORY-23).
+  await page.getByRole('button', { name: /Take it with you/ }).click()
+  await page.getByRole('menuitem', { name: 'Print, or save as a PDF' }).click()
+  await page.waitForURL(/\/print\/b\/.*copy=players/)
+  await expect(page.locator('.print-note')).toContainText('only the chapters players can read')
+  await expect(page).toHaveTitle(TEST_STORY.name)
   await expect(page.locator('.print-book')).toContainText('The pay wagon was a day late')
-  await expect(page.locator('.print-book')).not.toContainText(/strongbox keys|second ledger|kitchen door/)
+  await expect(page.locator('.print-book')).not.toContainText(/strongbox keys|second ledger|kitchen door|Unwritten Ledger/)
+  // The GM's own copy has every chapter, and says so.
+  await setView(page, world, 'gm')
+  await open(page, `/w/${world.id}/print/b/${TEST_STORY.id}`)
+  await expect(page.locator('.print-book')).toContainText('second ledger')
+  await expect(page.locator('.print-note')).toContainText('every chapter, those still GM only too')
+})
+
+test('turning to the next chapter starts it at its top (HISTORY-5)', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the same on a phone')
+  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}?read=1`)
+  const ids = TEST_STORY.chapters.map((c) => c.id)
+  const before = [await getRecord(page, 'entities', ids[0]), await getRecord(page, 'entities', ids[1])]
+  try {
+    const long = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of a long night on the hill.`).join('\n\n')
+    for (const id of ids.slice(0, 2)) await patchRecord(page, 'entities', id, { body: long })
+    await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}?read=1`)
+    const next = page.locator('.story-turn').getByRole('link', { name: new RegExp(TEST_STORY.chapters[1].name) })
+    await next.scrollIntoViewIfNeeded()
+    await next.click()
+    const title = page.locator('.story-chapter > h2')
+    await expect(title).toContainText(TEST_STORY.chapters[1].name)
+    await expect(title).toBeInViewport()
+  } finally {
+    await putBack(page, 'entities', ids.slice(0, 2).map((id, i): [string, Row | undefined] => [id, before[i]]))
+  }
 })
 
 test('a joined player writes a chapter for a story that takes them, and sees it waiting', async ({ page, world }) => {
