@@ -34,7 +34,9 @@ test('the Licences page names every package in the app with its notice, the game
   await expect(list.getByRole('link', { name: 'mediabunny' })).toHaveAttribute('href', /^https:\/\/github\.com\//)
   const text = page.locator('article')
   await expect(text).toContainText('Names of other games and worlds belong to their owners. The Warded Atlas isn’t made or endorsed by them.')
-  await expect(text).toContainText('System Reference Document 5.2')
+  await expect(text).toContainText('System Reference Document 5.2 ')
+  // The example world's five characters are written from the newer edition of the same document.
+  await expect(text).toContainText('This work includes material from the System Reference Document 5.2.1')
   await expect(text).toContainText('This product is licensed under the ORC License')
   await expect(text).toContainText('Darrington Press Community Gaming')
   expect((await page.request.get('/fonts/OFL-Inter.txt')).ok()).toBe(true)

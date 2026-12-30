@@ -300,14 +300,43 @@ test('three quests have steps and rewards, players see only their own, session 1
   }
 })
 
-/** The five recruits' numbers as the D&D 5e sheet has them: AC, HP, Initiative, Passive Perception and, for the two who cast spells, their DC. */
-const RECRUITS: Record<string, { ac: string; hp: string; init: string; pp: string; dc?: string }> = {
-  'Varra Nine-Knuckles': { ac: '16', hp: '12', init: '+1', pp: '11' },
-  'Ysse Lampwright': { ac: '12', hp: '7', init: '+2', pp: '11', dc: '13' },
-  'Borrin Halt': { ac: '15', hp: '13', init: '+3', pp: '12' },
-  'Tibbet Marlowe': { ac: '14', hp: '9', init: '+3', pp: '11' },
-  'Quorl Many-Words': { ac: '16', hp: '9', init: '+2', pp: '13', dc: '13' },
+/** The five recruits' numbers as the D&D 5e sheet has them: AC, HP, Initiative, Passive Perception and, for the three who cast spells, their DC; the background is one the free 2024 rules have. */
+const RECRUITS: Record<string, { ac: string; hp: string; init: string; pp: string; dc?: string; from: string }> = {
+  'Varra Nine-Knuckles': { ac: '16', hp: '13', init: '+1', pp: '11', from: 'Soldier' },
+  'Ysse Lampwright': { ac: '12', hp: '8', init: '+2', pp: '13', dc: '13', from: 'Sage' },
+  'Borrin Halt': { ac: '15', hp: '13', init: '+3', pp: '14', dc: '12', from: 'Soldier (pathfinder)' },
+  'Tibbet Marlowe': { ac: '14', hp: '9', init: '+5', pp: '13', from: 'Criminal (street child)' },
+  'Quorl Many-Words': { ac: '17', hp: '9', init: '+2', pp: '13', dc: '13', from: 'Acolyte' },
 }
+
+test('the five recruits’ numbers follow from their ability scores by the 2024 rules, and nothing in the world names a 2014-only feature', () => {
+  const { content } = read()
+  const of = (name: string) => content.pages.find((p) => p.name === name)!
+  const detail = (name: string, key: string) => of(name).fields!.find((f) => f.key === key)?.value ?? ''
+  // By hand: hit die and what the kind adds, armour (its number, the most Dexterity it takes, a shield), what else is on Initiative, and the ability spells use.
+  const how: Record<string, { hp: number; ac: number; dexMost?: number; init?: number; cast?: string }> = {
+    'Varra Nine-Knuckles': { hp: 10, ac: 16, dexMost: 0 },
+    'Ysse Lampwright': { hp: 6, ac: 10, cast: 'INT' },
+    'Borrin Halt': { hp: 10 + 1, ac: 12, cast: 'WIS' },
+    'Tibbet Marlowe': { hp: 8, ac: 11, init: 2 },
+    'Quorl Many-Words': { hp: 8, ac: 13 + 2, dexMost: 2, cast: 'WIS' },
+  }
+  for (const [name, h] of Object.entries(how)) {
+    const line = detail(name, '5e')
+    const mod = (ability: string) => Math.floor((Number(line.match(new RegExp(`${ability} (\\d+)`))![1]) - 10) / 2)
+    const skill = Number(line.match(/Perception \+(\d+)/)?.[1] ?? mod('WIS'))
+    expect({ hp: detail(name, 'HP'), ac: detail(name, 'AC'), init: detail(name, 'Initiative'), pp: detail(name, 'Passive Perception'), dc: detail(name, 'Spell save DC') }, name).toEqual({
+      hp: String(h.hp + mod('CON')),
+      ac: String(h.ac + Math.min(mod('DEX'), h.dexMost ?? 9)),
+      init: `+${mod('DEX') + (h.init ?? 0)}`,
+      pp: String(10 + skill),
+      dc: h.cast ? String(10 + mod(h.cast)) : '',
+    })
+  }
+  const all = JSON.stringify(content)
+  expect(all).not.toMatch(/Natural Explorer|Primeval Awareness|Outlander|Urchin|half-orc|Destroy Undead|Favoured Enemy \(undead\)|the 2014 ones/i)
+  expect(all).toContain('System Reference Document 5.2.1')
+})
 
 test('the five recruits have a D&D 5e sheet: each number once, under its heading, for the GM and for players, and the rest of the stat line stays with the GM', async ({ page, world }) => {
   const game = (world.dump.campaigns as unknown as { system: string }[]).map((c) => c.system)
@@ -320,9 +349,12 @@ test('the five recruits have a D&D 5e sheet: each number once, under its heading
         // Each detail is there once, and no number in it is said again in the GM's stat line.
         const keys = (pc.fields as { key: string }[]).map((f) => f.key)
         expect(new Set(keys).size, name).toBe(keys.length)
-        const line = (pc.fields as { key: string; value: string; gm?: boolean }[]).find((f) => f.key === '5e')!
-        expect(line.gm).toBe(true)
-        expect(line.value).not.toMatch(/\bHP \d|^AC \d/)
+        const details = pc.fields as { key: string; value: string; gm?: boolean }[]
+        for (const key of ['5e', 'Attacks', 'Features', ...(n.dc ? ['Spells'] : [])]) {
+          const line = details.find((f) => f.key === key)!
+          expect(line?.gm, `${name}, ${key}`).toBe(true)
+          expect(line.value).not.toMatch(/\bHP \d|^AC \d/)
+        }
         await open(page, `/w/${world.slug}/p/${pc.id}`)
         const facts = page.locator('dl.facts, .facts').first()
         await expect(facts).toContainText('Fighting')
@@ -330,8 +362,13 @@ test('the five recruits have a D&D 5e sheet: each number once, under its heading
         const says = (await facts.innerText()).replace(/\s+/g, ' ')
         expect(says).toMatch(new RegExp(`AC ${n.ac}\\b.*HP ${n.hp}\\b.*Initiative \\${n.init}\\b.*Speed 30 ft.*Passive Perception ${n.pp}\\b`, 'i'))
         if (n.dc) expect(says).toMatch(new RegExp(`Spell save DC ${n.dc}`, 'i'))
-        // Players read those and no more of it: no ability scores, no features.
-        if (view === 'player') expect(await allText(page)).not.toMatch(/\bSTR \d|Relentless Endurance|dead-sight|Favoured Enemy|Arcane Recovery|Disciple of Life/)
+        else expect(says).not.toMatch(/Spell save DC/i)
+        expect(says).toContain(n.from)
+        // Players read those and no more of it: no ability scores, attacks, spells or features.
+        const all = await allText(page)
+        const kept = /\bSTR \d|Proficiency bonus|Graze|Relentless Endurance|Savage Attacker|dead-sight|Favoured Enemy|Hunter's mark|Arcane Recovery|Magic Initiate|Thaumaturge|Sneak Attack/i
+        if (view === 'player') expect(all).not.toMatch(kept)
+        else expect(all).toMatch(kept)
       }
     }
     await setView(page, world, 'gm')
@@ -339,7 +376,7 @@ test('the five recruits have a D&D 5e sheet: each number once, under its heading
     await open(page, `/w/${world.slug}/c/${world.dump.campaigns[0].id}`)
     const table = page.locator('.party-glance table')
     for (const [i, c] of ['AC', 'HP', 'Level', 'Passive Perception'].entries()) await expect(table.getByRole('columnheader').nth(i + 1)).toHaveText(c)
-    await expect(table.getByRole('row', { name: /Borrin Halt/ }).getByRole('cell')).toContainText(['Borrin Halt', '15', '13', '1', '12'])
+    await expect(table.getByRole('row', { name: /Borrin Halt/ }).getByRole('cell')).toContainText(['Borrin Halt', '15', '13', '1', '14'])
   } finally {
     await setView(page, world, 'gm')
   }

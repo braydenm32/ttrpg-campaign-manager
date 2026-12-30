@@ -147,6 +147,8 @@ export function licencesPage(names: Iterable<string>): string {
     ${Object.values(SRD_CREDIT)
       .map((c) => `<p>${linked(c)}</p>`)
       .join('\n    ')}
+    <h3>Vael Ardith’s five characters (SRD 5.2.1)</h3>
+    ${rulesSection('Vael Ardith’s five characters (SRD 5.2.1)')}
     <h3>Pathfinder and Starfinder (ORC)</h3>
     ${rulesSection('Pathfinder and Starfinder (ORC)')}
     <h3>Daggerheart (DPCGL)</h3>
