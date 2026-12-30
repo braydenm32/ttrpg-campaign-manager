@@ -145,7 +145,7 @@ The pack's pictures (about 145 MB once converted) are kept in a Cloudflare R2 bu
 ```json
 [
   {
-    "AllowedOrigins": ["https://wardedatlas.com", "https://www.wardedatlas.com", "https://braydenm32.github.io", "http://localhost:5173", "http://localhost:4175"],
+    "AllowedOrigins": ["https://wardedatlas.com", "https://www.wardedatlas.com", "https://braydenm32.github.io", "tauri://localhost", "http://tauri.localhost", "http://localhost:5173", "http://localhost:4175"],
     "AllowedMethods": ["GET", "HEAD"],
     "AllowedHeaders": ["*"],
     "MaxAgeSeconds": 86400

@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# What the page may ask of the app (MainActivity.kt): the shrinker sees no caller and would drop or rename it.
+-keep class com.wardedatlas.atlas.MainActivity$ScreenAwake {
+    @android.webkit.JavascriptInterface public <methods>;
+}

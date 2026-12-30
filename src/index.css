@@ -2979,6 +2979,9 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 @keyframes pack-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pack-badge.busy { animation: none; } }
 .pack-foot { margin-top: .5em; }
+/* Said when the pack's list or pictures can't be fetched (src/packs/PackTrouble.tsx). */
+.pack-trouble { margin: .4em 0; }
+.pack-trouble p { margin: 0 0 .5em; }
 .pack-foot button.link, .pack-actions button.link { padding: 0; min-height: 0; }
 .pack-drop { border: 2px dashed var(--border); border-radius: 10px; padding: 1.4em 1em; text-align: center; display: flex; flex-direction: column; align-items: center; gap: .6em; }
 .pack-drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -3003,7 +3006,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .pack-check tr { display: grid; grid-template-columns: auto 1fr 1fr; gap: .3em; padding: .4em 0; border-top: 1px solid var(--border); }
   .pack-check td { border: none; }
 }
-@media (pointer: coarse) { .pack-chips button, .pack-foot button.link { min-height: 44px; } }
+@media (pointer: coarse) { .pack-chips button, .pack-trouble button, .pack-foot button.link { min-height: 44px; } }
 .syrinscape-sets select { max-width: 100%; }
 .syrinscape-sets .sound-group { margin-top: .6em; }
 .syrinscape-sets > .row { align-items: flex-end; }
@@ -3429,14 +3432,14 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 /* The front page: a player's way to the invite box, and each book's dates (FIRSTRUN-13, SAFETY-12). */
 .home-header .invite-jump { margin: .2em 0 0; }
 .book small.book-dates { margin-top: .1em; }
-/* Keeping a world safe from day one (SAFETY-3), and a world put back from a backup (SAFETY-12). */
-.keep-safe, .restored-note { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; margin: 1em 0; }
+/* Keeping a world safe from day one (SAFETY-3), a world put back from a backup (SAFETY-12), and the apps' own worlds (DATASAFE-12). */
+.keep-safe, .restored-note, .browser-worlds { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; margin: 1em 0; }
 .keep-safe { border-color: var(--warn); }
-.keep-safe p, .restored-note p { margin: 0; flex: 1 1 30ch; }
+.keep-safe p, .restored-note p, .browser-worlds p { margin: 0; flex: 1 1 30ch; }
 /* "How the menus work": the words are the button (FIRSTRUN-12). */
 .help-button.help-words { width: auto; height: auto; min-width: 0; border: 0; border-radius: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 @media (pointer: coarse) {
-  .getting-started-next :is(button, .button), .keep-safe :is(button, .button), .restored-note :is(button, .button), .home-header .invite-jump button { min-height: 44px; }
+  .getting-started-next :is(button, .button), .keep-safe :is(button, .button), .restored-note :is(button, .button), .browser-worlds button, .home-header .invite-jump button { min-height: 44px; }
   /* Missed by the fingertip rule (FIRSTRUN-32): the headings that open a fold, the links at the front page's foot, and the words under the sign-in box. */
   .getting-started-all > summary, .fg-clues summary { padding-block: .7em; margin-bottom: 0; }
   .legal-links a { display: inline-flex; align-items: center; min-height: 44px; }

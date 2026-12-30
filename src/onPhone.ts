@@ -6,6 +6,8 @@
  * the line is drawn; no React, so a note (a toast) and a help tip can both ask.
  */
 
+import { inApp } from './saveFile'
+
 /** The app's phone layout: a window 800 px wide or less, the same line the styles draw. */
 export const onPhone = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 800px)').matches
 
@@ -26,8 +28,20 @@ const ON_A_PHONE: [RegExp, string | ((m: string) => string)][] = [
 /** “Click” is “tap” on a phone and on a tablet, which keeps the computer's names for places. */
 const tapped = (text: string) => text.replace(/\b([Cc])lick(s|ed|ing)?\b/g, (m) => (m[0] === 'C' ? 'T' : 't') + 'ap' + ({ s: 's', ed: 'ped', ing: 'ping' }[m.slice(5)] ?? ''))
 
-/** A line written for a computer (“Toolbox › Files”, “History › Timeline”, “click”), in this device's words. */
+/**
+ * What a line written for the website says in the desktop and phone apps, which have no tabs: a link to
+ * another site opens in the browser (src/appShell.ts), a PDF can only be saved, and worlds are kept in the app.
+ */
+const IN_AN_APP: [RegExp, string][] = [
+  [/\bA PDF( \([^)]*\))? has Open, which reads it in your browser’s own PDF reader in a new tab, with search and zoom;/g, 'Download a PDF$1 to read it in this device’s own PDF reader;'],
+  [/\bin (?:a new|another) tab\b/g, 'in your browser'],
+  [/\bis kept in this browser on this device\b/g, 'is kept in this app on this device'],
+  [/ A browser can clear a site’s data \([^)]*\), so keep a backup\./g, ' A lost or reset device takes them with it, so keep a backup.'],
+]
+
+/** A line written for a computer's browser (“Toolbox › Files”, “History › Timeline”, “click”, “in a new tab”), in this device's words. */
 export function forDevice(text: string) {
+  if (inApp()) text = IN_AN_APP.reduce((t, [find, put]) => t.replace(find, put), text)
   const placed = onPhone() ? ON_A_PHONE.reduce((t, [find, put]) => (typeof put === 'string' ? t.replace(find, put) : t.replace(find, put)), text) : text
   return onTouch() ? tapped(placed) : placed
 }

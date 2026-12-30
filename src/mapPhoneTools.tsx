@@ -4,6 +4,8 @@ import { DotsThreeOutline } from '@phosphor-icons/react'
 import { Ico } from './icons'
 import { Help } from './help'
 import { toast } from './undo'
+import { canPrint } from './appKind'
+import { PrintElsewhere } from './printButton'
 import './mapPhoneTools.css'
 
 /**
@@ -304,6 +306,11 @@ export function AllToolsSheet({
             </div>
           )
         })}
+        {!canPrint() && (
+          <p className="muted small map-all-hint">
+            <PrintElsewhere />
+          </p>
+        )}
         <div className="row wrap map-all-foot">
           <button type="button" className={`small${picking ? ' primary' : ''}`} aria-pressed={picking} onClick={() => setPicking(!picking)}>
             {picking ? 'Done' : 'Change the bar'}

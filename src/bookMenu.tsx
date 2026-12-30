@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check } from '@phosphor-icons/react'
+import { canPrint } from './appKind'
 import { useWords } from './building'
 import { useMenu } from './components'
 import type { Entity, World } from './db'
 import { Ico } from './icons'
 import { worldPath } from './paths'
+import { PrintElsewhere } from './printButton'
 import { inApp } from './saveFile'
 import { inBook, isPart } from './story'
 import { saveBook } from './storyFiles'
@@ -45,7 +47,7 @@ export function BookMenu({ world, story, chapters, writer, children }: { world: 
       toast(`${kind === 'docx' ? 'Saved as a Word file' : 'Saved as an ebook'}${copy}.${look}`)
     } catch (err) {
       console.warn('Export failed', err)
-      toast('That export didn’t work. Try again, or use PDF.')
+      toast(canPrint() ? 'That export didn’t work. Try again, or use PDF.' : 'That export didn’t work. Try again.')
     }
   }
   const { onClick } = menu.buttonProps
@@ -91,16 +93,20 @@ export function BookMenu({ world, story, chapters, writer, children }: { world: 
           <button role="menuitem" disabled={!which} onClick={() => void save('epub')}>
             Ebook (.epub)
           </button>
-          <button
-            role="menuitem"
-            disabled={!which}
-            onClick={() => {
-              menu.setOpen(false)
-              navigate(`${worldPath(world.id)}/print/b/${story.id}${which === 'players' ? '?copy=players' : ''}`)
-            }}
-          >
-            PDF (print or save)
-          </button>
+          {canPrint() ? (
+            <button
+              role="menuitem"
+              disabled={!which}
+              onClick={() => {
+                menu.setOpen(false)
+                navigate(`${worldPath(world.id)}/print/b/${story.id}${which === 'players' ? '?copy=players' : ''}`)
+              }}
+            >
+              PDF (print or save)
+            </button>
+          ) : (
+            <PrintElsewhere short />
+          )}
           <span className="muted small book-menu-note">Pictures inside chapters go in the PDF only.</span>
         </span>
       )}

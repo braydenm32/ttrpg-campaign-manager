@@ -60,6 +60,14 @@
 .print-controls { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: .5em .6em; margin: -1.5em -1.5em 1.5em; padding: .8em 1.5em; background: var(--bg); border-bottom: 1px solid var(--border); }
 .print-controls .print-go { margin-left: auto; }
 .print-controls .print-note { flex-basis: 100%; margin: 0; }
+/* Where a phone's app would have Print: where to print instead (src/printButton.tsx). */
+.print-elsewhere { display: inline-block; align-self: center; line-height: 1.4; }
+.menu .print-elsewhere { padding: .5em .7em; white-space: normal; max-width: 26ch; }
+.page-more .print-elsewhere { align-self: stretch; padding: .4em .5em; }
+.map-tool-group ~ .map-all-hint { margin-top: .8em; }
+@media (max-width: 760px) {
+  .page-more.open > .print-elsewhere { display: flex; align-items: center; min-height: 44px; gap: .3em; padding: 0 .5em; }
+}
 .print-sheet {
   /* Paper is paper, whatever the look: its colours are in src/looks.css. */
   /* The book's letters, as a page's own words have on screen (a story keeps the letters its writer picked). */

@@ -31,6 +31,8 @@ import { asPlayersRead } from './sessions'
 import { PrintedNames } from './printMapNames'
 import { nameKey, paintedNames, paintedSpots, writesRealm } from './paintedNames'
 import { toClassic } from './mapDrawing'
+import { canPrint } from './appKind'
+import { PrintElsewhere } from './printButton'
 
 export { PrintButton } from './printButton'
 
@@ -106,6 +108,8 @@ function PrintBody({ world }: { world: World }) {
     }
   }, [kind, id])
   useEffect(() => {
+    // A phone's app has no print window: the copy is only for reading there (LAUNCH-7).
+    if (!canPrint()) return
     // Give pictures a moment to load before the print window opens.
     const t = setTimeout(() => window.print(), 600)
     return () => clearTimeout(t)
@@ -127,12 +131,20 @@ function PrintBody({ world }: { world: World }) {
           </div>
         )}
         <Help topic="print" keep />
-        <button className="primary print-go" onClick={() => window.print()}>
-          <Ico as={Printer} /> Print or save as PDF
-        </button>
-        <p className="muted small print-note">
-          {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
-        </p>
+        {canPrint() && (
+          <button className="primary print-go" onClick={() => window.print()}>
+            <Ico as={Printer} /> Print or save as PDF
+          </button>
+        )}
+        {!canPrint() ? (
+          <p className="print-note">
+            <PrintElsewhere />
+          </p>
+        ) : (
+          <p className="muted small print-note">
+            {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
+          </p>
+        )}
       </div>
       <div className="print-sheet" role="main" ref={sheet}>
         {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'c' ? <PrintSummary world={world} id={id} /> : kind === 'k' ? <PrintKeepsake world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}

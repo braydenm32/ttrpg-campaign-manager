@@ -3,6 +3,7 @@ import { db, newId, type Bookmark, type RecordingChunk, type Session } from './d
 import { saveFileAsAsset } from './hooks'
 import { startRecording, type ActiveRecording, type RecordingTrouble, type RecordSource } from './recorder'
 import { saveFile } from './saveFile'
+import { stayAwake } from './stayAwake'
 
 /**
  * The recording in progress, kept outside any one screen so it carries on while the GM moves
@@ -45,6 +46,9 @@ export const recordedFor = (live: LiveRecording, now: number) => ((live.trouble?
 const fileName = (n: number, startedAt: number, mime: string) =>
   `Session ${n} – ${new Date(startedAt).toLocaleString()}.${mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'}`
 
+/** Lets the screen go dark again once nothing is recorded (it is kept on meanwhile: a phone that locks stops hearing, LAUNCH-17). */
+let letSleep: (() => void) | undefined
+
 const warnOnLeave = (e: BeforeUnloadEvent) => e.preventDefault()
 
 export async function beginRecording(session: Session, source: RecordSource) {
@@ -78,6 +82,8 @@ export async function beginRecording(session: Session, source: RecordSource) {
   )
   live = { recordingId, sessionId: session.id, worldId: session.worldId, sessionNumber: session.number, rec, bookmarks: [], bytes: 0, unsaved: 0, source }
   window.addEventListener('beforeunload', warnOnLeave)
+  letSleep?.()
+  letSleep = stayAwake()
   emit()
 }
 
@@ -101,6 +107,8 @@ export async function endRecording() {
   saving.add(cur.recordingId)
   live = undefined
   window.removeEventListener('beforeunload', warnOnLeave)
+  letSleep?.()
+  letSleep = undefined
   emit()
   try {
     const blob = await cur.rec.stop()

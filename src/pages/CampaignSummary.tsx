@@ -7,6 +7,8 @@ import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
+import { canPrint } from '../appKind'
+import { PrintElsewhere } from '../printButton'
 import { worldPath } from '../paths'
 import { asPlayersRead } from '../sessions'
 import { canSeeSession, nextSessions, useWorldSessions } from '../threads'
@@ -130,7 +132,7 @@ function Summary({ world, campaign, owner }: { world: World; campaign: Campaign;
     if (ok) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
-    } else toast('Couldn’t copy here. Print it and save it as a PDF instead.')
+    } else toast(canPrint() ? 'Couldn’t copy here. Print it and save it as a PDF instead.' : 'Couldn’t copy here.')
   }
   return (
     <>
@@ -144,9 +146,13 @@ function Summary({ world, campaign, owner }: { world: World; campaign: Campaign;
         ))}
       </fieldset>
       <div className="row wrap summary-take">
-        <Link className="button" to={print}>
-          <Ico as={Printer} /> Print or save as PDF
-        </Link>
+        {canPrint() ? (
+          <Link className="button" to={print}>
+            <Ico as={Printer} /> Print or save as PDF
+          </Link>
+        ) : (
+          <PrintElsewhere short />
+        )}
         <button type="button" onClick={() => void copy()}>
           <Ico as={Copy} /> {copied ? 'Copied' : 'Copy as text'}
         </button>

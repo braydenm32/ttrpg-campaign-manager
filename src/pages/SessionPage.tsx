@@ -19,6 +19,7 @@ import { TextEditor } from '../TextEditor'
 import { SecretNamesWarning } from '../SecretNamesWarning'
 import { formatTime, recordingSupported, systemAudioSupported, type RecordSource } from '../recorder'
 import { RecordingSaveWarning, RecordingTroubleNote } from '../RecordingBar'
+import { onTouch } from '../onPhone'
 import { addBookmark, beginRecording, discardRecording, endRecording, recordedFor, recoverRecording, unsavedRecordings, useLiveRecording } from '../recordingStore'
 import { canSeeSession, newQuest } from '../threads'
 import { useViewMode } from '../viewMode'
@@ -767,6 +768,8 @@ export function Recorder({ session, inPanel }: { session: Session; /** Inside a 
           <button className="primary" onClick={start} disabled={!!live}>
             ● Start recording
           </button>
+          {/* (the app keeps the screen on by itself while it records: src/stayAwake.ts) */}
+          {onTouch() && <p className="muted small stay-open">Keep this screen open while you record: a locked phone stops recording.</p>}
         </div>
       )}
       {source === 'mic+system' && !active && (

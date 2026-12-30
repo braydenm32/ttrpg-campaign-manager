@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "table-screen",
+  "description": "On a computer the table screen opens in a window of its own beside the GM's (src/appShell.ts): making that window, and bringing it to the front when it is asked for again.",
+  "platforms": ["linux", "macOS", "windows"],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:webview:allow-create-webview-window",
+    "core:window:allow-set-focus"
+  ]
+}

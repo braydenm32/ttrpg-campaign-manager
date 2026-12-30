@@ -13,7 +13,7 @@ import { Ico } from '../icons'
 import { useViewMode } from '../viewMode'
 import { BookOpenText, DownloadSimple, Eye, File, Folder, Lock, MusicNote } from '@phosphor-icons/react'
 import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } from '../assetUses'
-import { saveOnClick } from '../saveFile'
+import { inApp, saveOnClick } from '../saveFile'
 import { useWordsHere } from '../building'
 import { sure } from '../review'
 import { NotForPlayers } from '../NotForPlayers'
@@ -269,8 +269,10 @@ const isPdf = (a: Asset) => a.mime === 'application/pdf' || /\.pdf$/i.test(a.nam
 /**
  * "Open" on a PDF: the browser's own PDF reader in a new tab (search, zoom and page numbers come with
  * it). The file is the copy on this device, so nothing is sent anywhere. Some phones save it instead.
+ * The desktop and phone apps have no tab to read it in, so there Download, beside it, is the way.
  */
 function OpenPdf({ asset }: { asset: Asset }) {
+  if (inApp()) return null
   const open = () => {
     const url = URL.createObjectURL(asset.blob.type === 'application/pdf' ? asset.blob : new Blob([asset.blob], { type: 'application/pdf' }))
     const tab = window.open(url, '_blank')

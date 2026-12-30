@@ -31,6 +31,7 @@ import { feetToPixels, SHAPE_KINDS, snapShape } from './mapShapes'
 import { isTurnOf } from './mapTokens.tsx'
 import { feetOf, feetThisTurn, NO_TALLY, speedOf, tallyMove, tokenGround, turnKey, untallyMove, viaOf, type TurnTally } from './mapTokens.ts'
 import { setTokenRules } from './mapTokensPanel'
+import { closeTableWindow, inTableWindow } from './appKind'
 import { cardCorner, lockCorner, MasterDock, useDockEdge, type DockEdge, type DockTool } from './masterDock'
 import { PartySightHost } from './partySightHost'
 import { worldPath } from './paths'
@@ -349,7 +350,7 @@ function MasterScreen({ world }: { world: World }) {
           schedule(200)
           say(on ? 'Hold still is on: the players’ tokens stay where they are.' : 'Hold still is off: tokens can move again.')
         }}
-        onLeave={() => navigate(worldPath(world.id))}
+        onLeave={() => (inTableWindow() ? void closeTableWindow() : navigate(worldPath(world.id)))}
         more={map ? undefined : <FullScreenButton />}
         folded={folded}
         setFolded={setFolded}

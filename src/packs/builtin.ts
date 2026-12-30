@@ -3,7 +3,8 @@
  * Cloudflare R2 at PACK_URL (made by scripts/build-pack.py from the pack's index, uploaded by
  * scripts/upload-pack.py), next to manifest.json, the list of its pieces. The list is kept on this
  * device like a GM's own pack, so the picker works offline; pictures download when a piece is
- * picked and are kept, just as for the GM's own packs. Until the pack is online, nothing shows.
+ * picked and are kept, just as for the GM's own packs. When the list or the pictures can't be had, the map builder
+ * says so (packFetch, drawn by PackTrouble.tsx) instead of showing an empty list.
  */
 import { db, type PackPiece } from '../db'
 
@@ -32,6 +33,22 @@ export const builtinFileUrl = (pieceId: string, rev: number, version: number, ki
 const CHECKED = 'packs.builtin.checked.2'
 let loading: Promise<boolean> | undefined
 
+/** Whether the last thing asked of the pack's address failed: offline, or it doesn't answer (or refuses this app: docs/APPS.md, “The map pieces”). */
+let failed = false
+const listeners = new Set<() => void>()
+export const packFetch = {
+  failed: () => failed,
+  say: (ok: boolean) => {
+    if (failed === !ok) return
+    failed = !ok
+    listeners.forEach((l) => l())
+  },
+  subscribe: (l: () => void) => {
+    listeners.add(l)
+    return () => listeners.delete(l)
+  },
+}
+
 /**
  * Brings the built-in pack's list onto this device, or refreshes it (at most every few hours).
  * Pieces it no longer has stay, hidden, for maps that use them.
@@ -46,6 +63,7 @@ export function loadBuiltinPack(force = false): Promise<boolean> {
     }
     try {
       const res = await fetch(`${PACK_URL}/manifest.json`, { cache: 'no-cache' })
+      packFetch.say(res.ok)
       if (!res.ok) return false
       const m = (await res.json()) as PackManifest
       if (m.format !== 'warded-atlas-pack' || m.id !== BUILTIN_PACK || !Array.isArray(m.pieces)) return false
@@ -70,7 +88,8 @@ export function loadBuiltinPack(force = false): Promise<boolean> {
       }
       return true
     } catch {
-      // offline, or the pack isn't online yet
+      // offline, or the pack's address didn't answer
+      packFetch.say(false)
       return false
     } finally {
       loading = undefined

@@ -8,7 +8,7 @@
  */
 import { supabase } from '../cloud/client'
 import { isFull, myStorage, refusedUpload } from '../cloud/storageSpace'
-import { BUILTIN_PACK, builtinFileUrl } from './builtin'
+import { BUILTIN_PACK, builtinFileUrl, packFetch } from './builtin'
 import { designsOf, pictureFor, type PackLook } from './looks'
 import { db, newId, type MapPack, type PackFile, type PackPiece, type PackScene, type PackVersion, type World } from '../db'
 
@@ -331,8 +331,10 @@ export async function fetchPackFile(piece: PackPiece, rev: number, version: numb
   if (here) return here.blob
   const ext = (rev === piece.rev ? piece.versions : (piece.older?.[rev] ?? piece.versions))[version]?.ext ?? 'png'
   if (piece.packId === BUILTIN_PACK) {
-    const res = await fetch(builtinFileUrl(piece.id, rev, version, kind, ext))
-    if (!res.ok) return undefined
+    const res = await fetch(builtinFileUrl(piece.id, rev, version, kind, ext)).catch(() => undefined)
+    // (one picture missing from the pack is not the pack being out of reach)
+    packFetch.say(!!res)
+    if (!res?.ok) return undefined
     const blob = await res.blob()
     await db.packFiles.put({ key: k, pieceId: piece.id, blob })
     return blob
