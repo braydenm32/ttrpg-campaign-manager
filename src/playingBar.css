@@ -9,6 +9,8 @@ body:has(.playing-dock) { --playbar-h: 56px; }
 .playing-bar { display: flex; align-items: center; gap: 14px; height: var(--playbar-h); box-sizing: border-box; padding: 0 20px; background: var(--panel); border-top: 1px solid var(--border); box-shadow: 0 -6px 14px color-mix(in srgb, var(--cast) 30%, transparent); }
 .playing-bar > * { flex: none; }
 .playing-bar :is(.button, button, input) { height: 36px; box-sizing: border-box; margin: 0; }
+/* (its “?” stays round: with the computer's contrast colours on, or open, it has an edge) */
+.playing-bar .help-button { height: 1.25rem; }
 .play-back { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; white-space: nowrap; text-decoration: none; }
 .play-back-short, .play-kit-short { display: none; }
 .play-turn { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; flex: 0 1 auto; overflow: hidden; }

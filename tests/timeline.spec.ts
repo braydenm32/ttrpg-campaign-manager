@@ -4,6 +4,7 @@ import { CALENDAR_PRESETS, formatDate, formatSpan, toDays } from '../src/calenda
 import { ageOfDate, buildLine, dateForNew, eventDays, inTimeOrder, ticks, yearsIn, type Era } from '../src/timelineScale'
 import type { Entity, WorldCalendar } from '../src/db'
 import { LOOKS } from '../src/looks'
+import { faintEdges } from './lib/paint'
 
 /**
  * The timeline's Line view (src/timelineLine.tsx, src/timelineScale.ts), on a laptop.
@@ -400,6 +401,32 @@ test('a name on the Line lies on its own ground, so no age’s edge or Today lin
     }),
   )
   expect(under).toEqual([])
+})
+
+test('“Today” is a whole line in the blue of “here” in every look, unlike what is GM only and unlike the accent; and a session’s mark has an edge one can see', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/timeline?view=line`)
+  await expect(page.locator('.tl-today')).toBeVisible()
+  await expect(page.locator('.tl-played').first()).toBeVisible()
+  for (const { id } of LOOKS) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), id)
+    const got = await page.locator('.tl-today').evaluate((el) => {
+      const probe = el.appendChild(document.createElement('i'))
+      const colour = (v: string) => ((probe.style.color = v), getComputedStyle(probe).color)
+      const line = getComputedStyle(el), here = colour('var(--here)')
+      // How far apart two colours are to the eye (CIE76, from Lab): 2 can just be told apart, 20 is another colour.
+      const lab = (c: string) => {
+        const [r, g, b] = c.match(/[\d.]+/g)!.map((x) => ((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))(+x / 255))
+        const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883].map((v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116))
+        return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+      }
+      const near = ['--ward', '--secret-ink', '--accent'].filter((v) => Math.hypot(...lab(here).map((n, i) => n - lab(colour(`var(${v})`))[i])) < 20)
+      const out = { style: line.borderLeftStyle, line: line.borderLeftColor === here, word: getComputedStyle(el.querySelector('span')!).color === here, near }
+      probe.remove()
+      return out
+    })
+    expect(got, id).toEqual({ style: 'solid', line: true, word: true, near: [] })
+    expect((await faintEdges(page)).filter((x) => x.includes('tl-played')), id).toEqual([])
+  }
 })
 
 test('on a phone the timeline keeps to the page with a very long place name in its list, and “+ New event” is in sight', async ({ page, world }) => {

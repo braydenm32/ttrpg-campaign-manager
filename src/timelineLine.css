@@ -7,7 +7,7 @@
 
 .tl-box {
   position: relative; overflow: hidden; min-width: 0;
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel);
+  border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel);
   font: 500 13px/1.2 var(--font-body);
   /* Up and down still scrolls the page under a finger; sideways moves the line. */
   touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab;
@@ -31,8 +31,9 @@
 .tl-long-word { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .tl-band-note { position: absolute; left: 9px; right: 6px; bottom: 8px; z-index: 2; font-size: 12px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.tl-today { position: absolute; top: 26px; bottom: 30px; width: 0; border-left: 1px dashed var(--ward); pointer-events: none; }
-.tl-today span { position: absolute; top: 0; left: 4px; font-size: 12px; color: var(--ward); white-space: nowrap; }
+/* (the blue of “here”, and a whole line: verdigris and dashes are for what only the GM sees) */
+.tl-today { position: absolute; top: 26px; bottom: 30px; width: 0; border-left: 2px solid var(--here); pointer-events: none; }
+.tl-today span { position: absolute; top: 0; left: 4px; font-size: 12px; color: var(--here); white-space: nowrap; }
 
 /* An event: a dot with its name beside it. The button starts at the dot's middle. */
 .tl-box button.tl-ev {
@@ -57,14 +58,14 @@
 /* No room for the name: it shows when you point at the dot or reach it with the keyboard. */
 .tl-ev.label-none .tl-name {
   display: none; position: absolute; left: 18px; top: 50%; transform: translateY(-50%); z-index: 6;
-  padding: 3px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); box-shadow: var(--shadow);
+  padding: 3px 7px; border: var(--line-w) solid var(--border); border-radius: 6px; background: var(--panel-2); box-shadow: var(--shadow);
 }
 .tl-ev.label-none:is(:hover, :focus-visible, .on) { z-index: 5; }
 .tl-ev.label-none:is(:hover, :focus-visible, .on) .tl-name { display: block; }
 
 /* An event that lasted a while: a bar from its first day to its last. */
 .tl-box button.tl-ev.tl-span { transform: none; padding: 0; gap: 6px; overflow: visible; }
-.tl-bar { position: absolute; left: 0; top: 50%; width: 100%; height: 20px; transform: translateY(-50%); box-sizing: border-box; border-radius: 6px; border: 1px solid var(--bar); background: color-mix(in srgb, var(--bar) 30%, var(--panel)); }
+.tl-bar { position: absolute; left: 0; top: 50%; width: 100%; height: 20px; transform: translateY(-50%); box-sizing: border-box; border-radius: 6px; border: var(--line-w) solid var(--bar); background: color-mix(in srgb, var(--bar) 30%, var(--panel)); }
 .tl-span .tl-name { position: relative; }
 .tl-span.label-in .tl-name { background: none; box-shadow: none; padding: 0 8px; box-sizing: border-box; max-width: 100%; }
 .tl-span.label-right .tl-name { position: absolute; left: calc(100% + 6px); }
@@ -89,7 +90,7 @@
 /* The ruler. */
 .tl-axis { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid var(--border); background: var(--bg); pointer-events: none; }
 .tl-tick { position: absolute; top: 0; padding: 10px 0 0 5px; font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; }
-.tl-tick::before { content: ''; position: absolute; left: 0; top: 0; height: 6px; border-left: 1px solid var(--muted); opacity: .6; }
+.tl-tick::before { content: ''; position: absolute; left: 0; top: 0; height: 6px; border-left: 1px solid var(--muted); opacity: max(.6, var(--least-seen)); }
 .tl-tick.major::before { height: 14px; opacity: 1; }
 .tl-empty { position: absolute; inset: 40% 1em auto; margin: 0; text-align: center; pointer-events: none; }
 
@@ -134,13 +135,13 @@
 .tl-ghost { --bar: var(--accent); }
 .tl-ghost-when {
   position: absolute; left: 0; bottom: calc(50% + 14px); white-space: nowrap;
-  padding: 3px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel-2); color: var(--heading); box-shadow: var(--shadow); font-weight: 600;
+  padding: 3px 8px; border: var(--line-w) solid var(--accent); border-radius: 6px; background: var(--panel-2); color: var(--heading); box-shadow: var(--shadow); font-weight: 600;
 }
 
 /* Sessions, on the day they were played in the world: small numbered marks along the foot of the line. */
 .tl-box :is(a, button).tl-played {
   position: absolute; z-index: 2; transform: translateX(-50%); margin: 0; padding: 1px 6px; min-height: 0; min-width: 0; height: 20px; box-sizing: border-box;
-  display: inline-flex; align-items: center; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); border-radius: 10px;
+  display: inline-flex; align-items: center; border: var(--line-w) solid color-mix(in srgb, var(--accent) 80%, var(--border)); border-radius: 10px;
   background: var(--panel-2); color: var(--accent-text); font: 600 12px/1 var(--font-body); text-decoration: none; white-space: nowrap; cursor: pointer;
 }
 .tl-box :is(a, button).tl-played:is(:hover, :focus-visible, .on) { border-color: var(--accent); color: var(--heading); }
