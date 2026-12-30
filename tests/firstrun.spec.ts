@@ -715,8 +715,11 @@ test('a character brought in GM only is said to be hidden, not visible, in Getti
     await page.getByLabel(/Running a game in it/).check()
     await page.getByRole('button', { name: 'Create world' }).click()
     await leaveFirstGame(page)
-    await page.getByRole('dialog').getByRole('button', { name: /Create|Start|Make/ }).last().click()
     const w = here(page).split('?')[0]
+    await page.getByRole('dialog', { name: 'New campaign' }).getByRole('button', { name: 'Create', exact: true }).click()
+    // The campaign's own page opens once it is saved. Loading another address before that would lose it, and
+    // with no campaign the party's step asks for one instead of naming who is hidden.
+    await page.waitForURL(/\/c\/[^/]+$/)
     await open(page, `${w}/settings?tab=data`)
     await page.getByRole('button', { name: 'Import character sheet' }).click()
     const dialog = page.getByRole('dialog', { name: 'Import a character sheet' })
