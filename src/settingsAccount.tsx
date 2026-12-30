@@ -59,7 +59,7 @@ export function AboutSettings({ worldId }: { worldId: string }) {
         <ReportButton className="" about={{ kind: 'problem' }}>
           Report a problem
         </ReportButton>
-        <span className="muted small">
+        <span className="muted small write-to">
           or write to <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
         </span>
       </p>

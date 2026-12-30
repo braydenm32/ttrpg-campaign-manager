@@ -1270,6 +1270,7 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .about li { margin: .3em 0; }
 /* The Report form (src/reportForm.tsx), opened from About, a page, a player and an answer */
 @media (pointer: coarse) { .report-form summary { min-height: 44px; padding-block: .9em; } }
+@media (pointer: coarse) { .write-to a { display: inline-flex; align-items: center; min-height: 44px; } }
 .report-about { overflow-wrap: anywhere; }
 .report-sent { margin: .5em 0 0; display: grid; gap: .4em; }
 .report-sent dt { color: var(--muted); }

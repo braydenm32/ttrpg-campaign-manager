@@ -406,7 +406,7 @@ function About() {
         <ReportButton className="" about={{ kind: 'problem' }}>
           Report a problem
         </ReportButton>
-        <span>
+        <span className="write-to">
           or write to <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
         </span>
       </p>
