@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FlagCheckered, Plus, Sparkle, Stop, Trophy, X } from '@phosphor-icons/react'
+import { changeInspiration } from '../inspiration'
 import { blankPrep, db, newId, type Entity, type LecternState, type Session, type SessionHighlight, type SessionPrep, type World } from '../db'
 import { Modal } from '../components'
 import { TextArea } from '../stretch'
@@ -79,10 +80,9 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
   const shown = session.visibility === 'players'
   // Inspiration as the party panel gives it: players see it on their characters at once, so each change has its Undo.
   const give = async (e: Entity, by: number) => {
-    const was = (await db.entities.get(e.id))?.inspiration
-    const now = Math.max(0, (was ?? 0) + by) || undefined
-    if (now === was) return
-    await db.entities.update(e.id, { inspiration: now, updatedAt: Date.now() })
+    const changed = await changeInspiration(e.id, by)
+    if (!changed) return
+    const { was, now } = changed
     toast(`${e.name}: ${now ?? 0} inspiration (players see it).`, async () => {
       // Only while it is still as this left it.
       if ((await db.entities.get(e.id))?.inspiration === now) await db.entities.update(e.id, { inspiration: was, updatedAt: Date.now() })

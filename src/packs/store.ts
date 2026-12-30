@@ -10,6 +10,7 @@ import { supabase } from '../cloud/client'
 import { isFull, myStorage, refusedUpload } from '../cloud/storageSpace'
 import { BUILTIN_PACK, builtinFileUrl, packFetch } from './builtin'
 import { designsOf, pictureFor, type PackLook } from './looks'
+import { changeScreen } from '../changeScreen'
 import { db, newId, type MapPack, type PackFile, type PackPiece, type PackScene, type PackVersion, type World } from '../db'
 
 const BUCKET = 'map-packs'
@@ -395,17 +396,20 @@ export const worldPacks = (w: World | undefined) => {
  */
 export async function setWorldPack(world: World, packId: string, on: boolean) {
   if (packId === BUILTIN_PACK) {
-    const off = new Set(world.gmScreen?.packsOff ?? [])
-    if (on) off.delete(packId)
-    else off.add(packId)
-    await db.worlds.update(world.id, { gmScreen: { pages: [], rolls: [], ...(world.gmScreen ?? {}), packsOff: [...off] }, updatedAt: Date.now() })
+    await changeScreen(world.id, (g) => {
+      const off = new Set(g.packsOff ?? [])
+      if (on) off.delete(packId)
+      else off.add(packId)
+      g.packsOff = [...off]
+    })
     return
   }
-  const now = new Set(world.gmScreen?.mapPacks ?? [])
-  if (on) now.add(packId)
-  else now.delete(packId)
-  const gmScreen = { pages: [], rolls: [], ...(world.gmScreen ?? {}), mapPacks: [...now] }
-  await db.worlds.update(world.id, { gmScreen, updatedAt: Date.now() })
+  await changeScreen(world.id, (g) => {
+    const now = new Set(g.mapPacks ?? [])
+    if (on) now.add(packId)
+    else now.delete(packId)
+    g.mapPacks = [...now]
+  })
   if (world.cloud?.enabled) void tellCloud(world.id, packId, on)
 }
 

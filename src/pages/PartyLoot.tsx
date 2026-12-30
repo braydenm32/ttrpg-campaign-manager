@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DraftText, Empty, VisibilityBadge } from '../components'
-import { db, saveEntity, type Entity, type World } from '../db'
+import { changeEntity, db, type Entity, type World } from '../db'
 import { Help } from '../help'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
@@ -184,7 +184,10 @@ const ItemRow = memo(function ItemRow({ i, worldId, holders, isGM }: { i: Entity
         <select
           aria-label={`Who carries ${i.name}`}
           value={i.heldBy ?? ''}
-          onChange={(e) => saveEntity({ ...i, heldBy: e.target.value || undefined, updatedAt: Date.now() })}
+          onChange={(e) => {
+            const heldBy = e.target.value || undefined
+            void changeEntity(i.id, (now) => ({ ...now, heldBy }))
+          }}
         >
           <option value="">Nobody</option>
           {holders.map((h) => (

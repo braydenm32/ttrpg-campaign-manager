@@ -9,7 +9,7 @@ import { notesFromPlay, partyOf } from '../sessions'
 import { presentCharacters } from '../attendance'
 import { stripSecrets } from '../Markdown'
 import { speakerName } from './transcript'
-import { hooksOf, saveHooks, sessionsSince } from '../wants'
+import { hooksOf, changeHooks, sessionsSince } from '../wants'
 import { toast } from '../undo'
 
 /**
@@ -156,8 +156,7 @@ export function SpotlightPanel({ session, entities }: { session: Session; entiti
                   className="small"
                   title="It came up at the table: start counting again from now"
                   onClick={async () => {
-                    const list = hooksOf(pc, world)
-                    await saveHooks(pc, list.map((x) => (x.id === h.id ? { ...x, touched: Date.now() } : x)))
+                    await changeHooks(pc, (now) => now.map((x) => (x.id === h.id ? { ...x, touched: Date.now() } : x)))
                     toast(`Marked “${h.text}” as having come up.`)
                   }}
                 >

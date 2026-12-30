@@ -260,7 +260,7 @@ export default function WorldSettings() {
               ? 'What a person or one of your own kinds is in this world: its sheet and its templates.'
               : 'What a person, a player character or one of your own kinds is in this world: its sheet, its conditions in a fight, and its templates.'}
           </p>
-          <CustomTypes world={world} update={update} />
+          <CustomTypes world={world} />
           <div id="settings-sheets">
             <SheetSetupEditor world={world} />
           </div>
@@ -564,7 +564,7 @@ function WorldName({ world, update }: { world: World; update: (patch: Partial<Wo
   )
 }
 
-function CustomTypes({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
+function CustomTypes({ world }: { world: World }) {
   const types = world.customTypes ?? []
   const [draft, setDraft] = useState<Omit<CustomType, 'id'>>({ one: '', many: '', icon: '📄' })
   const counts =
@@ -576,7 +576,15 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
           .toArray(),
       [world.id],
     ) ?? []
-  const set = (next: CustomType[]) => update({ customTypes: next })
+  // From the kinds saved now, so a name typed in one box and then another are both kept.
+  const set = (next: (now: CustomType[]) => CustomType[]) =>
+    db.worlds
+      .where('id')
+      .equals(world.id)
+      .modify((w) => {
+        w.customTypes = next(w.customTypes ?? [])
+        w.updatedAt = Date.now()
+      })
   return (
     <div>
       <h3>
@@ -588,7 +596,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
             // Pages of the kind, never its templates (PAGES-18: a new Family kind said “1 page”); a template still keeps the kind.
             const all = counts.filter((e) => e.customType === c.id)
             const n = all.filter((e) => !e.template).length
-            const change = (patch: Partial<CustomType>) => set(types.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+            const change = (patch: Partial<CustomType>) => set((now) => now.map((x) => (x.id === c.id ? { ...x, ...patch } : x)))
             return (
               <li key={c.id} className="row">
                 <DraftText className="icon-input" value={c.icon} onCommit={(icon) => change({ icon })} aria-label="Icon" />
@@ -603,7 +611,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
                   aria-label={`Remove the kind ${c.many}`}
                   disabled={all.length > 0}
                   onClick={async () => {
-                    await set(types.filter((x) => x.id !== c.id))
+                    await set((now) => now.filter((x) => x.id !== c.id))
                     toast(`Kind of page “${c.many}” removed`, () =>
                       db.worlds
                         .where('id')
@@ -630,7 +638,8 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
           e.preventDefault()
           const one = draft.one.trim()
           if (!one) return
-          set([...types, { id: newId(), one, many: draft.many.trim() || `${one}s`, icon: draft.icon.trim() || '📄' }])
+          const made = { id: newId(), one, many: draft.many.trim() || `${one}s`, icon: draft.icon.trim() || '📄' }
+          void set((now) => [...now, made])
           setDraft({ one: '', many: '', icon: '📄' })
         }}
       >

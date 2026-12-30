@@ -258,7 +258,14 @@ export function SessionScheduler({
   const shared = world.shared
   const me = shared?.me
   const canAnswer = isGM || !!shared?.memberOf
-  const save = (schedule: Campaign['schedule']) => db.campaigns.update(campaign.id, { schedule })
+  // From the dates saved now: two dates taken off quickly are two, and an answer given meanwhile stays.
+  const save = (next: (now: DateOption[]) => DateOption[]) =>
+    db.campaigns
+      .where('id')
+      .equals(campaign.id)
+      .modify((c) => void (c.schedule = next(c.schedule ?? [])))
+  /** Undo: the dates it took off come back (as they were), beside any added since. */
+  const putBack = (gone: DateOption[]) => save((now) => [...now, ...gone.filter((o) => !now.some((x) => x.id === o.id))])
   const { people, answerOf: keptAnswer } = plannerRows(options, players, all, isGM, me)
   const mine = (p: Planner) => (isGM ? p.kind !== 'player' : !!shared?.memberOf && p.key === `u:${me}`)
   const myRow = people.find((p) => (isGM ? p.kind === 'gm' : p.key === `u:${me}`))
@@ -388,8 +395,8 @@ export function SessionScheduler({
                           onClick={() =>
                             removeWithUndo(
                               `${p.name} taken out of the planner.`,
-                              () => save(options.map((o) => ({ ...o, hand: (o.hand ?? []).filter((h) => h.gm || h.name !== p.name) }))),
-                              () => save(options),
+                              () => save((now) => now.map((o) => ({ ...o, hand: (o.hand ?? []).filter((h) => h.gm || h.name !== p.name) }))),
+                              () => save((now) => now.map((o) => ({ ...o, hand: [...(o.hand ?? []), ...(options.find((x) => x.id === o.id)?.hand ?? []).filter((h) => !h.gm && h.name === p.name && !o.hand?.some((y) => !y.gm && y.name === h.name))] }))),
                             )
                           }
                         >
@@ -441,7 +448,7 @@ export function SessionScheduler({
                           <button
                             className="ghost small"
                             aria-label={`Remove ${showDay(o)}`}
-                            onClick={() => removeWithUndo(`${showDate(o)} removed.`, () => save(options.filter((x) => x.id !== o.id)), () => save(options))}
+                            onClick={() => removeWithUndo(`${showDate(o)} removed.`, () => save((now) => now.filter((x) => x.id !== o.id)), () => putBack([o]))}
                           >
                             ×
                           </button>
@@ -468,9 +475,8 @@ export function SessionScheduler({
                   if (myRow.kind === 'player') {
                     for (const f of fills) await setAvailability(shared!.memberOf!, f.option.id, f.answer)
                   } else {
-                    const fresh = (await db.campaigns.get(campaign.id))?.schedule ?? []
                     const by = new Map(fills.map((f) => [f.option.id, f.answer]))
-                    await save(fresh.map((x) => (by.has(x.id) && !handAnswer(x, { gm: true }) ? withHand(x, { gm: true }, by.get(x.id)) : x)))
+                    await save((now) => now.map((x) => (by.has(x.id) && !handAnswer(x, { gm: true }) ? withHand(x, { gm: true }, by.get(x.id)) : x)))
                   }
                   toast(`${fills.length === 1 ? 'One date' : `${fills.length} dates`} filled in.`)
                 } catch (e) {
@@ -488,11 +494,12 @@ export function SessionScheduler({
         <AddSomeone
           taken={people.map((p) => p.name.toLowerCase())}
           onAdd={async (name) => {
-            const fresh = [...((await db.campaigns.get(campaign.id))?.schedule ?? [])].sort((a, b) => a.at.localeCompare(b.at))
-            const first = fresh.findIndex((o) => stillAhead(o))
-            if (first < 0) return
-            fresh[first] = withHand(fresh[first], { name }, undefined)
-            await save(fresh)
+            await save((now) => {
+              const fresh = [...now].sort((a, b) => a.at.localeCompare(b.at))
+              const first = fresh.findIndex((o) => stillAhead(o))
+              if (first >= 0) fresh[first] = withHand(fresh[first], { name }, undefined)
+              return fresh
+            })
           }}
         />
       )}
@@ -530,7 +537,7 @@ export function SessionScheduler({
             // The same people as last time ride on the first date, as one typed in by name does.
             const taken = new Set(plannerPeople.map((n) => n.toLowerCase()))
             const again = people.filter((n) => !taken.has(n.toLowerCase()))
-            await save([...options, ...more.map((o, i) => (i ? o : again.reduce((x, name) => withHand(x, { name }, undefined), o)))])
+            await save((now) => [...now, ...more.map((o, i) => (i ? o : again.reduce((x, name) => withHand(x, { name }, undefined), o)))])
             // New dates are a good moment to tell the group: the card offers it, the GM decides.
             askPlayers(ahead.length + more.length)
           }}
@@ -539,12 +546,12 @@ export function SessionScheduler({
       {isGM && (past > 0 || ahead.length > 0) && (
         <div className="row wrap">
           {past > 0 && (
-            <button className="ghost small" onClick={() => removeWithUndo(`${past === 1 ? 'A past date' : `${past} past dates`} cleared.`, () => save(ahead), () => save(options))}>
+            <button className="ghost small" onClick={() => removeWithUndo(`${past === 1 ? 'A past date' : `${past} past dates`} cleared.`, () => save((now) => now.filter((o) => stillAhead(o))), () => putBack(options))}>
               Clear {past === 1 ? 'the past date' : `${past} past dates`}
             </button>
           )}
           {options.length > 1 && (
-            <button className="ghost small" onClick={() => removeWithUndo('Every date cleared.', async () => (await rememberPlanner(world.id, campaign.id, options), await save([])), () => save(options))}>
+            <button className="ghost small" onClick={() => removeWithUndo('Every date cleared.', async () => (await rememberPlanner(world.id, campaign.id, options), await save(() => [])), () => putBack(options))}>
               Clear every date
             </button>
           )}
