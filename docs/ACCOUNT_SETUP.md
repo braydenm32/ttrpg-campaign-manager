@@ -84,6 +84,21 @@ If a feature stops working after the app starts using a new outside service, the
 needs adding to `public/_headers` and to `src-tauri/tauri.conf.json`. The browser tests
 (`tests/csp.spec.ts`) check that the two still agree.
 
+### Addresses that aren't there, and search engines
+
+Nothing here needs setting up in the dashboard; Cloudflare reads these files from the website itself.
+
+- **`public/_redirects`** names the kinds of address the app has (`/w/…`, `/shared/…`, `/join/…`,
+  `/screen/…`, `/master/…`), so each opens the app. Anything else that isn't a file answers "not found"
+  (404), while a person still sees the app's front page. A new kind of address needs a line there;
+  `tests/site.spec.ts` fails until it has one.
+- **`public/robots.txt`** and **`public/sitemap.xml`** tell search engines which pages to list: the front
+  page, Support and the legal pages. Shared worlds and invites are marked "don't list this" in
+  `public/_headers`. To have Google read the list sooner: Google Search Console → **Sitemaps** → type
+  `sitemap.xml` → **Submit**.
+
+To put a line in front of everyone who has the app open ("Sync is down…"), see [NOTICE.md](NOTICE.md).
+
 ## 3. Google sign-in
 
 1. Go to <https://console.cloud.google.com>, make a project called The Warded Atlas.

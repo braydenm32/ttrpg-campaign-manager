@@ -237,6 +237,7 @@ test('every service the app talks to is still allowed', async ({ browser }) => {
       pathfinderwiki: await get('https://pathfinderwiki.com/mediawiki/api.php?action=query&format=json&origin=*'),
       'starfinder wiki': await get('https://starfinderwiki.com/mediawiki/api.php?action=query&format=json&origin=*'),
       wikipedia: await get('https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*'),
+      'notice for everyone (from the apps)': await get('https://wardedatlas.com/notice.json'),
       'portrait from a file': await get('data:image/png;base64,iVBORw0KGgo='),
     }
     // The speech engine runs from jsDelivr, or from a blob: copy of it, and starts its WebAssembly.
@@ -283,6 +284,7 @@ test('every service the app talks to is still allowed', async ({ browser }) => {
     pathfinderwiki: 200,
     'starfinder wiki': 200,
     wikipedia: 200,
+    'notice for everyone (from the apps)': 200,
     'portrait from a file': 200,
     'speech engine code': 'speech engine',
     'speech engine copy': 'copy',

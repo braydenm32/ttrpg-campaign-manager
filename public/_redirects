@@ -1,0 +1,11 @@
+# Which addresses are screens of the app (Cloudflare Pages reads this file). Each answers with the app's
+# first page (200), and the app draws the right screen. Anything else that isn't a file answers "not
+# found" (404) with 404.html, which the build makes from the app's first page (vite.config.ts): so even
+# an address forgotten here still opens the app, only search engines are told it isn't a page.
+# A new kind of address in src/App.tsx (beside /w, not inside it) needs a line here; tests/site.spec.ts says so.
+# The target is "/" and never "/index.html": Cloudflare sends /index.html on to /, which would go round in circles.
+/w/*       /  200
+/shared/*  /  200
+/join/*    /  200
+/screen/*  /  200
+/master/*  /  200

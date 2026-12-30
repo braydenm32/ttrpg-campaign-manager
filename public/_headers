@@ -20,7 +20,9 @@
 #                which comes from its download servers on *.hf.co and *.huggingface.co), jsDelivr
 #                (the speech engine), the Warded Atlas pack (packs.wardedatlas.com), Discord
 #                webhooks (discord.com, discordapp.com and their ptb./canary. copies), Syrinscape,
-#                D&D Beyond, Pathbuilder and DiceCloud for character sheets and portraits, and the
+#                D&D Beyond, Pathbuilder and DiceCloud for character sheets and portraits,
+#                wardedatlas.com itself (the desktop and phone apps read the notice for everyone
+#                from it, public/notice.json), and the
 #                rules and wikis Look it up searches (Open5e, Fandom wikis, PathfinderWiki, Starfinder
 #                Wiki, and for its worldbuilding references Wikipedia, the Fashion History Timeline's
 #                search, and the two museums “Find a real object” asks: the Smithsonian's 3D models
@@ -39,9 +41,28 @@
 # Permissions-Policy: the microphone and screen sharing are for recording the table (screen
 # sharing brings in an online call's sound). Nothing uses the camera, location or the other ones.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/; worker-src 'self' blob:; connect-src 'self' data: blob: https://ysrxumagiiaoihlhofqt.supabase.co wss://ysrxumagiiaoihlhofqt.supabase.co https://api.anthropic.com https://api.assemblyai.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ https://packs.wardedatlas.com https://discord.com https://*.discord.com https://discordapp.com https://*.discordapp.com https://syrinscape.com https://dndbeyond.com https://*.dndbeyond.com https://media-waterdeep.cursecdn.com https://forge-vtt.com https://*.forge-vtt.com https://pathbuilder2e.com https://api.open5e.com https://*.fandom.com https://pathfinderwiki.com https://starfinderwiki.com https://en.wikipedia.org https://fashionhistory.fitnyc.edu https://3d-api.si.edu https://collectionapi.metmuseum.org https://images.metmuseum.org https://dicecloud.com; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/; worker-src 'self' blob:; connect-src 'self' data: blob: https://ysrxumagiiaoihlhofqt.supabase.co wss://ysrxumagiiaoihlhofqt.supabase.co https://api.anthropic.com https://api.assemblyai.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/ https://packs.wardedatlas.com https://discord.com https://*.discord.com https://discordapp.com https://*.discordapp.com https://syrinscape.com https://dndbeyond.com https://*.dndbeyond.com https://media-waterdeep.cursecdn.com https://forge-vtt.com https://*.forge-vtt.com https://pathbuilder2e.com https://api.open5e.com https://*.fandom.com https://pathfinderwiki.com https://starfinderwiki.com https://en.wikipedia.org https://fashionhistory.fitnyc.edu https://3d-api.si.edu https://collectionapi.metmuseum.org https://images.metmuseum.org https://dicecloud.com https://wardedatlas.com; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Permissions-Policy: camera=(), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=(), serial=(), hid=(), midi=()
+
+# Kept out of search results: someone's shared world, an invite, and a world's own addresses (which only
+# mean something on the device they are kept on). robots.txt says why they aren't blocked there.
+/w/*
+  X-Robots-Tag: noindex
+/shared/*
+  X-Robots-Tag: noindex
+/join/*
+  X-Robots-Tag: noindex
+/screen/*
+  X-Robots-Tag: noindex
+/master/*
+  X-Robots-Tag: noindex
+
+# The notice for everyone (public/notice.json, docs/NOTICE.md): the apps read it from the website, so they
+# must be allowed to, and nobody may keep an old copy.
+/notice.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-store

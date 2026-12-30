@@ -1,0 +1,8 @@
+# For search engines. The pages anyone may find are listed in sitemap.xml.
+# A shared world (/shared/…), an invite (/join/…) and a world's own addresses (/w/…) are kept out of
+# search results by a header, "X-Robots-Tag: noindex" (public/_headers). They are not blocked here on
+# purpose: a search engine that may not open an address never sees that header, and can still list it.
+User-agent: *
+Allow: /
+
+Sitemap: https://wardedatlas.com/sitemap.xml

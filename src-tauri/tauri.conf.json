@@ -63,6 +63,7 @@
           "https://collectionapi.metmuseum.org",
           "https://images.metmuseum.org",
           "https://dicecloud.com",
+          "https://wardedatlas.com",
           "https://api.github.com"
         ],
         "img-src": ["'self'", "data:", "blob:", "https:"],
