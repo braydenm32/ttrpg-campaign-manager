@@ -757,7 +757,9 @@ button.social.facebook .social-icon { background: #1877f2; }
 .combatant.side-foe { border-left-color: var(--danger); }
 .combatant.active { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
 .combatant.active .combatant-name::before { content: '▶ '; color: var(--accent); }
-.combatant.down { opacity: .55; }
+/* (faded, yet still readable in every look: tests/look-sweep.spec.ts) */
+.combatant.down { opacity: .74; }
+.combatant.down .muted { color: inherit; }
 .combatant.down .combatant-name { text-decoration: line-through; }
 .combatant-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A fighter on one line; the details open on tap. */

@@ -19,9 +19,6 @@
   /* The half of GM | Player that is chosen, in the sidebar. */
   --chrome-pick: var(--accent);
   --chrome-pick-ink: var(--accent-ink);
-  /* Accent words, and good ones, on a chip tinted with the same colour. */
-  --accent-on-tint: var(--accent-text);
-  --good-on-tint: var(--good-text);
 }
 :root, [data-theme], .print-sheet {
   /* How thick the edge of a button or a box is, and how round a card's corners are. */
@@ -121,6 +118,7 @@
   --danger-solid-ink: #fff;
   --good: #6bbf73;
   --good-text: #6bbf73;
+  /* The same two on a chip tinted with their own colour. */
   --accent-on-tint: color-mix(in srgb, var(--accent) 80%, var(--text));
   --good-on-tint: color-mix(in srgb, var(--good) 75%, var(--text));
   --warn: #d9a441;
@@ -166,6 +164,8 @@
   --danger-solid-ink: #fff;
   --good: #436b2b;
   --good-text: #405d28;
+  --accent-on-tint: var(--accent-text);
+  --good-on-tint: var(--good-text);
   --warn: #a8690c;
   --link: #8a4515;
   --link-line: rgb(138 69 21 / .4);

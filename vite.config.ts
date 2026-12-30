@@ -153,7 +153,7 @@ export default defineConfig({
       injectRegister: null,
       // A new version waits for the GM to reload (see src/appUpdate.tsx), so it never interrupts a session.
       registerType: 'prompt',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.svg', 'tab.svg', 'apple-touch-icon.png'],
       manifest: {
         id: '/',
         name: 'The Warded Atlas',
