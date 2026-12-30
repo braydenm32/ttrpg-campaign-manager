@@ -218,7 +218,7 @@ export default function Lectern() {
         />
       </div>
       <TakeAnswers lectern={lectern} edit={edit} cloudId={world?.cloud?.enabled ? worldId : undefined} />
-      <OneHp lectern={lectern} edit={edit} entities={entities} />
+      <OneHp sessionId={session.id} lectern={lectern} entities={entities} />
       <LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} system={system} />
       <section className="session-strip lectern-strip" aria-label="This session">
         <div className="strip-title">
@@ -444,8 +444,8 @@ function FightSwitch({ fighters, layout }: { fighters: number; layout: ReturnTyp
 }
 
 /** Player characters' hit points: the tracker and their pages agree (src/oneHp.tsx). Draws nothing. */
-function OneHp({ lectern, edit, entities }: PanelProps & { entities: Entity[] }) {
-  useOneHp(lectern, edit, entities)
+function OneHp({ sessionId, lectern, entities }: { sessionId: string; lectern: LecternState; entities: Entity[] }) {
+  useOneHp(sessionId, lectern, entities)
   return null
 }
 

@@ -188,7 +188,7 @@ export function Tonight(props: TonightProps) {
         <kit.FightBar lectern={lectern} edit={edit} system={system} />
       </div>
       <kit.TakeAnswers lectern={lectern} edit={edit} cloudId={cloud ? world.id : undefined} />
-      <kit.OneHp lectern={lectern} edit={edit} entities={entities} />
+      <kit.OneHp sessionId={session.id} lectern={lectern} entities={entities} />
       <kit.LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} system={system} />
       <header className="tonight-head">
         {stage && <StageChip stage={stage} help />}
