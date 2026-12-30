@@ -2116,7 +2116,7 @@ a.more-item:hover { border-color: var(--accent); }
  * Undo notes and "Saved" (src/undo.tsx): a small note along the bottom with Undo, instead of asking
  * "are you sure?" before a quick remove; and a muted "Saved" by titles and boxes that autosave.
  */
-.undo-toast { position: fixed; z-index: 2400; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow); font-weight: 500; }
+.undo-toast { position: fixed; z-index: 2400; left: 50%; bottom: 1.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; width: max-content; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: var(--text); color: var(--bg); box-shadow: var(--shadow); font-weight: 500; }
 .undo-toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* A failed save: in a warning colour, above the ordinary note, until it is closed. */
 .save-warning { position: fixed; z-index: 2401; left: 50%; bottom: 5.5em; transform: translateX(-50%); display: flex; align-items: center; gap: .6em; max-width: min(560px, calc(100vw - 2em)); padding: .35em .4em .35em 1em; border-radius: var(--radius); background: var(--danger-solid); color: var(--danger-solid-ink); box-shadow: var(--shadow); font-weight: 500; }
