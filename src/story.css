@@ -133,7 +133,8 @@ button.margin-quote:hover { color: var(--text); }
 
 @media (max-width: 1250px) {
   .story-writer { grid-template-columns: 230px minmax(0, 1fr); }
-  .story-panel { grid-column: 1 / -1; position: static; max-height: none; }
+  /* (under the chapter, not under both: the list of chapters stays in sight beside it, and a row of its own let the list slide over it) */
+  .story-panel { grid-column: 2; position: static; max-height: none; }
 }
 @media (max-width: 1000px) {
   .story-read { grid-template-columns: minmax(0, 1fr); }
@@ -145,6 +146,7 @@ button.margin-quote:hover { color: var(--text); }
 @media (max-width: 800px) {
   .story-writer, .story-read { grid-template-columns: minmax(0, 1fr); }
   .story-chapters, .story-contents { position: static; max-height: none; }
+  .story-panel { grid-column: 1; }
   .story-desk { padding: .9em .9em 1.1em; }
   .story-tools { justify-content: flex-start; }
   .story-screen :is(button:not(.help-button), .button, select, input, .chapter-link, .story-chip, .story-back) { min-height: 44px; }

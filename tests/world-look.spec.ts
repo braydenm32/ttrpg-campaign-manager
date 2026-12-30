@@ -67,8 +67,10 @@ test('the GM gives the world a look: it is worn there and not on the front page,
     await part.getByRole('radio', { name: /^Illuminated/ }).click()
     await wears(page, 'illuminated')
     await expect.poll(async () => (await getRecord(page, 'worlds', world.id))?.look).toBe('illuminated')
-    // (whoever picked it isn't told it is worn)
-    await expect(page.locator('.undo-toast')).toHaveCount(0)
+    // (whoever picked it isn't told it is worn: given time to say so, it says nothing, and won't later)
+    await page.waitForTimeout(1000)
+    expect(await page.locator('.undo-toast').count()).toBe(0)
+    expect(await page.evaluate(() => localStorage.getItem('theme.worlds.said'))).toBe('1')
     await shot(page, `world-look-${device}`)
     // The arrows move the choice, as in any set of buttons where one is chosen.
     await page.keyboard.press('ArrowLeft')
@@ -166,6 +168,13 @@ test('a joined player wears the world’s look, is told once, keeps their own fr
     await expect(page.locator('.undo-toast')).toContainText('This world wears Moonlit. You can keep your own look: see “The look on this device” under Me.')
     await shot(page, `player-note-${device}`)
     const there = new URL(page.url()).pathname
+    // Told once: the world opened anew, with the note's time over, says nothing more.
+    await page.reload()
+    await page.locator('.app-shell').waitFor()
+    await wears(page, 'moonlit')
+    await page.waitForTimeout(1500)
+    // (counted this once: a check that waits would wait until a second note had gone by itself)
+    expect(await page.locator('.undo-toast').count()).toBe(0)
     // A player has no World settings: the address sends them back.
     await page.goto(`${there}/settings?tab=world&at=look`)
     await expect(page.locator('#own-look, .common-room, main h1').first()).toBeVisible()
@@ -230,6 +239,81 @@ test('a reader of the public link wears it too, and has the choice at the foot o
     await wears(page, 'candlelit')
   } finally {
     await forget(page, id)
+  }
+})
+
+test('the note about the look waits for an Undo on the screen, and is said after it', async ({ page, world, device }) => {
+  test.skip(device !== 'laptop', 'the same on a phone')
+  const before = await patchRecord(page, 'worlds', world.id, { look: 'greenwood' })
+  try {
+    // A device in High contrast isn't told of the world's look. An age of history removed puts up an Undo.
+    await choose(page, { theme: 'contrast' })
+    await open(page, `/w/${world.slug}/timeline?view=list`)
+    await wears(page, 'contrast')
+    const note = page.locator('.undo-toast')
+    await expect(note).toHaveCount(0)
+    await page.getByRole('button', { name: 'Ages of history' }).click()
+    await page.locator('.ages-list li').nth(2).getByRole('button', { name: 'Remove' }).click()
+    await page.locator('.modal, [role=dialog]').getByRole('button', { name: 'Save' }).click()
+    const undo = note.getByRole('button', { name: 'Undo' })
+    await expect(undo).toBeVisible()
+    // High contrast is put off in another tab: from this moment the world's look is worn, and could be told of.
+    await page.evaluate(() => {
+      localStorage.setItem('theme', 'candlelit')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'theme' }))
+    })
+    await wears(page, 'greenwood')
+    await page.waitForTimeout(500)
+    await expect(undo).toBeVisible()
+    expect(await page.evaluate(() => localStorage.getItem('theme.worlds.said'))).toBeNull()
+    await undo.click()
+    await expect(note).toContainText('This world wears Greenwood.', { timeout: 15_000 })
+  } finally {
+    await page.goto('/')
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('a look picked in one tab is worn in the others, and a table screen open beside it', async ({ page, world, device }) => {
+  test.skip(device !== 'laptop', 'the same on a phone')
+  await open(page, `/w/${world.slug}/settings?tab=device&at=theme`)
+  const tv = await page.context().newPage()
+  try {
+    await tv.goto(`/screen/${world.slug}`)
+    await tv.locator('.players-screen').waitFor()
+    await wears(tv, 'candlelit')
+    await page.locator('#settings-theme').getByRole('radio', { name: /^Parchment/ }).click()
+    await wears(page, 'parchment')
+    await wears(tv, 'parchment')
+  } finally {
+    await tv.close()
+  }
+})
+
+test('the phone’s status bar keeps the colour the first script gave it while the world is read', async ({ page, world, device }) => {
+  test.skip(device !== 'laptop', 'the same script on both')
+  const before = await patchRecord(page, 'worlds', world.id, { look: 'greenwood' })
+  try {
+    await page.goto('/')
+    await expect.poll(() => page.evaluate((id) => JSON.parse(localStorage.getItem('atlas.worldLooks') ?? '{}')[id], world.id)).toBe('greenwood')
+    // Every colour the bar is given, from the first moment of the page.
+    await page.addInitScript(() => {
+      const seen: string[] = ((window as unknown as { bars: string[] }).bars = [])
+      const look = () => {
+        const c = document.querySelector('meta[name="theme-color"]')?.getAttribute('content')
+        if (c && seen.at(-1) !== c) seen.push(c)
+      }
+      new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['content'] })
+    })
+    await open(page, `/w/${world.slug}`)
+    await page.waitForTimeout(500)
+    const chrome = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--chrome').trim())
+    const bars = await page.evaluate(() => (window as unknown as { bars: string[] }).bars)
+    // (the page's own first line has Candlelit's colour in it, for the moment before the script)
+    expect(bars.at(-1)).toBe(chrome)
+    expect(bars.filter((c) => c !== chrome).length, bars.join(', ')).toBeLessThanOrEqual(1)
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
   }
 })
 

@@ -489,6 +489,23 @@ test('the writer: a comment in the margin, a part of the book, and how the book 
   }
 })
 
+test('on a tablet the list of chapters, which stays in sight, never slides over the panel under the chapter', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'sets its own size')
+  await page.setViewportSize({ width: 820, height: 900 })
+  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}`)
+  await expect(page.locator('.story-panel')).toBeVisible()
+  const over = () =>
+    page.evaluate(() => {
+      const [a, b] = ['.story-chapters', '.story-panel'].map((s) => document.querySelector(s)!.getBoundingClientRect())
+      return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+    })
+  for (const share of [0, 0.35, 0.7, 1]) {
+    await page.evaluate((s) => window.scrollTo(0, document.documentElement.scrollHeight * s), share)
+    await page.waitForTimeout(150)
+    expect(await over(), `${share * 100}% down`).toBe(false)
+  }
+})
+
 test('reading: the GM reads every chapter of the book, players only what is marked for them', async ({ page, world }) => {
   test.skip(test.info().project.name !== 'laptop', 'the same on a phone (the screens test opens the reader on a phone)')
   const [one, two, three] = TEST_STORY.chapters

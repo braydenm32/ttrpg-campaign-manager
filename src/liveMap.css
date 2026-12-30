@@ -193,7 +193,7 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .play-tool-row .segmented button { color: var(--chrome-ink); }
 .play-tool-row .segmented button.on { background: var(--chrome-accent); color: var(--chrome-accent-ink); }
 .play-tool-row .segmented small { font-size: .8rem; opacity: .8; }
-.play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink); border-color: var(--chrome-line); }
+.play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink); border-color: var(--chrome-muted); }
 .play-tool-off { color: var(--chrome-warn); font-weight: 600; }
 .play-colour { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }
 

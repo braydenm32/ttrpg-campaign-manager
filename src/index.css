@@ -18,9 +18,9 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page-wash), var(--bg); min-height: 100vh; }
-/* Words picked out with the mouse, and the line across a page's text, in the look's colours. */
+/* Words picked out with the mouse, and the line across a page's text, in the look's colours (the line as thick, and as easy to see, as the browser's own). */
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-hr { border: 0; border-top: 1px solid var(--border); }
+hr { border: 1px inset var(--control-line); }
 /* The example words in an empty box: the look's quiet text colour, not the browser's fainter grey (PAINT-3). */
 ::placeholder { color: var(--muted); opacity: 1; }
 /* A hint or a choice longer than its box ends in “…”, never through a letter. */
@@ -66,7 +66,7 @@ button.primary:disabled { background: var(--panel-2); color: var(--muted); borde
 /* A dialog opened from the bar (search) is a page of its own: its words and rings are the page's, not the bar's (FRAME-1). */
 :is(.topbar, .sidebar) .modal { --focus: var(--accent); }
 button.primary, .button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; box-shadow: var(--primary-frame); }
-button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); background: transparent; box-shadow: var(--danger-frame); }
+button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 75%, transparent); background: transparent; box-shadow: var(--danger-frame); }
 /* A look can have a warning drawn before a dangerous button's words (docs/notes/looks.md); in a menu the words stand alone. */
 button.danger:not(.ghost, .link)::before { content: var(--danger-mark); flex: none; width: 1em; height: 1em; background: currentColor; -webkit-mask: var(--warning-sign) center / contain no-repeat; mask: var(--warning-sign) center / contain no-repeat; }
 :is(.menu, .page-more) button.danger:not(.modal *) { box-shadow: none; }
@@ -388,7 +388,7 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .tag-input input { border: none; background: transparent; flex: 1; min-width: 9.5em; padding: .2em; }
 .badge.gm { font-size: max(.8rem, .7em); vertical-align: middle; opacity: max(.8, var(--least-seen)); }
 .badge.for-you, .badge.reveal { font-size: max(.8rem, .45em); vertical-align: middle; font-weight: normal; padding: .15em .55em; border-radius: 999px; background: color-mix(in srgb, var(--accent) 15%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); white-space: nowrap; }
-.vis-toggle.gm { border-style: var(--secret-dash); border-color: var(--secret-border); background: var(--secret-bg); }
+.vis-toggle.gm { border-style: var(--secret-dash); border-color: var(--ward); background: var(--secret-bg); }
 .vis-toggle.players { border-color: var(--good); background: color-mix(in srgb, var(--good) 18%, var(--panel-2)); }
 
 /* Entity page */
@@ -643,7 +643,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .version-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .version-grid button { flex-direction: column; gap: 1px; padding: .2em; font-size: .8rem; line-height: 1.1; }
 .version-grid button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--panel-2)); }
-.version-grid button.on .muted { color: inherit; }
+.version-grid button.on :is(.muted, span) { color: var(--text); }
 .map-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: .5em; }
 .map-kinds button { flex-direction: column; align-items: flex-start; text-align: left; gap: .2em; padding: .7em .8em; color: var(--text); white-space: normal; min-width: 0; }
 .form .label > .segmented { align-self: flex-start; }
@@ -1037,7 +1037,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .help.tied { display: inline; vertical-align: baseline; white-space: nowrap; line-height: 0; }
 .help.tied::before { content: '\2060'; }
 .help.tied > .help-button { vertical-align: middle; }
-.help-button { justify-content: center; text-align: center; flex: none; width: 1.25rem; height: 1.25rem; min-width: 0; padding: 0; border-radius: 50%; font-size: .8rem; line-height: 1; font-weight: 700; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); cursor: help; }
+.help-button { justify-content: center; text-align: center; flex: none; width: 1.25rem; height: 1.25rem; min-width: 0; padding: 0; border-radius: 50%; font-size: .8rem; line-height: 1; font-weight: 700; color: var(--muted); background: var(--panel-2); border: 1px solid var(--control-line); cursor: help; }
 .help-button:hover, .help-button[aria-expanded='true'] { color: var(--text); border-color: var(--accent); }
 .help-bubble { position: fixed; z-index: 1000; padding: .6em .75em; border-radius: var(--control-radius); background: var(--panel); border: var(--window-edge); box-shadow: 0 6px 24px color-mix(in srgb, var(--cast) 25%, transparent); font-size: .85rem; line-height: 1.4; color: var(--text); text-align: left; white-space: normal; font-weight: normal; font-style: normal; text-transform: none; letter-spacing: normal; text-shadow: none; display: flex; flex-direction: column; gap: .4em; overflow-y: auto; overscroll-behavior: contain; }
 .help-actions { display: flex; align-items: baseline; gap: 1em; }
@@ -1206,6 +1206,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .board-toolbar { margin-bottom: .6em; }
 .board-toolbar .string-edit input { width: 14em; }
 .board-wrap { overflow: auto; height: calc(100vh - 230px); min-height: 360px; border: 1px solid var(--border); border-radius: var(--radius); }
+/* (its name can't wrap in its box: on a tablet the buttons go under it instead of cutting it) */
+.board-page > .page-header > div:first-child { flex: 1 1 32em; min-width: 0; }
+.board-page .title-input { text-overflow: ellipsis; }
 .board { position: relative; background-color: #8b6a43; background-image: radial-gradient(rgba(0, 0, 0, .12) 1px, transparent 1.5px), radial-gradient(rgba(255, 255, 255, .07) 1px, transparent 1.5px); background-size: 7px 7px, 11px 11px; touch-action: pan-x pan-y; }
 .board.connecting .board-card { cursor: crosshair; }
 .board-strings { position: absolute; inset: 0; pointer-events: none; }
@@ -1244,7 +1247,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 @media print {
   /* (the colours on paper are in src/looks.css) */
   body { background: #fff; }
-  .print-controls, .sidebar, .bottom-bar, .player-banner, .help { display: none !important; }
+  /* (what is fixed to the window would be printed on every sheet, over a line of it) */
+  .print-controls, .skip-link, .topbar, .sidebar, .bottom-bar, .playing-dock, .kit-backdrop, .player-banner, .undo-toast, .save-warning, .table-prompts, .help { display: none !important; }
   /* The sidebar's column goes with it, or the page itself moves into that column, one letter to a line. */
   .layout-body.layout-body { grid-template-columns: minmax(0, 1fr); }
   .print-page { padding: 0; max-width: none; }
@@ -1487,6 +1491,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .end-steps li { display: flex; gap: .6em; align-items: flex-start; }
 .end-steps li.done strong { color: var(--muted); }
 .end-steps li p { margin: .2em 0 .5em; }
+.end-steps li .small p { font-size: inherit; }
 .end-tick { width: 1.4em; flex: none; text-align: center; color: var(--accent); font-weight: bold; }
 .recap-preview { max-height: 18em; overflow: hidden; mask-image: linear-gradient(to bottom, #000 75%, transparent); }
 .my-character { display: flex; gap: .8em; align-items: center; color: var(--text); margin-bottom: .6em; }
@@ -1518,7 +1523,7 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .theme-picker .look-now { margin: 0 0 .5em; }
 /* The looks as small cards, each wearing its own colours (data-theme on the sample; src/looks.css): two abreast on a phone, more where there is room. */
 .look-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); gap: .6em; max-width: 46rem; }
-.look-card { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .15em; padding: .5em; text-align: left; white-space: normal; background: var(--panel); border-color: var(--border); }
+.look-card { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .15em; padding: .5em; text-align: left; white-space: normal; background: var(--panel); border-color: var(--control-line); }
 .look-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .look-samples { display: flex; height: 4.6rem; margin-bottom: .3em; border: 1px solid var(--control-line); border-radius: 6px; overflow: hidden; }
 /* (“None”, for a world: nothing to show, so an empty box) */
@@ -1539,9 +1544,9 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 /* Help marks stay faint until you reach for them. */
 .help-button { background: transparent; border-color: transparent; }
 .sidebar .help-button, .areas-help .help-button { color: var(--chrome-muted); }
-.help-button:focus-visible, .help-button[aria-expanded='true'] { opacity: 1; border-color: var(--border); }
+.help-button:focus-visible, .help-button[aria-expanded='true'] { opacity: 1; border-color: var(--control-line); }
 /* (only where there is a pointer to reach with: on a touch screen the “hover” stays after a tap, and drew a 44 px ring over the words beside every “?” in the card) */
-@media (hover: hover) { :is(h1, h2, h3, label, .nav-heading, .card):hover .help-button { opacity: 1; border-color: var(--border); } }
+@media (hover: hover) { :is(h1, h2, h3, label, .nav-heading, .card):hover .help-button { opacity: 1; border-color: var(--control-line); } }
 
 /* Home */
 .home-page { display: flex; flex-direction: column; gap: 1.1em; }
@@ -1627,6 +1632,8 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
   box-shadow: inset -1px 0 rgb(255 255 255 / .08), 0 6px 14px rgb(0 0 0 / .3); transition: transform .15s ease; }
 .book-example { --world: #5a3e2b; }
 .book.has-picture { background: linear-gradient(90deg, rgb(0 0 0 / .4) 0 9px, transparent 10px), linear-gradient(to top, color-mix(in srgb, var(--world) 94%, transparent) 50%, color-mix(in srgb, var(--world) 80%, transparent) 78%, transparent), var(--cover) center / cover; }
+/* (a name of two lines and the line about it make the book taller, rather than hang off its foot; the 44 px of a touch screen's buttons took the browser's own care for that away) */
+.book.book { min-height: auto; }
 .book:hover { border: none; transform: translateY(-4px); }
 /* A name of one very long word breaks, and a very long name ends in “…” after three lines (the whole of it is the book's hover text and the open world's top bar): FIRSTRUN-11. */
 .book b { font: 600 calc(1.05rem * var(--heading-scale))/1.2 var(--font-display); margin-top: auto; max-width: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; flex: none; }
@@ -1994,16 +2001,17 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .add-relation > input.relation-note { flex: 2 1 14em; min-width: 10em; }
 
 /* A warning under a text box: players would read the name of a GM-only page */
-.secret-names { margin: .3em 0; padding: .35em .6em; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; color: var(--text); }
+.secret-names { margin: .3em 0; padding: .35em .6em; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border-radius: 4px; color: var(--text); }
 
 /* Party at a glance */
-.party-glance .table-scroll { overflow-x: auto; }
+.party-glance .table-scroll { overflow-x: auto; --from: #000; --to: #000; mask-image: linear-gradient(to right, var(--from), #000 2.5em calc(100% - 2.5em), var(--to)); }
+/* More columns than fit (a tablet's Lectern, columns of one's own): the edge they are cut at fades, as the jump row's does (useCutEdges in src/jump.tsx). */
+.party-glance .table-scroll[data-cut~='left'] { --from: transparent; }
+.party-glance .table-scroll[data-cut~='right'] { --to: transparent; }
 .party-glance table { width: 100%; border-collapse: collapse; font-size: .92em; }
-.party-glance th, .party-glance td { text-align: left; padding: .25em .5em; border-bottom: 1px solid var(--border); vertical-align: middle; }
-.party-glance th { color: var(--muted); font-weight: 600; white-space: nowrap; }
-.party-glance td:first-child { white-space: nowrap; }
-/* In a panel a name breaks between its words before the last column (inspiration's +) goes out of sight. */
-.lectern-panel .party-glance td:first-child { white-space: normal; }
+.party-glance th, .party-glance td { text-align: left; padding: .25em .35em; border-bottom: 1px solid var(--border); vertical-align: middle; }
+/* A column's name and a character's break between their words before the last column (Passive Perception, inspiration's +) goes out of sight. */
+.party-glance th { color: var(--muted); font-weight: 600; }
 .party-glance-extra { width: 1%; white-space: nowrap; }
 .party-glance > .row { margin-top: .5em; }
 .party-glance-choose { display: flex; flex-wrap: wrap; gap: .3em 1em; margin-top: .4em; }
@@ -2215,6 +2223,7 @@ body:has(.lectern-page) .undo-toast { left: auto; right: 1em; transform: none; m
 .session-title .session-num { width: 2.6ch; flex: none; text-align: center; padding: .05em 0; }
 .session-title .session-name { flex: 1; width: 100%; }
 .session-details > h2, .needs-you .card-head h2 { margin-top: 0; }
+.needs-you .card-head h2 .count { margin-left: .45em; }
 button.big, .button.big { padding: .7em 1.3em; font-size: 1.05rem; }
 
 .prep-plan { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1em; align-items: start; }
@@ -2378,7 +2387,7 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .show-find .button { flex: none; min-height: 44px; display: inline-flex; align-items: center; }
 .show-group { font-family: var(--font-body); font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: .9em 0 .45em; }
 .show-thumbs.show-pics, .show-thumbs.show-pics:has(.named) { max-height: none; overflow: visible; }
-.show-all-pics, .show-several.new-board { width: 100%; min-height: 44px; margin-top: .7em; background: none; border: 1px dashed var(--border); color: var(--link); }
+.show-all-pics, .show-several.new-board { width: 100%; min-height: 44px; margin-top: .7em; background: none; border: 1px dashed var(--control-line); color: var(--link); }
 .show-boards-tab > p { margin: 0 0 .7em; }
 .show-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .3em 1em; margin-top: .9em; padding-top: .7em; border-top: 1px solid var(--border); }
 .show-thumbs:has(.named) { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .5em; max-height: 280px; align-items: start; }
@@ -2565,9 +2574,9 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 /* Showing things to players: one control that says what it is now, a short review, Undo after. */
 .vis-control-wrap { display: inline-flex; align-items: center; gap: .1em; }
 .vis-control { display: inline-flex; align-items: center; gap: .4em; border-radius: 999px; padding: .25em .5em .25em .75em; font-size: .88rem; min-height: 34px; }
-.vis-control.gm { border-style: var(--secret-dash); border-color: var(--secret-border); background: var(--secret-bg); color: var(--secret-ink); }
-.vis-control.some { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
-.vis-control.players { border-color: color-mix(in srgb, var(--good) 60%, transparent); background: color-mix(in srgb, var(--good) 16%, var(--panel)); color: var(--text); }
+.vis-control.gm { border-style: var(--secret-dash); border-color: var(--ward); background: var(--secret-bg); color: var(--secret-ink); }
+.vis-control.some { border-color: color-mix(in srgb, var(--accent) 85%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.vis-control.players { border-color: color-mix(in srgb, var(--good) 80%, transparent); background: color-mix(in srgb, var(--good) 16%, var(--panel)); color: var(--text); }
 .vis-control .vis-change { font-size: .8rem; color: var(--muted); border-left: 1px solid var(--border); padding-left: .5em; margin-left: .1em; }
 .vis-control:hover .vis-change { color: var(--text); }
 .vis-control.compact { font-size: .8rem; }
@@ -3001,6 +3010,8 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 @media (max-width: 800px) { .stock-table td input { width: 5.6em; padding-inline: .45em; } .stock-table td > button { white-space: normal; } .stock-table :is(th, td) { padding-inline: .3em; } }
 
 /* Timeline: the place filter keeps its whole name on a phone ("Everywhere", not "Every") */
+/* (the row itself never grows past its page: a long place name in the list made it, and so the page, wider than a phone) */
+.timeline-controls { min-width: 0; max-width: 100%; }
 .timeline-controls select { flex: 1 1 10em; min-width: 10em; max-width: 100%; }
 
 /* World settings: how much room the app takes on this device */
@@ -3459,7 +3470,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .history-changes ins { text-decoration: none; background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 3px; padding: 0 .15em; }
 .asset-tiles { list-style: none; margin: .75em 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6em; }
 .asset-tile { display: flex; flex-direction: column; gap: .25em; min-width: 0; }
-.asset-tile-open { display: flex; flex-direction: column; align-items: stretch; gap: .2em; padding: .35em; text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.asset-tile-open { display: flex; flex-direction: column; align-items: stretch; gap: .2em; padding: .35em; text-align: left; background: var(--panel); border: 1px solid var(--control-line); border-radius: 8px; min-width: 0; }
 .asset-tile-open:hover, .asset-tile-open:focus-visible { border-color: var(--accent); }
 /* On a phone the filter has the whole width, so its words are not cut. */
 @media (max-width: 800px) { .asset-tools > .search { flex: 1 1 100%; margin-bottom: 0; } }

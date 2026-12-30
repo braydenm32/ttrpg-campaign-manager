@@ -1,5 +1,7 @@
 import { expect, setView, test, type Page } from './fixtures'
 import { patchRecord, putBack, type Row } from './lib/records'
+import { readdirSync, readFileSync } from 'node:fs'
+import { faint, faintEdges } from './lib/paint'
 import { LOOKS } from '../src/looks'
 
 /**
@@ -326,4 +328,166 @@ test('the little “?” keeps its 44 px to tap with High contrast’s thicker e
   } finally {
     await context.close()
   }
+})
+
+/** Every file of styles the app is built from. */
+const styles = (readdirSync('src', { recursive: true }) as string[]).filter((f) => f.endsWith('.css')).map((f) => [`src/${f}`, readFileSync(`src/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')] as const)
+
+test('nothing hangs on a look’s name but its own block, and a block holds only variables and color-scheme', () => {
+  const wrong: string[] = []
+  for (const [file, css] of styles)
+    for (const m of css.matchAll(/([^{};]*)\{([^{}]*)\}/g)) {
+      if (!m[1].includes('data-theme')) continue
+      const say = `${file}: ${m[1].trim().replace(/\s+/g, ' ')}`
+      if (file !== 'src/looks.css') wrong.push(say)
+      // The name alone: no class before or after it, or inside it.
+      for (const one of m[1].split(/,(?![^()]*\))/).map((x) => x.trim()))
+        if (one.includes('data-theme') && !/^(\[data-theme(='[a-z-]+')?\]|:root:not\(\[data-theme\]\))$/.test(one)) wrong.push(say)
+      for (const d of m[2].split(/;(?![^()]*\))/).map((x) => x.trim())) if (d && !/^(--[\w-]+|color-scheme)\s*:/.test(d)) wrong.push(`${say}: ${d}`)
+    }
+  expect(wrong).toEqual([])
+  expect(styles.length, 'the styles were found').toBeGreaterThan(20)
+})
+
+test('a look’s faces come in every weight the app asks for, so the browser never thickens one by itself, and each has its licence', () => {
+  const faces = [...readFileSync('public/fonts/fonts.css', 'utf8').matchAll(/@font-face \{([^}]*)\}/g)].map((m) => {
+    const of = (k: string) => new RegExp(`${k}:\\s*([^;]+);`).exec(m[1])![1].trim()
+    const [from, to = from] = of('font-weight').split(' ').map(Number)
+    return { family: of('font-family').replaceAll("'", ''), italic: of('font-style') === 'italic', from, to, file: /url\(([^)]+)\)/.exec(m[1])![1], range: of('unicode-range') }
+  })
+  const own = faces.filter((f) => f.file.startsWith('looks/'))
+  expect(own.length).toBeGreaterThan(8)
+  const lacks: string[] = []
+  for (const f of own)
+    for (const weight of [400, 500, 600, 700])
+      if (!own.some((g) => g.family === f.family && g.italic === f.italic && g.range === f.range && g.from <= weight && weight <= g.to)) lacks.push(`${f.family}${f.italic ? ' italic' : ''} ${weight} (${f.file})`)
+  expect(lacks).toEqual([])
+  // Every file is there and used, and every family's licence is beside it under its own name (the Licences page prints the name from the file's).
+  const there = readdirSync('public/fonts/looks')
+  expect(there.filter((f) => f.endsWith('.woff2')).sort()).toEqual([...new Set(own.map((f) => f.file.replace('looks/', '')))].sort())
+  for (const family of new Set(own.map((f) => f.family).filter((f) => f !== 'Marcellus Figures'))) {
+    const licence = `OFL-${family.replaceAll(' ', '-')}.txt`
+    expect(there, family).toContain(licence)
+    expect(readFileSync(`public/fonts/looks/${licence}`, 'utf8'), licence).toMatch(/SIL OPEN FONT LICENSE Version 1\.1/i)
+  }
+})
+
+test('a text in letters the square’s face doesn’t have opens in line, in Illuminated too', async ({ page, world }) => {
+  await setView(page, world, 'gm')
+  const e = world.dump.entities.find((x) => x.type === 'location' && !x.template)!
+  await page.goto('/')
+  const was = await patchRecord(page, 'entities', e.id, { body: 'שלום לכל מי שבא אל הגשר.\n\nПривет.' })
+  try {
+    await look(page, 'illuminated')
+    for (const body of ['שלום לכל מי שבא אל הגשר.', 'Привет всем, кто пришёл к мосту.']) {
+      await page.goto('/')
+      await patchRecord(page, 'entities', e.id, { body })
+      await page.goto(`/w/${world.slug}/p/${e.id}`)
+      const p = page.locator('.entity-prose .markdown > p').first()
+      await expect(p).toHaveText(body)
+      await expect(p).not.toHaveAttribute('data-initial', /./)
+    }
+  } finally {
+    await page.goto('/')
+    await putBack(page, 'entities', [[e.id, was]])
+  }
+})
+
+test('the edges of what is pressed can be seen in every look (3 to 1), a warning wears the warning’s colour, and the line across a text is as thick as the browser’s own', async ({ page, world }) => {
+  await page.goto(`/w/${world.slug}`)
+  await page.locator('.app-shell').waitFor()
+  await page.evaluate(() => {
+    const box = document.createElement('div')
+    box.id = 'edges'
+    box.className = 'card'
+    box.innerHTML = `<button class="danger">Delete</button><button class="vis-toggle gm">GM only</button><button class="vis-control gm">GM only</button><button class="vis-control some">Some</button><button class="vis-control players">Players</button>
+      <button class="help-button">?</button><button class="look-card">Look</button><button class="asset-tile-open">Tile</button><button class="show-all-pics">All</button>
+      <div class="version-grid"><button class="on"><span>Any</span><span class="muted">any one</span></button></div><p class="secret-names">Names</p><hr>`
+    document.querySelector('main')!.append(box)
+  })
+  for (const { id } of LOOKS) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), id)
+    await page.waitForTimeout(300)
+    expect((await faintEdges(page)).filter((x) => x.includes('div#edges') || x.includes('div.card >')), id).toEqual([])
+    expect((await faint(page)).filter((x) => x.includes('version-grid')), id).toEqual([])
+    const got = await page.locator('#edges').evaluate((box) => {
+      const probe = box.appendChild(document.createElement('i'))
+      const colour = (v: string) => ((probe.style.color = v), getComputedStyle(probe).color)
+      const hr = getComputedStyle(box.querySelector('hr')!)
+      const out = [getComputedStyle(box.querySelector('.secret-names')!).borderLeftColor === colour('var(--warn)'), parseFloat(hr.borderTopWidth) + parseFloat(hr.borderBottomWidth)]
+      probe.remove()
+      return out
+    })
+    expect(got, id).toEqual([true, 2])
+  }
+})
+
+test('printed from the browser’s own menu, no sheet has the top bar or the playing bar over its words', async ({ page, world }) => {
+  await page.goto(`/w/${world.slug}/p/${world.page('Ferrow Gant').id}`)
+  await page.locator('.topbar').waitFor()
+  await page.evaluate(() => document.querySelector('.app-shell')!.insertAdjacentHTML('beforeend', '<div class="playing-dock">x</div><div class="table-prompts"><p>x</p></div><div class="undo-toast">x</div>'))
+  await page.emulateMedia({ media: 'print' })
+  const fixed = await page.evaluate(() => [...document.body.querySelectorAll('*')].filter((e) => getComputedStyle(e).position === 'fixed' && e.checkVisibility() && e.getBoundingClientRect().height > 0).map((e) => e.className))
+  expect(fixed).toEqual([])
+  await expect(page.locator('.topbar')).toBeHidden()
+  await expect(page.locator('main h1').first()).toBeVisible()
+})
+
+test('names are whole, or end in “…”: a board’s on a tablet, a book’s on the front page, the names tool’s choices, a page opened lately', async ({ page, world }) => {
+  await page.goto('/')
+  const board = world.dump.boards[0] as unknown as Row
+  const e = world.page('Ferrow Gant')
+  const was = await patchRecord(page, 'boards', board.id, { name: 'Who burned the Lantern Tower?' })
+  const wasPage = await patchRecord(page, 'entities', e.id, { name: 'Ferrow Gant, Keeper of the Long Wet Causeway and of its Seventh Lantern' })
+  try {
+    await page.setViewportSize({ width: 820, height: 1180 })
+    for (const { id } of LOOKS) {
+      await page.goto('/')
+      await page.evaluate((t) => localStorage.setItem('theme', t), id)
+      await page.reload()
+      await page.locator('.book').first().waitFor()
+      expect(await page.locator('.book').evaluateAll((all) => all.filter((b) => [...b.children].some((c) => c.getBoundingClientRect().bottom > b.getBoundingClientRect().bottom + 1)).map((b) => b.textContent)), id).toEqual([])
+      await page.goto(`/w/${world.slug}/boards/${board.id}`)
+      const name = page.locator('.board-page .title-input')
+      await expect(name).toHaveValue('Who burned the Lantern Tower?')
+      expect(await name.evaluate((i) => i.scrollWidth - i.clientWidth), id).toBeLessThanOrEqual(1)
+    }
+    await page.goto(`/w/${world.slug}/generators`)
+    const cut = await page.locator('.name-generator select').evaluateAll((all) =>
+      (all as HTMLSelectElement[]).flatMap((s) => {
+        const c = document.createElement('canvas').getContext('2d')!
+        const st = getComputedStyle(s)
+        c.font = st.font
+        const need = c.measureText(s.selectedOptions[0].text).width + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight)
+        return need > s.clientWidth + 1 ? [s.selectedOptions[0].text] : []
+      }),
+    )
+    expect(cut).toEqual([])
+    // A long name under Recently opened: the icon whole, the name in “…”, and all of it on hover.
+    for (const width of [390, 820, 1366]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`/w/${world.slug}/p/${e.id}`)
+      await expect.poll(() => page.evaluate((id) => localStorage.getItem(`atlas.recentPages.${id}`) ?? '', world.id)).toContain(e.id)
+      await page.goto(`/w/${world.slug}`)
+      const link = page.locator('.recently-opened a').filter({ hasText: 'Ferrow Gant' }).first()
+      await expect(link).toBeVisible()
+      const got = await link.evaluate((a) => {
+        const n = a.querySelector<HTMLElement>(':scope > span:last-child')!
+        return { ends: getComputedStyle(n).textOverflow, cut: n.scrollWidth > n.clientWidth, inside: n.getBoundingClientRect().right <= a.getBoundingClientRect().right + 1, whole: n.title }
+      })
+      expect(got, `${width} px`).toEqual({ ends: 'ellipsis', cut: true, inside: true, whole: 'Ferrow Gant, Keeper of the Long Wet Causeway and of its Seventh Lantern' })
+    }
+  } finally {
+    await page.goto('/')
+    await page.evaluate(() => localStorage.removeItem('theme'))
+    await putBack(page, 'boards', [[board.id, was]])
+    await putBack(page, 'entities', [[e.id, wasPage]])
+  }
+})
+
+test('Moonlit draws bold words inside slanted ones with a face of their own', async ({ page }) => {
+  await look(page, 'moonlit')
+  await page.goto('/')
+  const got = await page.evaluate(async () => (await document.fonts.load('italic 700 16px Spectral', 'abc')).map((f) => [f.style, f.weight, f.status]))
+  expect(got).toEqual([['italic', '500 700', 'loaded']])
 })

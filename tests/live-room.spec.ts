@@ -117,6 +117,19 @@ test('during a game: “Playing now” first; every other screen has the way to 
       // Opening the box tells nobody anything.
       expect(server.asked.filter((a) => a.what === 'tap_xcard')).toEqual([])
       await shot(page, 'room-hand-phone')
+      // Their turn comes up while the box is open: every part of the X-card can still be pressed.
+      rt.say(room, 'table', playing({ combat: { round: 1, turnId: 't1', order: [{ id: 't1', name: 'Varra Quill', side: 'pc', entityId: 'pc1' }] } }))
+      await expect(page.locator('.table-prompts .your-turn')).toBeVisible()
+      const covered = await box.locator('button').evaluateAll((all) =>
+        all.flatMap((b) => {
+          const r = b.getBoundingClientRect()
+          return [[0.5, 0.5], [0.05, 0.2], [0.95, 0.2], [0.05, 0.8], [0.95, 0.8]].filter(([x, y]) => !b.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))).map(() => b.textContent)
+        }),
+      )
+      expect(covered).toEqual([])
+      // (the fight over: “Your turn!” goes)
+      rt.say(room, 'table', playing())
+      await expect(page.locator('.table-prompts .your-turn')).toHaveCount(0)
       await box.getByRole('button', { name: 'X-card' }).click()
       await expect.poll(() => server.asked.filter((a) => a.what === 'tap_xcard').map((a) => a.body)).toEqual([{ wid: CLOUD_ID }])
       // Whatever went on the live channel about it names nobody: no user, no character, no name.

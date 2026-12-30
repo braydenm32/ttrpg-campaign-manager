@@ -48,8 +48,11 @@ const readUseWorlds = () => stored(WORLDS_KEY) !== 'off'
 const ownLook = (): Look => wornLook(read(), device())
 
 /** The phone's status bar takes the colour of what is under it: the world's top bar, or the page where there is none (FRAME-45). */
-function paintStatusBar() {
-  const colour = lookColour(document.querySelector('.app-shell') ? '--chrome' : '--bg')
+function paintStatusBar(sure = false) {
+  const framed = document.querySelector('.app-shell')
+  // (at a world's address look.js has painted it already: until the frame is drawn, only the one who is sure says there is none)
+  if (!framed && !sure && worldInAddress()) return
+  const colour = lookColour(framed ? '--chrome' : '--bg')
   if (colour) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colour)
 }
 
@@ -58,11 +61,12 @@ export function applyTheme() {
   const page = document.documentElement
   const at = worldInAddress()
   // Until the worlds have been read, look.js knows best what a world's address wears: its answer stays.
-  if (at && !worldLooksRead() && LOOKS.some((l) => l.id === page.dataset.theme)) return paintStatusBar()
+  if (at && !worldLooksRead() && LOOKS.some((l) => l.id === page.dataset.theme)) return
   const look = lookInWorld(ownLook(), at ? lookOfWorldId(resolveWorld(at)) : undefined, readUseWorlds())
-  if (page.dataset.theme !== look) page.dataset.theme = look
+  const other = page.dataset.theme !== look
+  if (other) page.dataset.theme = look
   document.querySelector('link[rel="icon"]')?.setAttribute('href', tabIcon(look))
-  paintStatusBar()
+  paintStatusBar(other)
 }
 
 export const setTheme = (choice: LookChoice) => store(KEY, choice)
@@ -92,6 +96,8 @@ export function watchSystemTheme() {
   }
   for (const m of heard) m.addEventListener('change', again)
   onWorldLooks(applyTheme)
+  // A look picked in another tab is worn in this one too: a table screen on the television has no picker of its own to press.
+  window.addEventListener('storage', (e) => (e.key === null || e.key === KEY || e.key === WORLDS_KEY) && again())
 }
 
 /** Puts the right look on between the front page and a world, before the new screen is painted, and keeps the status bar's colour with it. */
@@ -101,7 +107,7 @@ export function LookOfThePlace() {
   useEffect(() => {
     // (a world's frame is drawn a moment after its address is there)
     paintStatusBar()
-    const t = setTimeout(paintStatusBar, 600)
+    const t = setTimeout(paintStatusBar, 600, true)
     return () => clearTimeout(t)
   }, [pathname])
   return null

@@ -2178,6 +2178,15 @@ test('the dock goes to every edge by its grip and is remembered; nothing overlap
       await master.locator('.gm-corner-tool').getByRole('button', { name: 'Done' }).click()
       await master.locator('.gm-corner-panel').getByRole('button', { name: 'Lock' }).click()
     }
+    // On a phone, locked: every button on the screen with nothing over it, and whose turn it is said whole.
+    await master.setViewportSize({ width: 390, height: 844 })
+    for (const edge of ['bottom', 'top']) {
+      while (!(await master.locator('.master-dock-wrap').getAttribute('class'))!.includes(`edge-${edge}`)) await master.locator('.master-dock-grip').click()
+      await drawn(master)
+      expect(await laidOut(master, { dock: '.master-dock', card: '.master-card', gm: '.gm-corner-button' }, `390×844, dock ${edge}`)).toBe(3)
+      const cut = await master.locator('.master-card-turn, .master-card-turn *').evaluateAll((els) => els.filter((e) => e instanceof HTMLElement && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible').map((e) => e.textContent))
+      expect(cut, `dock ${edge}`).toEqual([])
+    }
   } finally {
     await made?.context.close()
   }

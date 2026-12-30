@@ -9,7 +9,7 @@
 .rep-ladder li[aria-current='step'] { font-weight: 600; }
 .rep-scale { display: flex; align-items: center; gap: .6em; }
 .rep-dots { display: inline-flex; gap: .35em; align-items: center; }
-.rep-dot { width: .8em; height: .8em; border-radius: 50%; border: 1px solid var(--border); background: transparent; }
+.rep-dot { width: .8em; height: .8em; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; }
 .rep-dot.on { width: 1.05em; height: 1.05em; border-width: 2px; }
 .rep-dot.on.fame { background: var(--good); border-color: var(--good); }
 .rep-dot.on.infamy { background: var(--danger); border-color: var(--danger); }
