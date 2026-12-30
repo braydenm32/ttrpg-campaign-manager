@@ -378,7 +378,7 @@ export async function portraitJpeg(file: Blob): Promise<Blob> {
 
 /**
  * A player gives the character they play a new portrait. The picture goes into the world's files
- * under a name only they can use ("portrait-<their id>-…"), and set_my_portrait (on the server)
+ * under a name only they can use (uploadPortrait), and set_my_portrait (on the server)
  * checks it's theirs, a picture and small, then makes it the character's picture. The GM's app picks
  * it up like any other file. Players can't send a picture they didn't upload themselves.
  */
@@ -390,16 +390,30 @@ export async function setMyPortrait(cloudId: string, localEntityId: string, pict
   tellOtherPlayers(cloudId)
 }
 
-/** A player's picture, made small, into the world's files under a name only they can use; gives the name. */
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+/**
+ * A player's picture, made small, into the world's files under a name only they can use; gives the name.
+ * The name goes wherever the picture goes, a public link too, so it holds a tag the server makes from the
+ * player's account number and not the number itself (LIVE-8). A server without tags yet
+ * (20261231210001_portrait_names.sql) takes only the number, so there the name is as it always was.
+ */
 export async function uploadPortrait(cloudId: string, picture: Blob) {
   const { data: who } = await supabase.auth.getUser()
   const me = who.user?.id
   if (!me) throw new Error('Sign in again to send a picture.')
   const jpeg = await portraitJpeg(picture)
-  const file = `portrait-${me}-${crypto.randomUUID()}`
-  const up = await supabase.storage.from('assets').upload(`${cloudId}/${file}`, jpeg, { contentType: 'image/jpeg', upsert: false })
+  const send = async (whose: string) => {
+    const file = `portrait-${whose}-${crypto.randomUUID()}`
+    const { error } = await supabase.storage.from('assets').upload(`${cloudId}/${file}`, jpeg, { contentType: 'image/jpeg', upsert: false })
+    return { file, error }
+  }
+  const { data: tag } = await supabase.rpc('my_portrait_tag')
+  let up = await send(typeof tag === 'string' && UUID.test(tag) ? tag : me)
+  // The server gives tags but its rule for files doesn't take them (the two went live apart): the old name.
+  if (up.error && typeof tag === 'string' && /row-level security/i.test(up.error.message)) up = await send(me)
   if (up.error) throw up.error
-  return file
+  return up.file
 }
 
 /** For the GM: the picture a player sent with a new character, to look at before saying yes. */
