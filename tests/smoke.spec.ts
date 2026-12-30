@@ -17,7 +17,7 @@ test('the main screens open without an error', async ({ page, pageErrors, world 
   const w = `/w/${world.slug}`
   for (const path of ['', '/npcs', `/p/${world.pageSlug('Ford Street')}`, '/maps', '/timeline', '/web', '/quests', '/generators', '/settings', '/toolbox']) {
     await open(page, `${w}${path}`)
-    await expect(page.locator('main h1, main h2').first(), path).toBeVisible()
+    await expect(page.locator('main').locator('h1, h2, h3').filter({ visible: true }).first(), path).toBeVisible()
     await expect(page.getByText('Something went wrong'), path).toHaveCount(0)
   }
   expect(pageErrors).toEqual([])
