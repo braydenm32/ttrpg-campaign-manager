@@ -181,21 +181,23 @@ for (const width of [390, 1366])
         // The words themselves are whole, for a screen reader and for copying.
         await expect(p).toHaveText(new RegExp(`^${word} water`))
         await page.waitForFunction(() => document.fonts.check('600 35px Texturina'))
-        // Pictures and late parts above it can still push the words down: wait until they stay put.
-        await expect.poll(async () => {
-          const top = () => p.evaluate((el) => (el.scrollIntoView({ block: 'center', behavior: 'instant' }), el.getBoundingClientRect().top))
-          const first = await top()
-          await page.waitForTimeout(250)
-          return Math.abs((await top()) - first)
-        }).toBeLessThan(0.5)
-        const square = await p.evaluate((el) => {
-          const s = getComputedStyle(el, '::before')
-          const r = el.getBoundingClientRect()
-          return { x: r.left, y: r.top + parseFloat(s.marginTop), width: parseFloat(s.width), height: parseFloat(s.height), face: s.fontFamily }
-        })
-        expect(square.face).toContain('Texturina')
-        expect(Math.abs(square.width - square.height), 'it is a square').toBeLessThan(0.6)
-        const picture = (await page.screenshot({ clip: { x: square.x, y: square.y, width: square.width, height: square.height } })).toString('base64')
+        // Pictures and late parts above it can still push the words down, also while the picture is taken: only one with the words in the same place before and after it counts.
+        const at = () =>
+          p.evaluate((el) => {
+            const s = getComputedStyle(el, '::before')
+            const r = el.getBoundingClientRect()
+            return { x: r.left, y: r.top + parseFloat(s.marginTop), width: parseFloat(s.width), height: parseFloat(s.height), face: s.fontFamily }
+          })
+        let picture = ''
+        await expect(async () => {
+          await p.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+          await page.waitForTimeout(300)
+          const square = await at()
+          expect(square.face).toContain('Texturina')
+          expect(Math.abs(square.width - square.height), 'it is a square').toBeLessThan(0.6)
+          picture = (await page.screenshot({ clip: { x: square.x, y: square.y, width: square.width, height: square.height } })).toString('base64')
+          expect(await at()).toEqual(square)
+        }).toPass({ timeout: 15_000 })
         // How much gold is left round the letter: left and right, over and under.
         const room = await page.evaluate(async (data) => {
           const img = new Image()

@@ -1,4 +1,4 @@
-import { lookInWorld, LOOKS, readChoice, wornLook, WORLD_LOOKS, type Look } from '../src/looks'
+import { lookInWorld, LOOKS, readChoice, tabIcon, wornLook, WORLD_LOOKS, type Look } from '../src/looks'
 import { expect, open, setView, test, type Page } from './fixtures'
 import { CLOUD_ID, MEMBER_WORLD, memberPayload, memberServer } from './lib/member'
 import { getRecord, patchRecord, putBack } from './lib/records'
@@ -13,7 +13,11 @@ import { getRecord, patchRecord, putBack } from './lib/records'
  */
 
 const html = (page: Page) => page.locator('html')
-const wears = (page: Page, look: Look) => expect(html(page)).toHaveAttribute('data-theme', look)
+const wears = async (page: Page, look: Look) => {
+  await expect(html(page)).toHaveAttribute('data-theme', look)
+  // (the browser tab's icon goes with what is worn, not with what the device chose)
+  await expect.poll(async () => (await page.locator('link[rel="icon"]').getAttribute('href'))?.replace(/^\.\//, '/')).toBe(tabIcon(look))
+}
 
 /** The device as new: no look chosen, nothing said. */
 const asNew = (page: Page) =>
@@ -293,6 +297,15 @@ test('no flash: a world’s address wears the right look before the app’s own 
           expect((await at())[0], `the front page: ${say}`).toBe(own)
         }
     await page.emulateMedia({ colorScheme: null, contrast: null })
+
+    // Every look a world may have: its colours, its bar's colour and its tab icon are there before the app is.
+    for (const { id } of WORLD_LOOKS) {
+      await choose(page, { theme: id === 'parchment' ? 'candlelit' : 'parchment', 'theme.worlds': 'on', 'atlas.worldLooks': JSON.stringify({ [world.id]: id }) })
+      await page.goto(`/w/${world.slug}`, { waitUntil: 'domcontentloaded' })
+      const chrome = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--chrome').trim())
+      expect(await at(), id).toEqual([id, chrome])
+      await wears(page, id)
+    }
 
     // A record that can't be read, or is gone, never costs the device its own look.
     for (const broken of ['{not json', 'null', '[]', '{"x":7}', null]) {
