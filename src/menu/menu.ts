@@ -259,7 +259,7 @@ export function menuMarkdown(menu: Menu, coins: MenuCoins): string {
   const lines = menuLines(menu, coins)
   const proud = lines.find((l) => l.special && !l.out)
   const out: string[] = ['### Menu']
-  if (proud) out.push(`*Today the cook is proud of the ${proud.name}.*`)
+  if (proud) out.push(`*Today the cook is proud of the ${proud.name.replace(/^The /, '')}.*`)
   for (const course of COURSES) {
     const mine = lines.filter((l) => l.course === course)
     if (!mine.length) continue

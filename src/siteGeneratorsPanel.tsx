@@ -11,6 +11,7 @@ import { hasSecrets } from './mapDrawing'
 import { PIN_COLOURS } from './mapLineKinds'
 import { menuCoinsOf } from './menu/menuSave'
 import { worldPath } from './paths'
+import { TALE_CREATURES, type Telling } from './generatorWords'
 import { gameOf } from './sheetSetup'
 import { generateDungeon, generateVillage, type Foe, type Site, type SiteSize } from './siteGenerators'
 import { toast } from './undo'
@@ -93,7 +94,7 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
     const e = blankEntity(worldId, p.type, p.name)
     e.summary = p.summary
     e.body = p.body
-    e.tags = ['generated']
+    e.tags = ['generated', ...(p.tags ?? [])]
     if (p.fields) e.fields = p.fields
     if (p.price) e.fields = [{ key: 'Price', value: p.price }]
     made.set(p.key, e)
@@ -135,7 +136,7 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
 }
 
 /** The two buttons and their choices. */
-export function SiteGenerators({ world, system }: { world: World; system: string }) {
+export function SiteGenerators({ world, system, telling }: { world: World; system: string; telling: Telling }) {
   const navigate = useNavigate()
   const words = useWords()
   const [size, setSize] = useState<SiteSize>('medium')
@@ -150,7 +151,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
     // let the button say it's working before the drawing ties the page up
     await new Promise((r) => setTimeout(r, 30))
     try {
-      const site = as === 'dungeon' ? generateDungeon(size, await foesFor(system), undefined, name) : generateVillage(size, undefined, name, menuCoinsOf(world, system))
+      const site = as === 'dungeon' ? generateDungeon(size, telling.building ? TALE_CREATURES : await foesFor(system), undefined, name, telling) : generateVillage(size, undefined, name, menuCoinsOf(world, system), telling)
       const inside = places.find((p) => p.id === insideId)
       const { mapId, pages, undo, outer } = await saveSite(world, site, as, inside)
       setName('')

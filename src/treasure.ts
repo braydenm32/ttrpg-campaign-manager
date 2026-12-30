@@ -3,6 +3,7 @@
  * in a pocket to a dragon's hoard. Kept system-agnostic: coins are gp, sp and cp, magic items are
  * described rather than named from one game's rules.
  */
+import { saidFor, type Telling } from './generatorWords'
 
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)]
 const between = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1))
@@ -84,7 +85,7 @@ function stack(items: TreasureItem[]) {
   return out
 }
 
-export function generateTreasure(size: TreasureSize): Treasure {
+export function generateTreasure(size: TreasureSize, o?: Telling): Treasure {
   const coins: Treasure['coins'] = []
   const items: TreasureItem[] = []
   const artDealt = dealer(size === 'stash' ? ART.filter((a) => a[1] <= STASH_MOST) : ART)
@@ -92,7 +93,8 @@ export function generateTreasure(size: TreasureSize): Treasure {
     const [name, value] = artDealt()
     return { name, value: worth(value) }
   }
-  const odd = dealer(ODDS)
+  const oddDealt = dealer(ODDS)
+  const odd = () => saidFor(oddDealt(), o)
   const minor = dealer(MAGIC_MINOR)
   const major = dealer(MAGIC_MAJOR)
   const add = (n: number, fn: () => TreasureItem) => {

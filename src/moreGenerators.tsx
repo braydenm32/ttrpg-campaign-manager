@@ -6,7 +6,7 @@ import { Help } from './help'
 import { Ico } from './icons'
 import { generateNames, NAME_KINDS, NAME_STYLES, namesLike, personNamesLike, type NameKind, type NameStyle } from './names'
 import { worldPath } from './paths'
-import { BEAST_TABLES, STARTER_TABLES, starterTableEntity } from './starterTables'
+import { BEAST_TABLES, STARTER_TABLES, starterTableEntity, starterTablesFor } from './starterTables'
 import { generateTreasure, TREASURE_SIZES, treasureMarkdown, type Treasure, type TreasureSize } from './treasure'
 import { coinKey, editPurse } from './purse'
 import { openNewPage } from './pendingPages'
@@ -125,16 +125,16 @@ async function takeCoins(worldId: string, coins: Treasure['coins'], had: Set<str
 
 /** Rolls a pile of treasure, then hands it to the party: coins into the purse, the rest as items in the stash. */
 export function TreasureGenerator({ world, compact }: { world: World; compact?: boolean }) {
-  const [size, setSize] = useState<TreasureSize>('stash')
-  const [loot, setLoot] = useState<Treasure>(() => generateTreasure('stash'))
-  const [given, setGiven] = useState(false)
   // A world with no game has no party to give it to: Copy only (the owner's 6a).
   const { building } = useWords()
+  const [size, setSize] = useState<TreasureSize>('stash')
+  const [loot, setLoot] = useState<Treasure>(() => generateTreasure('stash', { building }))
+  const [given, setGiven] = useState(false)
   // Players see what's given at once, so it's shown to the GM first: "players will see…".
   const [review, setReview] = useState(false)
   const [copied, setCopied] = useState(false)
   const reroll = (s = size) => {
-    setLoot(generateTreasure(s))
+    setLoot(generateTreasure(s, { building }))
     setGiven(false)
     setReview(false)
     setCopied(false)
@@ -242,11 +242,12 @@ export function TreasureGenerator({ world, compact }: { world: World; compact?: 
 export function StarterTables({ world, tables }: { world: World; tables: Entity[] }) {
   const have = new Set(tables.map((t) => t.name.trim().toLowerCase()))
   // The four beast tables come with the Beast kind of page, so here they are offered unticked.
-  const offer = [...STARTER_TABLES, ...BEAST_TABLES].filter((t) => !have.has(t.name.toLowerCase()))
+  const words = useWords()
+  // (A table added under its other name, before the world's first campaign or after it, is one the world has.)
+  const offer = [...starterTablesFor(words.building).filter((t, i) => !have.has(t.name.toLowerCase()) && !have.has(STARTER_TABLES[i].name.toLowerCase()) && !have.has(starterTablesFor(true)[i].name.toLowerCase())), ...BEAST_TABLES.filter((t) => !have.has(t.name.toLowerCase()))]
   const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState<string[]>(() => offer.filter((t) => !BEAST_TABLES.includes(t)).map((t) => t.name))
   const [added, setAdded] = useState(0)
-  const words = useWords()
   // With only the beast tables left there is nothing to start from: those come with the Beast kind of page.
   if (!offer.some((t) => !BEAST_TABLES.includes(t)) && !added) return null
   return (
