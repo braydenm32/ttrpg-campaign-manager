@@ -20,7 +20,7 @@ import { offerGroupPost } from './groupPost'
 import { pauseGameClock } from './gameClock'
 import { clearPlayersScreens, onScreensNow } from './showing'
 import { ResetButton } from './oneShotPanel'
-import { sureToShowCampaign } from './campaignReveal'
+import { sureToShowCampaign } from './secondCampaign'
 import { oneShotOf } from './oneShot'
 
 /**

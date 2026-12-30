@@ -11,7 +11,7 @@ import { worldPath } from './paths'
 import { recordingSupported } from './recorder'
 import { recordingStore, useLiveRecording } from './recordingStore'
 import { startPlaying } from './sessions'
-import { sureToShowCampaign } from './campaignReveal'
+import { sureToShowCampaign } from './secondCampaign'
 import { toast } from './undo'
 import './startPlaying.css'
 

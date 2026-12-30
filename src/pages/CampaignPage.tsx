@@ -28,7 +28,7 @@ import { glide, useKeepScroll } from '../jump'
 import { SavedMark, toast } from '../undo'
 import { prepCounts } from '../counts'
 import { capital, showDay } from '../text'
-import { sureToShowCampaign } from '../campaignReveal'
+import { sureToShowCampaign } from '../secondCampaign'
 import { formatDate } from '../calendar'
 
 export default function CampaignPage() {
