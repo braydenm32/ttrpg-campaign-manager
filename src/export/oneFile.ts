@@ -4,7 +4,8 @@ import { renderPlayerFog } from '../fog'
 import { privateIds, publicCopy, type LeftOut, type WorldRows } from './publicCopy'
 import { buildWiki } from './wiki'
 import { loadArms } from '../arms/lib'
-import { fontFaces, WIKI_CSS, WIKI_SCRIPT } from './wikiShell'
+import { lookOfWorld } from '../looks'
+import { fontFaces, wikiLooks, WIKI_SCRIPT } from './wikiShell'
 import { saveFile } from '../saveFile'
 
 /**
@@ -152,10 +153,12 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
 
   say('Putting the file together…')
   const csp = `default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; font-src data:; script-src 'sha256-${await sha256(WIKI_SCRIPT)}'; base-uri 'none'; form-action 'none'`
+  // The file wears the look the GM gave the world, if any (rows.world is the public copy's own world).
+  const looks = wikiLooks(lookOfWorld(rows.world))
   const head =
-    `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n` +
+    `<!doctype html>\n<html lang="en" ${looks.page}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n` +
     `<meta http-equiv="Content-Security-Policy" content="${esc(csp)}">\n<meta name="referrer" content="no-referrer">\n<meta name="generator" content="The Warded Atlas">\n` +
-    `<title>${esc(wiki.title)}</title>\n<style>${await fonts()}${WIKI_CSS}</style>\n</head>\n<body${whole ? ' class="whole"' : ''}>\n`
+    `<title>${esc(wiki.title)}</title>\n<style>${await fonts()}${looks.css}</style>\n</head>\n<body${whole ? ' class="whole"' : ''}>\n`
   // The page's own words and each picture in turn, so a big world is never one enormous string.
   const parts: string[] = [head]
   const text: string[] = [head]

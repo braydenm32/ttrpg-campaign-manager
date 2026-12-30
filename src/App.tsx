@@ -7,7 +7,8 @@ import { inApp } from './saveFile'
 import { inTableWindow } from './appKind'
 import { ToastHost } from './undo'
 import { AskHost } from './review'
-import { StatusBarColour } from './theme'
+import { LookOfThePlace } from './theme'
+import { WorldLookNote } from './lookPicker'
 import { useTuckingTopBar } from './phoneFrame'
 import { TipsSwitch } from './help'
 import type { AreaId } from './nav'
@@ -109,7 +110,7 @@ export default function App() {
       {/* Where a question asked by askFirst() shows, over every screen (src/review.tsx). */}
       <AskHost />
       <Router>
-        <StatusBarColour />
+        <LookOfThePlace />
         <SiteNoticeBanner />
         <Routes>
           <Route path="/" element={<Home />} />
@@ -417,6 +418,7 @@ function WorldShell() {
     <div ref={shell} className={`layout app-shell viewer-${facts.viewer} ${isGM ? '' : 'player-mode'} ${phoneTabs.size > 1 ? 'with-phone-tabs' : ''} ${facts.viewer === 'wiki' ? '' : 'with-bottom-bar'}`}>
       <SkipLink />
       <LeaveGuard />
+      <WorldLookNote world={world} />
       <header className="topbar">
         <Part>
           <WorldTile world={world} frame={frame} deep={deep} />

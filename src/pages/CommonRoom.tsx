@@ -85,6 +85,7 @@ import { isDayOnly } from '../players/datePlanner'
 import { NewsBanner } from '../players/News'
 import { BringBackHand } from '../players/redHand'
 import { LeaveWorld } from '../players/leaveWorld'
+import { OwnLook } from '../lookPicker'
 import { tableScreenOpens } from '../appKind'
 
 /**
@@ -941,6 +942,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
           </section>
         )}
         <MyTableName world={world} />
+        <OwnLook world={world} />
         <LeaveWorld world={world} />
         <LookItUpLink worldId={worldId} noGame={ctx.noGame} />
       </>
@@ -1038,6 +1040,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
         </section>
       )}
       <MyTableName world={world} />
+      <OwnLook world={world} />
       <LeaveWorld world={world} />
       <LookItUpLink worldId={worldId} noGame={ctx.noGame} />
       <p className="room-foot-note muted small">

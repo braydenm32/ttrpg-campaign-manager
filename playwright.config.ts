@@ -40,8 +40,8 @@ export default defineConfig<{ device: Device }>({
     },
     {
       name: 'phone',
-      // The phone runs the screens, search, frame, session, Last time, Common Room, Desk, Atlas, More, small-screens, reputation, phone, in-game time, first-run, page editor and legal-page tests; the rest don't depend on the screen size.
-      testMatch: /(screens|search|frame|session|lasttime|room|desk|atlas|more|small|reputation|phone|clock|firstrun|editor|playing-bar|lectern-layouts|answers|happened|kit|tonight|date-planner|reports|legal)\.spec\.ts/,
+      // The phone runs the screens, search, frame, session, Last time, Common Room, Desk, Atlas, More, small-screens, reputation, phone, in-game time, first-run, page editor, legal-page and world-look tests; the rest don't depend on the screen size.
+      testMatch: /(screens|search|frame|session|lasttime|room|desk|atlas|more|small|reputation|phone|clock|firstrun|editor|playing-bar|lectern-layouts|answers|happened|kit|tonight|date-planner|reports|legal|world-look)\.spec\.ts/,
       use: {
         device: 'phone',
         viewport: { width: 390, height: 844 },

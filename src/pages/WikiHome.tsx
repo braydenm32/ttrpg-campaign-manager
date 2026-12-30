@@ -14,6 +14,7 @@ import { Graph, Hourglass, MapTrifold, PenNib, Signpost } from '@phosphor-icons/
 import { pagePath, typePath, worldPath } from '../paths'
 import { countByType, useVisibleMaps } from '../counts'
 import { HelpTipsToggle } from '../help'
+import { OwnLook } from '../lookPicker'
 import { startPage } from '../startHere'
 import { isStory } from '../story'
 import { RoomWelcome, WelcomeAgain } from '../players/roomWelcome'
@@ -172,6 +173,7 @@ export default function WikiHome({ world }: { world: World }) {
           </ul>
         </section>
       </div>
+      <OwnLook world={world} />
       <p className="muted small wiki-footer">
         Made with the Warded Atlas. <WelcomeAgain worldId={worldId} label="How to read this world" />
       </p>

@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
-import { ThemePicker } from '../theme'
+import { DeviceLook, WorldsLookSetting } from '../lookPicker'
 import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { aiHidden } from '../ai/hidden'
@@ -238,6 +238,7 @@ export default function WorldSettings() {
           </div>
 
           <WorldLook world={world} update={update} />
+          <WorldsLookSetting world={world} update={update} />
           <section className="settings-arms" id="settings-arms">
             <h2>
               Coats of arms <Help topic="armsRules" />
@@ -311,7 +312,7 @@ export default function WorldSettings() {
             <h2>
               Look and help tips <Help topic="theme" />
             </h2>
-            <ThemePicker />
+            <DeviceLook world={world} />
             <HelpTipsToggle />
           </section>
           <DiscordSettings worldId={worldId} />

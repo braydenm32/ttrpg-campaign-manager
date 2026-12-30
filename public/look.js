@@ -1,26 +1,61 @@
 /*
- * Puts the look chosen on this device on the page before anything is drawn, so opening the app never
- * flashes the other one (PAINT-4). It is a file of its own because the security policy (public/_headers)
- * allows no script written into the page. Keep it in step with src/looks.ts and src/theme.tsx, which take
- * over once the app has loaded: the same key, the same names. Each look's two colours are for a phone's
- * status bar: the page (the front page), and the top bar (inside a world); they are --bg and --chrome in
- * src/looks.css (tests/look-sweep.spec.ts checks them).
+ * Puts the look worn here on the page before anything is drawn, so opening the app never flashes another
+ * one (PAINT-4). It is a file of its own because the security policy (public/_headers) allows no script
+ * written into the page. Keep it in step with src/looks.ts (wornLook, lookInWorld) and src/theme.tsx, which
+ * take over once the app has loaded: the same keys, the same names, the same answer. Each look's two colours
+ * are for a phone's status bar: the page (the front page), and the top bar (inside a world); they are --bg
+ * and --chrome in src/looks.css (tests/look-sweep.spec.ts checks them).
  */
 ;(function () {
   var looks = {
     candlelit: ['#16141a', '#1a171f'],
     parchment: ['#efe2c6', '#3b2619'],
+    // >>> STAND-INS (b-looks-c): these five lines are thrown away when the looks themselves are joined.
+    moonlit: ['#16141a', '#1a171f'],
+    greenwood: ['#16141a', '#1a171f'],
+    illuminated: ['#efe2c6', '#3b2619'],
+    contrast: ['#16141a', '#1a171f'],
+    'contrast-light': ['#efe2c6', '#3b2619'],
+    // <<< the end of the stand-ins
   }
-  var choice = 'candlelit'
+  function has(o, k) {
+    return !!o && Object.prototype.hasOwnProperty.call(o, k)
+  }
+  function asks(q) {
+    return matchMedia(q).matches
+  }
+  function kept(key) {
+    return JSON.parse(localStorage.getItem(key) || '{}')
+  }
+  var look = 'candlelit'
   try {
-    var kept = localStorage.getItem('theme')
-    if (kept === 'light') choice = 'parchment' // (as it was kept before looks had names)
-    else if (kept === 'system') choice = matchMedia('(prefers-color-scheme: light)').matches ? 'parchment' : 'candlelit'
-    else if (kept && looks.hasOwnProperty(kept)) choice = kept
+    // This device's own look.
+    var choice = localStorage.getItem('theme')
+    if (choice === 'light') look = 'parchment' // (as it was kept before looks had names)
+    else if (choice === 'system') {
+      var pale = asks('(prefers-color-scheme: light)')
+      if (asks('(prefers-contrast: more)') || asks('(forced-colors: active)')) look = pale ? 'contrast-light' : 'contrast'
+      else look = pale ? 'parchment' : 'candlelit'
+    } else if (choice && has(looks, choice)) look = choice
+    // Inside a world, the look its GM gave it: unless this device keeps its own everywhere, or wears High
+    // contrast. The worlds can't be read this early, so the app writes down each one's look, by its id
+    // (src/worldLooks.ts), and the names its addresses have had (src/paths.ts).
+    var there = /^\/(?:w|screen|master)\/([^/?#]+)/.exec(location.pathname) || /^#\/(?:w|screen|master)\/([^/?#]+)/.exec(location.hash)
+    if (there && !/^contrast/.test(look) && localStorage.getItem('theme.worlds') !== 'off') {
+      var given = kept('atlas.worldLooks')
+      var names = kept('atlas.worldAliases')
+      // The world's name, else its id, else the other copy of it on this device (as resolveWorld in src/paths.ts).
+      var ids = [has(names, there[1]) ? names[there[1]] : '', there[1], 'member-' + there[1], there[1].replace(/^member-/, '')]
+      for (var i = 0; i < ids.length; i++) {
+        if (!has(given, ids[i])) continue
+        if (has(looks, given[ids[i]]) && !/^contrast/.test(given[ids[i]])) look = given[ids[i]]
+        break
+      }
+    }
   } catch (e) {
-    /* Storage refused (some private windows): the dark look, as the app decides too. */
+    /* Storage refused (some private windows): the look found so far, the dark one to start, as the app decides too. */
   }
-  document.documentElement.setAttribute('data-theme', choice)
+  document.documentElement.setAttribute('data-theme', look)
   var bar = document.querySelector('meta[name="theme-color"]')
-  if (bar) bar.setAttribute('content', looks[choice][/^\/w\//.test(location.pathname) || /^#\/w\//.test(location.hash) ? 1 : 0])
+  if (bar) bar.setAttribute('content', looks[look][/^\/w\//.test(location.pathname) || /^#\/w\//.test(location.hash) ? 1 : 0])
 })()
