@@ -8,6 +8,7 @@ import { Help } from '../help'
 import { Ico } from '../icons'
 import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { worldPath } from '../paths'
+import { asPlayersRead } from '../sessions'
 import { canSeeSession, nextSessions, useWorldSessions } from '../threads'
 import { usePlayingNow } from '../stage'
 import { ForcePlayerView, useViewMode } from '../viewMode'
@@ -118,7 +119,7 @@ function Summary({ world, campaign, owner }: { world: World; campaign: Campaign;
   const { has, toggle } = useSummaryParts()
   const entities = useVisibleEntities(world.id)
   const sessions = useLiveQuery(() => db.sessions.where({ campaignId: campaign.id }).toArray(), [campaign.id])
-  const visible = useMemo(() => (sessions ?? []).filter((s) => canSeeSession(s, campaign, isGM)), [sessions, campaign, isGM])
+  const visible = useMemo(() => (sessions ?? []).filter((s) => canSeeSession(s, campaign, isGM)).map((s) => (isGM ? s : asPlayersRead(s, !!world.shared))), [sessions, campaign, isGM, world.shared])
   const facts = useMemo(() => summaryFacts({ campaign, sessions: visible, entities, calendar: world.calendar, gm: isGM }), [campaign, visible, entities, world.calendar, isGM])
   const [copied, setCopied] = useState(false)
   if (sessions === undefined) return <Skeleton />

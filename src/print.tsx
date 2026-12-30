@@ -27,6 +27,7 @@ import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
 import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf } from './mapTime'
+import { asPlayersRead } from './sessions'
 import { PrintedNames } from './printMapNames'
 import { nameKey, paintedNames, paintedSpots, writesRealm } from './paintedNames'
 import { toClassic } from './mapDrawing'
@@ -250,7 +251,9 @@ function PrintSession({ world, id }: { world: World; id: string }) {
   if (s === undefined) return null
   if (!s || s.worldId !== world.id) return <Missing world={world}>Session not found. It may have been deleted.</Missing>
   if (!canSee(s.visibility)) return <Missing world={world}>This session is GM only, so a players’ copy would be empty. Reveal it first, or print your copy.</Missing>
-  const featured = entities.filter((e) => s.entityIds.includes(e.id)).map((e) => (isGM ? e : { ...e, summary: forPlayers(e.summary) }))
+  // The players' copy lists what came up in play, as the session they read in the app does.
+  const listed = isGM ? s.entityIds : asPlayersRead(s, !!world.shared).entityIds
+  const featured = entities.filter((e) => listed.includes(e.id)).map((e) => (isGM ? e : { ...e, summary: forPlayers(e.summary) }))
   return (
     <article>
       <div className="muted">{world.name}</div>
@@ -273,7 +276,7 @@ function PrintSession({ world, id }: { world: World; id: string }) {
       {/* The same list, drawn the same way, as on the session players read in the app. */}
       {!isGM && <Highlights session={s} entities={entities} worldId={world.id} isGM={false} />}
       {featured.length > 0 && (
-        <Section title="Featured">
+        <Section title={isGM ? 'Featured' : 'Who and where'}>
           <ul>
             {featured.map((e) => (
               <li key={e.id}>

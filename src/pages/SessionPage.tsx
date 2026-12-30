@@ -32,7 +32,7 @@ import { ShowToPlayers, useFinish, useNextSession, WrapProgress, WrapUpChecklist
 import { Ico, TypeIcon } from '../icons'
 import { BookBookmark, BookmarkSimple, CheckCircle, Eye, FlagCheckered, ImageSquare, ListChecks, Lock, Microphone, PencilSimple, Play, Compass, UsersThree, Warning, X } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
-import { localDate, notStarted, sessionFirstTab, type SessionStage } from '../sessions'
+import { asPlayersRead, localDate, notStarted, sessionFirstTab, type SessionStage } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
 import { prepCounts } from '../counts'
 import { StageChip, useSessionStage } from '../stage'
@@ -72,21 +72,22 @@ export default function SessionPage() {
   // Players get a session only once it's revealed, and never from a campaign the GM keeps hidden.
   if (session === null || !canSeeSession(session, campaign, isGM) || (campaign && campaign.worldId !== worldId))
     return <NothingHere what="session" />
-  const featured = entities.filter((e) => session.entityIds.includes(e.id))
 
-  if (!isGM)
+  if (!isGM) {
+    // Who and what came up in play, never the rest of the plan (SESSION-31).
+    const cameUp = new Set(asPlayersRead(session, !!world?.shared).entityIds)
+    const featured = entities.filter((e) => cameUp.has(e.id))
     return (
       <div className="page">
         {campaign && <Link to={`${worldPath(worldId)}/c/${campaign.id}`}>← {campaign.name}</Link>}
         <h1>
           #{session.number} {session.title}
         </h1>
-        <div className="row spread">
+        <div className="row spread wrap">
           <div className="muted">
-            {showDay(session.date)}
-            {session.worldDate && world?.calendar && ` · in the world: ${formatDate(world.calendar, session.worldDate)}`}
+            {[showDay(session.date), session.worldDate && world?.calendar && `in the world: ${formatDate(world.calendar, session.worldDate)}`].filter(Boolean).join(' · ')}
           </div>
-          <div className="row">
+          <div className="row wrap">
             <ReadAloud text={session.recap} id={`recap-${session.id}`} className="small" />
             {world && <SessionCardButton world={world} campaign={campaign} session={session} entities={entities} isGM={false} />}
             <PrintButton to={`${worldPath(worldId)}/print/s/${session.id}`} />
@@ -100,9 +101,15 @@ export default function SessionPage() {
         )}
         {world && <MySessionNote world={world} sessionId={session.id} />}
         <Highlights session={session} entities={entities} worldId={worldId} isGM={false} />
-        <FeaturedList worldId={worldId} entities={featured} />
+        {featured.length > 0 && (
+          <section className="came-up">
+            <h2>Who and where</h2>
+            <FeaturedList worldId={worldId} entities={featured} />
+          </section>
+        )}
       </div>
     )
+  }
 
   if (!world || !stage) return null
   const tab = params.get('tab')

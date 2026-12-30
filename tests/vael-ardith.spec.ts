@@ -10,7 +10,7 @@ import { MAPS } from '../src/example/maps'
 import type { ExToken } from '../src/example/types'
 import { dressLink } from '../src/fashion'
 import { pointRevealed } from '../src/fog'
-import { coinKey, readPrice } from '../src/purse'
+import { coinKey, readPrices } from '../src/purse'
 
 /**
  * Vael Ardith shows December's features (the owner's answer 20b): coats of arms on three factions,
@@ -65,7 +65,7 @@ test('the Markdown: arms a herald would pass, Dress that links, an open shop, Va
   expect(stock.map((i) => i.name).sort()).toEqual(['Beeswax Candle', 'Plain Lantern', 'Tallow Dips'])
   const purse = content.world.partyCoin ?? []
   const affordable = stock.filter((i) => {
-    const price = readPrice(i.fields!.find((f) => f.key === 'Price')!.value)!
+    const price = readPrices(i.fields!.find((f) => f.key === 'Price')!.value)![0]
     expect(price, i.name).toBeTruthy()
     expect(i.players, i.name).toBe(true)
     return price.amount <= (purse.find((c) => coinKey(c.name) === coinKey(price.coin))?.amount ?? 0)

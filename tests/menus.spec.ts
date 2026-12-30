@@ -4,7 +4,7 @@ import type { Entity, World } from '../src/db'
 import { generateTavern } from '../src/generators'
 import { ALE, COURSES, DISHES, dishById, twinsOf } from '../src/menu/dishes'
 import { cleanCoins, coinsFor, lodging, MENU_CHOICES, MENU_COINS, menuItems, menuLines, menuMarkdown, priceText, recipeSearch, rollMenu, served, withMenu, type House, type Kitchen, type MenuChoices } from '../src/menu/menu'
-import { readPrice } from '../src/purse'
+import { readPrices } from '../src/purse'
 import { splitSecrets } from '../src/secretText'
 
 /**
@@ -142,7 +142,7 @@ test('everything is priced beside a mug of ale, in one number and one coin the s
   for (const coins of [MENU_COINS, { ale: 1, coin: 'sp' }, { ale: 2, coin: 'marks' }])
     for (const d of DISHES) {
       const text = priceText(d.cost, coins)
-      const read = readPrice(text)
+      const read = readPrices(text)?.[0]
       expect(read, `${d.id}: ${text}`).toBeDefined()
       expect(`${read!.amount.toLocaleString('en')} ${read!.coin}`, d.id).toBe(text)
       expect(Number.isInteger(read!.amount), d.id).toBe(true)
@@ -155,7 +155,7 @@ test('everything is priced beside a mug of ale, in one number and one coin the s
   // Only letters the shop's reader knows: a coin it would misread is never kept.
   expect(cleanCoins({ ale: 2, coin: 'écu' })).toEqual({ ale: 2, coin: 'cu' })
   expect(cleanCoins({ ale: 2, coin: '$' })).toEqual({ ale: 2, coin: 'cp' })
-  expect(readPrice(priceText(4, cleanCoins({ ale: 2, coin: 'złoty' })))?.coin).toBe(cleanCoins({ ale: 2, coin: 'złoty' }).coin)
+  expect(readPrices(priceText(4, cleanCoins({ ale: 2, coin: 'złoty' })))?.[0].coin).toBe(cleanCoins({ ale: 2, coin: 'złoty' }).coin)
   expect(coinsFor('D&D 5e (2024)')).toEqual({ ale: 4, coin: 'cp' })
 })
 
@@ -336,7 +336,7 @@ test('a menu goes onto a tavern’s page and into its stock, each with Undo; a s
     const ale = first.find((e) => e.name === 'Good ale')!
     expect(ale).toMatchObject({ type: 'item', visibility: 'players', quantity: 24, summary: 'A mug. The house’s own brew, a few days old.' })
     expect(ale.fields).toEqual([{ key: 'Price', value: '4 cp' }])
-    expect(first.every((e) => readPrice(e.fields[0].value))).toBe(true)
+    expect(first.every((e) => readPrices(e.fields[0].value)?.length === 1)).toBe(true)
 
     // Another menu: the first one's items go, and Undo brings them back.
     await menu.getByRole('button', { name: 'Roll again' }).click()

@@ -2150,6 +2150,7 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .encounter-actions button.on { border-color: var(--accent); }
 
 .featured-chips .tag { padding: 0 0 0 .7em; }
+.came-up .featured-chips .tag { padding-right: .7em; }
 .featured-chips .tag a { padding: .25em 0; }
 .featured-chips .tag button { min-width: 32px; min-height: 30px; justify-content: center; font-size: 1.05em; }
 @media (pointer: coarse) {

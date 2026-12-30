@@ -83,12 +83,34 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   the name on their account or the email, nothing when it isn't a name a table could use) and nothing else; a
   wrong, short, turned off, replaced or used-up link and a share link get the same empty answer; the
   signed out may not call it; and nothing players receive changes.
+- `plain_box_passages.sql` checks `20261230100001_plain_box_passages.sql`: a `:::gm` or `:::for` passage
+  typed in a world's or campaign's description, a summary or a detail reaches no player and no link,
+  a detail that is all passage goes with its name, everything around them still arrives, and a player
+  who saves their own character never loses the passages they weren't shown.
+- `token_facts.sql` checks `20261230110001_token_facts.sql`: a token goes out as its side, fighter and
+  size, whatever else is kept on it, and every other pin as before.
+- `link_without_purse.sql` checks `20261230120001_link_without_purse.sql`: a public link gets no purse,
+  joined players still do, and nothing else changed.
+- `pages_in_play.sql` checks `20261230130001_pages_in_play.sql`: a session's pages reach players only when
+  they came up in play, for every way a session can have been started, played or left.
+- `shop_prices.sql` checks `20261230140001_shop_prices.sql` against `prices.json` (the list the app is tried
+  on too, `tests/prices.spec.ts`), and buying: two coins, none left, a price changed meanwhile, an app that
+  reads the price another way, and an app from before.
+- `shop_piles.sql` checks `20261230150001_shop_piles.sql` with and without the prices file before it: two of
+  the same shop item make one pile, two different items with one name never do.
+- `portrait_names.sql` checks `20261231210001_portrait_names.sql`: a new picture is named by a tag that
+  doesn't give away the account number, only its own player can use it, and old names still work.
+- `any_order.sh` puts the seven above on one database first to last and on another last to first, and
+  compares every function and rule: they must end the same, so each can go live by itself.
+- `live_20261220.sql` lists the migrations that were live before those seven; `finish.sql` prints how many
+  checks passed and failed.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
   migration to the end of its list. GitHub runs all of this on every pull request that changes
   something under `supabase/` (`.github/workflows/server-tests.yml`).
-- `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`).
+- `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`, a file's `owner_id`
+  included).
 - `shared-asset.test.mjs` runs `supabase/functions/shared-asset/handler.ts` against a pretend Supabase.
 - `ask-archivist.test.mjs` runs `supabase/functions/ask-archivist/handler.ts` against a pretend Supabase
   and a pretend Claude: the world is read only through `member_world` as the player, the GM's key never

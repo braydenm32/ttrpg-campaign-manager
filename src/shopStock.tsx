@@ -8,7 +8,7 @@ import { WantThis } from './atTheTable'
 import { BuyThis } from './players/buyThis'
 import { Ico } from './icons'
 import { pagePath } from './paths'
-import { changeCoin, coinKey, purseWords, readPrice, tidyPurse } from './purse'
+import { coinKey, editPurse, moneyWords, purseWords, readPrices, tidyPurse, type Money } from './purse'
 import { toast } from './undo'
 import { onePress } from './onePress'
 
@@ -32,6 +32,18 @@ const withPrice = (item: Entity, price: string): Entity => {
   return { ...item, fields: price.trim() ? [...others, { ...(was ?? {}), key: was?.key ?? 'Price', value: price.trim() }] : others, updatedAt: Date.now() }
 }
 
+/** Takes a price out of the purse, or with `back` puts it in again: every coin of it on its own line (made when it isn't there). */
+const payPrice = (worldId: string, price: readonly Money[], back = false) =>
+  editPurse(worldId, (purse) => {
+    for (const p of price) {
+      const have = purse.find((c) => coinKey(c.name) === coinKey(p.coin))
+      const by = back ? p.amount : -p.amount
+      if (have) have.amount += by
+      else purse.push({ name: p.coin, amount: by })
+    }
+    return purse
+  })
+
 /** One of the item goes to the party stash and its price comes out of the purse; Undo puts both back. */
 async function sellToParty(shown: Entity, shownWorld: World) {
   // Read again as it sells (CODE-1): the row and the purse on screen are a moment old after a sale,
@@ -39,10 +51,11 @@ async function sellToParty(shown: Entity, shownWorld: World) {
   const item = await db.entities.get(shown.id)
   if (!item || item.heldBy !== shown.heldBy) return
   const world = (await db.worlds.get(shownWorld.id)) ?? shownWorld
-  const price = readPrice(priceOf(item))
+  const price = readPrices(priceOf(item))
   // Short of coin: no question first, the note says so and its Undo puts the purse back.
-  const have = price ? (tidyPurse(world.partyCoin).find((c) => coinKey(c.name) === coinKey(price.coin))?.amount ?? 0) : 0
-  const short = !!price && have < price.amount
+  const purse = tidyPurse(world.partyCoin)
+  const has = (p: Money) => purse.find((c) => coinKey(c.name) === coinKey(p.coin))?.amount ?? 0
+  const short = (price ?? []).filter((p) => has(p) < p.amount)
   const many = (item.quantity ?? 1) > 1
   const sold: Entity = many
     ? { ...structuredClone(item), id: newId(), quantity: undefined, heldBy: 'party', visibility: 'players', createdAt: Date.now(), updatedAt: Date.now() }
@@ -51,10 +64,10 @@ async function sellToParty(shown: Entity, shownWorld: World) {
     await db.entities.add(sold)
     await saveEntity({ ...item, quantity: (item.quantity ?? 1) - 1 === 1 ? undefined : (item.quantity ?? 1) - 1, updatedAt: Date.now() })
   } else await saveEntity(sold)
-  if (price) await changeCoin(world.id, price.coin, -price.amount)
+  if (price) await payPrice(world.id, price)
   const revealed = item.visibility !== 'players'
   toast(
-    `“${item.name}” sold to the party${price ? ` for ${price.amount} ${price.coin}` : ' (no price to take from the purse)'}${revealed ? '; players can see it now' : ''}.${short ? ` The purse had only ${have} ${price?.coin}, so it is below zero now.` : ''}`,
+    `“${item.name}” sold to the party${price ? ` for ${moneyWords(price)}` : priceOf(item) ? ` (its price, “${priceOf(item)}”, can’t be read for sure, so nothing was taken from the purse)` : ' (no price to take from the purse)'}${revealed ? '; players can see it now' : ''}.${short.length ? ` The purse had only ${short.map((p) => `${has(p)} ${p.coin}`).join(' and ')}, so it is below zero now.` : ''}`,
     async () => {
       if (many) {
         await db.entities.delete(sold.id)
@@ -64,7 +77,7 @@ async function sellToParty(shown: Entity, shownWorld: World) {
         const now = await db.entities.get(item.id)
         if (now) await saveEntity({ ...now, heldBy: item.heldBy, visibility: item.visibility, updatedAt: Date.now() })
       }
-      if (price) await changeCoin(world.id, price.coin, price.amount)
+      if (price) await payPrice(world.id, price, true)
     },
   )
 }
@@ -111,7 +124,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
                 <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => saveEntity(withPrice(i, v))} /> : priceOf(i, false) || '—'}</td>
                 {!isGM && wants && world && (
                   <td>
-                    {i.quantity === 0 ? <span className="muted small">None left</span> : open && readPrice(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
+                    {i.quantity === 0 ? <span className="muted small">None left</span> : open && readPrices(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
                   </td>
                 )}
                 {isGM && (

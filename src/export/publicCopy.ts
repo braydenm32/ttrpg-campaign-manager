@@ -8,6 +8,7 @@ import { widthOf } from '../mapLineKinds'
 import { playersLayout, sheetFor, sheetKindOf, usedLayout } from '../sheetSetup'
 import { isStory } from '../story'
 import { revealDue } from '../revealDue'
+import { pagesPlayersRead } from '../sessions'
 import { splitSecrets } from '../secretText'
 
 /**
@@ -97,6 +98,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   const details = (fields: Detail[] | undefined): Detail[] =>
     (Array.isArray(fields) ? fields : [])
       .filter((f) => !f.gm && (!f.to || ids.has(f.to)))
+      // One that is all secret passage goes whole, its name too (public.detail_open on the server).
+      .filter((f) => !String(f.value ?? '').trim() || openText(String(f.value)).trim())
       // (A secret passage typed into a detail, a summary or the world's description goes too: LEAKS-6. Those boxes
       // offer no passages, but a ":::gm" typed there by habit must not ride out in a public file.)
       .map((f) => ({ key: String(f.key ?? ''), value: openLinks(openText(String(f.value ?? '')), names), ...(f.to ? { to: f.to } : {}), ...(f.when ? { when: f.when } : {}) }))
@@ -278,7 +281,8 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       notes: '',
       recap: text(s.recap),
       visibility: 'players',
-      entityIds: (s.entityIds ?? []).filter((id) => ids.has(id)),
+      // What came up in play, not the rest of the plan (SESSION-31; a player's own copy came that way already).
+      entityIds: (world.shared ? (s.entityIds ?? []) : pagesPlayersRead({ ...s, entityIds: s.entityIds ?? [] }, day)).filter((id) => ids.has(id)),
       recordings: [],
       highlights: (s.highlights ?? []).map((h) => ({ id: h.id, kind: h.kind, text: text(h.text), ...(h.who ? { who: text(h.who) } : {}) })),
       ...(s.worldDate ? { worldDate: s.worldDate } : {}),

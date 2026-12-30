@@ -48,6 +48,15 @@ set client_min_messages = warning;
 \ir ../migrations/20261215000000_storage_limits.sql
 \ir ../migrations/20261216000000_campaign_pages.sql
 \ir ../migrations/20261220000000_invite_preview.sql
+\o /dev/null
+\ir ../migrations/20261230100001_plain_box_passages.sql
+\ir ../migrations/20261230110001_token_facts.sql
+\ir ../migrations/20261230120001_link_without_purse.sql
+\ir ../migrations/20261230130001_pages_in_play.sql
+\ir ../migrations/20261230140001_shop_prices.sql
+\ir ../migrations/20261230150001_shop_piles.sql
+\ir ../migrations/20261231210001_portrait_names.sql
+\o
 
 \ir lib.sql
 \ir seed.sql
@@ -100,6 +109,19 @@ insert into public.records (world_id, table_name, id, data) values
   "lines": [{"start": 0, "end": 4, "text": "The duke is the lich, keep that quiet", "speaker": "A"}]}');
 update public.records set data = jsonb_set(data, '{gmScreen,mapLayers}', '{"map-secret": [{"name": "Cult hideouts"}, {"name": "Roads", "off": true}, {"name": "Empty vaults"}]}')
   where world_id = '10000000-0000-4000-8000-000000000001' and table_name = 'worlds';
+
+-- The changes of 30 December 2026: a passage in each plain box, a token with who may move it, a purse, and a
+-- started session whose plan named a page that never came up.
+update public.records set data = data || $${"description": "Open words\n:::gm\nPLANTED world\n:::", "partyCoin": [{"name": "PLANTED coin", "amount": 3}]}$$
+  where world_id = '10000000-0000-4000-8000-000000000001' and table_name = 'worlds';
+update public.records set data = data || $${"description": "The duke story\n:::gm PLANTED campaign :::"}$$ where table_name = 'campaigns' and id = 'camp1';
+update public.records set data = data || $${"summary": "Pours ale\n:::gm PLANTED summary :::", "fields": [{"key": "PLANTED key", "value": ":::gm PLANTED detail :::"}, {"key": "Job", "value": "Innkeeper"}]}$$
+  where table_name = 'entities' and id = 'ent-tom' and world_id = '10000000-0000-4000-8000-000000000001';
+insert into public.records (world_id, table_name, id, data) values
+('10000000-0000-4000-8000-000000000001', 'pins', 'pin-token', '{"id": "pin-token", "worldId": "10000000-0000-4000-8000-000000000001", "mapId": "map-secret", "label": "Wren", "color": "#4fc3f7",
+  "kind": "point", "position": [40, 61], "visibility": "players", "note": "", "token": {"side": "pc", "size": "large", "movers": ["PLANTED mover"]}}'),
+('10000000-0000-4000-8000-000000000001', 'sessions', 'ses-played', '{"id": "ses-played", "worldId": "10000000-0000-4000-8000-000000000001", "campaignId": "camp1", "number": 7, "title": "Played", "date": "2026-02-02", "visibility": "players", "recap": "", "notes": "",
+  "startedAt": 5, "playStart": {"entityIds": ["ent-inn", "ent-quest"]}, "lectern": {"presentIds": ["ent-inn"]}, "entityIds": ["ent-inn", "ent-quest", "ent-tom", "ent-vey"], "createdAt": 1}');
 
 \o /dev/null
 \set phase latest
@@ -215,6 +237,17 @@ select t.check('it arrives flagged as hers, and no pin says who it was shown to 
   and not exists (select 1 from jsonb_array_elements(t.v('latest', label)->'pins') p where p ? 'revealedTo'))
 from t.views where world = 'W1';
 
+-- Plain boxes, tokens, the purse and a session's pages (30 December 2026)
+select t.check('nothing planted in a plain box or on a token goes out, its detail''s name included (' || label || ')', t.v('latest', label)::text !~ 'PLANTED (world|campaign|summary|detail|key|mover)')
+from t.views where world = 'W1';
+select t.check('...and what is beside it does (' || label || ')', t.v('latest', label)->'world'->>'description' = 'Open words' and t.ent(t.v('latest', label), 'ent-tom')->>'summary' = 'Pours ale'
+  and t.ent(t.v('latest', label), 'ent-tom')->'fields' = '[{"key": "Job", "value": "Innkeeper"}]' and t.ent(t.v('latest', label), 'pin-token', 'pins')->'token' = '{"side": "pc", "size": "large"}')
+from t.views where world = 'W1';
+select t.check('the party''s purse goes to those who joined, never to a link (' || label || ')', (t.v('latest', label)->'world' ? 'partyCoin') = (label not in ('W1 anon', 'W1 shared_world')))
+from t.views where world = 'W1';
+select t.check('a played session names only the pages that came up (' || label || ')', t.ent(t.v('latest', label), 'ses-played', 'sessions')->'entityIds' = '["ent-inn", "ent-tom"]')
+from t.views where world = 'W1';
+
 -- Files
 select t.check('no GM file name or tag reaches anyone (' || label || ')',
   not t.has(t.v('latest', label), 'duke-orlov-is-the-lich') and not t.has(t.v('latest', label), 'masked-lich-portrait')
@@ -247,6 +280,16 @@ select t.is(':::for: signed out, nothing', t.ent(t.v('latest', 'W1 anon'), 'ent-
 select t.check('no forged :::foryou from a player''s write-up reaches anyone else (' || label || ')',
   not t.has(t.v('latest', label), 'Forged secret') and not t.has(t.v('latest', label), 'also forged') and not t.has(t.v('latest', label), 'old-style forged'))
 from t.views where world = 'W1' and label not in ('W1 p1', 'W1 member_world p1');
+
+-- A player's portrait, sent under a name without their account number, and worn (stubs.sql's files table has
+-- an owner_id, so this runs on the whole database too)
+insert into storage.buckets (id, name) values ('assets', 'assets') on conflict do nothing;
+select 'portrait-' || (t.ask('public.my_portrait_tag()', t.who('alice')) #>> '{}') || '-44444444-4444-4444-8444-444444444444' as portrait \gset
+select t.check('Alice sends a portrait and wears it', t.run(format($q$insert into storage.objects (bucket_id, name, owner_id, metadata) values ('assets', %L, %L, '{"mimetype": "image/jpeg", "size": 50000}')$q$,
+    '10000000-0000-4000-8000-000000000001/' || :'portrait', t.who('alice')), t.who('alice')) is null
+  and t.run(format($q$select public.set_my_portrait('10000000-0000-4000-8000-000000000001', 'ent-wren', %L)$q$, :'portrait'), t.who('alice')) is null);
+select t.check('...a stranger with the link gets it, and not her account number', strpos(public.player_view('10000000-0000-4000-8000-000000000001')::text, :'portrait') > 0
+  and strpos(public.player_view('10000000-0000-4000-8000-000000000001')::text, t.who('alice')::text) = 0);
 
 -- The example world: no GM notes, no GM-only pages
 select t.check('the example world sends no GM-only page (' || label || ')',

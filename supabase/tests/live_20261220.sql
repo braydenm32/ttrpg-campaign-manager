@@ -1,0 +1,42 @@
+-- Every migration that was live on 30 December 2026, in order: what the tests of the changes written
+-- after that start from (each loads this on a fresh database, then its own). Not a list to add to: a new
+-- migration goes at the end of the list in latest.sql.
+\ir ../migrations/20261022000000_cloud_sync_and_sharing.sql
+\ir ../migrations/20261022010000_share_sessions_allowlist.sql
+\ir ../migrations/20261022020000_player_invites.sql
+\ir ../migrations/20261022030000_player_secrets_and_notes.sql
+\ir ../migrations/20261022040000_for_passage_names.sql
+\ir ../migrations/20261022050000_cogm_schedule_loot.sql
+\ir ../migrations/20261022060000_boards_sounds_status_questions.sql
+\ir ../migrations/20261023000000_fog_showing_relations_clocks.sql
+\ir ../migrations/20261025000000_audit_fixes.sql
+\ir ../migrations/20261025010000_features.sql
+\ir ../migrations/20261026000000_round_two.sql
+\ir ../migrations/20261026100000_delete_my_account.sql
+\ir ../migrations/20261028000000_cover_without_reveal.sql
+\ir ../migrations/20261028010000_map_secrets.sql
+\ir ../migrations/20261029000000_gm_replies_and_new_characters.sql
+\ir ../migrations/20261029010000_review_fixes.sql
+\ir ../migrations/20261029020000_ai_keys.sql
+\ir ../migrations/20261030000000_new_features.sql
+\ir ../migrations/20261102000000_review_round5.sql
+\ir ../migrations/20261103000001_between_sessions.sql
+\ir ../migrations/20261103000003_reputation.sql
+\ir ../migrations/20261105000000_map_packs.sql
+\ir ../migrations/20261106000000_rename_players.sql
+\ir ../migrations/20261107000000_security_audit.sql
+\ir ../migrations/20261120000000_one_shot_reset.sql
+\ir ../migrations/20261130000000_player_gaps.sql
+\ir ../migrations/20261201000000_players_round5.sql
+\ir ../migrations/20261202000000_page_suggestions.sql
+\ir ../migrations/20261203000000_review_server_fixes.sql
+\ir ../migrations/20261209000000_link_details.sql
+\ir ../migrations/20261210000000_players_shop.sql
+\ir ../migrations/20261211000000_pin_dates.sql
+\ir ../migrations/20261212000000_pin_reveals.sql
+\ir ../migrations/20261213000000_scene_art.sql
+\ir ../migrations/20261214000000_players_archivist.sql
+\ir ../migrations/20261214100000_transcripts.sql
+\ir ../migrations/20261215000000_storage_limits.sql
+\ir ../migrations/20261216000000_campaign_pages.sql
+\ir ../migrations/20261220000000_invite_preview.sql
