@@ -20,21 +20,25 @@ export const isBuilding = (world: Pick<World, 'hideGame' | 'shared'> | null | un
 
 /**
  * Whether the world on screen (or the one given) is a worldbuilding world. While the campaigns
- * are still being counted it answers by the switch alone, so a campaign world never flashes the
- * worldbuilding face on the way in.
+ * are still being counted it keeps the last answer it had for that world (FRAME-4: a part of the
+ * screen drawn while one was counting said “12 npcs”), and with none yet it answers by the switch
+ * alone, so a campaign world never flashes the worldbuilding face on the way in.
  */
 export function useBuilding(given?: World | null) {
   const here = useWorld().world
   const world = given === undefined ? here : given
   const worldId = world?.id
-  const campaigns = useLiveQuery(async () => (worldId ? await db.campaigns.where({ worldId }).count() : undefined), [worldId])
+  const counted = useLiveQuery(async () => (worldId ? { worldId, n: await db.campaigns.where({ worldId }).count() } : undefined), [worldId])
+  // (going from one world to another, the first answer can still be the other world's)
+  const campaigns = counted?.worldId === worldId ? counted?.n : undefined
   // A world made “Running a game in it” whose Your first game walk is up on this device (src/firstGame/walk.ts)
   // is a game being set up: game words from the walk's first step, before its campaign is made. Nothing is written.
   const walk = useWalk(worldId)
   const settingUp = campaigns === 0 && !world?.hideGame && (walk?.state === 'on' || walk?.state === 'page')
-  const building = isBuilding(world, campaigns) && !settingUp
+  const known = campaigns !== undefined || !world || !!world.shared || !!world.hideGame
+  const building = known ? isBuilding(world, campaigns) && !settingUp : !!worldId && buildingWorlds.has(worldId)
   // Labels are asked for in places that know only the world (typeLabel), so the answer is kept beside them.
-  if (worldId) {
+  if (worldId && known) {
     if (building) buildingWorlds.add(worldId)
     else buildingWorlds.delete(worldId)
   }

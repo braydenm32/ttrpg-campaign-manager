@@ -12,7 +12,7 @@ import { useBuilding } from '../building'
 import { gamesInOrder } from '../firstRun'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
-import { backupStore } from '../backup'
+import { backupStore, recordingsSize } from '../backup'
 import { saveFailed, toast, warnUntilClosed } from '../undo'
 import { db, GAME_SYSTEMS, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
 import { beastKind } from '../beasts'
@@ -123,13 +123,18 @@ export default function WorldSettings() {
   const tab: Tab | undefined = asked ?? (wide ? 'features' : undefined)
   // Drawn again after a backup downloads, so "Last backup from this device" says today at once.
   const [, backedUp] = useState(0)
+  const recordings = useLiveQuery(() => recordingsSize(worldId), [worldId]) ?? 0
   const ready = !!world
   // The pictures and calendar above it settle a moment later and push it down, so it scrolls again until they have (or you scroll yourself).
   useEffect(() => {
     if (!at || !ready) return
     let moved = false
     const go = () => {
-      if (!moved) document.getElementById(`settings-${at}`)?.scrollIntoView({ block: 'start' })
+      const part = moved ? null : document.getElementById(`settings-${at}`)
+      if (!part) return
+      // A part near the top of a short page is in view from the top: a scroll of a few pixels only put the section's title under the bar (FRAME-27).
+      if (part.getBoundingClientRect().top + window.scrollY < window.innerHeight / 3) window.scrollTo(0, 0)
+      else part.scrollIntoView({ block: 'start' })
     }
     go()
     const stop = () => {
@@ -204,15 +209,14 @@ export default function WorldSettings() {
       {tab === 'world' && (
         <>
           <div className="form" id="settings-name">
-            <label>
-              Name
-              <DraftText value={world.name} onCommit={(name) => update({ name })} />
-            </label>
+            <WorldName world={world} update={update} />
             <label id="settings-game-system">
               <span>
                 Default game system <Help topic="gameSystem" />
               </span>
               <select value={world.system} onChange={(e) => update({ system: e.target.value })}>
+                {/* A system in its own words (an imported or example world) shows as it is, and stays until another is picked (FRAME-22). */}
+                {!!world.system && !GAME_SYSTEMS.includes(world.system) && <option>{world.system}</option>}
                 {gamesInOrder(GAME_SYSTEMS).map((s) => (
                   <option key={s}>{s}</option>
                 ))}
@@ -311,8 +315,9 @@ export default function WorldSettings() {
                 : 'No backup downloaded from this device yet.'}
             </p>
             <p className="muted">
-              A backup is a single file with the whole world in it, including uploaded files. Session recordings are left out (they stay on the device that made them) unless you tick “Include session recordings”, which shows here once there are some. Keep one even if sync is on; “Import backup…” under Your worlds
-              brings it in on any device.
+              A backup is a single file with the whole world in it, including uploaded files.
+              {/* (the box is there only once the world has recordings: FRAME-18, FIRSTRUN-27) */}
+              {recordings > 0 && ' Session recordings are left out unless you tick “Include session recordings” below (they stay on the device that made them).'} Keep one even if sync is on; “Import backup…” under Your worlds brings it in on any device.
             </p>
             <BackupButton worldId={worldId} onDone={() => backedUp((n) => n + 1)} />
             <DeviceStorage worldId={worldId} backupHere />
@@ -514,6 +519,35 @@ function nowLine(id: Tab, world: World, email: string | undefined, building: boo
   }
 }
 
+/**
+ * The world's name. It saves as it is typed, as the other boxes do, but never as nothing: emptied, the
+ * world keeps the name it had when the box was entered, and the line under it says so (FRAME-37).
+ */
+function WorldName({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
+  const [before, setBefore] = useState(world.name)
+  const [empty, setEmpty] = useState(false)
+  return (
+    <>
+      <label onFocus={() => setBefore(world.name)} onBlur={() => setEmpty(false)}>
+        Name
+        <DraftText
+          value={world.name}
+          onCommit={(name) => {
+            const none = !name.trim()
+            setEmpty(none)
+            return update({ name: none ? before : name })
+          }}
+        />
+      </label>
+      {empty && (
+        <small className="muted" role="status">
+          {before.trim() ? `A world needs a name: it stays “${before.trim()}” until you type another.` : 'A world needs a name.'}
+        </small>
+      )}
+    </>
+  )
+}
+
 function CustomTypes({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
   const types = world.customTypes ?? []
   const [draft, setDraft] = useState<Omit<CustomType, 'id'>>({ one: '', many: '', icon: '📄' })
@@ -575,7 +609,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
         </ul>
       )}
       <form
-        className="row wrap"
+        className="row wrap kind-add"
         onSubmit={(e) => {
           e.preventDefault()
           const one = draft.one.trim()

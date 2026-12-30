@@ -240,7 +240,7 @@ export function SheetSetupEditor({ world }: { world: World }) {
         </div>
       )}
       <form
-        className="row wrap"
+        className="row wrap sheet-add"
         onSubmit={(e) => {
           e.preventDefault()
           const n = name.trim()

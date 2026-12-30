@@ -1,4 +1,4 @@
-import type { Entity, Pin, World, WorldMap } from '../db'
+import { ENTITY_TYPES, lowerKind, typeLabel, type Entity, type EntityType, type Pin, type World, type WorldMap } from '../db'
 import { roll, type Roll } from '../dice'
 import { addDays, cleanCalendar, formatDate, holidaysOn, moonPhase, toDays } from '../calendar'
 import { tidyPurse } from '../purse'
@@ -6,7 +6,7 @@ import { partyLoot } from '../counts'
 import { distanceText, OVERLAND, pathPixels, scaleOf, toDistance, travelDays } from '../travel'
 import { folded, rankOf, RANK, readQuery, type Folded } from '../finder'
 import { rollOnTable } from '../tables'
-import { worldPath } from '../paths'
+import { typePath, worldPath } from '../paths'
 
 /**
  * The sums of “Search that answers and does” (the owner's 23b, 7c): what the typed words answer,
@@ -277,6 +277,8 @@ function answers(q: string, f: AnswerFacts, rolls: Rolls): Answer[] {
       score: 240,
     })
   }
+  const count = countAnswer(low, f)
+  if (count) out.push(count)
   const far = farAnswer(q, f)
   if (far) out.push(far)
   const table = tableAnswer(q, f, rolls)
@@ -299,6 +301,39 @@ function answers(q: string, f: AnswerFacts, rolls: Rolls): Answer[] {
       score: 96,
     })
   return out
+}
+
+const HOW_MANY = /^how many (.+?)(?: (?:are there|do (?:we|i) have|have (?:we|i) got))?\s*\??$/
+/** Other everyday words for a kind of page, for “how many people”. */
+const COUNT_WORDS: Partial<Record<EntityType, string[]>> = { npc: ['people', 'person', 'npc'], location: ['location'], pc: ['pc', 'character'] }
+/** “how many npcs”, “how many places are there”: the pages of a kind (a kind of the world's own too), or every page. */
+function countAnswer(low: string, f: AnswerFacts): Answer | undefined {
+  const asked = HOW_MANY.exec(low)?.[1].trim()
+  if (!asked) return undefined
+  const { world } = f
+  const pages = f.prepared.pages.map((p) => p.e)
+  const is = (word: string) => [word, `${word}s`].includes(asked)
+  const kinds = [...ENTITY_TYPES.filter((t) => t !== 'custom').map((type) => ({ type, customType: undefined as string | undefined })), ...(world.customTypes ?? []).map((c) => ({ type: 'custom' as EntityType, customType: c.id }))]
+  const kind = kinds.find((k) => {
+    const l = typeLabel(k, world)
+    return [l.one, l.many].some((x) => readQuery(x).q === asked) || (!k.customType && (COUNT_WORDS[k.type] ?? []).some(is))
+  })
+  if (!kind && !is('page')) return undefined
+  const those = kind ? pages.filter((e) => e.type === kind.type && (!kind.customType || e.customType === kind.customType)) : pages
+  const l = kind ? typeLabel(kind, world) : { one: 'page', many: 'pages' }
+  const secret = those.filter((e) => e.visibility === 'gm').length
+  return {
+    key: 'answer:count',
+    icon: 'table',
+    label: 'Count',
+    title: `${those.length.toLocaleString()} ${lowerKind(those.length === 1 ? l.one : l.many)}`,
+    sub: those.length ? `${secret.toLocaleString()} ${f.building ? 'Private' : 'GM only'} · ${(those.length - secret).toLocaleString()} ${f.building ? 'Public' : 'players can see'}` : undefined,
+    enter: 'open the list',
+    does: { kind: 'go', to: kind ? typePath(world.id, kind.type, kind.customType) : `${worldPath(world.id)}/everything` },
+    changes: false,
+    undo: false,
+    score: 240,
+  }
 }
 
 /** Days on the road in words. */
@@ -683,21 +718,23 @@ function showActs(q: string, f: AnswerFacts): Answer[] {
     })
 }
 
-/** What a lone “>” lists: one example of each thing, with the world's own names where it has them. */
+/** What a lone “>” lists: one example of each thing in the world's own names; a thing the world has nothing for is left out, so every line works (FRAME-15). */
 function examples(f: AnswerFacts): Answer[] {
   const { prepared } = f
-  const placed = prepared.pages.filter((p) => prepared.spots.has(p.e.id))
+  const placed = prepared.pages.filter((p) => p.e.type === 'location' && prepared.spots.has(p.e.id))
   // Two places on one map with a scale, for “how far”.
-  let far = 'Cinderford to Fort Mercy'
+  let far: string | undefined
   for (const a of placed) {
     const maps = new Set(prepared.spots.get(a.e.id)!.map((s) => s.map.id))
-    const b = placed.find((x) => x.e.id !== a.e.id && x.e.type === a.e.type && prepared.spots.get(x.e.id)!.some((s) => maps.has(s.map.id)))
+    const b = placed.find((x) => x.e.id !== a.e.id && prepared.spots.get(x.e.id)!.some((s) => maps.has(s.map.id)))
     if (b) {
       far = `${a.e.name} to ${b.e.name}`
       break
     }
   }
-  const table = prepared.tables[0]?.e.name.toLowerCase()
+  const tableName = prepared.tables[0]?.e.name.toLowerCase()
+  // (a table called “The …” is asked for with “roll on”, as its name alone starts with a word that is skipped)
+  const table = tableName && (/^(a|an|the)\s/.test(tableName) || tableName.length < 3 ? `roll on ${tableName}` : tableName)
   const who = f.party.find((p) => p.visibility === 'players') ?? f.party[0]
   const item = prepared.pages.find((p) => p.e.type === 'item' && !p.e.heldBy)?.e.name
   const shown = prepared.pages.find((p) => p.e.type === 'location' && p.e.visibility === 'players')?.e.name ?? prepared.pages.find((p) => p.e.visibility === 'players' && p.e.type !== 'pc')?.e.name
@@ -705,14 +742,14 @@ function examples(f: AnswerFacts): Answer[] {
     ['2d6+3', 'Roll dice', 'dice'],
     ['today', 'The date and the moons', 'date'],
     ...(f.building ? [] : [['purse', 'What the party has', 'coins'] as [string, string, AnswerIcon]]),
-    [far, 'How far between two places', 'ruler'],
-    [table ?? 'soldier name', 'Roll on one of your tables', 'table'],
+    ...(far ? [[far, 'How far between two places', 'ruler'] as [string, string, AnswerIcon]] : []),
+    ...(table ? [[table, 'Roll on one of your tables', 'table'] as [string, string, AnswerIcon]] : []),
     ['+1 day', 'Move the date on', 'date'],
     ...(f.building
       ? []
       : ([
-          [`give ${who ? who.name.split(' ')[0] : 'Varra'} ${item ? item.replace(/^the\s+/i, 'the ') : 'a silver locket'}`, 'Give an item to a character', 'gift'],
-          [`show ${shown ?? 'Whitepost'}`, 'Show a page to players', 'show'],
+          [`give ${who ? who.name.split(' ')[0] : 'the party'} ${item ? item.replace(/^the\s+/i, 'the ') : 'a silver locket'}`, 'Give an item to a character', 'gift'],
+          ...(shown ? [[`show ${shown}`, 'Show a page to players', 'show']] : []),
         ] as [string, string, AnswerIcon][])),
   ]
   return list.map(([typed, what, icon], i) => ({

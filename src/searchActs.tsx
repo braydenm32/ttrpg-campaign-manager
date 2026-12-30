@@ -149,13 +149,15 @@ export function gameToolHint(q: Query, facts: NavFacts, places: NavPlace[]): Hit
     if (rank > (best?.rank ?? 0)) best = { p, rank }
   }
   if (!best) return undefined
+  // With no campaign there is no switch to press: the game tools come in with the first one (FRAME-14).
+  const none = !facts.campaigns?.length
   return {
     key: 'hint:game',
-    to: `${worldPath(facts.worldId)}/settings?tab=features&at=game`,
+    to: none ? `${worldPath(facts.worldId)}?campaign=start` : `${worldPath(facts.worldId)}/settings?tab=features&at=game`,
     icon: 'ℹ',
     node: <Ico as={Info} />,
     title: `${best.p.title} is a game tool`,
-    snippet: 'This world has its game tools switched off. Switch them on in World settings › Features to use it.',
+    snippet: none ? 'This world has no campaign yet. Start a campaign to use it.' : 'This world has its game tools switched off. Switch them on in World settings › Features to use it.',
     score: 66,
   }
 }

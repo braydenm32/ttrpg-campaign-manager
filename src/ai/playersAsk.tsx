@@ -9,6 +9,7 @@ import { useAuthSession } from '../cloud/auth'
 import { cloudErrorMessage, supabase, SUPABASE_URL } from '../cloud/client'
 import { aiHidden } from './hidden'
 import { useKept } from './kept'
+import { useBuilding } from '../building'
 import { MODELS, type ClaudeModel } from './claude'
 import { errorText } from '../errorWords'
 
@@ -36,6 +37,7 @@ interface Month {
 
 /** World settings › "Players ask the Archivist": the owner's switch, cap and daily share, and this month's spend. */
 export function PlayersAskSettings({ world, update }: { world: World; update: (changes: Partial<World>) => unknown }) {
+  const building = useBuilding(world)
   const { user } = useAuthSession()
   const synced = !!world.cloud?.enabled && !world.shared
   const [settings, setSettings] = useState<Settings>()
@@ -96,7 +98,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
         <Ico as={Books} /> Players ask the Archivist <Help topic="playersAsk" />
       </h2>
       {!synced ? (
-        <p className="muted small">Turn on cloud sync and invite players first (the Players tab): players ask from their Common Room.</p>
+        <p className="muted small">Turn on cloud sync and invite {building ? 'people' : 'players'} first (World settings › {building ? 'Readers and sharing' : 'Players and sharing'}): {building ? 'they' : 'players'} ask from their Common Room.</p>
       ) : !user ? (
         <p className="muted small">Sign in to set this up.</p>
       ) : error ? (

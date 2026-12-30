@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { useParams } from 'react-router-dom'
 import { buildingWorlds } from './db'
 import { resolveWorld } from './paths'
+import { Eye, Lock } from '@phosphor-icons/react'
+import { Ico } from './icons'
 import { useViewMode } from './viewMode'
 import { forDevice } from './onPhone'
 import { toast } from './undo'
@@ -106,6 +108,9 @@ const besideTitle = (el: HTMLElement) => {
 export const SHORT_WORDS = 40
 const WHOLE_WORDS = 50
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length
+
+/** A tip's words with the lock and the eye drawn as the app's own line icons (FRAME-40): the texts name them by 🔒 and 👁. */
+const drawn = (text: string) => text.split(/(🔒|👁)/u).map((s, i) => (s === '🔒' ? <Ico key={i} as={Lock} /> : s === '👁' ? <Ico key={i} as={Eye} /> : s))
 
 /**
  * A tip's opening, and the rest ('' for a short tip). A sentence ends at . ! ? or … (after any
@@ -268,7 +273,7 @@ export function Help({ topic, text, keep, words }: { topic?: HelpTopic; text?: s
       </button>
       {open && (
         <span ref={bubble} role="tooltip" id={id} className={`help-bubble ${whole ? 'whole' : ''}`} style={place}>
-          {whole ? body : first}
+          {drawn(whole ? body : first)}
           {/* More and Hide all tips share one line, so the short view is never the taller (WORDS-3). */}
           <span className="help-actions">
           {rest && !whole && (

@@ -125,6 +125,8 @@ button.primary:disabled { background: var(--panel-2); color: var(--muted); borde
 :where(button, .button, a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* On the dark frame (Parchment's leather), the brighter frame gold keeps the ring easy to see. */
 :is(.topbar, .sidebar, .bottom-bar) :focus-visible { outline-color: var(--chrome-accent, var(--accent)); }
+/* A dialog opened from the bar (search) is a page of its own: its words and rings are the page's, not the bar's (FRAME-1). */
+:is(.topbar, .sidebar) .modal :focus-visible { outline-color: var(--accent); }
 button.primary, .button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); background: transparent; }
 button.ghost { background: transparent; border-color: transparent; padding: .2em .5em; }
@@ -189,6 +191,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .title-input { font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; background: transparent; border-color: transparent; padding-left: 0; }
 .title-input:hover { border-color: var(--border); }
 .editor .title-input { border-color: var(--control-line, var(--border)); padding-left: .45em; }
+.editor .title-block > .aliases { margin-top: 6px; }
 .num-input { width: 4.5em !important; flex: none !important; }
 .session-number { font-family: var(--font-display); font-size: 1.6rem; color: var(--muted); }
 
@@ -242,6 +245,9 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 }
 .icon-button { width: 36px; height: 36px; padding: 0; justify-content: center; flex: none; color: var(--muted); }
 .icon-button:hover { color: var(--text); }
+/* In front of the page beside it (the settings list was drawn over New's menu and the tips); with a menu or tip open, in front of the page's sticky rows too (PAGES-4, LOOK-1). */
+.sidebar { z-index: 5; }
+.sidebar:has(.menu, .help-bubble) { z-index: 890; }
 .sidebar { background: var(--chrome-side, var(--panel)); color: var(--chrome-ink, var(--text)); border-right: 1px solid var(--chrome-line, var(--border)); padding: .9em .65em; display: flex; flex-direction: column; gap: .5em; position: sticky; top: var(--topbar-h); height: calc(100vh - var(--topbar-h)); }
 /* The areas and bookmarks scroll inside the sidebar; New stays at the top and the foot at the bottom (and New's menu isn't clipped). */
 .sidebar-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -.65em; padding: 0 .65em; display: flex; flex-direction: column; gap: .7em; scrollbar-width: thin; }
@@ -272,16 +278,23 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .sidebar-bookmarks a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-bookmarks a:hover { color: var(--chrome-ink, var(--text)); background: color-mix(in srgb, var(--chrome-on, var(--panel-2)) 55%, transparent); }
 /* A star or bookmark line with its own small remove, shown on hover or focus (FRAME-14). */
-.sidebar-line { display: flex; align-items: center; min-width: 0; }
+.sidebar-line { position: relative; display: flex; align-items: center; min-width: 0; }
 .sidebar-line > a { flex: 1; }
 .sidebar-line-off { flex: none; padding: .2em .35em; margin-right: .3em; color: var(--chrome-muted, var(--muted)); opacity: 0; }
 .sidebar-line:hover .sidebar-line-off, .sidebar-line:focus-within .sidebar-line-off { opacity: 1; }
 @media (hover: none) { .sidebar-line-off { opacity: 1; } }
+/* With a mouse the name has the whole line until it is pointed at; only then does it make room for the × (FRAME-23). */
+@media (hover: hover) {
+  .sidebar-line-off { position: absolute; right: 0; }
+  .sidebar-line:is(:hover, :focus-within) > a { padding-right: 2.1em; }
+}
 /* The world's name opens your worlds and this world's campaigns (a laptop; a phone goes to your worlds). */
 .world-switch { flex: none; }
 .world-caret { margin-left: auto; opacity: .6; flex: none; }
 .world-menu { left: 0; right: auto; min-width: 260px; max-height: 70vh; overflow: auto; z-index: 950; }
 .menu-head { font-size: .8rem; font-weight: 600; color: var(--muted); padding: .5em .6em .2em; }
+.world-menu { max-width: min(26em, calc(100vw - 1em)); }
+.world-menu :is(.menu-head, button) { overflow-wrap: anywhere; white-space: normal; }
 .world-menu button.on { font-weight: 600; }
 /* Where you are, in the laptop's top bar: the sidebar lists the tabs, so the row of tabs is the phone's alone. */
 .where-you-are { display: flex; align-items: center; gap: .4em; margin-right: auto; min-width: 0; font-size: .9rem; color: var(--chrome-muted, var(--muted)); white-space: nowrap; overflow: hidden; }
@@ -300,17 +313,19 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .count { margin-left: auto; font-size: max(.8rem, .8em); color: var(--muted); }
 .count.alert { background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0 .5em; font-weight: 600; }
 .sidebar-foot { border-top: 1px solid var(--chrome-line, var(--border)); padding-top: .6em; display: flex; flex-direction: column; gap: .4em; }
-.sidebar .sidebar-foot .nav-foot-link { color: var(--chrome-muted, var(--muted)); }
+.sidebar .sidebar-foot .nav-foot-link { padding-left: .7em; gap: .9em; color: var(--chrome-muted, var(--muted)); } /* (its words in line with the areas' above, FRAME-47) */
 .sidebar .sidebar-foot .nav-foot-link:hover { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); }
 /* The Toolbox and World settings at the foot (2a): lit like an area when open, and a Toolbox screen that isn't starred listed lit under it. */
 .sidebar .sidebar-foot .nav-foot-link.on { color: var(--chrome-ink, var(--text)); background: var(--chrome-on, var(--panel-2)); }
 .sidebar-foot .foot-subtabs { margin: -.3em 0 0; }
-.sidebar-foot .foot-subtabs a { padding-left: 2.45em; }
+.sidebar-foot .foot-subtabs a { padding-left: 2.6em; }
 /* The list fades at an edge where there is more to scroll to (Sidebar.tsx sets data-cut). */
 .sidebar-scroll[data-cut='below'] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5em), transparent); }
 .sidebar-scroll[data-cut='above'] { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 2.5em), transparent); }
 .sidebar-scroll[data-cut='above below'] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.5em, #000 calc(100% - 2.5em), transparent); mask-image: linear-gradient(to bottom, transparent, #000 2.5em, #000 calc(100% - 2.5em), transparent); }
-.mode-switch { display: flex; flex-direction: column; gap: .4em; font-size: max(.8rem, .85em); color: var(--chrome-muted, var(--muted)); }
+.mode-switch { display: flex; flex-direction: column; gap: .4em; font-size: max(.8rem, .85em); color: var(--muted); }
+/* (the bar's own colours only in the bar: at the foot of a phone's More it stands on the page, FRAME-7) */
+.sidebar .mode-switch { color: var(--chrome-muted, var(--muted)); }
 .mode-switch .segmented { display: flex; }
 .mode-switch .segmented button { flex: 1; justify-content: center; }
 .sidebar .segmented { border-color: var(--chrome-line, var(--border)); background: var(--chrome-on, var(--panel-2)); }
@@ -496,7 +511,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 /* Modal */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 2000; padding: 1em; }
 /* Fits the screen: never wider than it, and a tall one scrolls inside itself, so Save can always be reached. */
-.modal { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 1.25em 1.5em; width: min(480px, 100%); max-width: 100%; box-sizing: border-box; max-height: calc(100vh - 2em); max-height: calc(100dvh - 2em); overflow-y: auto; overscroll-behavior: contain; }
+.modal { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 1.25em 1.5em; width: min(480px, 100%); max-width: 100%; box-sizing: border-box; max-height: calc(100vh - 2em); max-height: calc(100dvh - 2em); overflow-y: auto; overscroll-behavior: contain; }
 .modal .field-row input, .modal .field-row select, .modal .field-row textarea { min-width: 0; }
 .modal header { display: flex; justify-content: space-between; align-items: center; }
 .modal h2 { margin: 0; }
@@ -514,6 +529,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
   .layout-body > .sidebar { display: none; }
   .topbar { flex-wrap: wrap; align-content: flex-start; gap: 0 2px; padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); height: calc(var(--topbar-h) + env(safe-area-inset-top)); }
   .topbar > * { flex: none; }
+  /* The world's name takes the room that is left and ends in “…”, so the date and search stay on its line at the right edge (FRAME-2, FRAME-3). */
+  .topbar > .world-switch { display: flex; flex: 1 1 0; min-width: 0; }
   .world-tile { flex: 1 1 0; width: auto; height: 52px; padding: 0 .5em; }
   .world-tile.deep { padding-left: 0; }
   .world-tile.deep img { display: none; }
@@ -1004,7 +1021,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .help { position: relative; display: inline-flex; vertical-align: middle; font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: normal; letter-spacing: normal; text-transform: none; }
 .help-button { justify-content: center; text-align: center; flex: none; width: 1.25rem; height: 1.25rem; min-width: 0; padding: 0; border-radius: 50%; font-size: .8rem; line-height: 1; font-weight: 700; color: var(--muted); background: var(--panel-2); border: 1px solid var(--border); cursor: help; }
 .help-button:hover, .help-button[aria-expanded='true'] { color: var(--text); border-color: var(--accent); }
-.help-bubble { position: fixed; z-index: 1000; padding: .6em .75em; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0, 0, 0, .25); font-size: .85rem; line-height: 1.4; color: var(--text); text-align: left; white-space: normal; font-weight: normal; font-style: normal; text-transform: none; letter-spacing: normal; display: flex; flex-direction: column; gap: .4em; overflow-y: auto; overscroll-behavior: contain; }
+.help-bubble { position: fixed; z-index: 1000; padding: .6em .75em; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0, 0, 0, .25); font-size: .85rem; line-height: 1.4; color: var(--text); text-align: left; white-space: normal; font-weight: normal; font-style: normal; text-transform: none; letter-spacing: normal; text-shadow: none; display: flex; flex-direction: column; gap: .4em; overflow-y: auto; overscroll-behavior: contain; }
 .help-actions { display: flex; align-items: baseline; gap: 1em; }
 .help-off { margin-left: auto; font-size: .8rem; }
 .help-more { align-self: flex-start; font-size: .8rem; }
@@ -1205,6 +1222,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .search-results li.active button { background: var(--panel-2); }
 .search-recent-head { margin: .8em .6em 0; font-family: inherit; font-weight: 500; }
 .search-results .hit-kind { font-weight: 600; }
+/* A line longer than the box ends in “…” (FRAME-25). */
+.search-results strong.row { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.search-results .result-line { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .news-banner .chip { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .news-banner { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-radius: var(--radius); padding: .6em .9em; margin-bottom: 1em; display: flex; flex-direction: column; gap: .4em; }
 .backup-reminder { display: flex; flex-wrap: wrap; gap: .5em 1em; align-items: center; justify-content: space-between; border: 1px dashed var(--border); border-radius: var(--radius); padding: .6em .9em; margin-bottom: 1em; }
@@ -1403,6 +1423,8 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .theme-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .6em; margin: 0 0 .6em; }
 .theme-picker .label { color: var(--muted); font-size: .9em; }
 .theme-picker + .help { margin-bottom: .6em; }
+/* A phone: the looks one under another, rather than the last alone on a second row (FRAME-26). */
+@media (max-width: 520px) { .theme-picker .segmented { flex-direction: column; width: 100%; } .theme-picker .segmented button { justify-content: center; } }
 
 /* Help marks stay faint until you reach for them. */
 .help-button { background: transparent; border-color: transparent; }
@@ -2746,6 +2768,7 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .device-storage { margin: .6em 0; }
 .device-storage.notice { padding: .4em .7em; }
 .device-storage p { margin: .2em 0; }
+.device-storage.device-storage p > button.link { display: inline-block; min-width: 0; min-height: 0; padding: 13px 0; margin: -13px 0; line-height: inherit; font-size: inherit; }
 
 /* Phone: a dot on More when cloud sync has a problem */
 .bar-icon i.bar-dot { width: .6em; height: .6em; padding: 0; right: -4px; top: -2px; background: var(--danger); }
@@ -3038,6 +3061,19 @@ span.arms-coming { filter: none; }
 .sidebar-kept-body > .sidebar-bookmarks:first-child { border-top: none; padding-top: 0; }
 /* The part's own line already says Starred; Bookmarks keeps its heading to set the two apart. */
 .sidebar-kept-body > .sidebar-starred > h2 { display: none; }
+/* A very short window (a small laptop zoomed in): the whole sidebar scrolls as one, so its foot is never cut off and the starred list is never open but empty (FRAME-6). */
+@media (min-width: 801px) and (max-height: 559px) {
+  .sidebar { overflow-y: auto; scrollbar-width: thin; }
+  .sidebar > * { flex-shrink: 0; }
+  .sidebar .sidebar-scroll { flex: 1 0 14em; min-height: 0; }
+  .sidebar .sidebar-kept { max-height: none; }
+  /* (New's menu isn't clipped by the scrolling sidebar) */
+  .sidebar .sidebar-new .menu { position: fixed; top: auto; left: auto; margin-top: 4px; }
+}
+/* A little taller: the areas give up a line, so an open starred list always shows at least one of its own. */
+@media (min-width: 801px) and (min-height: 560px) and (max-height: 640px) {
+  .sidebar .sidebar-scroll:has(+ .sidebar-kept) { min-height: 44%; }
+}
 @media (min-width: 801px) and (max-width: 1100px) {
   .layout-body { --side-w: 60px; }
   /* The playing bar is outside .layout-body: it starts where the rail ends too. */
@@ -3063,6 +3099,13 @@ span.arms-coming { filter: none; }
   .sidebar:not([data-open]) .xcard-button { min-height: 44px; padding: 0; font-size: 1.25rem; }
   .sidebar:not([data-open]) .xcard > span { position: fixed; left: 68px; bottom: 1em; z-index: 960; width: 18em; max-width: calc(100vw - 80px); padding: .6em .8em; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
   .sidebar:not([data-open]) .xcard > span.error { color: var(--danger); }
+}
+/* Fingers (FRAME-38): the rail, the sidebar's lines and foot, the settings list, and the top bar's date and search are 44px, as buttons are. */
+@media (min-width: 801px) and (pointer: coarse) {
+  .sidebar :is(.areas .area, .area-subtabs a, .foot-subtabs a, .nav-foot-link, .sidebar-bookmarks a, .sidebar-kept-fold, .rail-toggle) { min-height: 44px; }
+  .sidebar :is(.area-fold, .sidebar-line-off) { min-width: 44px; min-height: 44px; }
+  .topbar .tips-switch, .settings-nav-item { min-height: 44px; }
+  .topbar :is(a.world-date, .search-button) { min-width: 44px; min-height: 44px; justify-content: center; }
 }
 /* Round 3, the lectern group: the Lectern on a laptop (the owner's answer 9a). A phone is left as it was. */
 @media (max-width: 800px) {
@@ -3229,6 +3272,8 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 /* ---------- the publish group (round 3: Ready to publish?, a map's Private chip, arms in the picture box, lists drawn as they scroll) ---------- */
 .ready-to-publish { display: flex; flex-direction: column; gap: .5em; align-items: flex-start; margin: 1em 0; padding: .8em 1em; border: 1px solid var(--border); border-radius: 8px; }
 .ready-to-publish .ready-gaps { margin: 0; padding-left: 2em; }
+/* (in the sentence: tall enough for a finger, its extra height taken back by the margin, so its lines aren't pushed apart, FRAME-26) */
+.ready-to-publish .ready-gaps li button.link { display: inline-block; min-height: 0; min-width: 0; padding: 13px .2em; margin: -13px 0; line-height: inherit; }
 .ready-to-publish .players-will-see-pick { display: flex; flex-direction: column; gap: .4em; align-self: stretch; }
 .ready-to-publish .players-will-see-pick .inline-check { display: flex; gap: .4em; align-items: baseline; }
 .map-toolbar .vis-control { flex-shrink: 0; }

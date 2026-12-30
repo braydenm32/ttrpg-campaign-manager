@@ -1,5 +1,5 @@
 import { expect, here, open, test, type Device, type Page } from './fixtures'
-import { getRecord, patchRecord, putBack } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { World } from './lib/world'
 
 /**
@@ -311,6 +311,10 @@ test.describe('player view', () => {
     await box.fill('new npc')
     await expect(page.getByRole('dialog', { name: 'Search' }).locator('.search-results')).toBeVisible()
     await expect(result(page, 'New NPC')).toHaveCount(0)
+    // A lone “>” is no word to look for: it used to list any ten pages (FRAME-43).
+    await box.fill('>')
+    await page.waitForTimeout(500)
+    await expect(page.getByRole('dialog', { name: 'Search' }).locator('.search-results button')).toHaveCount(0)
   })
 })
 
@@ -435,6 +439,23 @@ test.describe('the full pass (the owner’s 6a)', () => {
       await expect(first(page)).toContainText('World settings › Features')
     } finally {
       await putBack(page, 'worlds', [[world.id, was]])
+    }
+  })
+
+  test('in a world with no campaign, a game word leads to starting one, not to a switch that isn’t there (FRAME-14)', async ({ page, world, device }) => {
+    await open(page, `/w/${world.slug}`)
+    const id = 'search-no-campaign'
+    await putBack(page, 'worlds', [[id, { ...world.world, id, name: 'Bare Marches', slug: 'bare-marches', gmScreen: undefined } as unknown as Row]])
+    try {
+      await open(page, `/w/${id}`)
+      const box = await openSearch(page, device)
+      await box.fill('fog')
+      await expect(first(page).locator('strong')).toHaveText(/Fog of war is a game tool/)
+      await expect(first(page)).toContainText('no campaign yet')
+      await first(page).click()
+      await expect(page.getByRole('dialog').getByText(/campaign/i).first()).toBeVisible()
+    } finally {
+      await putBack(page, 'worlds', [[id, null]])
     }
   })
 })

@@ -353,10 +353,23 @@ test('a page’s More has “New …” as ordinary lines (FRAME-18), and New �
   await page.keyboard.press('Escape')
 })
 
-test('a map’s tool from the Toolbox says on the Maps list that it lives on a map (FRAME-17)', async ({ page, world, device }) => {
+test('a map’s tool from the Toolbox says on the Maps list how to reach it, each in a sentence that is true (FRAME-17, FRAME-12)', async ({ page, world, device }) => {
   const w = `/w/${world.slug}`
+  const phone = device === 'phone'
+  const said = page.locator('.map-tool-asked')
   await open(page, `${w}/maps?for=fog`)
-  await expect(page.locator('.map-tool-asked')).toHaveText(device === 'phone' ? 'Open a map to use Fog of war: it is in All tools › What players see.' : 'Open a map to use Fog of war: it is in What players see.')
+  await expect(said).toHaveText(phone ? 'Open a map to use Fog of war: it is in All tools › What players see.' : 'Open a map to use Fog of war: it is in What players see.')
+  // These four are done some other way than “it is in …” (it used to read “it is in click a door on it”).
+  for (const [tool, start] of [
+    ['doors', `Open a map, then ${phone ? 'tap' : 'click'} a door`],
+    ['drawing', 'Open the map you’re showing players to draw on it: press '],
+    ['drawon', 'Open an uploaded map to draw on it: press '],
+    ['partyview', 'Open a map to use Party’s view, where the map uncovers itself: it is in '],
+  ]) {
+    await open(page, `${w}/maps?for=${tool}`)
+    await expect(said).toContainText(start)
+    await expect(said).not.toContainText(/Maps \(|\)|it is in (click|tap)/)
+  }
 })
 
 test('New in the sidebar offers a kind’s templates as the list’s own New does (WORLDBUILDING-5)', async ({ page, world, device }) => {
@@ -467,4 +480,111 @@ test('between 801 and 1,100 px the sidebar is a rail of icons with their names, 
   await page.setViewportSize({ width: 1101, height: 900 })
   await expect(toggle).toBeHidden()
   expect((await sidebar.boundingBox())!.width).toBeGreaterThan(200)
+})
+
+test('a long world name keeps the top bar on one line, with Search and the date in it, and pushes nothing sideways (FRAME-2, FRAME-3, FIRSTRUN-1)', async ({ page, world, device }) => {
+  const w = `/w/${world.slug}`
+  await open(page, '/')
+  const before = await patchRecord(page, 'worlds', world.id, {})
+  try {
+    for (const name of ['The Chronicles of the Shattered Coast', 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamten']) {
+      await patchRecord(page, 'worlds', world.id, { name })
+      for (const width of device === 'phone' ? [390, 360, 768] : [820, 1366]) {
+        await page.setViewportSize({ width, height: 844 })
+        await page.goto(`${w.replace(world.slug, world.id)}/maps`)
+        const search = page.locator('.topbar .search-button')
+        await expect(search).toBeInViewport({ ratio: 1 })
+        const bar = (await page.locator('.topbar').boundingBox())!
+        const box = (await search.boundingBox())!
+        expect(box.y - bar.y, `${name} at ${width}: Search is on the bar's first line`).toBeLessThan(20)
+        const date = (await page.locator('.topbar .world-date').first().boundingBox())!
+        expect(Math.abs(date.y + date.height / 2 - (box.y + box.height / 2)), 'the date beside it').toBeLessThan(8)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+      }
+    }
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('what is typed in search is dark on light and light on dark (FRAME-1), and a tip’s words have no glow from the bar', async ({ page, world, device }) => {
+  await open(page, `/w/${world.slug}`)
+  const was = await page.evaluate(() => localStorage.getItem('theme'))
+  try {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => localStorage.setItem('theme', t), theme)
+      await page.reload()
+      await page.locator('.topbar .search-button').click()
+      const box = page.locator('input.search')
+      await box.fill('candle')
+      // Told apart by eye: the letters and the box behind them, as brightness from 0 to 255.
+      const gap = await box.evaluate((el) => {
+        const lum = (c: string) => {
+          const [r, g, b] = c.match(/[\d.]+/g)!.map(Number)
+          return 0.299 * r + 0.587 * g + 0.114 * b
+        }
+        let behind: Element | null = el
+        while (behind && /rgba\(.*, 0\)|transparent/.test(getComputedStyle(behind).backgroundColor)) behind = behind.parentElement
+        return Math.abs(lum(getComputedStyle(el).color) - lum(getComputedStyle(behind ?? document.body).backgroundColor))
+      })
+      expect(gap, `${theme}: the letters against the box`).toBeGreaterThan(110)
+      await page.keyboard.press('Escape')
+    }
+  } finally {
+    await page.evaluate((t) => (t === null ? localStorage.removeItem('theme') : localStorage.setItem('theme', t)), was)
+  }
+  void device
+})
+
+test('New’s menu and the sidebar’s tip open in front of the World settings list beside them (PAGES-4, LOOK-1)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the sidebar is a laptop’s')
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await open(page, `/w/${world.slug}/settings`)
+  /** Whether the whole of it is what a click there would meet: nothing of the page is drawn over it. */
+  const onTop = (sel: string) =>
+    page.locator(sel).evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return [0.1, 0.5, 0.95].every((x) => [0.1, 0.5, 0.9].every((y) => el.contains(document.elementFromPoint(r.left + r.width * x, Math.min(r.top + r.height * y, innerHeight - 2)))))
+    })
+  await page.locator('.sidebar-new > button').click()
+  await expect(page.locator('.sidebar-new .menu')).toBeVisible()
+  expect(await onTop('.sidebar-new .menu')).toBe(true)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1366, height: 800 })
+  await page.locator('.sidebar-kept').getByRole('button', { name: 'How the menus work' }).click()
+  await expect(page.locator('.sidebar .help-bubble')).toBeVisible()
+  expect(await onTop('.sidebar .help-bubble')).toBe(true)
+})
+
+test('in a very short window the sidebar scrolls to its foot, and an open starred list is never empty (FRAME-6)', async ({ page, world, device }) => {
+  test.skip(device === 'phone', 'the sidebar is a laptop’s')
+  for (const height of [500, 560, 600]) {
+    await page.setViewportSize({ width: 1280, height })
+    await open(page, `/w/${world.slug}/maps`)
+    const kept = page.locator('.sidebar-kept-body')
+    await expect(kept).toBeVisible()
+    expect(await kept.evaluate((el) => el.clientHeight), `at ${height}`).toBeGreaterThanOrEqual(24)
+    const last = page.locator('.sidebar .gm-switch')
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport({ ratio: 1 })
+  }
+})
+
+test('Back to the Toolbox comes back to where it was left (FRAME-13)', async ({ page, world, device }) => {
+  await open(page, `/w/${world.slug}/more`)
+  const link = page.locator('main').getByRole('link', { name: 'Table of pages' }).first()
+  await link.scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, 400)
+  await page.waitForTimeout(400)
+  // (the press itself may bring the link into view first, so where the page was is read as it is pressed)
+  await page.evaluate(() => document.addEventListener('click', () => sessionStorage.setItem('was-at', String(window.scrollY)), { capture: true, once: true }))
+  await link.click()
+  const at = Number(await page.evaluate(() => sessionStorage.getItem('was-at')))
+  expect(at).toBeGreaterThan(200)
+  await expect(page).toHaveURL(/\/npcs/)
+  await page.waitForTimeout(400)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/more$/)
+  await expect.poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - at)).toBeLessThan(40)
+  void device
 })

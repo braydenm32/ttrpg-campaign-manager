@@ -16,6 +16,7 @@ import { useTemplates } from './hooks'
 import { Link } from 'react-router-dom'
 import type { NavFacts } from './nav'
 import { pagePath, storyPath, worldPath } from './paths'
+import { keepPlaceInList } from './sidebarRail'
 
 /**
  * The parts of the laptop's sidebar and top corner that came with the open sidebar (December 2026,
@@ -202,7 +203,7 @@ export function SidebarBookmarks({ world }: { world: World }) {
             <TypeIcon type={e!.type} /> <span>{e!.name}</span>
           </Link>
           {/* Taken off where it is seen (FRAME-14), with Undo putting it back in its place. */}
-          <button type="button" className="ghost sidebar-line-off" aria-label={`Remove the bookmark to ${e!.name}`} title="Take it off Bookmarks" onClick={() => void unmark(e!.id, e!.name)}>
+          <button type="button" className="ghost sidebar-line-off" aria-label={`Remove the bookmark to ${e!.name}`} title="Take it off Bookmarks" onClick={(ev) => (keepPlaceInList(ev), void unmark(e!.id, e!.name))}>
             <Ico as={X} size=".85em" />
           </button>
         </div>

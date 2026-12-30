@@ -41,9 +41,16 @@ export default function Archivist() {
   if (!isGM) return <Empty>The Archivist is a GM tool. Switch back to the GM view to use it.</Empty>
   if (aiHidden(world))
     return (
-      <Empty>
-        AI tools are hidden in this world, so the Archivist is too. <Link to={`${worldPath(worldId)}/settings?at=ai`}>Show them again</Link> in World settings.
-      </Empty>
+      <div className="page archivist more-screen">
+        <header className="page-header">
+          <h1>
+            <Ico as={Books} /> The Archivist <Help topic="archivist" />
+          </h1>
+        </header>
+        <Empty>
+          AI tools are hidden in this world, so the Archivist is too. <Link to={`${worldPath(worldId)}/settings?at=ai`}>Show them again</Link> in World settings.
+        </Empty>
+      </div>
     )
   return (
     <div className="page archivist more-screen">

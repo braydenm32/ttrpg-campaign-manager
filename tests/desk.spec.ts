@@ -189,6 +189,27 @@ test('the Desk is short, its one date is the top bar’s, and every old card has
   if (device === 'laptop') expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(1500)
 })
 
+test('long session, campaign and character names wrap on the Desk, which never goes sideways (FRAME-5); “The Lantern” is Lantern on the party card (FRAME-30)', async ({ page, world, device }) => {
+  await open(page, `/w/${world.slug}`)
+  const word = 'Donaudampfschifffahrtselektrizitätenhauptbetriebswerk'
+  const pcs = world.dump.entities.filter((e) => e.worldId === world.id && e.type === 'pc').slice(0, 2)
+  const was: [string, [string, Awaited<ReturnType<typeof patchRecord>>][]][] = [['sessions', []], ['campaigns', []], ['entities', []]]
+  try {
+    for (const s of world.dump.sessions.filter((s) => s.worldId === world.id)) was[0][1].push([s.id, await patchRecord(page, 'sessions', s.id, { title: device === 'phone' ? word : 'The long night in the drowned library beneath the shattered lighthouse' })])
+    for (const c of world.dump.campaigns) was[1][1].push([c.id, await patchRecord(page, 'campaigns', c.id, { name: word })])
+    was[2][1].push([pcs[0].id, await patchRecord(page, 'entities', pcs[0].id, { name: 'The Lantern' })], [pcs[1].id, await patchRecord(page, 'entities', pcs[1].id, { name: word })])
+    for (const width of device === 'phone' ? [390, 360] : [820, 1366]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`/w/${world.id}`)
+      await expect(page.locator('.desk-party')).toBeVisible()
+      await expect(page.locator('.desk-pc b').filter({ hasText: /^Lantern$/ })).toHaveCount(1)
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: `at ${width}` }).toBeLessThanOrEqual(1)
+    }
+  } finally {
+    for (const [table, rows] of was) await putBack(page, table, rows)
+  }
+})
+
 test('the Desk’s New page ends with More kinds of page…, as the sidebar’s New does (8a; a phone has only this New)', async ({ page, world }) => {
   await open(page, `/w/${world.slug}`)
   await page.getByRole('button', { name: 'New page' }).click()

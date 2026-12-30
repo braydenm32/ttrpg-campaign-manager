@@ -9,6 +9,7 @@ import { ArrowsClockwise, DownloadSimple, Export, Folder, Lock, NotePencil, Shie
 import { ImportSheetButton } from './sheets/ImportSheetButton'
 import { ImportNotesButton } from './notes/ImportNotes'
 import { outOfRoom, toast } from './undo'
+import { inApp } from './saveFile'
 import { ZipError } from './zipSafe'
 
 const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; folder?: boolean }[] = [
@@ -191,7 +192,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       <h3 className="data-heading">
         <Ico as={Export} /> Export as Markdown <Help topic="exportMarkdown" />
       </h3>
-      <button onClick={() => exportMarkdown(worldId)}>
+      <button onClick={async () => (await exportMarkdown(worldId)) && toast(inApp() ? 'Pages saved as Markdown.' : 'Pages saved as Markdown. Look in your Downloads (or Files) folder.')}>
         <Ico as={DownloadSimple} /> Download pages as Markdown (.zip)
       </button>
         </>

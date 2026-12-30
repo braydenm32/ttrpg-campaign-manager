@@ -33,7 +33,7 @@
 
 /* ——— World settings › Features: the switches and links line up in columns down the page ——— */
 @media (min-width: 701px) {
-  .feature-line > .feature-tools { display: grid; grid-template-columns: 6.2em 4.8em 4.8em; gap: .6em; align-items: center; justify-items: start; }
+  .feature-line > .feature-tools { display: grid; grid-template-columns: 6.2em 4.8em minmax(4.8em, max-content); gap: .6em; align-items: center; justify-items: start; }
   .feature-line > .feature-tools > .feature-kept { grid-column: 1; justify-self: end; }
   .feature-tools > :is(.feature-switch, .feature-status) { grid-column: 2; }
   .feature-line > .feature-tools > .feature-setup { grid-column: 3; justify-self: end; }

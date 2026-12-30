@@ -108,6 +108,12 @@ test.describe('the sums', () => {
     expect(rule.title).toBe('Vulnerable')
     expect(rule.sub).toBe('All rolls against you have advantage.')
 
+    // How many of a kind there are, and how many of those are secret (FRAME-34).
+    expect(one('how many places', 'answer:count')).toMatchObject({ title: '4 places', sub: '1 GM only · 3 players can see', changes: false })
+    expect(one('how many pages are there?', 'answer:count')!.title).toBe('8 pages')
+    expect(one('how many people', 'answer:count')!.title).toBe('0 NPCs')
+    expect(one('how many dragons', 'answer:count')).toBeUndefined()
+
     // Words that name an act, without “>”: only a line offering the “>”, which changes nothing.
     for (const t of ['+1 day', 'give Varra the oil tin', 'show Fort Mercy']) {
       const list = answersFor(t, facts(), rolls())
@@ -120,6 +126,9 @@ test.describe('the sums', () => {
     const lone = answersFor('>', facts(), rolls())
     expect(lone.map((a) => a.title)).toEqual(['>2d6+3', '>today', '>purse', '>Cinderford to Fort Mercy', '>soldier names', '>+1 day', '>give Varra the Cut Oil Tin', '>show Cinderford'])
     expect(lone.every((a) => a.does.kind === 'type' && !a.changes)).toBe(true)
+    // A world with no scaled map, table, character or page for players: no line it has nothing for (FRAME-15).
+    const bare = answersFor('>', facts({ prepared: prepareAnswers({ entities: [], maps: [], pins: [] }), party: [] }), rolls())
+    expect(bare.map((a) => a.title)).toEqual(['>2d6+3', '>today', '>purse', '>+1 day', '>give the party a silver locket'])
 
     const day = one('>+1 day', 'act:date')!
     expect(day).toMatchObject({ title: 'Move the date on a day', changes: true, undo: true, reaches: 'yes', does: { kind: 'date', days: 1, reveals: [] } })
@@ -148,12 +157,13 @@ test.describe('the sums', () => {
   test('a player gets a plain roll and nothing else; a worldbuilding world has no game acts', () => {
     const player = facts({ gm: false })
     expect(keys(answersFor('2d6', player, rolls()))).toEqual(['answer:roll'])
-    for (const t of ['today', 'purse', 'Cinderford to Fort Mercy', 'soldier name', 'cockatrice', '>', '>+1 day', '>2d6', '>show Fort Mercy']) expect(answersFor(t, player, rolls()), t).toEqual([])
+    for (const t of ['today', 'purse', 'Cinderford to Fort Mercy', 'soldier name', 'cockatrice', 'how many places', '>', '>+1 day', '>2d6', '>show Fort Mercy']) expect(answersFor(t, player, rolls()), t).toEqual([])
 
     const building = facts({ building: true })
     expect(answersFor('>', building, rolls()).map((a) => a.title)).toEqual(['>2d6+3', '>today', '>Cinderford to Fort Mercy', '>soldier names', '>+1 day'])
     for (const t of ['purse', '>give Varra a rope', '>show Fort Mercy', '>+2 hours', 'prone']) expect(answersFor(t, building, rolls()).filter((a) => a.key !== 'answer:act-hint'), t).toEqual([])
     expect(one('>+1 day', 'act:date', building)).toMatchObject({ changes: true, reaches: undefined })
+    expect(one('how many people', 'answer:count', building)!.sub ?? '').not.toContain('GM only')
     expect(keys(answersFor('cockatrice', building, rolls()))).toContain('answer:beast')
   })
 })

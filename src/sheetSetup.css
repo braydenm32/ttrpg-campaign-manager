@@ -162,6 +162,9 @@
   .sheet-field-ticks label {
     min-height: 44px;
   }
+  .conditions-setup .tag button {
+    justify-content: center;
+  }
 }
 
 .sheet-field-main > select {
@@ -183,6 +186,34 @@
   flex: 1 1 10rem;
   min-width: 0;
   font-weight: 600;
+}
+
+.sheet-fields > .sheet-heading > select {
+  flex: 1 1 9rem;
+  min-width: 9rem;
+  max-width: 16rem;
+}
+
+/* A phone: a name has the whole width, and what it is and its buttons go under it, so neither is cut (FRAME-9). */
+@media (max-width: 520px) {
+  .sheet-fields > .sheet-heading > input:first-child,
+  .sheet-field-main > input:first-child,
+  .sheet-add > input {
+    flex-basis: 100%;
+  }
+  .sheet-field-main > select,
+  .sheet-add > select {
+    flex: 1 1 11rem;
+    min-width: 11rem;
+  }
+  .kind-add > input:not(.icon-input),
+  .custom-types > li > input:not(.icon-input) {
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+  .custom-types > li {
+    flex-wrap: wrap;
+  }
 }
 
 .sheet-fields > .sheet-heading.secret {

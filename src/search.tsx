@@ -57,8 +57,15 @@ export interface Hit {
 /** The words around the first match, for showing under a result. */
 function around(text: string, q: string) {
   const flat = text.replace(/^[ \t]*:::.*$/gim, (line) => line.replace(/^[ \t]*:::[ \t]*(gm|for[^:]*)?:{0,3}/i, '').replace(/:::[ \t]*$/, '')).replace(/[#>*_`~|]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const i = sameLetters(flat).indexOf(q)
+  const low = sameLetters(flat)
+  let i = low.indexOf(q)
   if (i < 0) return ''
+  // The piece shown is where a word starts with it, when there is one (“undo”, not “sundown”: FRAME-25).
+  for (let at = i; at >= 0; at = low.indexOf(q, at + 1))
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(low[at - 1])) {
+      i = at
+      break
+    }
   const start = Math.max(0, i - 50)
   return `${start ? '…' : ''}${flat.slice(start, i + q.length + 70)}${i + q.length + 70 < flat.length ? '…' : ''}`
 }
@@ -123,7 +130,8 @@ export function readyWorld({ entities, sessions, maps, isGM }: { entities: Entit
 export function searchReady(query: string, ready: ReadyWorld, { worldId, world }: { worldId: string; world?: World | null }): Hit[] {
   const qq = readQuery(query)
   const { q, words } = qq
-  if (!q) return []
+  // Nothing but signs (a lone “>” in the player view) asks for no page (FRAME-43).
+  if (!words.length) return []
   const { isGM } = ready
   const hits: Hit[] = []
   for (const p of ready.pages) {
@@ -235,7 +243,7 @@ function commandHits(query: string, world: World | null | undefined, isGM: boole
     if (p.external) score -= 15
     // A map's tools are behind “All tools” on a phone; a tool that needs a session says so before there is one.
     const where = (phone && p.wherePhone) || p.where
-    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : (p.note ?? 'Open'), score, external: p.external })
+    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : ((phone && p.notePhone) || p.note || 'Open'), score, external: p.external })
   }
   return hits
 }
@@ -363,7 +371,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
                     {h.gmOnly && <span title="GM only" aria-label="GM only"><Ico as={Lock} /></span>}
                   </strong>
                   {(h.kind || h.snippet) && (
-                    <span className="muted small">
+                    <span className="muted small result-line">
                       {h.kind && <b className="hit-kind">{h.kind}</b>}
                       {h.kind && h.snippet && ' · '}
                       {h.snippet}

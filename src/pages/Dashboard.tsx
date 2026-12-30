@@ -2,7 +2,7 @@ import { Help, useTips } from '../help'
 import { useFirstGame } from '../firstGame/useFirstGame'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { WorldCover } from '../WorldCover'
-import { lazy, Suspense, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Modal, useMenu } from '../components'
@@ -265,6 +265,11 @@ function BuildingDesk({ world }: { world: World }) {
   const inbox = useInbox()
   // (?campaign=start, from World settings' “Start a campaign”, opens it too, without counting as put off when cancelled.)
   const [newCampaign, setNewCampaign] = useState(params.get('campaign') === '1' || params.get('campaign') === 'start')
+  // Asked for from search while the Desk is already open: the address changes and the box opens (FRAME-14).
+  const askedStart = params.get('campaign') === 'start'
+  useEffect(() => {
+    if (askedStart) setNewCampaign(true)
+  }, [askedStart])
   const [putOff, setPutOff] = useState(() => readPutOff(worldId))
   // Only the box “Running a game in it” opened counts as put off: one opened from the quiet line
   // in a world made “Just building it for now” and cancelled leaves that world as it was.
@@ -1091,6 +1096,12 @@ function DeskParty({ world, entities, campaignId }: { world: World; entities: En
   )
 }
 
+/** The first word of a character's name, past a leading “The” (“The Lantern” is Lantern). */
+const calledBy = (name: string) => {
+  const words = name.trim().split(/\s+/)
+  return words.length > 1 && /^the$/i.test(words[0]) ? words[1] : words[0]
+}
+
 function PartyMember({ world, pc }: { world: World; pc: Entity }) {
   const image = useAssetUrl(pc.imageId)
   const ac = detailOf(pc, 'AC')
@@ -1100,7 +1111,7 @@ function PartyMember({ world, pc }: { world: World; pc: Entity }) {
       <Link className="desk-pc" to={pagePath(world.id, pc.id)}>
         <span className="desk-pc-picture">{image ? <img src={image} alt="" /> : <span aria-hidden="true">{initials(pc.name)}</span>}</span>
         <span className="desk-pc-text">
-          <b>{pc.name.split(' ')[0]}</b>
+          <b>{calledBy(pc.name)}</b>
           <small className="muted">{[ac && `AC ${ac}`, hp && `HP ${hp}`].filter(Boolean).join(' · ') || typeLabel(pc, world).one}</small>
         </span>
       </Link>
