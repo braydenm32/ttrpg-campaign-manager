@@ -189,6 +189,68 @@ test('Book it says what was booked, with one Undo; the next planner starts from 
   }
 })
 
+test('Book it is all or nothing: when a part of it can’t be written, the session has no date and the planner is as it was (N3)', async ({ page, world }) => {
+  const s1 = world.session(1)
+  // The database refuses a campaign with a day booked, once the session has its date.
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      if (this.name === 'campaigns' && (value as { booked?: unknown })?.booked) throw new DOMException('refused by the test', 'DataError')
+      return key === undefined ? put.call(this, value) : put.call(this, value, key)
+    }
+  })
+  await open(page, `/w/${world.slug}`)
+  const wasSession = await getRecord(page, 'sessions', s1.id)
+  const cid = (wasSession as unknown as Session).campaignId
+  const schedule: DateOption[] = [{ id: 'd1', at: `${day(3)}T18:30` }]
+  const was = await patchRecord(page, 'campaigns', cid, { booked: undefined, schedule })
+  const dates = () => page.evaluate(() => new Promise<string[]>((done) => { const r = indexedDB.open('ttrpg-campaign-manager'); r.onsuccess = () => { const q = r.result.transaction('sessions').objectStore('sessions').getAll(); q.onsuccess = () => (r.result.close(), done(q.result.map((s: Session) => s.date))) } }))
+  const before = await dates()
+  try {
+    const failed = page.waitForEvent('pageerror')
+    await open(page, `/w/${world.slug}/c/${cid}`)
+    await page.locator('.scheduler table.planner tbody tr').first().getByRole('button', { name: /^Book/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Book it', exact: true }).click()
+    await failed
+    expect(await dates()).toEqual(before)
+    const c = await campaignRow(page, cid)
+    expect(c.schedule).toEqual(schedule)
+    expect(c.booked).toBeUndefined()
+  } finally {
+    await open(page, '/')
+    await putBack(page, 'sessions', [[s1.id, wasSession]])
+    await putBack(page, 'campaigns', [[cid, was]])
+  }
+})
+
+test('Book it with no session waiting makes one, in the same go, and Undo takes it away again and fills the planner back in (N3)', async ({ page, world }) => {
+  const cid = 'pd-campaign'
+  const schedule: DateOption[] = [{ id: 'd1', at: `${day(3)}T18:30` }]
+  await open(page, '/')
+  const wasWorld = await getRecord(page, 'worlds', world.id)
+  await putBack(page, 'campaigns', [[cid, { id: cid, worldId: world.id, name: 'The Empty Chair', description: '', system: '', status: 'planning', visibility: 'gm', createdAt: 1, schedule } as unknown as Row]])
+  const sessions = () => page.evaluate((cid) => new Promise<Session[]>((done) => { const r = indexedDB.open('ttrpg-campaign-manager'); r.onsuccess = () => { const q = r.result.transaction('sessions').objectStore('sessions').getAll(); q.onsuccess = () => (r.result.close(), done(q.result.filter((s: Session) => s.campaignId === cid))) } }), cid)
+  const toast = page.locator('.undo-toast')
+  try {
+    await open(page, `/w/${world.slug}/c/${cid}`)
+    await page.locator('.scheduler table.planner tbody tr').first().getByRole('button', { name: /^Book/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Book it', exact: true }).click()
+    await expect(toast).toContainText(/Booked: .+, for #1\./)
+    expect((await sessions()).map((s) => s.date)).toEqual([day(3)])
+    expect((await campaignRow(page, cid)).booked?.at).toBe(`${day(3)}T18:30`)
+    await toast.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await sessions()).length).toBe(0)
+    const c = await campaignRow(page, cid)
+    expect(c.schedule).toEqual(schedule)
+    expect(c.booked).toBeUndefined()
+  } finally {
+    await open(page, '/')
+    await putBack(page, 'sessions', (await sessions()).map((s) => [s.id, null] as [string, null]))
+    await putBack(page, 'campaigns', [[cid, null]])
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})
+
 test('characters come in: Import a character sheet by New player character asks “Can players see it?”, and + Add characters stays under the party (question 5)', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   const made = async (name: string) =>

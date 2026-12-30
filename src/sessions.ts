@@ -99,7 +99,9 @@ export async function bookNextSession(worldId: string, campaignId: string, date:
     await db.sessions.update(next.id, { date })
     return { ...next, date }
   }
-  return createNextSession(worldId, campaignId, date)
+  // (Not through createNextSession: this runs inside its caller's transaction (src/players/bookDate.ts), which
+  // may not wait for another press's job. A session made a moment ago is found above.)
+  return makeNextSession(worldId, campaignId, date)
 }
 
 /** A session's brought things as kept, cleaned (an entry can come from a backup or another device). */
