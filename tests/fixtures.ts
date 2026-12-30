@@ -90,6 +90,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         if (sessionStorage.getItem('test.mapSide')) return
         sessionStorage.setItem('test.mapSide', '1')
         for (const k of Object.keys(localStorage)) if (k.startsWith('atlas.mapSide.')) localStorage.removeItem(k)
+        // And in the usual look: a test that goes through the looks leaves the last one on, letters and all.
+        localStorage.removeItem('theme')
         // And signed out, with no invite waiting: a test before it may have left either, and then the front
         // page opens that invite instead of the worlds. (A test that signs in does so after this.)
         for (const k of Object.keys(localStorage)) if (k === 'codex.pendingInvite' || /^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k)

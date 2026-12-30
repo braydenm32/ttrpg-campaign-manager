@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { LOOKS } from '../src/looks'
+import { LOOKS, tabIcon } from '../src/looks'
 import { expect, go, here, open, setView, test, type Page } from './fixtures'
 import { block, faint, lookBlock, notBlue, paintBlue } from './lib/paint'
 
@@ -16,6 +16,9 @@ const lum = (hex: string) => {
   return 0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2]
 }
 const usual = lookBlock('candlelit')
+// (what turns on the logo as a gold picture: Candlelit's alone)
+delete usual['--logo-gold']
+delete usual['--logo-ink']
 const isColour = (v: string) => /^(#|rgb|color-mix|0 \d)/.test(v)
 
 for (const { id, name, light } of LOOKS) {
@@ -28,8 +31,13 @@ for (const { id, name, light } of LOOKS) {
     expect(bars && [bars[1], bars[2]], `public/look.js: ${id}'s two bar colours, --bg and --chrome`).toEqual([mine['--bg'], mine['--chrome']])
     // Paper sets every colour the look does, or a look's pale words would print on white.
     const paper = block('.print-sheet')
-    const notOnPaper = /^--(chrome|shade|shadow|accent-on|good-on)/
+    const notOnPaper = /^--(chrome|shade|shadow|accent-on|good-on|logo)/
     expect(Object.keys(usual).filter((k) => !notOnPaper.test(k) && !(k in paper)), 'src/looks.css: missing from .print-sheet').toEqual([])
+    // The logo's two inks stand out on what they are drawn on (3 to 1), and the browser tab's icon wears them too.
+    const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    for (const [ink, ground] of [['--logo-band', '--bg'], ['--logo-needle', '--bg'], ['--chrome-logo-band', '--chrome'], ['--chrome-logo-needle', '--chrome']]) expect(ratio(mine[ink], mine[ground]), `${ink} on ${ground}`).toBeGreaterThanOrEqual(3)
+    const icon = readFileSync(`public${tabIcon(id)}`, 'utf8')
+    if (id !== 'candlelit') for (const ink of ['--logo-band', '--logo-needle']) expect(icon, `public${tabIcon(id)}`).toContain(mine[ink])
   })
 
   test.describe(name, () => {
@@ -150,4 +158,94 @@ test('ornaments are off, and one turned on is drawn on a page and never at the L
     await page.locator('.lectern-page, .map-page').first().waitFor()
     expect(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--ornament-corner-1').trim())).toBe('none')
   }
+})
+
+test('the logo is the gold picture in Candlelit and on a book, and the look’s two inks everywhere else; the tab’s icon goes with it', async ({ page, world }) => {
+  const drawn = (of: string) =>
+    page.locator(of).first().evaluate((el) => {
+      const shown = (s: string) => {
+        const e = el.querySelector(s)
+        return !!e && getComputedStyle(e).display !== 'none'
+      }
+      const colour = (name: string) => {
+        const probe = document.createElement('i')
+        probe.style.color = `var(${name})`
+        document.body.append(probe)
+        const c = getComputedStyle(probe).color
+        probe.remove()
+        return c
+      }
+      return {
+        gold: shown('.logo-gold'), ink: shown('.logo-ink'), wide: el.getBoundingClientRect().width > 20,
+        band: el.querySelector('.logo-band') && getComputedStyle(el.querySelector('.logo-band')!).stroke, needle: el.querySelector('.logo-needle') && getComputedStyle(el.querySelector('.logo-needle')!).fill,
+        page: [colour('--logo-band'), colour('--logo-needle')], bar: [colour('--chrome-logo-band'), colour('--chrome-logo-needle')],
+      }
+    })
+  await page.goto('/')
+  for (const { id } of LOOKS) {
+    await page.evaluate((t) => localStorage.setItem('theme', t), id)
+    const gold = id === 'candlelit'
+    await open(page, '/')
+    expect(await page.locator('link[rel="icon"]').getAttribute('href')).toContain(gold ? 'tab.svg' : tabIcon(id))
+    const front = await drawn('.brand-mark')
+    expect(front, id).toMatchObject({ gold, ink: !gold, wide: true })
+    if (!gold) expect([front.band, front.needle], `${id}: on the page`).toEqual(front.page)
+    expect(await drawn('.book-sigil'), `${id}: on a book`).toMatchObject({ gold: true, ink: false, wide: true })
+    await open(page, `/w/${world.slug}`)
+    const bar = await drawn('.world-tile .logo')
+    expect(bar, id).toMatchObject({ gold, ink: !gold, wide: true })
+    if (!gold) expect([bar.band, bar.needle], `${id}: on the bar`).toEqual(bar.bar)
+  }
+})
+
+test('a drawing at the foot of the sidebar is there only when the whole of it fits, and never behind a word', async ({ page, world, device }) => {
+  test.skip(device !== 'laptop', 'a phone has no sidebar')
+  const drawings = LOOKS.filter((l) => lookBlock(l.id)['--ornament-side'])
+  test.skip(!drawings.length)
+  await page.goto('/')
+  for (const { id } of drawings) {
+    await page.evaluate((t) => localStorage.setItem('theme', t), id)
+    let seen = 0
+    for (const [height, url] of [[1100, ''], [900, ''], [768, ''], [768, '/npcs'], [900, '/npcs'], [600, '/npcs'], [520, '']] as const) {
+      await page.setViewportSize({ width: 1366, height })
+      await open(page, `/w/${world.slug}${url}`)
+      await page.locator('.sidebar:not([data-settling])').waitFor()
+      const got = await page.locator('.sidebar-scroll').evaluate((el) => {
+        const s = getComputedStyle(el, '::after')
+        // (what is left over is the drawing's own box: the browser says how tall it came out)
+        const room = parseFloat(s.height)
+        const last = [...el.querySelectorAll('.areas .area, .areas-help')].pop()!.getBoundingClientRect().bottom
+        const need = parseFloat(s.getPropertyValue('--ornament-side-h'))
+        return { room, need, words: el.getBoundingClientRect().bottom - last, scrolls: el.scrollHeight - el.clientHeight }
+      })
+      // Drawn only in a box taller than itself, and that box starts under the last of the words.
+      if (got.room > got.need + 16) seen++
+      expect(got.room, `${id} ${height} ${url}`).toBeLessThanOrEqual(Math.max(0, got.words) + 1)
+      if (got.scrolls > 1) expect(got.room).toBe(0)
+    }
+    expect(seen, `${id}: a tall window shows it`).toBeGreaterThan(0)
+  }
+})
+
+test('only the worn look’s own faces are fetched, and none of them is kept offline up front', async ({ page, world, request, device }) => {
+  test.skip(device !== 'laptop', 'the same files on both')
+  const own: Record<string, RegExp> = { moonlit: /marcellus|spectral/, greenwood: /vollkorn/ }
+  const got: string[] = []
+  page.on('request', (r) => r.url().includes('/fonts/looks/') && got.push(r.url().replace(/.*\//, '')))
+  await page.goto('/')
+  for (const { id } of LOOKS) {
+    await page.evaluate((t) => localStorage.setItem('theme', t), id)
+    got.length = 0
+    await open(page, `/w/${world.slug}/p/${world.page('Ferrow Gant').id}`)
+    // The picker shows every look's card: that fetches nothing either.
+    await open(page, `/w/${world.slug}/settings?tab=device`)
+    await page.waitForTimeout(500)
+    if (id === 'candlelit' || id === 'parchment') expect(got, id).toEqual([])
+    else if (own[id]) {
+      expect(got.length, id).toBeGreaterThan(0)
+      expect(got.filter((f) => !own[id].test(f)), id).toEqual([])
+    }
+  }
+  const worker = await request.get('/sw.js')
+  if (worker.ok()) expect(await worker.text()).not.toMatch(/fonts\/looks\/[\w-]+\.woff2/)
 })

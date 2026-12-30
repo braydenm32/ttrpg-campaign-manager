@@ -6,7 +6,7 @@ import { addBeastKind, BEAST, beastKind } from './beasts'
 import { addFamilyKind, FAMILY, familyKind } from './families'
 import { saveFailed, toast } from './undo'
 import { createNextSession } from './sessions'
-import logo from './assets/logo.svg'
+import { Logo } from './logo'
 import { BUILDING_TYPES, db, PICKER_TYPES, typeLabel, type Entity, type World } from './db'
 import { useMenu } from './components'
 import { Help, useTips } from './help'
@@ -265,7 +265,7 @@ export function WorldSwitcher({ world, facts, sub, deep }: { world: World; facts
         }}
         title={HELP.worldSwitch}
       >
-        <img src={logo} alt="" />
+        <Logo on="bar" />
         <span>
           <b>{world.name}</b>
           {sub}

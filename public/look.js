@@ -10,6 +10,8 @@
   var looks = {
     candlelit: ['#16141a', '#1a171f'],
     parchment: ['#efe2c6', '#3b2619'],
+    moonlit: ['#0c111c', '#0a0e18'],
+    greenwood: ['#14211a', '#0f1a14'],
   }
   var choice = 'candlelit'
   try {
@@ -21,6 +23,9 @@
     /* Storage refused (some private windows): the dark look, as the app decides too. */
   }
   document.documentElement.setAttribute('data-theme', choice)
+  // The browser tab's icon in the look's inks; it is fetched after this, so it never changes under your eyes. Candlelit's is the one in the page.
+  var icon = document.querySelector('link[rel="icon"]')
+  if (icon && choice !== 'candlelit') icon.setAttribute('href', '/tab-' + choice + '.svg')
   var bar = document.querySelector('meta[name="theme-color"]')
   if (bar) bar.setAttribute('content', looks[choice][/^\/w\//.test(location.pathname) || /^#\/w\//.test(location.hash) ? 1 : 0])
 })()

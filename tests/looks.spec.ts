@@ -48,6 +48,8 @@ for (const [theme, system, want] of [
   ['light', 'dark', 'parchment'],
   ['dark', 'light', 'candlelit'],
   ['parchment', 'dark', 'parchment'],
+  ['moonlit', 'light', 'moonlit'],
+  ['greenwood', 'light', 'greenwood'],
   ['system', 'light', 'parchment'],
   ['system', 'dark', 'candlelit'],
   ['no-such-look', 'light', 'candlelit'],
@@ -59,7 +61,9 @@ for (const [theme, system, want] of [
     await page.route(/\/assets\/.*\.js/, (r) => r.abort())
     await page.goto('/')
     expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(want)
-    expect(await page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute('content'))).toBe(want === 'candlelit' ? '#16141a' : '#efe2c6')
+    expect(await page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute('content'))).toBe({ candlelit: '#16141a', parchment: '#efe2c6', moonlit: '#0c111c', greenwood: '#14211a' }[want])
+    // The browser tab's icon goes with it, before the app as well.
+    expect(await page.evaluate(() => document.querySelector('link[rel="icon"]')?.getAttribute('href'))).toContain(want === 'candlelit' ? 'tab.svg' : `/tab-${want}.svg`)
   })
 
 for (const theme of ['dark', 'light'] as const)

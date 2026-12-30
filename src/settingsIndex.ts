@@ -104,7 +104,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('cloud-space', 'Cloud space', 'cloud space storage used files full megabytes', 'account', 'account'),
   entry('keys-in-account', 'Save my keys to my account', 'ai keys account save keys every device', 'device', 'ai-keys'),
   // This device
-  entry('theme', 'Dark or light look', 'theme dark light look candlelit parchment colours appearance dark mode light mode night mode day mode', 'device', 'theme'),
+  entry('theme', 'Dark or light look', 'theme dark light look candlelit parchment moonlit greenwood colours appearance dark mode light mode night mode day mode', 'device', 'theme'),
   entry('help-tips', 'Help tips', 'help tips ? question marks hints', 'device', 'theme'),
   entry('space-here', 'Room on this device', 'storage space device room persistent', 'device', 'device-space'),
   entry('discord', 'Discord posts', 'discord webhook channel post recaps session dates', 'device', 'discord', true),
