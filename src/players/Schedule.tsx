@@ -677,7 +677,7 @@ function OfferDates({ options, last, onAdd }: { options: DateOption[]; last?: La
         </div>
       </form>
       <form
-        className="row wrap"
+        className="row wrap one-date"
         onSubmit={(e) => {
           e.preventDefault()
           if (!one) return

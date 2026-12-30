@@ -35,6 +35,10 @@
 .need { display: flex; align-items: center; gap: .6em; padding: .45em 0; border-top: 1px solid var(--border); min-height: 44px; }
 .need:first-child { border-top: none; }
 .need-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* (picking the play date: where the box and its line leave the words no room, they go under them: an upright tablet) */
+.need:has(.set-date) { flex-wrap: wrap; }
+.need:has(.set-date) .need-text { flex: 1 1 9em; }
+.need:has(.set-date) .need-action { max-width: 100%; margin-left: auto; }
 .need-text .clip, .clip { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .need-action { flex: none; display: flex; gap: .3em; align-items: center; }
 .need-action input[type=date] { width: auto; }
