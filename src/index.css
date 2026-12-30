@@ -1852,6 +1852,13 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .ask-a { margin: 0; }
 .ask-a .markdown > :first-child { margin-top: 0; }
 .players-ask { display: flex; flex-direction: column; gap: .6em; }
+.ask-agreed { margin: 0; }
+/* World settings › This device › AI tools: the services this device said OK to (src/ai/agreed.tsx). */
+.ai-agreed { margin-top: 1.25em; }
+.ai-agreed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5em; }
+.ai-agreed-list li { display: flex; flex-wrap: wrap; gap: .25em .75em; align-items: center; justify-content: space-between; }
+.ai-agreed-list li > span { flex: 1 1 16em; min-width: 0; }
+.ai-agreed-list button { flex: none; }
 .ask-box { display: flex; flex-direction: column; gap: .5em; position: sticky; bottom: 0; background: var(--bg); padding: .5em 0; }
 .ask-box textarea { width: 100%; }
 /* On a phone the box waits in its place under the examples until something is asked; then it stays in reach, above the bar of tabs (LOOK-8). */

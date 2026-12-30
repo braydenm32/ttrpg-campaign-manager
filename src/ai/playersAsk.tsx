@@ -12,6 +12,8 @@ import { useKept } from './kept'
 import { useBuilding } from '../building'
 import { MODELS, type ClaudeModel } from './claude'
 import { errorText } from '../errorWords'
+import { agree, takeBack } from './agreed'
+import { useAiSettings } from './settings'
 
 /**
  * Players ask the Archivist (supabase/functions/ask-archivist, 20261214000000_players_archivist.sql).
@@ -198,10 +200,13 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
   const [question, setQuestion] = useKept(`${key}:draft`, '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const agreed = !!useAiSettings().agreed?.archivist
 
   const ask = async () => {
     const q = question.trim()
     if (!q || busy) return
+    // The first time on this device: what goes, and to whom. Cancel sends nothing and keeps the question.
+    if (!(await agree('archivist'))) return
     setBusy(true)
     setError('')
     try {
@@ -263,7 +268,17 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
           <Ico as={PaperPlaneRight} /> {busy ? 'Reading the notes…' : 'Ask'}
         </button>
       </div>
-      <p className="muted small">Your question and the pages you can see go to Anthropic, the US company that makes Claude, on your GM’s account. Answers can be wrong: your GM has the last word.</p>
+      <p className="muted small">
+        When you press Ask, your question and what you can read of this world go through the Warded Atlas’s server to Anthropic, the company in the United States that makes Claude, on your GM’s account. Claude writes the answer, and it can be wrong: your GM has the last word.
+      </p>
+      {agreed && (
+        <p className="muted small ask-agreed">
+          You said OK to this on this device.{' '}
+          <button type="button" className="ghost small" onClick={() => takeBack('archivist', 'The Archivist')}>
+            Take it back
+          </button>
+        </p>
+      )}
     </div>
   )
 }

@@ -108,6 +108,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('space-here', 'Room on this device', 'storage space device room persistent', 'device', 'device-space'),
   entry('discord', 'Discord posts', 'discord webhook channel post recaps session dates', 'device', 'discord', true),
   entry('ai-keys', 'AI keys', 'ai keys anthropic claude assemblyai api key transcription recaps', 'device', 'ai-keys'),
+  entry('ai-agreed', 'What this device may send to AI', 'ai agreed ok permission consent take back claude chatgpt openai anthropic assemblyai send', 'device', 'ai-agreed'),
   entry('voice', 'Voice for reading aloud', 'voice read aloud speech speak', 'device', 'voice'),
   // Data and backups
   entry('backup', 'Backups', 'backup download export save copy json', 'data', 'backup'),

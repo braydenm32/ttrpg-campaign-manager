@@ -5,6 +5,7 @@ import { transcriptText } from './transcript'
 import { UNTRUSTED_NOTE, untrusted } from './worldText'
 import { readUpdates, UPDATES_HEADING, updatesInstructions } from './worldUpdates'
 import { addUsage, costRange, CUT_OFF, friendly, MODEL, noUsage } from './claude'
+import { agreedTo, NOT_AGREED } from './agreed'
 import { presentLine } from '../attendance'
 import { notesFromPlay, planNotes } from '../sessions'
 import { HIGHLIGHTS_HEADING, highlightsInstructions, parseHighlights } from '../highlights'
@@ -108,6 +109,7 @@ export function parseRecap(text: string) {
 
 /** Writes the recap with the GM's own Anthropic API key, streaming text as it arrives. */
 export async function recapWithClaude(prompt: string, apiKey: string, onText: (soFar: string) => void, signal: AbortSignal) {
+  if (!agreedTo('claude')) throw new Error(NOT_AGREED)
   const { default: Anthropic } = await import('@anthropic-ai/sdk')
   // The key belongs to the person using this device and is only ever sent to Anthropic.
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })

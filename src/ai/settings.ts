@@ -34,6 +34,8 @@ export interface AiSettings {
   ownKeys?: DeviceKeys
   /** Whoever records here has said everyone agreed to sending recordings to AssemblyAI (asked once per device). */
   assemblyAgreed?: boolean
+  /** When this device said OK to sending to each AI service (asked once for each: agreed.tsx). */
+  agreed?: { claude?: number; chatgpt?: number; archivist?: number }
 }
 
 /** The two keys and whose they are. */
