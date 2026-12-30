@@ -6,25 +6,35 @@ import type { BetaMessageParam, BetaTextBlockParam, BetaTool, BetaToolResultBloc
  */
 
 /**
- * The two Claude models the app uses, with their prices in US dollars per million tokens. Big jobs
- * (recaps with world updates, continuity checks, prep) get the most capable one; small ones (flavour,
- * NPC lines, Archivist questions) a quicker one at half the price.
+ * The Claude models the app uses or a GM can pick, with their prices in US dollars per million tokens
+ * (Anthropic's price list, read on 30 December 2026; the same as in supabase/functions/ask-archivist).
+ * Big jobs (recaps with world updates, continuity checks, prep) get the most capable one; small ones
+ * (flavour, NPC lines, Archivist questions) a quicker one at half the price. Haiku, the cheapest, is
+ * only for players' questions, when the GM picks it. The 5.5 ones are kept for a world still set to one.
+ * `long`: what a model charges instead once one request reads more than LONG_PROMPT tokens.
  */
+export const LONG_PROMPT = 100_000
 export const MODELS = {
+  'claude-opus-5-6': { name: 'Claude Opus 5.6', input: 4, output: 20, cachedRead: 0.2, cacheWrite: 5 },
+  'claude-sonnet-5-6': { name: 'Claude Sonnet 5.6', input: 2, output: 10, cachedRead: 0.1, cacheWrite: 2.5 },
+  'claude-haiku-5-5': { name: 'Claude Haiku 5.5', input: 0.1, output: 0.5, cachedRead: 0.01, cacheWrite: 0.125, long: { input: 0.5, output: 2.5, cachedRead: 0.05, cacheWrite: 0.625 } },
   'claude-opus-5-5': { name: 'Claude Opus 5.5', input: 4, output: 20, cachedRead: 0.2, cacheWrite: 5 },
   'claude-sonnet-5-5': { name: 'Claude Sonnet 5.5', input: 2, output: 10, cachedRead: 0.1, cacheWrite: 2.5 },
 } as const
 export type ClaudeModel = keyof typeof MODELS
 
 /** For big jobs, and anything that doesn't say. */
-export const MODEL: ClaudeModel = 'claude-opus-5-5'
+export const MODEL: ClaudeModel = 'claude-opus-5-6'
 /** For small, quick jobs. */
-export const QUICK_MODEL: ClaudeModel = 'claude-sonnet-5-5'
+export const QUICK_MODEL: ClaudeModel = 'claude-sonnet-5-6'
 
-/** "Claude Sonnet 5.5". */
+/** "Claude Sonnet 5.6". */
 export const modelName = (model: ClaudeModel) => MODELS[model].name
 
-type Prices = { name: string; input: number; output: number; cachedRead: number; cacheWrite: number }
+type Price = { input: number; output: number; cachedRead: number; cacheWrite: number }
+type Prices = Price & { name: string; long?: Price }
+/** What one request that read `prompt` tokens (cached ones too) is charged at. */
+const priceFor = (p: Prices, prompt: number): Price => (p.long && prompt > LONG_PROMPT ? p.long : p)
 
 /**
  * Models that can answer instead when the asked one declines (fallbacks: 'default'). They bill at
@@ -45,7 +55,7 @@ export const anyModelName = (model: string) => (MODELS as Record<string, Prices>
 
 /** Rough cost in US dollars of a job on that model. */
 export const claudeCost = (model: ClaudeModel, input: number, output: number, cachedRead = 0, cacheWrite = 0) => {
-  const p = MODELS[model]
+  const p = priceFor(MODELS[model], input + cachedRead + cacheWrite)
   return (input * p.input + output * p.output + cachedRead * p.cachedRead + cacheWrite * p.cacheWrite) / 1e6
 }
 
@@ -102,9 +112,9 @@ export function addUsage(u: ClaudeUsage, asked: ClaudeModel, message: { model: s
     ? (message.usage.iterations as UsageLike[]).filter((it) => typeof it?.input_tokens === 'number' && typeof it.output_tokens === 'number')
     : []
   for (const it of listed.length ? listed : [message.usage]) {
-    const p = pricesOf(it.model ?? message.model, asked)
     const read = it.cache_read_input_tokens ?? 0
     const write = it.cache_creation_input_tokens ?? 0
+    const p = priceFor(pricesOf(it.model ?? message.model, asked), it.input_tokens + read + write)
     u.input += it.input_tokens
     u.output += it.output_tokens
     u.cachedRead += read
@@ -115,7 +125,7 @@ export function addUsage(u: ClaudeUsage, asked: ClaudeModel, message: { model: s
   return u
 }
 
-/** "That cost about US$0.04 with Claude Sonnet 5.5." It names the model that stood in, if one did. */
+/** "That cost about US$0.04 with Claude Sonnet 5.6." It names the model that stood in, if one did. */
 export const costNote = (asked: ClaudeModel, u: ClaudeUsage, what = 'That') =>
   `${what} cost about ${dollars(usageCost(asked, u))} with ${u.servedBy ? `${anyModelName(u.servedBy)} (standing in for ${modelName(asked)})` : modelName(asked)}.`
 
