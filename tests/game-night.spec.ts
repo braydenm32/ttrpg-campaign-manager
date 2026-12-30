@@ -1,10 +1,12 @@
 import { expect, open, test, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { conditionWords, countsDown, tickConditions } from '../src/conditions'
+import { pagesAnswering } from '../src/tonight/panels'
 
 /**
  * The game night and how it ends (the owner's questions 19 and 20, December 2026), on a laptop and a phone:
- * conditions whose number is a level stay while turns left count down. Each test puts back what it changed.
+ * conditions whose number is a level stay while turns left count down; the button to the next scene stands in the
+ * scene’s heading; the bar finds people by what they are. Each test puts back what it changed.
  */
 
 /** The sums, on the laptop only (the same on a phone). */
@@ -87,5 +89,69 @@ test('at the table: Next leaves Exhausted 2 alone and counts Burning down; the n
   } finally {
     await putBack(page, 'sessions', [[s1.id, was]])
     await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})
+
+sums('the bar finds people by what they are, a whole word before one that only begins the same, and names first (JOURNEYS-6)', () => {
+  const pages = [
+    { name: 'Marrowport', type: 'place', summary: 'A harbour town of glass and salt.' },
+    { name: 'Ilse Marrow', type: 'npc', summary: 'Captain of the company.' },
+    { name: 'Jeb Hobb', type: 'npc', summary: 'Glass-cutter and headman of Ambercote.' },
+    { name: 'Old Wat', type: 'npc', summary: 'A ferryman.', body: 'He lost his left arm to the [[id-1|river]], so he has one arm and a hook.' },
+    { name: 'The Ink Shop', type: 'place', summary: 'A narrow shop.', gmNotes: 'Sells ink to forgers.' },
+    { name: 'Sela Quill', type: 'npc', summary: 'She sells ink and paper by the bridge.', fields: [{ key: 'Role', value: 'Stationer' }] },
+    { name: 'A blank headman', type: 'npc', template: true, summary: 'headman' },
+  ]
+  const names = (q: string) => pagesAnswering(q, pages).map((x) => x.p.name)
+  expect(names('headman')).toEqual(['Jeb Hobb'])
+  expect(names('glass cutter')).toEqual(['Jeb Hobb'])
+  expect(names('one arm')).toEqual(['Old Wat'])
+  expect(pagesAnswering('one arm', pages)[0].said).toContain('to the river, so he has one arm')
+  expect(names('stationer')).toEqual(['Sela Quill'])
+  // One that says it in its summary first, then the page that says it further down.
+  expect(names('who sells ink')).toEqual(['Sela Quill', 'The Ink Shop'])
+  expect(names('marrow')).toEqual(['Ilse Marrow', 'Marrowport'])
+  // A name that was found keeps the bar to names; dice, acts and three letters find nobody by their notes.
+  expect(names('jeb')).toEqual(['Jeb Hobb'])
+  for (const q of ['2d6', '>give arm', 'arm', 'zzz nobody']) expect(names(q), q).toEqual([])
+})
+
+test('Tonight and Every panel: First scene and Next scene are in the scene’s heading, in reach without scrolling, and the bar finds the headman (SESSION-24)', async ({ page, world, device, pageErrors }) => {
+  const s1 = world.session(1)
+  await open(page, `/w/${world.slug}`)
+  const was = await sess(page, s1.id)
+  const long = 'ZZ A long evening of talk. '.repeat(30)
+  const fresh = {
+    playedAt: undefined,
+    startedAt: Date.now(),
+    prep: { ...(was.prep as object), strongStart: long, scenes: ['The muster', 'The Last Candle', 'The trail'].map((t, i) => ({ id: `zz-gn${i}`, text: `ZZ ${t}`, done: false, readAloud: long })) },
+    lectern: { ...(was.lectern as object), planSceneId: undefined, sceneText: '', presentIds: [], combat: { round: 0, combatants: [] } },
+  }
+  try {
+    for (const view of ['tonight', 'panels']) {
+      await page.evaluate((v) => localStorage.setItem('lectern.view', v), view)
+      await patchRecord(page, 'sessions', s1.id, fresh)
+      await open(page, `/w/${world.slug}/s/${s1.id}/lectern`)
+      const scene = view === 'tonight' ? page.getByRole('region', { name: 'The scene' }) : page.locator('#lectern-scene')
+      await expect(scene).toContainText('First: ZZ The muster')
+      await expect(scene.getByRole('button', { name: 'First scene' })).toBeInViewport({ ratio: 1 })
+      await scene.getByRole('button', { name: 'First scene' }).click()
+      await expect(scene).toContainText('Next: ZZ The Last Candle')
+      const next = scene.getByRole('button', { name: 'Next scene' })
+      await expect(next).toHaveCount(1)
+      if (device === 'laptop') await expect(next).toBeInViewport({ ratio: 1 })
+      await next.click()
+      await expect(scene).toContainText('Next: ZZ The trail')
+      await scene.getByRole('button', { name: 'Next scene' }).click()
+      // The last scene: nothing comes after it.
+      await expect(scene.getByRole('button', { name: /(First|Next) scene/ })).toHaveCount(0)
+      if (view === 'panels') continue
+      await page.getByRole('searchbox', { name: 'Find, roll or ask' }).fill('headman')
+      await expect(page.locator('.tonight-answers .lectern-found').getByRole('link', { name: /Jeb Marrowick$/ })).toBeVisible()
+    }
+    expect(pageErrors).toEqual([])
+  } finally {
+    await page.evaluate(() => localStorage.setItem('lectern.view', 'panels'))
+    await putBack(page, 'sessions', [[s1.id, was]])
   }
 })

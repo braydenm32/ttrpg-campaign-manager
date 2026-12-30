@@ -63,7 +63,8 @@
 .tonight-steps .now button { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--text); }
 .tonight-steps .done button { opacity: max(.75, var(--least-seen)); }
 .tonight-step-n { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; border-radius: 999px; background: var(--bg); font-size: .8rem; font-weight: 700; }
-.tonight-next { display: flex; align-items: center; gap: .7em; flex-wrap: wrap; }
+.tonight-next { flex: none; white-space: nowrap; }
+.tonight-next-name { margin: -.2em 0 0; }
 .tonight-sofar { margin: 0; display: flex; flex-direction: column; gap: .4em; align-items: flex-start; }
 .tonight-sofar h2 { margin: .3em 0 0; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, inherit); }
 .tonight-extras:empty { display: none; }

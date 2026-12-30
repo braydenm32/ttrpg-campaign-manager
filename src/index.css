@@ -2452,8 +2452,9 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .quick-note input { flex: 1; min-width: 0; border: none; background: none; box-shadow: none; }
 .quick-note:focus-within { border-color: var(--accent); }
 .scene-now { margin: .2em 0 .5em; }
-.next-scene { margin: .3em 0 .6em; align-items: center; }
-.next-scene .small { flex: 1 1 14em; min-width: 0; }
+.next-scene { margin: .3em 0 .6em; }
+.found-said { font-style: italic; overflow-wrap: anywhere; }
+
 .scene-where { display: flex; flex-direction: column; gap: .2em; margin: .4em 0; }
 .strong-start { margin: .2em 0 .6em; }
 .strong-start .read-text { border-left: 3px solid var(--accent); padding: .3em .8em; white-space: pre-wrap; }

@@ -65,7 +65,7 @@ import { fightRule, foesWinTies, gameRule, initFor, initFrom, INIT_RULES, number
 import { AddFromRules, StatBlock } from '../statBlocks'
 import { countsOf } from '../conditions'
 import { conditionsFor, gameOf, isField, sheetFor, sheetKindOf, sheetValue, thresholdsOf } from '../sheetSetup'
-import { pagesNamed } from '../finder'
+import { pagesLike, pagesNamed } from '../finder'
 import { addNoteLine, editLectern, noteDraftKey, passSpotlight, rollOnLectern, stepTurn, type Edit } from '../playing'
 import { Tonight } from '../tonight/Tonight'
 import { useLecternView } from '../tonight/panels'
@@ -579,9 +579,13 @@ interface PanelProps {
 }
 
 /** Pages matching the Lectern's search: their notes at a glance, and quick ways to bring them into the scene. */
-function FoundPages({ query, entities, worldId, lectern, edit, found: given }: PanelProps & { query: string; entities: Entity[]; worldId: string; /** Already found (Tonight's bar finds them its own quicker way). */ found?: Entity[] }) {
+function FoundPages({ query, entities, worldId, lectern, edit, found: given, said: saidBy }: PanelProps & { query: string; entities: Entity[]; worldId: string; /** Already found (Tonight's bar finds them its own quicker way). */ found?: Entity[]; /** For a page found by what it is: the passage that says so, by its id. */ said?: Map<string, string> }) {
   // The app's one matcher (src/finder.ts): the page named so first, then names that start with it, a slip forgiven.
-  const found = given ?? pagesNamed(query, entities.filter((e) => !e.template)).slice(0, 6)
+  const named = given ?? pagesNamed(query, entities.filter((e) => !e.template)).slice(0, 6)
+  // Nobody of that name: whoever is it (“headman”, “glass cutter”).
+  const like = given || named.length ? [] : pagesLike(query, entities)
+  const found = named.length ? named : like.map((x) => x.p)
+  const said = saidBy ?? new Map(like.flatMap((x) => (x.said ? [[x.p.id, x.said] as const] : [])))
   if (!found.length) return null
   const isPlace = (e: Entity) => e.type === 'location' || e.type === 'shop'
   return (
@@ -599,6 +603,7 @@ function FoundPages({ query, entities, worldId, lectern, edit, found: given }: P
               <StatusBadge entity={e} />
             </div>
             {e.summary && <div className="muted small">{e.summary}</div>}
+            {said.get(e.id) && <div className="small found-said">{said.get(e.id)}</div>}
             {e.fields.length > 0 && (
               <div className="small">
                 {e.fields.slice(0, 6).map((f, i) => (
@@ -662,16 +667,19 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
       name="Scene"
       keywords="where place location read-aloud room next scene planned strong start"
       title={<><Ico as={CastleTurret} /> {current ? `Scene ${at + 1} of ${scenes.length}` : 'Scene'} <Help topic="sceneChange" /></>}
-    >
-      {current && <p className="scene-now"><strong>{current.text}</strong></p>}
-      {next && (
-        <div className="row wrap next-scene">
+      extra={
+        next && (
           <button className="primary" onClick={() => goToScene(world, session, next, ask)}>
             <Ico as={SkipForward} /> {current ? 'Next scene' : 'First scene'}
           </button>
-          <span className="small muted">{shorten(next.text, 70)}</span>
-          <Help topic="nextScene" keep />
-        </div>
+        )
+      }
+    >
+      {current && <p className="scene-now"><strong>{current.text}</strong></p>}
+      {next && (
+        <p className="small muted next-scene">
+          {current ? 'Next' : 'First'}: {shorten(next.text, 90)} <Help topic="nextScene" keep />
+        </p>
       )}
       {strong && strong !== lectern.sceneText.trim() &&
         (!current ? (
