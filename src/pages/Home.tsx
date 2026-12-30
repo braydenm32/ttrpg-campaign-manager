@@ -298,6 +298,9 @@ export default function Home() {
       <InviteBox />
       <About />
       <footer className="legal-links muted small">
+        <a href={`${import.meta.env.BASE_URL}support.html`} target="_blank" rel="noreferrer">
+          Support
+        </a>
         <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">
           Privacy
         </a>

@@ -6,6 +6,7 @@ import { defineConfig, type Connect, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { MAPS } from './src/example/maps/index.ts'
 import { MERIDEW_MAPS } from './src/example/meridew/maps/index.ts'
+import { licences } from './scripts/licences.ts'
 import { describeProblems, parseExampleFiles } from './src/example/parse.ts'
 
 /**
@@ -122,6 +123,8 @@ function trimIconWeights(): Plugin {
   }
 }
 
+const licencesPage = licences()
+
 // Addresses like wardedatlas.com/w/eldoria/locations need files loaded from the site's root, so the base is "/".
 export default defineConfig({
   build: {
@@ -135,11 +138,14 @@ export default defineConfig({
     },
   },
   base: '/',
+  worker: { plugins: () => [licencesPage.worker()] },
   plugins: [
     react(),
     trimIconWeights(),
     checkExampleWorld(),
     securityHeaders(),
+    // licences.html: the packages in this very build, with their notices (scripts/licences.ts).
+    licencesPage.app,
     // The speech engine's own copy of its 26 MB runtime is never loaded: transformers.js fetches the
     // runtime from jsDelivr at run time. Leaving it out keeps every file under Cloudflare Pages' 25 MB limit.
     {
@@ -194,6 +200,8 @@ export default defineConfig({
           // "Tell voices apart" needs the internet for its model too, so it isn't kept for offline either (SPEED-5).
           '**/voices.worker-*.js',
           'social.png',
+          // Long, and read once if ever: opened from the website (or the app's own files).
+          'licences.html',
           'screenshot-*.png',
           'assets/content-*.js',
           'assets/sdk-*.js',
@@ -225,7 +233,8 @@ export default defineConfig({
             options: { cacheName: 'rules', expiration: { maxEntries: 20, purgeOnQuotaError: true } },
           },
         ],
-        navigateFallbackDenylist: [/\.html$/],
+        // Cloudflare sends /licences.html on to /licences, so the short addresses are left alone too.
+        navigateFallbackDenylist: [/\.html$/, /^\/(?:privacy|terms|data-deletion|support|licences)$/],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
     }),
