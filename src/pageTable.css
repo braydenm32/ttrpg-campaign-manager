@@ -63,6 +63,7 @@
 .picked-pages { margin: 0 0 .75rem; padding: .6em .8em; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); }
 .picked-pages > .row { gap: .4em .6em; align-items: center; }
 .picked-pages .picked-more { margin-top: .6em; padding-top: .6em; border-top: 1px solid var(--border); }
+.picked-pages .picked-more > select { width: auto; max-width: min(18rem, 100%); }
 .picked-pages .tag-off { cursor: pointer; }
 .tag-manager section + section { margin-top: 1rem; }
 .tag-manager h3 { margin: .7rem 0 .35rem; }

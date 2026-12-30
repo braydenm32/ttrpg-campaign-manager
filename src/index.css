@@ -1494,6 +1494,13 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 
 /* Import */
 .import-sources { display: flex; flex-direction: column; gap: .5em; }
+.import-after { display: inline-flex; margin-left: .4em; vertical-align: middle; }
+.new-pages-head { align-items: center; margin-top: 1rem; }
+.new-pages-head h2 { margin: 0; }
+.new-pages:focus { outline: none; }
+.kind-change { margin: 0; padding-left: 1.2em; }
+.kind-change > li + li { margin-top: .4em; }
+.kind-change ul { margin: .25em 0; padding-left: 1.1em; }
 
 @media (max-width: 800px) {
   .web-layout { flex-direction: column; }
@@ -3841,6 +3848,8 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .fg-sum li:first-child { border-top: 0; }
 .fg-sum li svg { flex: none; margin-top: .2em; color: var(--muted); }
 .fg-sum li[data-ok] svg { color: var(--accent); }
+.fg-day label { display: flex; flex-direction: column; gap: .35em; max-width: 16em; font-weight: 600; }
+.fg-day p { margin: .4em 0 0; }
 .fg-go { display: flex; flex-wrap: wrap; gap: .6em; align-items: center; }
 .fg-big { font-size: 1.1rem; padding: .7em 1.5em; }
 
