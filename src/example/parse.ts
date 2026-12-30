@@ -958,11 +958,15 @@ function checkReferences(
   // [[Links]] go by name or alias. A link to a page nobody has written yet is allowed, so only warn.
   // Until every page can be read, the names aren't all known, so this waits.
   if (unreadable.size) return
-  const names = new Set(pages.flatMap((p) => [p.name, ...(p.aliases ?? [])]).map((n) => n.trim().toLowerCase()))
+  // (a story and its chapters are pages in the database, but links don't reach them: src/links.ts gets the pages without them)
+  const isStory = (p: ExPage) => p.kind === 'story' || p.kind === 'chapter'
+  const names = new Set(pages.filter((p) => !isStory(p)).flatMap((p) => [p.name, ...(p.aliases ?? [])]).map((n) => n.trim().toLowerCase()))
+  const stories = new Set(pages.filter(isStory).map((p) => p.name.trim().toLowerCase()))
   const linkCheck = (file: string, text: string | undefined) => {
     for (const m of (text ?? '').matchAll(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g)) {
       const name = m[1].trim()
-      if (!names.has(name.toLowerCase())) err(file, `The link [[${name}]] has no page with that name or alias.`, 'warning')
+      if (stories.has(name.toLowerCase())) err(file, `The link [[${name}]] is to a story, and links don't reach stories: write its name in bold and say it is in Stories.`, 'warning')
+      else if (!names.has(name.toLowerCase())) err(file, `The link [[${name}]] has no page with that name or alias.`, 'warning')
     }
   }
   for (const p of pages) [p.body, p.gmNotes, p.summary, ...(p.entries ?? []), ...(p.steps ?? []), ...(p.gmSteps ?? []), ...(p.rewards ?? []), ...(p.gmRewards ?? [])].forEach((t) => linkCheck(p.file, t))

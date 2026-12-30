@@ -34,7 +34,7 @@ Every stop is a real page or screen in this world.
 
 **8. Places that open into maps.** On the vale map, press **Combe**: the pin leads into the town's own map. That link is what the **“What is here?”** box makes for you. Pick the pin tool, put a pin anywhere, and the app asks what the place is: find a page you already have, make a new one, or draw its map on the spot.
 
-**9. A story of its own.** Open **Stories**. [[The Girl Who Pinched It Out]] is a short story in two chapters, told from inside the Public legend of the lamp. A story and each of its chapters is Private until you make it Public, like any page, so you can write in the open or not. It opens where it is written, with the pages it names beside it; press **Read** to see it as a reader does.
+**9. A story of its own.** Open **Stories** and pick **The Girl Who Pinched It Out**, a short story in two chapters, told from inside the Public legend of the lamp. A story and each of its chapters is Private until you make it Public, like any page, so you can write in the open or not. It opens where it is written, with the pages it names beside it; press **Read** to see it as a reader does.
 
 **10. A family, a beast and a table.** Open [[The Millwards of the Toll Keep]], a page of the kind **Family**: its people are found from the relationships on their own pages. Open **History › Relationships** and press **Family tree** to see three generations of them. [[The Weir-Eel]] is a **Beast**, with the questions an old bestiary asks and the true answer kept Private. Both kinds are one button each in **World settings › Sheets and pages**. Last, **Toolbox › Generators and tables** has this world's own table, [[What Is in the Pot?]]. Roll it whenever you need something small to have happened.
 

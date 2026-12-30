@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 import { expect, open, test, type Page } from './fixtures'
 import { PORT } from './lib/server'
@@ -139,6 +141,17 @@ const stored = (page: Page) =>
         }
       }),
   )
+
+test('every [[link]] in the examples and the starter worlds lands on a page, and none is to a story (links don’t reach stories)', () => {
+  const root = join(import.meta.dirname, '../worlds')
+  for (const world of readdirSync(root)) {
+    const files = Object.fromEntries(readdirSync(join(root, world), { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => f.endsWith('.md')).map((f) => [f, readFileSync(join(root, world, f), 'utf8')]))
+    const { content } = parseExampleFiles(files, [])
+    const names = new Set(content.pages.filter((p) => p.kind !== 'story' && p.kind !== 'chapter').flatMap((p) => [p.name, ...(p.aliases ?? [])]).map((n) => n.trim().toLowerCase()))
+    const dead = Object.entries(files).filter(([f]) => f !== 'README.md').flatMap(([f, text]) => [...text.matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)].filter((m) => !names.has(m[1].trim().toLowerCase())).map((m) => `${world}/${f}: ${m[0]}`))
+    expect(dead).toEqual([])
+  }
+})
 
 test('Meridew opens from the shelf as a worldbuilding world, and shows each worldbuilding tool at work', async ({ browser }) => {
   test.setTimeout(300_000)
