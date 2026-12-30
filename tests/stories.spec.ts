@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext } from '@playwright/test'
 import { unzipSync, strFromU8 } from 'fflate'
+import { readFileSync } from 'node:fs'
 import { expect, open, setView, test, type Device, type Page } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { makePlayerCopy, offline } from './lib/playerCopy'
@@ -517,7 +518,7 @@ test('reading: the GM reads every chapter of the book, players only what is mark
   await expect(page.locator('main')).not.toContainText('second ledger')
   // The printed book is the same book, by the link in “Take it with you” (HISTORY-2), and names the file it is saved as (HISTORY-23).
   await page.getByRole('button', { name: /Take it with you/ }).click()
-  await page.getByRole('menuitem', { name: 'Print, or save as a PDF' }).click()
+  await page.getByRole('menuitem', { name: /^PDF/ }).click()
   await page.waitForURL(/\/print\/b\/.*copy=players/)
   await expect(page.locator('.print-note')).toContainText('only the chapters players can read')
   await expect(page).toHaveTitle(TEST_STORY.name)
@@ -528,6 +529,51 @@ test('reading: the GM reads every chapter of the book, players only what is mark
   await open(page, `/w/${world.id}/print/b/${TEST_STORY.id}`)
   await expect(page.locator('.print-book')).toContainText('second ledger')
   await expect(page.locator('.print-note')).toContainText('every chapter, those still GM only too')
+})
+
+test('Export asks which copy: the players’ copy holds only the chapters they can read, your own holds every one', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the same on a phone')
+  // (the story test world has a chapter players can read, and one still GM only with a line of its own to look for)
+  const [one, two] = TEST_STORY.chapters
+  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}`)
+  const menu = page.locator('.book-menu')
+  const openMenu = async () => {
+    await page.getByRole('button', { name: /^Export/ }).click()
+    await expect(menu).toBeVisible()
+  }
+  const words = async (kind: RegExp) => {
+    const [file] = await Promise.all([page.waitForEvent('download'), menu.getByRole('menuitem', { name: kind }).click()])
+    return Object.values(unzipSync(new Uint8Array(readFileSync((await file.path())!)))).map((b) => strFromU8(b)).join('\n')
+  }
+  await openMenu()
+  await expect(menu).toContainText('Which copy?')
+  await expect(menu).toContainText('1 chapter is still GM only')
+  await expect(menu).toContainText('Pictures inside chapters go in the PDF only.')
+  // Nothing is picked for you, so nothing can be saved by a slip.
+  await expect(menu.getByRole('menuitem', { name: /^Word/ })).toBeDisabled()
+  await menu.getByRole('menuitemradio', { name: /^Players’ copy/ }).click()
+  for (const kind of [/^Word/, /^Ebook/]) {
+    const file = await words(kind)
+    expect(file).toContain('The pay wagon was a day late')
+    expect(file).not.toContain('second ledger')
+    expect(file).not.toContain(two.name)
+    await expect(page.locator('.undo-toast, .toast').last()).toContainText('the players’ copy')
+    await openMenu()
+    // It asks afresh each time.
+    await expect(menu.getByRole('menuitemradio', { name: /^Players’ copy/ })).toHaveAttribute('aria-checked', 'false')
+    await menu.getByRole('menuitemradio', { name: /^Players’ copy/ }).click()
+  }
+  await menu.getByRole('menuitemradio', { name: /^Your copy/ }).click()
+  const mine = await words(/^Word/)
+  expect(mine).toContain(one.name)
+  expect(mine).toContain('second ledger')
+  // The PDF is the print screen of the copy that was picked.
+  await openMenu()
+  await menu.getByRole('menuitemradio', { name: /^Players’ copy/ }).click()
+  await menu.getByRole('menuitem', { name: /^PDF/ }).click()
+  await page.waitForURL(/\/print\/b\/.*copy=players/)
+  await expect(page.locator('.print-book')).toContainText('The pay wagon was a day late')
+  await expect(page.locator('.print-book')).not.toContainText('second ledger')
 })
 
 test('turning to the next chapter starts it at its top (HISTORY-5)', async ({ page, world }) => {

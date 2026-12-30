@@ -61,6 +61,7 @@ export function TextEditor({
   placeholder,
   secrets = true,
   preview,
+  everyHeading,
   inserter,
   margin,
 }: {
@@ -75,6 +76,8 @@ export function TextEditor({
   secrets?: boolean
   /** The world's pages, to show the text as players will see it. */
   preview?: Entity[]
+  /** A story's chapter: readers get its every heading, also one with nothing under it (src/emptyHeadings.ts). */
+  everyHeading?: boolean
   /** Filled in, while the formatted text is showing, with a way to put Markdown in where the caret is (see FormattedEditor). */
   inserter?: RefObject<Inserter | null>
   /** Comments in the margin (the story writer): marked in the formatted text only. See src/editor/margin.ts. */
@@ -131,7 +134,7 @@ export function TextEditor({
       </div>
       {asPlayers && preview ? (
         <div className="text-editor-preview">
-          {value.trim() ? <Markdown text={value} entities={preview} worldId={worldId} showSecrets={false} /> : <p className="muted">Nothing written yet.</p>}
+          {value.trim() ? <Markdown text={value} entities={preview} worldId={worldId} showSecrets={false} allHeadings={everyHeading} /> : <p className="muted">Nothing written yet.</p>}
           <p className="small muted">{building ? 'This is the text a reader of your shared wiki gets once the page is Public. Private passages are left out.' : 'This is the text players get once the page is revealed. GM-only passages are left out; a secret for some characters shows only to their players.'}</p>
         </div>
       ) : mode === 'formatted' ? (

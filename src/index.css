@@ -1085,6 +1085,15 @@ button.social.facebook .social-icon { background: #1877f2; }
 .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: flex; flex-direction: column; min-width: 220px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: .3em; box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
 .menu button { border: none; background: transparent; text-align: left; }
 .menu button:hover { background: var(--panel-2); }
+/* A story's Export: which copy, then the kind of file. */
+.book-menu { width: 270px; max-width: calc(100vw - 24px); }
+.book-menu button:disabled { opacity: .5; }
+.book-menu-ask, .book-menu-note { padding: .35em .6em; }
+.book-menu .book-copy { display: flex; align-items: flex-start; gap: .5em; white-space: normal; }
+.book-copy > svg { flex: none; margin-top: .2em; visibility: hidden; }
+.book-copy.on > svg { visibility: visible; color: var(--accent); }
+.book-copy.on { background: var(--panel-2); }
+.book-copy > span, .book-copy > span > span { display: block; }
 
 /* Random tables */
 .table-roller { display: flex; flex-direction: column; gap: .5em; }
