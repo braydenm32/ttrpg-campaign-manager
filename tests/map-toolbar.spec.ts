@@ -188,7 +188,14 @@ test('the map stays where it is when a pin’s panel opens or a token is clicked
   // A pin put down (MAPSBUILD-2): its panel takes the map's edge, and the map doesn't move under the pointer.
   const ash = world.map('The Ashenreach')
   await open(page, `/w/${world.slug}/maps/${ash.id}`)
-  await page.waitForTimeout(500)
+  // The rows over the map fill in as each thing is read, and each new one takes a little of the map: “The party
+  // at…” (it waits for the sessions and the pages) and “Up to…” (for the other maps' pins) come last, and with
+  // both the buttons go on a second row. Measured before they had come, the map had moved by half that row, or
+  // the whole of it, whatever was opened after.
+  await expect(page.locator('.map-toolbar').getByRole('link', { name: /^Up to/ }).or(page.locator('.map-toolbar').getByText(/Up to: /)).first()).toBeVisible()
+  await expect(page.locator('.map-quick .where-we-are')).toBeVisible()
+  await expect(page.locator('.map-quick').getByRole('button', { name: 'Time', exact: true })).toBeVisible()
+  await expect(page.locator('.map-legend')).toBeVisible()
   const before = await picture()
   await mapSide(page, 'Build')
   await page.locator('.map-tools').getByRole('button', { name: 'Pin', exact: true }).click()
@@ -216,7 +223,8 @@ test('the map stays where it is when a pin’s panel opens or a token is clicked
   await open(page, `/w/${world.slug}/maps/${barrow.id}`)
   await mapSide(page, 'Play')
   await page.locator('.map-tools').getByRole('button', { name: 'Tokens', exact: true }).click()
-  await page.waitForTimeout(500)
+  await expect(page.locator('.map-token').filter({ hasText: 'Borrin' }).first()).toBeVisible()
+  await expect(page.locator('.tokens-bar')).toBeVisible()
   const open1 = await picture()
   await page.locator('.map-token').filter({ hasText: 'Borrin' }).first().click()
   await expect(page.locator('.token-card')).toBeVisible()
