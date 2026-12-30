@@ -1374,6 +1374,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .web-graph { flex: 1; min-width: 0; width: 100%; height: min(72vh, 900px); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); touch-action: none; user-select: none; }
 .web-side { width: 280px; flex-shrink: 0; }
 .web-node rect { fill: var(--panel-2); stroke: var(--border); stroke-width: 1.5; }
+/* The family tree is as tall as it is, and one wider than its box slides sideways inside it (src/pages/RelationWeb.tsx draws it at a size that can be read). */
+.family-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.web-graph.family { display: block; min-height: min(40vh, 420px); border: none; border-radius: 0; background: none; touch-action: auto; }
 .web-node { cursor: pointer; }
 .web-node.focus rect { stroke: var(--accent); stroke-width: 3; }
 .web-node text { fill: var(--text); font-size: 13px; pointer-events: none; }

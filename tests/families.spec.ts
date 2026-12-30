@@ -250,3 +250,38 @@ test('a Family page’s members are worked out from details, relationships and k
   expect(familyMembers(house, all, true).map((m) => m.page.name)).toEqual(['Isolde', 'Maren', 'Page', 'Tobin'])
   expect(familyMembers(house, all, false).find((m) => m.page.name === 'Maren')?.how).toBe('child of Isolde')
 })
+
+test('the family tree’s names are never drawn too small to read: a wide family slides inside its box, with whoever is in the middle in view', async ({ page, world }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const now = Date.now()
+  const blank = { worldId: world.id, type: 'npc', summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now }
+  const children = Array.from({ length: 9 }, (_, i) => ({ ...blank, id: `tree-child-${i}`, name: `Ashwynthorpe Child ${i}`, relations: [] }))
+  const mother = { ...blank, id: 'tree-mother', name: 'Ottiline Ashwynthorpe the Elder', relations: children.map((c, i) => ({ id: `tree-r${i}`, to: c.id, kind: 'mother of' })) }
+  const all = [mother, ...children]
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', all.map((e) => [e.id, e as unknown as Row]))
+  try {
+    await open(page, `/w/${world.slug}/web?view=family&focus=tree-child-8`)
+    const tree = page.locator('.web-graph.family')
+    const names = tree.locator('.web-node text')
+    await expect(names).toHaveCount(10)
+    const drawn = await tree.evaluate((svg) => {
+      const text = svg.querySelector('.web-node text')!
+      return parseFloat(getComputedStyle(text).fontSize) * (svg as SVGSVGElement).getScreenCTM()!.a
+    })
+    expect(drawn, 'the size a name is drawn at').toBeGreaterThanOrEqual(11.99)
+    // Too wide for the box: the box slides, the page doesn't, and the one in the middle is in view.
+    const wrap = page.locator('.family-wrap')
+    expect(await wrap.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(100)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    const box = (await wrap.boundingBox())!
+    const focus = (await tree.locator('.web-node.focus').boundingBox())!
+    expect(focus.x).toBeGreaterThanOrEqual(box.x)
+    expect(focus.x + focus.width).toBeLessThanOrEqual(box.x + box.width)
+    // A press on a name puts them in the middle.
+    await tree.locator('.web-node', { hasText: 'Child 7' }).click()
+    await expect(page).toHaveURL(/focus=tree-child-7/)
+  } finally {
+    await putBack(page, 'entities', all.map((e) => [e.id, null]))
+  }
+})
