@@ -869,7 +869,7 @@ test('a key refused in the box that waits for the editor leaves the caret where 
     await slow.select(now.indexOf(':::gm') + 4)
     await page.keyboard.press('Enter')
     await page.keyboard.type('ZQWORD5 ')
-    expect((await slow.now()).text).toContain(':::gm\nZQWORD5 ')
+    expect((await slow.now()).text).toContain(':::gm\n\nZQWORD5 ')
     // Held in the second word, it rubs out to the marker and no further.
     const duke = (await slow.now()).text.indexOf('duke')
     await slow.select(duke)
