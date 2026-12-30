@@ -41,7 +41,7 @@ import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
 import { kindsFor, useNoCampaign, useWords } from '../building'
 import { asPlayersRead } from '../sessions'
-import { lastSeenIn, StatusBadge } from '../status'
+import { lastSeenIn } from '../status'
 import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
 import { AskGmBox } from '../players/Questions'
@@ -92,7 +92,7 @@ import { TextArea } from '../stretch'
 import { TagLink } from '../tagLinks'
 import { FamilyMembers } from '../familyMembers'
 import { MergeButton } from '../mergePage'
-import { HappenedMenuLine, StillSaysLater } from '../happenedLater'
+import { HappenedMenuLine, StatusOrNotTold, StillSaysLater } from '../happenedLater'
 import { forDevice } from '../onPhone'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
@@ -331,7 +331,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
 
       <div className="page-strip">
         <div className="page-facts">
-          <StatusBadge entity={e} showAlive />
+          <StatusOrNotTold page={e} world={world} isGM={isGM} />
           {isGM && !e.template && <PageVisibility entity={e} world={world} entities={entities} />}
           {isGM && !e.template && <RevealOnChip entity={e} world={world} />}
           {seen && (

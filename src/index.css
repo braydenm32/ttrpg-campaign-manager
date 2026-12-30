@@ -3705,6 +3705,14 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .still-says header h2 { margin: 0; font-size: 1.15em; display: flex; gap: .4em; align-items: center; }
 .still-says header p { margin: .2em 0 0; }
 .still-says > button { align-self: flex-start; }
+.still-says header .hap-unfold { margin-top: .5em; }
+/* A long card is one line until it is opened. */
+.still-says.folded { padding-block: .6em; }
+.still-says.folded header { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .9em; }
+.still-says.folded header h2 { font-size: 1em; }
+.still-says.folded header p { margin: 0; flex: 1 1 12em; }
+.still-says.folded header .hap-unfold { margin: 0; }
+.tag.hap-untold { white-space: normal; border-style: dashed; }
 .hap-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7em; }
 .hap-group h4 { margin: 0 0 .3em; font-size: 1em; }
 .hap-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .5em; }
@@ -3742,7 +3750,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
   .quick-note .hap-from-note { position: absolute; z-index: 30; box-shadow: 0 6px 20px color-mix(in srgb, var(--cast) 35%, transparent); white-space: normal; top: auto; bottom: calc(100% + 8px); left: .5em; right: .5em; justify-content: center; }
   .quick-note .hap-from-note button { min-height: 44px; }
 }
-@media (pointer: coarse) { .hap-choose button, .hap-tellnow button, .still-says > button, .hap-past > button, .hap-from-note button { min-height: 44px; } }
+@media (pointer: coarse) { .hap-choose button, .hap-tellnow button, .still-says > button, .hap-unfold, .hap-tell-here, .hap-past > button, .hap-from-note button { min-height: 44px; } }
 /* ---- Your first game (src/firstGame/): the full-screen walk, its one page on the Desk, and their parts ---- */
 
 /* the full-screen walk */
