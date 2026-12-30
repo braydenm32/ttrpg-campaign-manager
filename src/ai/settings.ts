@@ -36,6 +36,11 @@ export interface AiSettings {
   assemblyAgreed?: boolean
   /** When this device said OK to sending to each AI service (asked once for each: agreed.tsx). */
   agreed?: { claude?: number; chatgpt?: number; archivist?: number }
+  /**
+   * Whether each player who signs in here said they are 18 or over, by their account's id (asked before the
+   * players' Archivist opens: archivistAsk.tsx). A yes or a no, never a date, and never sent anywhere.
+   */
+  over18?: Record<string, boolean>
 }
 
 /** The two keys and whose they are. */

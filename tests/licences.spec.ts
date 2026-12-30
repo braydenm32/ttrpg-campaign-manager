@@ -49,6 +49,6 @@ test('it is one press away, and nobody downloads it who doesn’t', async ({ pag
   // Not fetched ahead for offline either.
   expect(await (await page.request.get('/sw.js')).text()).not.toContain('licences.html')
   await page.goto('/terms.html')
-  await page.getByRole('link', { name: 'Licences' }).click()
+  await page.getByRole('link', { name: 'Licences', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Licences', exact: true })).toBeVisible()
 })

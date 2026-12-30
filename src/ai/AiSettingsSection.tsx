@@ -25,6 +25,7 @@ export function AiSettingsSection() {
         worlds. Keys are never put in worlds or backups. Tick “Save my keys to my account” to have them on every device you
         sign in on; otherwise add them again on each device you use.
       </p>
+      <p className="muted">You use these with your own accounts at those companies. Claude is for people 18 and over; AssemblyAI and ChatGPT have age limits of their own.</p>
       <div className="form">
         <KeyField
           label="Anthropic API key (for one-click recaps, the Archivist and other Claude tools)"

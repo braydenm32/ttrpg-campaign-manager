@@ -160,21 +160,51 @@ test.describe('the GM', () => {
     const ask = page.getByRole('dialog', { name: 'Remove and block Grizzle?' })
     await expect(ask).toContainText('Their account can’t join this world again')
     await expect(ask).toContainText('They aren’t told they are blocked')
+    await expect(ask).toContainText('This also makes a new invite link: the one you sent stops working for everyone')
     // Cancel does nothing.
     await ask.getByRole('button', { name: 'Cancel' }).click()
     expect(asked).toEqual([])
-    await row.getByRole('button', { name: 'Remove and block' }).click()
-    await ask.getByRole('button', { name: 'Remove and block' }).click()
-    await expect(page.getByText('Grizzle is out, and that account can’t join this world again.')).toBeVisible()
-    expect(asked).toEqual([{ wid: state.worldId, uid: 'u-grizzle' }])
-    // The link stays: a block doesn't need a new one.
     expect(state.links!.invite_token).toBe('old-link')
+    await row.getByRole('button', { name: 'Remove and block' }).click()
+    await shot(page, `block-asked-${device}`)
+    await ask.getByRole('button', { name: 'Remove and block, and make a new link' }).click()
+    await expect(page.getByText('Grizzle is out, that account can’t join this world again, and the old invite link no longer works.')).toBeVisible()
+    expect(asked).toEqual([{ wid: state.worldId, uid: 'u-grizzle' }])
+    // The old link is dead for everyone (signed out, it would still have named the world), and the new one is shown.
+    expect(state.links!.invite_token).toMatch(/^.{20,}$/)
+    await expect(page.locator(`input[value$="/join/${String(state.links!.invite_token)}"]`)).toBeVisible()
     await expect(page.locator('#settings-blocked')).toContainText('Blocked')
     await shot(page, `blocked-${device}`)
     await page.getByRole('button', { name: 'Unblock' }).click()
     await expect(page.getByText('Grizzle can join again with an invite link.')).toBeVisible()
     expect(state.writes).toContain('DELETE world_blocks')
     await expect(page.getByRole('button', { name: 'Unblock' })).toHaveCount(0)
+  })
+
+  test('with invites off a block makes no link; a link that can’t be changed is said, and the block stands', async ({ browser, device }) => {
+    const state = emptyCloud({ world_members: [member('u-sam', 'Sam'), member('u-grizzle', 'Grizzle')] })
+    state.rpc = { block_player: (body) => ((state.world_members = state.world_members.filter((m) => m.user_id !== body.uid)), { status: 200, body: null }) }
+    const g = await gm(browser, device, state)
+    context = g.context
+    const { page, w } = g
+    await open(page, `${w}/settings?tab=players`)
+    const ask = page.getByRole('dialog', { name: /^Remove and block/ })
+    await page.locator('.player-list li', { hasText: 'Grizzle' }).getByRole('button', { name: 'Remove and block' }).click()
+    await expect(ask).toContainText('Invites are off, so there is no old link to worry about.')
+    await ask.getByRole('button', { name: 'Remove and block', exact: true }).click()
+    await expect(page.getByText('Grizzle is out, and that account can’t join this world again.')).toBeVisible()
+    // (sync writes to the world's row too, before this)
+    expect(state.writes.slice(state.writes.indexOf('RPC block_player'))).not.toContain('PATCH cloud_worlds')
+    expect(state.links?.invite_token).toBeUndefined()
+
+    // Now with a link that the server won't change.
+    state.links = { invite_token: 'old-link' }
+    await page.reload()
+    await context.route('**/rest/v1/cloud_worlds*', (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"no"}' }) : route.fallback()))
+    await page.locator('.player-list li', { hasText: 'Sam' }).getByRole('button', { name: 'Remove and block' }).click()
+    await ask.getByRole('button', { name: 'Remove and block, and make a new link' }).click()
+    await expect(page.getByText('The invite link couldn’t be changed just now, so the old one still works for others: press “New link” above.')).toBeVisible()
+    expect(state.world_members).toEqual([])
   })
 
   test('on a server that can’t block yet, the same button removes them and makes a new invite link, and says so', async ({ browser, device }) => {

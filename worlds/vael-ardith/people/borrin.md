@@ -10,14 +10,18 @@ image: sil:borrin
 status: alive
 statusKnown: true
 fields:
+  AC: 15
   HP: 13
   Ancestry: Dwarf (Returned)
   Role: Recruit, scout
-  Class (5e): Ranger
+  Class: Ranger
   Level: 1
   Background: Outlander
+  Initiative: "+3"
+  Speed: 30 ft
+  Passive Perception: 12
 gmFields:
-  5e: AC 15 (studded leather). STR 13, DEX 16, CON 15, INT 10, WIS 14, CHA 8. Longbow 1d8+3, two handaxes. Favoured Enemy (undead); Natural Explorer (underground); darkvision 60 ft; dwarven resilience vs poison.
+  5e: Studded leather. STR 13, DEX 16, CON 15, INT 10, WIS 14, CHA 8. Longbow 1d8+3, two handaxes. Favoured Enemy (undead); Natural Explorer (underground); darkvision 60 ft; dwarven resilience vs poison.
 relations:
   - to: f-ninth-lantern
     kind: serves

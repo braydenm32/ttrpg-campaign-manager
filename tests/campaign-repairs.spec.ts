@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expect, open, setView, test } from './fixtures'
 import { fakeCloud, GM, type CloudState } from './lib/cloud'
-import { getRecord, patchRecord, play5e, putBack, type Row } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { memberPayload, memberServer, MEMBER_WORLD, ME, CLOUD_ID } from './lib/member'
 import { coinsIn, purseWords, readAmount } from '../src/purse'
 import { kindsToMake } from '../src/pickerMake'
@@ -193,7 +193,6 @@ test('a picker in a world whose only pages are the party still offers the usual 
 
 test('choosing one more column for the party table keeps AC, HP and Level (CAMPAIGN-6)', async ({ page, world }) => {
   await page.goto('/')
-  const back5e = await play5e(page, world)
   const pcs = world.dump.entities.filter((e) => e.type === 'pc' && !(e as { template?: boolean }).template)
   const was = await Promise.all(pcs.map((p) => getRecord(page, 'entities', p.id)))
   const wasWorld = (await getRecord(page, 'worlds', world.id))!
@@ -212,7 +211,6 @@ test('choosing one more column for the party table keeps AC, HP and Level (CAMPA
   } finally {
     await putBack(page, 'worlds', [[world.id, wasWorld]])
     await putBack(page, 'entities', was.map((p) => [p!.id, p!]))
-    await back5e()
   }
 })
 

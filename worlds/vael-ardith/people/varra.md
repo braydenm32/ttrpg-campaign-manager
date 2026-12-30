@@ -9,14 +9,18 @@ image: sil:varra
 status: alive
 statusKnown: true
 fields:
+  AC: 16
   HP: 12
   Ancestry: Orc
   Role: Recruit, heavy infantry
-  Class (5e): Fighter
+  Class: Fighter
   Level: 1
   Background: Soldier
+  Initiative: "+1"
+  Speed: 30 ft
+  Passive Perception: 11
 gmFields:
-  5e: AC 16 (chain mail). STR 16, DEX 12, CON 15, INT 8, WIS 13, CHA 10. Greatsword 2d6+3. Second Wind (bonus action, 1d10+1 HP); Great Weapon Fighting; orc Relentless Endurance (drop to 1 HP instead of 0, once per long rest).
+  5e: Chain mail. STR 16, DEX 12, CON 15, INT 8, WIS 13, CHA 10. Greatsword 2d6+3. Second Wind (bonus action, 1d10+1 HP); Great Weapon Fighting; orc Relentless Endurance (drop to 1 HP instead of 0, once per long rest).
 hooks:
   - Find out what Sergeant Vosk knows about her family, and why he won't say it.
   - Collect what she is owed (the red thread round her little finger), whoever owes it.

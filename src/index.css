@@ -1849,6 +1849,13 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .ask-a .markdown > :first-child { margin-top: 0; }
 .players-ask { display: flex; flex-direction: column; gap: .6em; }
 .ask-agreed { margin: 0; }
+/* The two questions before a player's Archivist opens (src/ai/archivistAsk.tsx). */
+.archivist-ask fieldset { margin: 0; padding: .4em .9em .7em; border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
+.archivist-ask legend { padding: 0 .3em; font-weight: 600; }
+.archivist-ask p { margin: 0; }
+.archivist-ask fieldset p { margin-bottom: .4em; }
+.archivist-ask label.check { min-height: 32px; }
+@media (pointer: coarse) { .archivist-ask label.check { min-height: 44px; } }
 /* World settings › This device › AI tools: the services this device said OK to (src/ai/agreed.tsx). */
 .ai-agreed { margin-top: 1.25em; }
 .ai-agreed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5em; }

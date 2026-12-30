@@ -64,17 +64,3 @@ export async function patchRecord(page: Page, table: string, id: string, changes
   await putBack(page, table, [[id, after]])
   return before
 }
-
-/**
- * Makes the example a D&D 5e game (it comes as one already; this also sets the campaign), the world and its campaign both, since
- * a campaign's own game wins. Gives back what puts both as they were.
- */
-export async function play5e(page: Page, world: { id: string; dump: { campaigns: { id: string }[] } }) {
-  const system = 'D&D 5e (2024)'
-  const campaign = world.dump.campaigns[0].id
-  const was = [await patchRecord(page, 'worlds', world.id, { system }), await patchRecord(page, 'campaigns', campaign, { system })]
-  return async () => {
-    await putBack(page, 'campaigns', [[campaign, was[1]]])
-    await putBack(page, 'worlds', [[world.id, was[0]]])
-  }
-}

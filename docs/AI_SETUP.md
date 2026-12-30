@@ -210,7 +210,7 @@ If Claude ever declines a job on safety grounds (rare; usually a very dark scene
 
 - **Your other devices:** with **Save my keys to my account** ticked, just sign in and they're there. Otherwise paste the keys again on each one (**World settings › This device › AI tools**). On a phone, the free on-device transcription is very slow; use AssemblyAI or transcribe on the laptop that recorded.
 - **A co-GM:** they need their own keys on their own devices (and pay for their own use), or they can use Open in Claude or ChatGPT with their own account. Your keys never reach them.
-- **Players:** they can ask the Archivist, but only if you switch on **Players ask the Archivist** in **World settings › Features**. It answers from what that player can already see, and it uses your key. They also see the player recap you approved and can have it read aloud.
+- **Players:** they can ask the Archivist, but only if you switch on **Players ask the Archivist** in **World settings › Features**. It answers from what that player can already see, and it uses your key. It is for adults only: before it opens, each player is asked on their own device whether they are 18 or over, and a no keeps it off for them. If your table is under 18, leave it off. They also see the player recap you approved and can have it read aloud.
 
 ---
 

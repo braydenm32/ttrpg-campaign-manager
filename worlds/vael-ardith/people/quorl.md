@@ -9,14 +9,19 @@ image: sil:quorl
 status: alive
 statusKnown: true
 fields:
+  AC: 16
   HP: 9
   Ancestry: Raveler
   Role: Local hire, undertaker and chaplain
-  Class (5e): Cleric
+  Class: Cleric
   Level: 1
   Background: Acolyte
+  Initiative: "+2"
+  Speed: 30 ft
+  Passive Perception: 13
+  Spell save DC: 13
 gmFields:
-  5e: "AC 16 (chain shirt, shield). STR 10, DEX 14, CON 12, INT 12, WIS 16, CHA 11. Life Domain (reskinned as the Doors): Disciple of Life. Cantrips spare the dying, thaumaturgy, guidance; bless, cure wounds, healing word. Raveler mimicry (repeats any voice he has heard, perfectly)."
+  5e: "Chain shirt and shield. STR 10, DEX 14, CON 12, INT 12, WIS 16, CHA 11. Life Domain (reskinned as the Doors): Disciple of Life. Cantrips spare the dying, thaumaturgy, guidance; bless, cure wounds, healing word. Raveler mimicry (repeats any voice he has heard, perfectly)."
 relations:
   - to: f-ninth-lantern
     kind: serves
