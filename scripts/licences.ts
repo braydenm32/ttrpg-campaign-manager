@@ -90,7 +90,8 @@ export function readPackage(name: string): PackageNotice {
 
 /** A section of docs/RULES-LICENSES.md (the notices' one home), by its heading, as HTML. */
 function rulesSection(heading: string) {
-  const all = readFileSync(join(ROOT, 'docs/RULES-LICENSES.md'), 'utf8')
+  // Git on Windows checks files out with \r\n line ends, which would hide the headings.
+  const all = readFileSync(join(ROOT, 'docs/RULES-LICENSES.md'), 'utf8').replace(/\r\n/g, '\n')
   const at = all.indexOf(`\n## ${heading}\n`)
   if (at < 0) throw new Error(`Licences page: “${heading}” is gone from docs/RULES-LICENSES.md (scripts/licences.ts puts it on the page).`)
   const rest = all.slice(at + heading.length + 5)
