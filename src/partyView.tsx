@@ -7,11 +7,13 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
-import { db, type Entity, type Pin, type WorldMap } from './db'
+import { db, type Entity, type Pin, type TokenLoans, type WorldMap } from './db'
 import { Help } from './help'
-import { darkFeetOf, noWalls, SEES_MOST, seesOf, sightMeasure, uncoveringOf, type Uncovering } from './mapSight'
+import { darkFeetOf, eyesOf, noWalls, SEES_MOST, seesOf, sightMeasure, uncoveringOf, type Uncovering } from './mapSight'
 import { wallsOf } from './mapWalls'
-import { setSees, setTokenDark, setUncover } from './partySight'
+import { sideOf } from './mapTokens.ts'
+import { onePress } from './onePress'
+import { setSees, setTokenDark, setTokenHidden, setUncover } from './partySight'
 import { toast } from './undo'
 import './partyView.css'
 
@@ -70,6 +72,61 @@ export function UncoverChoice({ map }: { map: WorldMap }) {
         </button>
       ))}
     </span>
+  )
+}
+
+/**
+ * “Nobody to look through” (the owner's 7.5a, MAPSPLAY-9): Party's view and Each their own see through the
+ * characters' own tokens (eyesOf in src/mapSight.ts), so with none on the map, or only the one party
+ * marker, nothing ever uncovers, and nothing said why. Under the choice, with a button that puts them down
+ * (the Tokens tool's own ways: the next click puts everyone down, or the marker becomes their tokens).
+ */
+export function NobodyToLook({
+  map,
+  tokens,
+  loans,
+  marker,
+  party,
+  onPutDown,
+  onSwap,
+}: {
+  map: WorldMap
+  tokens: Pin[]
+  loans?: TokenLoans
+  /** The party's one marker is on this map. */
+  marker: boolean
+  /** How many player characters there are to put down. */
+  party: number
+  onPutDown: () => unknown
+  onSwap: () => unknown
+}) {
+  if (uncoveringOf(map) === 'hand' || eyesOf(tokens, loans).length) return null
+  const hidden = tokens.filter((p) => p.visibility === 'gm' && sideOf(p.token?.side) === 'pc')
+  const show = async () => {
+    const backs: (() => Promise<unknown>)[] = []
+    for (const p of hidden) backs.push(await setTokenHidden(map, p, false))
+    toast(hidden.length === 1 ? 'The character’s token is shown to players now.' : `The ${hidden.length} characters’ tokens are shown to players now.`, async () => {
+      for (const back of backs) await back()
+    })
+  }
+  const [why, action] = hidden.length
+    ? ['The characters’ tokens on this map are hidden from players, so nothing uncovers.', { label: hidden.length === 1 ? 'Show their token' : 'Show their tokens', run: show }]
+    : marker && party
+      ? ['The party is one marker on this map, and only their own tokens can look about.', { label: 'Swap it for their own tokens', run: onSwap }]
+      : party
+        ? ['No character has a token on this map, so nothing uncovers.', { label: 'Put the party down', run: onPutDown }]
+        : ['There are no player characters to put on this map yet.', undefined]
+  return (
+    <div className="nobody-to-look" role="status">
+      <span>
+        <strong>Nobody to look through.</strong> {why}
+      </span>
+      {action && (
+        <button type="button" className="primary" onClick={() => void onePress(`look:${map.id}`, action.run)}>
+          {action.label}
+        </button>
+      )}
+    </div>
   )
 }
 

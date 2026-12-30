@@ -16,7 +16,7 @@ import { toast, warnUntilClosed } from './undo'
 import { showDay } from './text'
 import { jumpTo } from './jump'
 import { WhoWasThere } from './attendance'
-import { offerGroupPost } from './groupPost'
+import { linkInNote } from './groupPost'
 import { pauseGameClock } from './gameClock'
 import { clearPlayersScreens, onScreensNow } from './showing'
 import { ResetButton } from './oneShotPanel'
@@ -209,6 +209,8 @@ export function ShowToPlayers({
             await set('players')
             if (withCampaign) await db.campaigns.update(hiddenCampaign.id, { visibility: 'players' })
             setReview(false)
+            // (before the note, which takes the button)
+            if (!hiddenCampaign || withCampaign) linkInNote(await db.worlds.get(session.worldId), `The recap of #${session.number} ${session.title} is up in the Common Room.`)
             toast(
               withCampaign ? `Players can read #${session.number} and see “${hiddenCampaign.name}” now.` : hiddenCampaign ? `#${session.number} is revealed, but players won’t see it until “${hiddenCampaign.name}” is.` : `Players can read #${session.number} now.`,
               async () => {
@@ -216,7 +218,6 @@ export function ShowToPlayers({
                 if (withCampaign) await db.campaigns.update(hiddenCampaign.id, { visibility: 'gm' })
               },
             )
-            if (!hiddenCampaign || withCampaign) offerGroupPost(await db.worlds.get(session.worldId), `The recap of #${session.number} ${session.title} is up in the Common Room.`)
           }}
         >
           <Ico as={Eye} /> Reveal to players

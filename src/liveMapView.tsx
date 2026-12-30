@@ -167,6 +167,7 @@ export default function LiveMapView({
       <Fit bounds={bounds} always={!!big} resize={!!fill} />
       {/* Out of the way of names near the map's top left, and under a thumb. */}
       {!big && zoomButtons && <ZoomControl position="bottomright" />}
+      {!big && zoomButtons && <WholeMapButton bounds={bounds} />}
       <RoomForNames />
       {url && <ImageOverlay url={url} bounds={bounds} alt={title} className="live-picture" />}
       {patches.map((p) => (
@@ -278,6 +279,7 @@ function pinIcon(p: LivePin) {
  * goes) the whole map is brought into view each time the box changes only until the player first
  * touches the map; from then on it just keeps up with its box, where they had moved it, and never by
  * a timer (a fit a moment after they took hold of a token would pull it out from under their finger).
+ * “Whole map” (src/wholeMap.tsx) puts it back as it opened, so it is fitted again from then on.
  */
 function Fit({ bounds, always, resize }: { bounds: L.LatLngBounds; always: boolean; resize?: boolean }) {
   const map = useMap()
@@ -298,8 +300,13 @@ function Fit({ bounds, always, resize }: { bounds: L.LatLngBounds; always: boole
       for (const e of HOLDS) box.addEventListener(e, touch, { capture: true, passive: true })
       const watch = new ResizeObserver(() => (touched ? map.invalidateSize() : fit()))
       watch.observe(box)
+      const whole = () => {
+        touched = false
+      }
+      map.on('wholemap', whole)
       return () => {
         watch.disconnect()
+        map.off('wholemap', whole)
         for (const e of HOLDS) box.removeEventListener(e, touch, { capture: true })
       }
     }

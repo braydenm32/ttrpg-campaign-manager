@@ -16,6 +16,8 @@ import { DraftText, Modal, VisibilityBadge } from '../components'
 import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
 import { RoomForNames } from '../mapNames'
+import { WholeMapButton } from '../wholeMap'
+import { pinsWithMap } from '../pinsWithMap'
 import { useReview, VisibilityControl } from '../reveal'
 import { sessionInHand } from '../threads'
 import { goToScene } from '../sceneCards'
@@ -98,7 +100,7 @@ import { addFogShapes as addFogShapesTo, roomShapesAt } from '../fogAt'
 import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
 import { addLight, DarkLayer, LightBar, LightMarkers, lightNote } from '../mapLightBar'
 import { MapSideSwitch, PlayersSeePanel, useMapSide, type MapSide } from '../mapToolbar'
-import { TheySeeBox, UncoverChoice } from '../partyView'
+import { NobodyToLook, TheySeeBox, UncoverChoice } from '../partyView'
 import { uncoveringOf } from '../mapSight'
 import { doorsOf, fileWallsOf } from '../mapDoors'
 import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
@@ -552,6 +554,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const cx = tokenPlace()
     if (armed.kind === 'party') {
       setArmed(undefined)
+      // (from “Nobody to look through”: back to What players see)
+      if (armed.back) setTool('select')
       const { count, undo } = await placePartyTokens(cx, pos, party)
       if (count) toast(count === 1 ? 'One character is on the map.' : `The party is on the map: ${count} characters.`, undo)
       return
@@ -1350,6 +1354,21 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         ownWorld && !building ? (
           <>
             <UncoverChoice map={map} />
+            {stored && (
+              <NobodyToLook
+                map={map}
+                tokens={tokenPins}
+                loans={ownWorld.gmScreen?.tokenLoans}
+                marker={!!partyMarker}
+                party={party.length}
+                onPutDown={() => {
+                  // the Tokens tool's “Put the whole party down”: the next click says where, and then this panel is back
+                  setArmed({ kind: 'party', back: true })
+                  setTool('tokens')
+                }}
+                onSwap={() => setPartyWay('tokens')}
+              />
+            )}
             <TheySeeBox map={map} />
           </>
         ) : undefined
@@ -1851,6 +1870,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           />
           <KeepView mapId={map.id} bounds={bounds} party={partyAt} />
           <RoomForNames />
+          <WholeMapButton bounds={bounds} />
           <FocusPin pin={selected ?? selectedToken} />
           <ResizeWatcher bounds={bounds} picked={!!selected || !!selectedToken} />
           {pins.map((p) => {
@@ -2637,6 +2657,14 @@ function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boo
   const map = useMap()
   const dragged = useRef(false)
   useMapEvents({ dragstart: () => (dragged.current = true) })
+  // (“Whole map” makes it a map showing whole as it opened again)
+  useEffect(() => {
+    const whole = () => {
+      dragged.current = false
+    }
+    map.on('wholemap', whole)
+    return () => void map.off('wholemap', whole)
+  }, [map])
   // (a layout effect: the pick has to be known before the size change it comes with is seen; and just
   // after it too, since the bar closing as the pick is let go is the same click on the map)
   const pickedNow = useRef(picked)
@@ -2668,32 +2696,72 @@ function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boo
   return null
 }
 
+/** Where a map was looking: what stood in its top left corner, and how near. */
+type Look = { corner: L.LatLng; zoom: number }
+
 /**
  * Brings a picked pin or token into view, only when it isn't in view already: what was clicked on the
  * map stays under the pointer. On a phone the pin's card comes up over the foot of the map, so there
- * the pin has to be in the top part.
+ * the pin has to be in the top part. When the card closes, a map that slid for it goes back to where it
+ * was (the owner's 7.1a, JOURNEYS-23), unless the person moved it themselves meanwhile; one that never
+ * slid stays put, as it does when any other panel opens or closes beside it.
  */
 function FocusPin({ pin }: { pin?: Pin }) {
   const map = useMap()
   const id = pin?.id
+  // Where it was looking before it slid; let go as soon as the person moves the map (or presses Whole map).
+  const before = useRef<Look>(undefined)
+  const sliding = useRef(false)
+  const theirs = () => {
+    if (!sliding.current) before.current = undefined
+  }
+  useMapEvents({
+    movestart: theirs,
+    zoomstart: theirs,
+    dragstart: () => {
+      before.current = undefined
+      sliding.current = false
+    },
+    moveend: () => {
+      sliding.current = false
+    },
+  })
   useEffect(() => {
-    if (!pin) return
+    if (!pin) {
+      const was = before.current
+      before.current = undefined
+      if (!was) return
+      // (the card is gone by now: reckon with the room it gave back)
+      map.invalidateSize({ pan: false })
+      const middle = map.unproject(map.project(was.corner, was.zoom).add(map.getSize().divideBy(2)), was.zoom)
+      map.setView(middle, was.zoom, { animate: true })
+      return
+    }
+    // (from one card straight to another: back to where it was before the first)
+    const look = before.current ?? { corner: map.containerPointToLatLng([0, 0]), zoom: map.getZoom() }
+    const slide = (go: () => void) => {
+      before.current = look
+      sliding.current = true
+      go()
+    }
     // the panel may have just opened beside the map: reckon with the room left, without moving the map
     map.invalidateSize({ pan: false })
     const size = map.getSize()
-    const phone = size.x < 800
+    // (a phone on its side has the card down the right, src/mapSideways.css)
+    const side = size.y < 500 && size.x > size.y ? Math.min(340, size.x * 0.5) : 0
+    const phone = size.x < 800 && !side
     const lift = phone ? size.y * 0.22 : 0
     const edge = 24
-    const room = L.bounds([edge, edge], [size.x - edge, (phone ? size.y * 0.56 : size.y) - edge])
+    const room = L.bounds([edge, edge], [size.x - side - edge, (phone ? size.y * 0.56 : size.y) - edge])
     const seen = (p: L.LatLngExpression) => room.contains(map.latLngToContainerPoint(p))
     const at = pin.position ?? (pin.points?.length ? L.latLngBounds(pin.points).getCenter() : undefined)
     if (pin.position) {
-      if (!seen(pin.position)) map.panTo(map.unproject(map.project(pin.position).add([0, lift])), { animate: true })
+      if (!seen(pin.position)) slide(() => map.panTo(map.unproject(map.project(pin.position!).add([side / 2, lift])), { animate: true }))
     } else if (pin.points?.length) {
       const box = L.latLngBounds(pin.points)
       if (seen(box.getNorthWest()) && seen(box.getSouthEast())) return
-      if (lift && at) map.panTo(map.unproject(map.project(at).add([0, lift])), { animate: true })
-      else map.fitBounds(box, { maxZoom: map.getZoom(), animate: true })
+      if (lift && at) slide(() => map.panTo(map.unproject(map.project(at).add([0, lift])), { animate: true }))
+      else slide(() => map.fitBounds(box, { maxZoom: map.getZoom(), animate: true }))
     }
     // Only re-focus when a different pin is selected, not on every edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3282,10 +3350,17 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   const mayBeSeen = tokens.filter((p) => p.visibility === 'players')
   const shownTokens = map.fog?.on ? mayBeSeen.filter((p) => pinRevealed(map.fog, p)).length : mayBeSeen.length
   const words = useWords()
+  const keptPins = (n: number, other = '') => (n ? [`${n} ${other}${words.building ? 'private' : 'GM-only'} ${n === 1 ? 'pin' : 'pins'}`] : [])
+  const keptTokens = tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}${mayBeSeen.length > shownTokens ? ' (those under the fog too)' : ''}`] : []
   return (
     <VisibilityControl
       value={map.visibility}
       compact={compact}
+      // “Also show the 3 pins of pages players can already see” (7.2a)
+      also={async () => {
+        const more = await pinsWithMap(map.id, words.building)
+        return more && { ...more, kept: [...keptPins(pins.length - shown - more.count, 'other '), ...keptTokens] }
+      }}
       onChange={(v) => db.maps.update(map.id, { visibility: v })}
       name={`the map “${map.name}”`}
       see={[
@@ -3293,7 +3368,7 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
         `${shown} ${words.building ? 'public' : 'revealed'} ${shown === 1 ? 'pin' : 'pins'}${map.fog?.on ? ' (those you’ve uncovered)' : ''}`,
         ...(tokens.length ? [`${shownTokens} ${shownTokens === 1 ? 'token' : 'tokens'} they can see${map.fog?.on ? ' (those on uncovered ground)' : ''}`] : []),
       ]}
-      kept={[`${pins.length - shown} ${words.building ? 'private' : 'GM-only'} ${pins.length - shown === 1 ? 'pin' : 'pins'}`, ...(tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}${mayBeSeen.length > shownTokens ? ' (those under the fog too)' : ''}`] : [])]}
+      kept={[...keptPins(pins.length - shown), ...keptTokens]}
     />
   )
 }

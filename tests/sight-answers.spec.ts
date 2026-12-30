@@ -1291,8 +1291,6 @@ test('in the app 33a: “They see … ft” under How it lifts on a map with no 
     await expect.poll(async () => (await fog())?.sees ?? null).toBeNull()
     await expect(box).toHaveValue('')
     // Its tip says so, and that a token lent to a player uncovers too (M7).
-    // (the card offering a link for the group sits over the foot of the panel, where the tip opens)
-    if (await host.locator('.group-post').isVisible()) await host.locator('.group-post .group-post-close').click()
     await bar.locator('.tokens-sees .help-button').hover()
     // A long tip shows its first two sentences; More opens the rest (19a).
     await host.getByRole('tooltip').getByRole('button', { name: 'More of this tip' }).click()

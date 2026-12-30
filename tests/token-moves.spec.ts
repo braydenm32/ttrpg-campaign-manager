@@ -813,8 +813,6 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     await expect.poll(() => sentToken('test-t-foe')).toEqual({ side: 'foe', fighter: 'c-foe', health: 'unhurt' })
     expect((await getRecord(page, 'pins', 'test-t-foe'))!.token).toEqual({ side: 'foe', fighter: 'c-foe' })
     expect((await getRecord(page, 'pins', 'test-t-wren'))!.token).toEqual({ side: 'pc' })
-    // (the offer to post a link for the group sits over the foot of the panel: put away)
-    await page.getByRole('complementary', { name: 'Post a link for the group' }).getByRole('button', { name: 'Close' }).click()
     // The foe's card says what players see.
     const panel = page.locator('.tokens-panel')
     const card = panel.locator('.token-card')
@@ -1439,8 +1437,6 @@ test('on a drawn battle map a player’s drag across a wall stops at the wall an
     // Lending: a hireling's token, lent to Sam on its card ("Let Sam move this"), is Sam's to drag too.
     await save(host, 'pins', [{ id: 'tm-t-pip', worldId: wid, mapId: map.id, label: 'Pip', kind: 'point', position: [595, 385], color: '#cfd8dc', visibility: 'players', note: '', token: { side: 'ally' } }])
     const pipRow = host.locator('.tokens-panel .token-row').filter({ hasText: 'Pip' })
-    // (the offer to post a link for the group sits over the foot of the card: put away)
-    await host.getByRole('complementary', { name: 'Post a link for the group' }).getByRole('button', { name: 'Close' }).click()
     await pipRow.getByRole('button').first().click()
     await expect(card.getByRole('heading')).toHaveText('Pip')
     await expect(card.locator('.token-movers')).toHaveText('Only you can move it.')
