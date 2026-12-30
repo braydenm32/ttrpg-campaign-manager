@@ -6,7 +6,7 @@ import { Help } from './help'
 import { lookName, LOOKS, WORLD_LOOKS, wornLook, type Look } from './looks'
 import { worldPath } from './paths'
 import { setTheme, setUseWorldLooks, useLook } from './theme'
-import { toast } from './undo'
+import { onToastChange, toast, undoShowing } from './undo'
 
 /**
  * Where a look is picked: the device's own, with “Use each world's own look” over it (World settings › This
@@ -201,8 +201,16 @@ export function WorldLookNote({ world }: { world: World }) {
   const from = world.shared
   useEffect(() => {
     if (!given || worn !== given || worn === own || said()) return
-    markSaid()
-    toast(`This world wears ${lookName(given)}. You can keep your own look: ${from?.token ? 'see the foot of the front page' : from ? 'see “The look on this device” under Me' : 'see World settings › This device'}.`)
+    // One note at a time: this one waits for an Undo on the screen, which it would otherwise take away.
+    const say = () => {
+      if (undoShowing() || said()) return
+      stop()
+      markSaid()
+      toast(`This world wears ${lookName(given)}. You can keep your own look: ${from?.token ? 'see the foot of the front page' : from ? 'see “The look on this device” under Me' : 'see World settings › This device'}.`)
+    }
+    const stop = onToastChange(say)
+    say()
+    return stop
   }, [given, worn, own, from])
   return null
 }
