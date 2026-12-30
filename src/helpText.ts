@@ -997,7 +997,7 @@ export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
   shareLink:
     'A read-only wiki of everything Public in this world, for anyone with the link. No account needed. Private pages, notes and passages are removed before anything is sent.',
   players:
-    'Bring people in with a link. They sign in, join, and only ever receive what is Public. Once the world has a campaign they can claim their characters. Someone’s name came out wrong (or as the invite link)? “Rename” by their name fixes it for everyone.',
+    'Bring people in with a link. They sign in, join, and only ever receive what is Public. Someone’s name came out wrong (or as the invite link)? “Rename” by their name fixes it for everyone.',
   coGM:
     'A co-GM sees and edits everything in this world, Private things included, from their own account. Only you can invite or remove them, manage links, or delete the cloud copy. Each co-GM link works once, and only until the day shown under it: make a new one for each.',
   oneFile:

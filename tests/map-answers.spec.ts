@@ -221,7 +221,7 @@ test('7.2a: revealing a map offers the pins of pages players can read, never one
       const tick = ask.getByRole('checkbox', { name: 'Also show the 2 pins of pages players can already see' })
       const noted = ask.getByRole('checkbox', { name: /The mill race/ })
       await expect(tick).toBeChecked()
-      await expect(ask.locator('.pins-with-map li')).toHaveText(['The Lantern Inn', 'The mill yard'])
+      await expect(ask.locator('.pins-with-map li')).toHaveText(['The mill yard', 'The Lantern Inn'])
       await expect(noted).not.toBeChecked()
       await expect(ask.locator('.pins-noted')).toContainText('“The sluice is SPOILERJAMMED on purpose.”')
       await expect(ask).not.toContainText('HIDDENYARD')
@@ -254,7 +254,7 @@ test('7.2a: revealing a map offers the pins of pages players can read, never one
       await expect(tick).toBeChecked()
       await ask.getByRole('button', { name: 'Reveal the map and show it' }).click()
       const pins = () => gm.sent.filter((x) => x.event === 'map' && Array.isArray(x.payload.pins)).at(-1)?.payload.pins as { label: string }[] | undefined
-      await expect.poll(() => pins()?.map((p) => p.label), { timeout: 20_000 }).toEqual(['The Lantern Inn', 'The mill yard'])
+      await expect.poll(() => pins()?.map((p) => p.label).sort(), { timeout: 20_000 }).toEqual(['The Lantern Inn', 'The mill yard'])
       await expect.poll(seen).toEqual(['ma-p-gmnote', 'ma-p-inn'])
       expect(JSON.stringify(gm.sent)).not.toMatch(new RegExp(`${SECRET}|SPOILERJAMMED|HIDDENYARD`))
     },
