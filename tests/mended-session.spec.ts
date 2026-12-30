@@ -1,4 +1,5 @@
-import { expect, open, test, type Page } from './fixtures'
+import { expect, open, setView, test, type Page } from './fixtures'
+import { allText } from './lib/checks'
 import { putRows } from './lib/cloud'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 
@@ -6,12 +7,14 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
  * Mends in the session screens from the audit before launch, on a laptop and a phone: the players'
  * printed copy of a session has its highlights and still nothing of the GM's; a new world's empty
  * panels say what they are for; the fight says truly where a player character's hit points are kept;
+ * a button there gives them an HP detail players can see, never one kept for the GM;
  * and a very long word in a note never makes Tonight slide sideways.
  * Each test puts back what it changed.
  */
 
 /** How much wider than the screen the page is. */
 const tooWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+type Field = { key: string; value: string; gm?: boolean }
 const view = (page: Page, v: 'tonight' | 'panels') => page.evaluate((x) => localStorage.setItem('lectern.view', x), v)
 
 test('the players’ printed copy of a session has its highlights and a date in words, and nothing of the GM’s (SESSION-20)', async ({ page, world }) => {
@@ -155,22 +158,78 @@ test('the fight says truly where a player character’s hit points are kept: the
   await open(page, `/w/${world.slug}`)
   const pc = (e: { id: string; name: string }, init: number) => ({ id: `zz-${e.id}`, name: e.name, side: 'pc', entityId: e.id, init, hp: 9, maxHp: 9, conditions: [] })
   const before = await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now(), lectern: { sceneText: '', presentIds: [], rolls: [], combat: { round: 1, combatants: [pc(tibbet, 12), pc(varra, 8)] } } })
-  const pageBefore = await getRecord(page, 'entities', tibbet.id)
+  // The example's characters have an HP detail (since its version 26): these two are without one here.
+  const noHp = (fields: unknown) => (fields as Field[]).filter((f) => f.key !== 'HP')
+  const pageBefore = await patchRecord(page, 'entities', tibbet.id, { fields: noHp((tibbet as { fields?: unknown }).fields) })
+  const varraBefore = await patchRecord(page, 'entities', varra.id, { fields: noHp((varra as { fields?: unknown }).fields) })
   try {
     await view(page, 'panels')
     await open(page, `/w/${world.slug}/s/${s1.id}/lectern?at=fight`)
     const fight = page.locator('#lectern-initiative')
-    // The example world's characters keep HP in a GM-only line: the fight's numbers stay with the fight, and it says so.
+    // No HP detail players can see: the fight's numbers stay with the fight, and it says so.
     await expect(fight.locator('.hp-here')).toContainText('kept in this fight only')
     await expect(fight).not.toContainText('is the same number as on their page')
     // With an HP detail players can see, it is one number, and only the other one is named.
-    await patchRecord(page, 'entities', tibbet.id, { fields: [...(pageBefore!.fields as Row[]), { key: 'HP', value: '9' }] })
+    await patchRecord(page, 'entities', tibbet.id, { fields: [...noHp(pageBefore!.fields), { key: 'HP', value: '9' }] })
     await open(page, `/w/${world.slug}/s/${s1.id}/lectern?at=fight`)
     await expect(fight).toContainText('same number as on their page')
     await expect(fight.locator('.hp-here')).toContainText(varra.name)
     await expect(fight.locator('.hp-here')).not.toContainText('Tibbet')
   } finally {
-    await putBack(page, 'entities', [[tibbet.id, pageBefore]])
+    await putBack(page, 'entities', [[tibbet.id, pageBefore], [varra.id, varraBefore]])
+    await putBack(page, 'sessions', [[s1.id, before]])
+  }
+})
+
+test('“Give them an HP detail” writes the fight’s number on their pages, once, where players see it, and leaves GM only hit points alone (Q3b)', async ({ page, world }) => {
+  const s1 = world.session(1)
+  const [a, b, kept, blank] = world.dump.entities.filter((e) => e.type === 'pc') as unknown as { id: string; name: string; fields: Field[] }[]
+  const noHp = (fields: Field[]) => fields.filter((f) => f.key !== 'HP')
+  const hpOf = async (id: string) => ((await getRecord(page, 'entities', id))!.fields as Field[]).filter((f) => f.key === 'HP')
+  const pc = (e: { id: string; name: string }, init: number, more: object) => ({ id: `zz-${e.id}`, name: e.name, side: 'pc', entityId: e.id, init, conditions: [], ...more })
+  await open(page, `/w/${world.slug}`)
+  const combatants = [pc(a, 12, { hp: 9, maxHp: 9 }), pc(b, 8, { hp: 4, maxHp: 11 }), pc(kept, 6, { hp: 23, maxHp: 23 }), pc(blank, 5, {})]
+  const before = await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now(), lectern: { sceneText: '', presentIds: [], rolls: [], combat: { round: 1, combatants } } })
+  const pages: [string, Row | undefined][] = []
+  // The third keeps hit points to the GM: a planted number no player may ever get.
+  for (const [e, own] of [[a, []], [b, []], [kept, [{ key: 'HP', value: '7391', gm: true }]], [blank, []]] as const)
+    pages.push([e.id, (await patchRecord(page, 'entities', e.id, { fields: [...noHp(e.fields), ...own] })) as Row | undefined])
+  try {
+    await view(page, 'panels')
+    await open(page, `/w/${world.slug}/s/${s1.id}/lectern?at=fight`)
+    const fight = page.locator('#lectern-initiative')
+    await expect(fight.locator('.give-hp-why')).toContainText(`hit points of ${blank.name} above first`)
+    await expect(fight.locator('.give-hp-why')).toContainText(`The page of ${kept.name} has hit points marked GM only`)
+    const give = fight.getByRole('button', { name: 'Give them an HP detail' })
+    // A double press gives one detail each, not two.
+    await give.dblclick()
+    await expect.poll(() => hpOf(a.id)).toEqual([{ key: 'HP', value: '9' }])
+    await expect.poll(() => hpOf(b.id)).toEqual([{ key: 'HP', value: '4 / 11' }])
+    expect(await hpOf(kept.id)).toEqual([{ key: 'HP', value: '7391', gm: true }])
+    expect(await hpOf(blank.id)).toEqual([])
+    await expect(fight).toContainText('same number as on their page')
+    await expect(give).toHaveCount(0)
+    // Undo takes the details off again; the fight keeps its numbers.
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => hpOf(a.id)).toEqual([])
+    expect(await hpOf(b.id)).toEqual([])
+    await expect(fight.locator('.hp-here')).toContainText('kept in this fight only')
+    await give.click()
+    await expect.poll(() => hpOf(b.id)).toEqual([{ key: 'HP', value: '4 / 11' }])
+    // From now on damage in the fight reaches the page.
+    await fight.getByRole('textbox', { name: `Damage or healing for ${a.name}` }).fill('4')
+    await fight.getByRole('button', { name: `Damage ${a.name}`, exact: true }).click()
+    await expect.poll(() => hpOf(a.id)).toEqual([{ key: 'HP', value: '5 / 9' }])
+    // As a player sees it: the number that was given, never the one kept for the GM.
+    await setView(page, world, 'player')
+    await open(page, `/w/${world.slug}/p/${world.pageSlug(b.name)}`)
+    await expect(page.locator('main')).toContainText('4 / 11')
+    await open(page, `/w/${world.slug}/p/${world.pageSlug(kept.name)}`)
+    await expect(page.locator('main')).toContainText(kept.name)
+    expect(await allText(page)).not.toContain('7391')
+  } finally {
+    await setView(page, world, 'gm')
+    await putBack(page, 'entities', pages)
     await putBack(page, 'sessions', [[s1.id, before]])
   }
 })

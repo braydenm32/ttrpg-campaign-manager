@@ -14,9 +14,10 @@ fields:
   Role: Recruit, scout
   Class (5e): Ranger
   Level: 1
+  HP: 13
   Background: Outlander
 gmFields:
-  5e: AC 15 (studded leather), HP 13. STR 13, DEX 16, CON 15, INT 10, WIS 14, CHA 8. Longbow 1d8+3, two handaxes. Favoured Enemy (undead); Natural Explorer (underground); darkvision 60 ft; dwarven resilience vs poison.
+  5e: AC 15 (studded leather). STR 13, DEX 16, CON 15, INT 10, WIS 14, CHA 8. Longbow 1d8+3, two handaxes. Favoured Enemy (undead); Natural Explorer (underground); darkvision 60 ft; dwarven resilience vs poison.
 relations:
   - to: f-ninth-lantern
     kind: serves

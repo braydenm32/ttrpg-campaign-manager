@@ -56,6 +56,7 @@ import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
 import { pageHp, useOneHp } from '../oneHp'
+import { GiveHp } from '../giveHp'
 import { DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
 import { endFight, useSteadyRows } from '../lecternFight'
 import { fightRule, foesWinTies, gameRule, initFor, initFrom, INIT_RULES, numbered, rollWords } from '../initiativeRules'
@@ -1266,6 +1267,7 @@ function Initiative({
           that players can see. {hpHere.length === pcPages.length && <Help topic="oneHp" />}
         </p>
       )}
+      {!lectern.scratchHp && <GiveHp pages={hpHere} combatants={list} />}
     </LecternPanel>
   )
 }
