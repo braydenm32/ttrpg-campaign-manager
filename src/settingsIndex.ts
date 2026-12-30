@@ -33,7 +33,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'device', label: 'This device', blurb: 'Dark or light look, help tips, Discord, AI keys and voice.', group: 'you' },
   { id: 'data', label: 'Data and backups', blurb: 'Download the whole world, save it as one web page, import pages and sheets, Recently deleted.', group: 'safe' },
   { id: 'advanced', label: 'Advanced', blurb: 'One-shot reset and your own map pieces.', group: 'safe', buildBlurb: 'Your own map pieces.' },
-  { id: 'about', label: 'About', blurb: 'The app’s version, reporting a problem, support, privacy, terms and licences.', group: 'about' },
+  { id: 'about', label: 'About', blurb: 'The app’s version, reporting a problem, support, accessibility, privacy, terms and licences.', group: 'about' },
 ]
 
 export const SETTINGS_GROUPS: { id: SettingsSection['group']; label?: string }[] = [
@@ -136,7 +136,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { id: 'tags', label: 'Tags', words: 'tags tag manage rename merge labels', to: 'everything', where: 'any list of pages › Manage tags' },
   { id: 'date-time', label: 'The world’s date, time of day and weather', words: 'date time time of day weather today clock hour season', to: 'date', where: 'History › Date and time' },
   // About
-  entry('about', 'About, privacy, terms and licences', 'about support help privacy policy terms licences licenses open source credits srd orc version guide', 'about'),
+  entry('about', 'About, privacy, terms and licences', 'about support help accessibility accessible screen reader keyboard disability privacy policy terms licences licenses open source credits srd orc version guide', 'about'),
   entry('report', 'Report a problem', 'report a problem bug broken error help support contact email write to us feedback something wrong', 'about', 'report'),
 ]
 

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accessibility · The Warded Atlas</title>
+<meta name="description" content="How the Warded Atlas works with a keyboard, a screen reader, bigger words, high contrast and less movement, and what doesn’t work yet.">
+<link rel="canonical" href="https://wardedatlas.com/accessibility">
+<link rel="icon" href="favicon.svg">
+<style>
+  :root { color-scheme: light dark; --bg: #f4efe4; --panel: #fbf8f1; --ink: #2a2418; --muted: #6b604c; --link: #8a5a12; --line: #e2d6bd; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15131a; --panel: #1e1b24; --ink: #ece6d8; --muted: #a89f8e; --link: #e0b354; --line: #34303c; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 Georgia, 'Times New Roman', serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  article { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  header img { width: 48px; height: 48px; }
+  header a { color: inherit; text-decoration: none; font-size: 22px; font-weight: bold; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 28px 0 6px; }
+  ul { padding-left: 1.3em; }
+  li { margin: 6px 0; }
+  a { color: var(--link); }
+  .muted { color: var(--muted); font-size: 14px; }
+  nav { margin-top: 24px; font-size: 14px; }
+  nav a { margin-right: 16px; display: inline-block; padding: 12px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon-512.png" alt=""><a href="./">The Warded Atlas</a></header>
+  <article>
+    <h1>Accessibility</h1>
+    <p class="muted">December 2026</p>
+    <p>The Warded Atlas should be usable however you see, hear, move or read. This page says what works today, what doesn’t yet, and how to tell us what gets in your way. The switches named here are in <strong>World settings › This device</strong>. A player finds the look, the text size and the switch for notes in the Common Room, under <strong>The look on this device</strong>, and a reader finds them on the world’s first page. They are kept on the device you’re using.</p>
+
+    <h2>With a keyboard</h2>
+    <ul>
+      <li>Tab reaches the menus, the pages, the forms and the buttons, and what you’re on has a ring round it. The first press of Tab on a screen offers <strong>Skip to content</strong>.</li>
+      <li>Ctrl K (⌘ K on a Mac) opens the search from anywhere. The arrow keys move through what it finds, and Escape closes the nearest thing that’s open.</li>
+      <li>On a map, Tab goes from pin to pin and Enter opens one. The arrow keys move a pin or a token you’re allowed to move, and <strong>Move</strong> on its card does the same without dragging: press Move, then tap the place.</li>
+      <li>Alt U goes to the note with <strong>Undo</strong> in it.</li>
+      <li>The Lectern, the screen a game is run from, has keys of one letter for the next turn and a roll. <strong>Single-letter keys at the Lectern</strong> switches them off.</li>
+    </ul>
+
+    <h2>With a screen reader</h2>
+    <ul>
+      <li>Every screen has a title and a main heading, boxes and buttons have names, and the pins on a map are read by name.</li>
+      <li>At the table, whose turn it is, what the dice came to and what the GM has just shown are read out as they happen. So are notes and errors.</li>
+      <li>We check with automatic tools and by reading what the browser hands to a screen reader. <strong>We haven’t yet tried the whole app with NVDA, VoiceOver or TalkBack.</strong> If you use one, we’d be glad to hear how it goes.</li>
+    </ul>
+
+    <h2>Bigger words</h2>
+    <p><strong>Text size</strong> has Normal, Large and Larger. The app also follows the text size set in your browser, and you can zoom or pinch as on any page.</p>
+
+    <h2>Colour and contrast</h2>
+    <p>Among the looks are <strong>High contrast</strong> in dark and in light. A mark that means something has a word or a shape with it, not a colour alone. If your computer has a contrast mode of its own, the app keeps to it and still shows what is chosen.</p>
+
+    <h2>Less movement</h2>
+    <p>If your device asks for less movement, the app’s moving parts hold still: things slide and fade no more, and weather and light on maps are still pictures.</p>
+
+    <h2>More time</h2>
+    <p>Notes with Undo go after a few seconds. With <strong>Keep notes until I close them</strong> they stay until you close them or the next note comes.</p>
+
+    <h2>What doesn’t work well yet</h2>
+    <ul>
+      <li>Drawing needs a mouse, a pen or a finger: building a map, brushing fog on and off, drawing walls, borders and routes, and the shared pointer and ruler.</li>
+      <li>So does moving cards about on one of the old corkboards.</li>
+      <li>A map’s picture isn’t described in words. Its pins are read out, and each can lead to a page.</li>
+      <li>An error is read out, but it isn’t tied to the box it is about.</li>
+      <li>At Larger on a phone, the words along the bottom of the screen grow less than the rest, and some long names end in “…”.</li>
+      <li>A GM’s own pictures and colours are theirs: a picture may have no description, and a colour they chose may be faint.</li>
+      <li>The phone and computer apps are the same screens in a window of their own. We haven’t checked them with each system’s own helpers.</li>
+    </ul>
+
+    <h2>Tell us</h2>
+    <p>If something here isn’t true for you, or something stops you, write to <a href="mailto:support@wardedatlas.com?subject=Accessibility">support@wardedatlas.com</a>. Say what you were doing and what you use: a screen reader, a keyboard, a switch, big letters. One person reads these, so an answer can take a few days.</p>
+  </article>
+  <nav><a href="./">Open the app</a><a href="support.html">Support</a><a href="accessibility.html">Accessibility</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a><a href="data-deletion.html">Delete your data</a></nav>
+</main>
+</body>
+</html>
