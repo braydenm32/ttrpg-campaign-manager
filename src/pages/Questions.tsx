@@ -23,6 +23,7 @@ import { askToReveal, useReview } from '../reveal'
 import { offerGroupPost } from '../groupPost'
 import { FeedbackInInbox } from '../players/StarsWishes'
 import { TextArea } from '../stretch'
+import { useSoftWords } from '../softWords'
 
 /** Questions: the GM's Inbox (everything players sent), or a player's own questions and answers. */
 export default function Questions() {
@@ -110,6 +111,7 @@ function ItemHead({ kind, who, at, extra }: { kind: keyof typeof KINDS; who: str
  */
 function GmInbox({ world }: { world: World }) {
   const inbox = useInbox()
+  const soft = useSoftWords()
   const pages = useLiveQuery(() => db.entities.where({ worldId: world.id }).toArray(), [world.id]) ?? []
   const sessions = useLiveQuery(() => db.sessions.where({ worldId: world.id }).toArray(), [world.id]) ?? []
   const [reading, setReading] = useState<CharacterRequest>()
@@ -142,7 +144,7 @@ function GmInbox({ world }: { world: World }) {
       who={inbox.nameOf(d.userId)}
       onChange={inbox.reload}
       onDelete={() => deleteDowntimeLater(world.id, d.id, inbox.reload)}
-      head={<ItemHead kind="downtime" who={inbox.nameOf(d.userId)} at={d.createdAt} extra={d.character && <span className="muted">as {d.character}</span>} />}
+      head={<ItemHead kind="downtime" who={inbox.nameOf(d.userId)} at={d.createdAt} extra={d.character && <span className="muted">as {soft(d.character)}</span>} />}
     />
   )
   const items = [
@@ -172,8 +174,8 @@ function GmInbox({ world }: { world: World }) {
         <div key={r.id} className="card question inbox-item" data-kind="character" id={`item-${r.id}`}>
           <ItemHead kind="character" who={inbox.nameOf(r.userId)} at={r.createdAt} />
           <p>
-            <b>{r.sheet.name}</b>
-            {r.sheet.summary && <span className="muted"> · {r.sheet.summary}</span>}
+            <b>{soft(r.sheet.name)}</b>
+            {r.sheet.summary && <span className="muted"> · {soft(r.sheet.summary)}</span>}
           </p>
           <div className="row wrap">
             <button className="primary" onClick={() => setReading(r)}>
@@ -203,12 +205,12 @@ function GmInbox({ world }: { world: World }) {
                   ) : (
                     'a story'
                   )}
-                  : <b>{x.suggestion.name}</b>
+                  : <b>{soft(x.suggestion.name)}</b>
                 </>
               ) : (
                 <>
-                  Suggested a new page: <b>{x.suggestion.name}</b>
-                  {x.suggestion.summary && <span className="muted"> · {x.suggestion.summary}</span>}
+                  Suggested a new page: <b>{soft(x.suggestion.name)}</b>
+                  {x.suggestion.summary && <span className="muted"> · {soft(x.suggestion.summary)}</span>}
                 </>
               )}
             </p>
@@ -303,6 +305,7 @@ function QuestionItem({
   onChange: () => Promise<unknown>
 }) {
   const [answer, setAnswer] = useState(q.answer ?? '')
+  const soft = useSoftWords()
   const { ask, dialog } = useReview()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -324,7 +327,7 @@ function QuestionItem({
     <div className="card question inbox-item" data-kind="question" id={`item-${q.id}`}>
       <ItemHead kind="question" who={who} at={q.createdAt} />
       {pageLink(world.id, q.entityId, page?.name)}
-      <p>{q.body}</p>
+      <p>{soft(q.body)}</p>
       <form
         className="form"
         onSubmit={(e) => {

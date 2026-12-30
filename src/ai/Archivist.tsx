@@ -11,6 +11,7 @@ import { useGameSystem } from '../gameSystem'
 import { Ico } from '../icons'
 import { Markdown, findBacklinks } from '../Markdown'
 import { pagePath, worldPath } from '../paths'
+import { ReportButton } from '../report'
 import { useWords, type Words } from '../building'
 import { useViewMode } from '../viewMode'
 import { Empty, Skeleton } from '../components'
@@ -203,6 +204,9 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
               <button className="ghost small" onClick={() => navigator.clipboard.writeText(t.a).catch(() => undefined)}>
                 <Ico as={ClipboardText} /> Copy
               </button>
+              <ReportButton className="ghost small" about={{ kind: 'archivist', world, answer: t.a }}>
+                Report
+              </ReportButton>
             </div>
           </div>
         </div>

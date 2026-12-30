@@ -13,6 +13,7 @@ import { needsAnswer } from '../counts'
 import { removeWithUndo, toast } from '../undo'
 import { offerGroupPost } from '../groupPost'
 import { TextArea } from '../stretch'
+import { useSoftWords } from '../softWords'
 
 /**
  * Downtime: between sessions, a player says what their character spends the time doing (research
@@ -198,6 +199,7 @@ export function PlayerDowntime({ world, mine }: { world: World; mine: Entity[] }
 /** For the GM, in the Inbox: one player's downtime, with a box to answer it. Delete waits out its Undo (onDelete). */
 export function DowntimeItem({ cloudId, d, who, onChange, onDelete, head }: { cloudId: string; d: DowntimeAction; who: string; onChange: () => void; onDelete: () => void; head?: ReactNode }) {
   const [answer, setAnswer] = useState(d.answer ?? '')
+  const soft = useSoftWords()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const act = async (fn: () => Promise<unknown>) => {
@@ -218,12 +220,12 @@ export function DowntimeItem({ cloudId, d, who, onChange, onDelete, head }: { cl
         <div className="row spread">
           <strong>
             {who}
-            {d.character && <span className="muted"> as {d.character}</span>}
+            {d.character && <span className="muted"> as {soft(d.character)}</span>}
           </strong>
           <span className="muted small">{new Date(d.createdAt).toLocaleString()}</span>
         </div>
       )}
-      <p>{d.body}</p>
+      <p>{soft(d.body)}</p>
       <form
         className="form"
         onSubmit={(e) => {
@@ -256,6 +258,7 @@ export function DowntimeItem({ cloudId, d, who, onChange, onDelete, head }: { cl
 export function DowntimeToast({ world }: { world: World }) {
   const { list, loaded } = useDowntime(world)
   const seen = useRef<Set<string> | null>(null)
+  const soft = useSoftWords()
   const [fresh, setFresh] = useState<DowntimeAction[]>([])
   const key = list.map((d) => d.id).join(',')
   useEffect(() => {
@@ -277,7 +280,7 @@ export function DowntimeToast({ world }: { world: World }) {
       {fresh.map((d) => (
         <div key={d.id} className="table-signal">
           <span>
-            <Ico as={Hourglass} /> <b>{d.character || 'A player'}</b> sent downtime: <span className="muted">{d.body.length > 90 ? `${d.body.slice(0, 90)}…` : d.body}</span>
+            <Ico as={Hourglass} /> <b>{soft(d.character) || 'A player'}</b> sent downtime: <span className="muted">{soft(d.body.length > 90 ? `${d.body.slice(0, 90)}…` : d.body)}</span>
           </span>
           <Link className="button primary small" to={`${worldPath(world.id)}/questions?item=${d.id}`} onClick={() => close(d.id)}>
             Answer

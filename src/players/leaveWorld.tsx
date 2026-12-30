@@ -4,6 +4,7 @@ import { leaveWorld } from '../cloud/players'
 import type { World } from '../db'
 import { errorText } from '../errorWords'
 import { HelpTipsToggle } from '../help'
+import { ReportButton } from '../report'
 import { sure } from '../review'
 
 /**
@@ -48,6 +49,12 @@ export function LeaveWorld({ world }: { world: World }) {
       >
         Leave this world
       </button>
+      <ReportButton className="link small leave-world" about={{ kind: 'world', world }}>
+        Report this world
+      </ReportButton>
+      <ReportButton className="link small leave-world" about={{ kind: 'problem' }}>
+        Report a problem
+      </ReportButton>
       {error && (
         <span className="error leave-error" role="alert">
           {error}

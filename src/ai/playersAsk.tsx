@@ -12,6 +12,7 @@ import { useKept } from './kept'
 import { useBuilding } from '../building'
 import { MODELS, type ClaudeModel } from './claude'
 import { errorText } from '../errorWords'
+import { ReportButton } from '../report'
 
 /**
  * Players ask the Archivist (supabase/functions/ask-archivist, 20261214000000_players_archivist.sql).
@@ -254,7 +255,12 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
           <div className="ask-a">
             {/* Read as players' words (no pictures from the web, no HTML): the server already takes those out of answers. */}
             <Markdown text={t.a} entities={entities} worldId={world.id} showSecrets={false} playerWritten />
-            {t.note && <p className="muted small">{t.note}</p>}
+            <p className="muted small">
+              {t.note}{' '}
+              <ReportButton className="link small" about={{ kind: 'archivist', world, answer: t.a }}>
+                Report this answer
+              </ReportButton>
+            </p>
           </div>
         </div>
       ))}

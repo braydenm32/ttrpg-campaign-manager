@@ -126,6 +126,17 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   newest Claudes, a world set to an earlier one keeps it, nothing else is taken.
 - `live_20261220.sql` loads every migration that was live on 30 December 2026, for the tests above to
   start from, and `finish.sql` ends them.
+- `reports.sql` checks `20261230000000_reports.sql` (written December 2026, applied by the owner after a
+  separate yes): anyone signed in can send a report about a world (by its id or its wiki link, which is
+  never kept), a page, a player, an Archivist answer or a fault; names come from the server where it
+  knows them; everything too long is cut; nobody can read, change or empty the reports through the app,
+  the sender and the GM included; an account sends 10 in 24 hours at most; an account deleted leaves its
+  reports with nobody's name on them; and nothing players receive changes.
+- `block_players.sql` checks `20261230100000_block_players.sql` (the same): a player removed the ordinary
+  way walks back in with the old invite link, one removed and blocked doesn't (the old link, a new one,
+  a co-GM link, another name), is told only what a dead link says, and keeps no claim; Unblock lets them
+  in again; only the world's owner blocks, unblocks and sees the list; everyone else and every other
+  world joins as before; and nothing players receive changes.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new

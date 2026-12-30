@@ -530,6 +530,12 @@ export const HELP = {
   wikiSetting: 'A read-only wiki of this world, shared by the person who is building it. It shows only what they have made public, and updates as they add to it.',
   players:
     'Invite your players with a link. They sign in, join, claim their character and keep notes. They only ever receive what you’ve revealed to them. Someone’s name came out wrong (or as the invite link)? “Rename” by their name fixes it for everyone; players can change their own name in the Common Room under Me.',
+  blockPlayer:
+    '“Remove and block” takes someone out and keeps their account from joining this world again. They aren’t told they are blocked: the invite link just doesn’t work for them. It stops an account, not a person: if they might make another one, press “New link” above as well and send it only to people you trust. The wiki link, if you made one, needs no account, so anyone who has it can still read what you’ve revealed. Unblock lets the account join again; nothing that was deleted comes back.',
+  coarseWords:
+    'Slurs in what players write show as a first letter and dots, to you and to the other players: in group notes, questions, downtime, wishes, suggestions, new characters and names. Nothing is stopped from being typed, and whoever wrote it sees their own words. Ordinary swearing is left alone. Your own pages are never touched. Untick it if your table would rather see everything as it was written.',
+  report:
+    'Tell the person who runs the Warded Atlas that something isn’t right: a page, a world, a person, an answer from the Archivist, or something that doesn’t work. They read what you write, what it is about and the app’s version, and can answer you by email. Nobody in the world is told, and neither is your GM. If the app can’t send it (you’re signed out or offline), it opens as an email you read before you send it.',
   playerNotes:
     '“My notes” are private to you. “Group notes” are shared with the whole party, and your GM can read them. “My notes” save when you click away. “Group notes” show as they will read: type a line in the box and press “Add a line”, or use “Edit the whole notebook” to rewrite them. If someone else changed the group notes while you were typing, nothing is lost: you choose to keep both, yours or theirs.',
   scratchpad:
@@ -1013,6 +1019,12 @@ export const BUILDING_HELP: Partial<Record<HelpTopic, string>> = {
     'Which of your map packs this world can use in the map builder. Switching one off only hides it from the picker: maps that already use its pieces keep them. When you give a piece new pictures, maps keep the old ones until you choose “Use the new pictures” here.',
   hideAi:
     'Some people want no AI at all. Switch AI tools off and this world shows none of them: the Archivist, Claude’s help with imports and “Open in Claude” all go. Generators and tables aren’t AI and stay. Nothing is deleted, and switching it on again brings everything back.',
+  blockPlayer:
+    '“Remove and block” takes someone out and keeps their account from joining this world again. They aren’t told they are blocked: the invite link just doesn’t work for them. It stops an account, not a person: if they might make another one, press “New link” above as well and send it only to people you trust. The wiki link, if you made one, needs no account, so anyone who has it can still read what is Public. Unblock lets the account join again; nothing that was deleted comes back.',
+  coarseWords:
+    'Slurs in what people who join this world write show as a first letter and dots, to you and to everyone else: in group notes, questions, suggestions and names. Nothing is stopped from being typed, and whoever wrote it sees their own words. Ordinary swearing is left alone. Your own pages are never touched. Untick it if you would rather see everything as it was written.',
+  report:
+    'Tell the person who runs the Warded Atlas that something isn’t right: a page, a world, a person, an answer from the Archivist, or something that doesn’t work. They read what you write, what it is about and the app’s version, and can answer you by email. Nobody in the world is told. If the app can’t send it (you’re signed out or offline), it opens as an email you read before you send it.',
 }
 
 /**

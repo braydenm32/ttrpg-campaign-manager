@@ -27,6 +27,10 @@ export interface CloudState {
   links?: Row
   /** The co-GM link, if any. */
   gm_invites?: Row[]
+  /** What a server function answers instead of nothing: a missing one is { status: 404, body: { code: 'PGRST202' } }. */
+  rpc?: Record<string, (body: Row) => { status?: number; body?: unknown }>
+  /** Tables this server doesn't have yet. */
+  noTables?: string[]
 }
 
 const fakeJwt = () => {
@@ -76,9 +80,11 @@ async function answer(route: Route, state: CloudState, session: object) {
     if (path.endsWith('answer_character_request')) state.character_requests = state.character_requests.filter((r) => r.id !== body.rid)
     if (path.endsWith('rename_member')) for (const m of state.world_members) if (m.user_id === body.uid) m.display_name = body.name
     if (path.endsWith('release_character')) state.character_claims = state.character_claims.filter((c) => !String(body.eid).endsWith(String(c.entity_id)))
-    return json(route, null)
+    const said = state.rpc?.[path.slice('/rest/v1/rpc/'.length)]?.(body)
+    return said ? json(route, said.body ?? null, said.status) : json(route, null)
   }
   const table = path.slice('/rest/v1/'.length)
+  if (state.noTables?.includes(table)) return json(route, { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` }, 404)
   const one = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object')
   if (table === 'cloud_worlds') {
     const rows = [{ id: state.worldId, name: 'Inbox world', share_token: null, updated_at: '2026-01-01T00:00:00Z', owner: GM.id, ...state.links }]

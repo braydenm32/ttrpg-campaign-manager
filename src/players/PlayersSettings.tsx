@@ -20,6 +20,7 @@ import {
   renamePlayer,
   revokeGmInviteLink,
   revokeInviteLink,
+  type Blocked,
   type Claim,
   type Member,
 } from '../cloud/players'
@@ -28,6 +29,7 @@ import { Ico } from '../icons'
 import { BookOpen, MaskHappy } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { RenameButton } from './Rename'
+import { BlockedList, blockedNow, RemovePlayer } from './RemovePlayer'
 import { ClaimNameClash } from './NewCharacters'
 import { sure } from '../review'
 
@@ -38,6 +40,9 @@ export function PlayersSettings({ world }: { world: World }) {
   // Everyone who joined (co-GMs too): a new name can't be one of theirs.
   const [everyone, setEveryone] = useState<Member[]>([])
   const [claims, setClaims] = useState<Claim[]>([])
+  // Undefined: the server can't block an account yet.
+  const [blocked, setBlocked] = useState<Blocked[] | undefined>([])
+  const [note, setNote] = useState('')
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -47,8 +52,9 @@ export function PlayersSettings({ world }: { world: World }) {
 
   const load = useCallback(async () => {
     try {
-      const [t, p] = await Promise.all([getInviteToken(world.id), listPlayers(world.id)])
+      const [t, p, b] = await Promise.all([getInviteToken(world.id), listPlayers(world.id), blockedNow(world.id)])
       setToken(t)
+      setBlocked(b)
       setMembers(p.members.filter((m) => m.role === 'player'))
       setEveryone(p.members)
       setClaims(p.claims)
@@ -192,26 +198,19 @@ export function PlayersSettings({ world }: { world: World }) {
                 </div>
                 <div className="row member-actions">
                   <RenameButton current={m.name} taken={others} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
-                  <button
-                    className="ghost small"
-                    disabled={busy}
-                    onClick={async () =>
-                      (await sure({
-                        title: `Remove ${m.name} from this world?`,
-                        note: 'They lose access straight away. Deleted for good: their private notes, their notes on their character, their questions and your answers, their downtime, their date answers and their stars and wishes. Their character is freed. Inviting them again doesn’t bring any of that back.',
-                        confirm: `Remove ${m.name}`,
-                        danger: true,
-                      })) && run(() => removePlayer(world.id, m.userId))
-                    }
-                  >
-                    Remove
-                  </button>
+                  <RemovePlayer world={world} member={m} canBlock={!!blocked} hasLink={!!token} busy={busy} run={run} onRemoved={setNote} />
                 </div>
               </li>
             )
           })}
         </ul>
       )}
+      {note && (
+        <p className="notice small" role="status">
+          {note}
+        </p>
+      )}
+      <BlockedList world={world} blocked={blocked ?? []} busy={busy} run={run} />
       {error && <p className="error" role="alert">{error}</p>}
     </>
   )

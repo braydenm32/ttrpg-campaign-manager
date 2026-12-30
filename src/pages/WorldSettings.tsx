@@ -62,6 +62,7 @@ import { AT_TAB, findSettings, sectionAs, sectionMatches, SETTINGS_GROUPS, SETTI
 import { sure } from '../review'
 import { errorText } from '../errorWords'
 import { NotForPlayers } from '../NotForPlayers'
+import { CoarseWordsSetting } from '../softWordsUi'
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
@@ -283,7 +284,12 @@ export default function WorldSettings() {
         </>
       )}
 
-      {tab === 'players' && <CloudSettings world={world} />}
+      {tab === 'players' && (
+        <>
+          <CloudSettings world={world} />
+          <CoarseWordsSetting world={world} update={update} />
+        </>
+      )}
 
       {tab === 'account' && <AccountSettings worldId={worldId} />}
 

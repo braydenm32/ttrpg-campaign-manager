@@ -56,6 +56,7 @@ import { createNextSession, isOverdue, isPlayed, localDate, partyOf, sessionStag
 import { StartPlayingButton } from '../startPlaying'
 import { StageChip, usePlayingNow } from '../stage'
 import { detailOf } from '../partyGlance'
+import { useSoftWords } from '../softWords'
 import { toast } from '../undo'
 import { RecentlyOpenedRow } from '../RecentlyOpened'
 import { ExampleStartHere } from '../firstSteps'
@@ -598,6 +599,7 @@ const clip = (text: string, n = 90) => (text.length > n ? `${text.slice(0, n)}â€
  */
 function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { world: World; entities: Entity[]; sessions: Session[]; inHand?: InHand; stage?: SessionStage; onlyWhenAny?: boolean }) {
   const inbox = useInbox()
+  const soft = useSoftWords()
   const backup = useBackupDue(world)
   const audio = useRecordingsOnlyHere(world)
   // Still saysâ€¦ lines come from a piece loaded only in a world with something that happened (src/happenedLater.tsx).
@@ -630,7 +632,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
       icon: ChatCircleDots,
       text: (
         <>
-          <b>{inbox.nameOf(q.userId)}:</b> {clip(q.body)}
+          <b>{inbox.nameOf(q.userId)}:</b> {soft(clip(q.body))}
         </>
       ),
       action: (
@@ -646,7 +648,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
       icon: Hourglass,
       text: (
         <>
-          <b>{d.character || inbox.nameOf(d.userId)}:</b> {clip(d.body)}
+          <b>{soft(d.character) || inbox.nameOf(d.userId)}:</b> {soft(clip(d.body))}
         </>
       ),
       action: (
@@ -678,7 +680,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
       icon: UserCirclePlus,
       text: (
         <>
-          <b>{inbox.nameOf(r.userId)}</b> sent you {r.sheet.name}
+          <b>{inbox.nameOf(r.userId)}</b> sent you {soft(r.sheet.name)}
         </>
       ),
       action: (
@@ -694,7 +696,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
       icon: x.suggestion.base ? NotePencil : FilePlus,
       text: (
         <>
-          <b>{inbox.nameOf(x.userId)}</b> {x.suggestion.base ? `suggested an edit to ${entities.find((e) => e.id === x.entityId)?.name ?? x.suggestion.base.name}` : `suggested a new page: ${x.suggestion.name}`}
+          <b>{inbox.nameOf(x.userId)}</b> {x.suggestion.base ? `suggested an edit to ${entities.find((e) => e.id === x.entityId)?.name ?? x.suggestion.base.name}` : `suggested a new page: ${soft(x.suggestion.name)}`}
         </>
       ),
       action: (

@@ -9,6 +9,8 @@ import { Ico } from '../icons'
 import { Notepad } from '@phosphor-icons/react'
 import { TextArea } from '../stretch'
 import { forDevice } from '../onPhone'
+import { ReportButton } from '../report'
+import { useSoftWords } from '../softWords'
 
 /**
  * Players' own notes on a page (or, with entityId '', the world's scratchpad).
@@ -120,6 +122,8 @@ function GroupNotes({
   placeholder: string
 }) {
   const [editAll, setEditAll] = useState(false)
+  const others = (world.shared?.members ?? []).filter((m) => m.userId !== world.shared?.me && m.role === 'player').map((m) => ({ userId: m.userId, name: m.name || 'A player' }))
+  const page = entities.find((e) => e.id === entityId)
   const [line, setLine] = useState('')
   const [state, setState] = useState('')
   if (editAll)
@@ -161,9 +165,14 @@ function GroupNotes({
       </form>
       <span className="note-meta">
         {state || hint}{' '}
-        <button type="button" className="link" onClick={() => setEditAll(true)}>
-          Edit the whole notebook
-        </button>
+        <span className="note-links">
+          <button type="button" className="link" onClick={() => setEditAll(true)}>
+            Edit the whole notebook
+          </button>
+          <ReportButton className="link" about={{ kind: 'player', world, people: others, page }}>
+            Report what someone wrote
+          </ReportButton>
+        </span>
       </span>
     </>
   )
@@ -262,6 +271,7 @@ function NoteEditor({
     if (kept && kept.body === saved) keepDraft(keepAs, null)
   }, [kept, saved, keepAs])
   const text = draft ?? saved
+  const soft = useSoftWords()
   // The text last sent to be saved, so leaving while it's on its way doesn't send it twice.
   const sent = useRef<string | null>(null)
   const save = async (body = draft, expected: string | null = base ?? savedAt ?? null, basedOn: string | null = from ?? saved) => {
@@ -340,7 +350,7 @@ function NoteEditor({
             </strong>{' '}
             Nothing has been overwritten yet. The other version:
           </p>
-          <pre className="note-clash-theirs">{clash.body}</pre>
+          <pre className="note-clash-theirs">{soft(clash.body)}</pre>
           <div className="row wrap">
             {/* Saved over the version shown here (a later one would be caught again). */}
             <button className="primary" onClick={() => save(`${clash.body.trimEnd()}\n\n${draft.trim()}`, clash.updatedAt, clash.body)}>
@@ -450,6 +460,7 @@ function GmReply({ worldId, entityId, onSent }: { worldId: string; entityId: str
  * player can't make a box that looks like the GM's reply or a secret "just for you".
  */
 export function NotesText({ text, entities, worldId }: { text: string; entities: Entity[]; worldId: string }) {
+  const soft = useSoftWords()
   // Runs of ordinary lines render together (so lists and paragraphs hold); each GM line stands out.
   const parts: { gm: boolean; text: string }[] = []
   for (const line of text.split('\n')) {
@@ -466,7 +477,7 @@ export function NotesText({ text, entities, worldId }: { text: string; entities:
             <b>GM:</b> <Markdown text={p.text} entities={entities} worldId={worldId} showSecrets={false} playerWritten />
           </div>
         ) : (
-          <Markdown key={i} text={p.text} entities={entities} worldId={worldId} showSecrets={false} playerWritten />
+          <Markdown key={i} text={soft(p.text)} entities={entities} worldId={worldId} showSecrets={false} playerWritten />
         ),
       )}
     </>

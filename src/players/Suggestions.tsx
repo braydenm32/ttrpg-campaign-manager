@@ -16,6 +16,8 @@ import { diffLines, linesOf, mergeSuggestion, withoutNewPictures, type DiffOp } 
 import { afterUndo, toast } from '../undo'
 import { answerSuggestionLater, holdSuggestion, takenHere } from './inboxActions'
 import { TextArea } from '../stretch'
+import { useSoftWords } from '../softWords'
+import { SoftWordsNote } from '../softWordsUi'
 import { addToPart, partsOf, partWords } from './suggestParts'
 import { readKind, SUGGEST_KINDS, withKind } from './suggestKind'
 
@@ -261,6 +263,7 @@ export function MySuggestions({ world, entityId, entities, story }: { world: Wor
 
 /** Lines that changed, with a little of what's around them, as red and green lines. */
 export function LineChanges({ before, after }: { before: string; after: string }) {
+  const soft = useSoftWords()
   const ops = diffLines(linesOf(before), linesOf(after))
   const near = new Set<number>()
   ops.forEach((op, i) => {
@@ -284,7 +287,7 @@ export function LineChanges({ before, after }: { before: string; after: string }
             <span className="sign" aria-label={r.kind === 'del' ? 'Taken out' : r.kind === 'add' ? 'Put in' : undefined}>
               {r.kind === 'del' ? '−' : r.kind === 'add' ? '+' : ' '}
             </span>
-            {r.text || ' '}
+            {(r.kind === 'add' ? soft(r.text) : r.text) || ' '}
           </div>
         ),
       )}
@@ -297,6 +300,7 @@ const NEW_PAGE_TYPES = ['location', 'npc', 'faction', 'item', 'event', 'quest', 
 /** A player's suggestion, to read and then take (the app changes or makes the page) or turn down with a note. */
 export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }: { world: World; suggestion: PageSuggestion; player: string; onClose: () => void; onDone: () => Promise<unknown> | void }) {
   const sent = suggestion.suggestion
+  const soft = useSoftWords()
   const base = sent.base
   // A new page names its kind on its first line (src/players/suggestKind.ts): picked here, and left out of the page.
   const asked = base ? { body: sent.body } : readKind(sent.body)
@@ -397,12 +401,12 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
               </p>
               {nameChanged && (
                 <p className="small">
-                  <b>Name:</b> <del>{base.name}</del> → <ins>{s.name.trim()}</ins>
+                  <b>Name:</b> <del>{base.name}</del> → <ins>{soft(s.name.trim())}</ins>
                 </p>
               )}
               {summaryChanged && (
                 <p className="small">
-                  <b>In one line:</b> {base.summary ? <del>{base.summary}</del> : <i className="muted">nothing</i>} → {s.summary ? <ins>{s.summary}</ins> : <i className="muted">nothing</i>}
+                  <b>In one line:</b> {base.summary ? <del>{base.summary}</del> : <i className="muted">nothing</i>} → {s.summary ? <ins>{soft(s.summary)}</ins> : <i className="muted">nothing</i>}
                 </p>
               )}
               <LineChanges before={base.body} after={s.body} />
@@ -413,7 +417,7 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
                   </p>
                   {merged.missed.map((h, i) => (
                     <blockquote key={i} className="pre-wrap">
-                      {h.lines.length ? h.lines.join('\n') : <i>Take out: {h.removed.join(' / ')}</i>}
+                      {h.lines.length ? soft(h.lines.join('\n')) : <i>Take out: {h.removed.join(' / ')}</i>}
                     </blockquote>
                   ))}
                 </div>
@@ -422,7 +426,7 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
           ) : null
         ) : (
           <>
-            <h3>{s.name}</h3>
+            <h3>{soft(s.name)}</h3>
             {chapterFor ? (
               <p className="muted small">
                 {wordsLabel(countWords(s.body))}, written by {player} for <Link to={storyPath(world.id, chapterFor.id)}>{chapterFor.name || 'your story'}</Link>. Taking it makes it a chapter marked “Written by {player}”. <Help topic="storyPlayers" />
@@ -430,9 +434,9 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
             ) : storyId ? (
               <p className="notice small">{player} wrote this as a chapter for a story that isn’t in your world any more. You can still take it as a page.</p>
             ) : (
-              s.summary && <p className="lead">{s.summary}</p>
+              s.summary && <p className="lead">{soft(s.summary)}</p>
             )}
-            {s.body && <p className="pre-wrap">{s.body}</p>}
+            {s.body && <p className="pre-wrap">{soft(s.body)}</p>}
             <div className="row wrap">
               {chapterFor ? (
                 <label className="check">
@@ -456,6 +460,7 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
             </div>
           </>
         )}
+        <SoftWordsNote texts={[s.name, s.summary, s.body]} />
         {already !== undefined && (
           <p className="notice small" role="status">
             You took this already and your page has the change, but your answer didn’t reach {player}. Take it again to send the answer (nothing changes twice).

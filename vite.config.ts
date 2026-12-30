@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -122,6 +123,25 @@ function trimIconWeights(): Plugin {
   }
 }
 
+/**
+ * Which copy of the app this is, for World settings › About and for a report (src/version.ts): the
+ * apps' own number (the release writes it into tauri.conf.json first), and the day and short name of
+ * the newest change that is in the app. Only changes to what the app is built from count, so a change
+ * to a guide or a test makes no new version for people to reload.
+ */
+function built() {
+  const conf = JSON.parse(readFileSync(join(import.meta.dirname, 'src-tauri/tauri.conf.json'), 'utf8')) as { version?: string }
+  let date = new Date().toISOString().slice(0, 10)
+  let change = ''
+  try {
+    const [day, name] = execFileSync('git', ['log', '-1', '--format=%cs %h', '--', 'src', 'public', 'worlds', 'index.html', 'package.json', 'package-lock.json', 'vite.config.ts'], { cwd: import.meta.dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split(' ')
+    if (day && name) [date, change] = [day, name]
+  } catch {
+    // Built from a plain folder, with no history: the day it was built.
+  }
+  return { version: conf.version ?? '', date, change }
+}
+
 // Addresses like wardedatlas.com/w/eldoria/locations need files loaded from the site's root, so the base is "/".
 export default defineConfig({
   build: {
@@ -135,6 +155,7 @@ export default defineConfig({
     },
   },
   base: '/',
+  define: { __BUILT__: JSON.stringify(built()) },
   plugins: [
     react(),
     trimIconWeights(),
