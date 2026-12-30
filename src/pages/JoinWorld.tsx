@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AccountModal, useAuthSession } from '../cloud/auth'
 import { invitePreview, joinWorld, loadMemberWorld, nameProblem, pendingInvite } from '../cloud/players'
+import { useInviteCheck } from '../cloud/inviteCheck'
 import { downloadCloudWorld } from '../cloud/sync'
 import { cloudErrorMessage } from '../cloud/client'
 import { Help } from '../help'
@@ -34,14 +35,18 @@ export default function JoinWorld() {
       live = false
     }
   }, [token, uid])
-  const named = uid && about?.token === token ? about : undefined
+  // Signed out: whether the link works at all and the world's name, where the server can say (S13). A dead
+  // link says so here, before anyone makes an account for it.
+  const check = useInviteCheck(token, !loading && !user)
+  const dead = check === 'dead'
+  const named = uid ? (about?.token === token ? about : undefined) : check && check !== 'dead' && check.world ? { token, world: check.world, from: undefined } : undefined
 
   // Keep the invite only while signed out, for coming back after signing in or confirming an email.
   // Once someone signed in has seen it, it's forgotten, so leaving without joining doesn't bring
   // them back here every time they open their worlds.
   useEffect(() => {
-    if (!loading) pendingInvite.set(user ? null : token)
-  }, [token, user, loading])
+    if (!loading) pendingInvite.set(user || dead ? null : token)
+  }, [token, user, loading, dead])
 
   // Everyone in the world sees this name, so it's never the player's email or full name, and it has to
   // be filled in: an empty box, the invite link pasted into it (an easy slip), hidden characters or
@@ -79,7 +84,7 @@ export default function JoinWorld() {
     <div className="home join-page more-screen" role="main">
       <h1 className="brand-title"><img className="brand-mark" src={logo} alt="" />The Warded Atlas</h1>
       <div className="card join-card">
-        {asGM ? (
+        {dead ? <DeadLink asGM={asGM} /> : asGM ? (
           <>
             <h2>
               <Ico as={BookOpen} /> {named ? `You’re invited to co-GM ${named.world}` : 'You’re invited to co-GM a world'} <Help topic="coGM" />
@@ -100,7 +105,7 @@ export default function JoinWorld() {
             </p>
           </>
         )}
-        {loading ? (
+        {dead ? null : loading ? (
           <p className="muted" role="status">
             Checking whether you’re signed in…
           </p>
@@ -149,7 +154,7 @@ export default function JoinWorld() {
             </div>
           </form>
         )}
-        {!error && (
+        {!error && !dead && (
           <p className="muted small join-not-now">
             <Link to="/" onClick={() => pendingInvite.set(null)}>
               Not now, go to your worlds
@@ -169,5 +174,26 @@ export default function JoinWorld() {
       </div>
       {account && <AccountModal onClose={() => setAccount(false)} />}
     </div>
+  )
+}
+
+/** A link the server says doesn't work: said at once, before anyone makes an account for it (S13). */
+function DeadLink({ asGM }: { asGM: boolean }) {
+  const who = asGM ? 'the world’s owner' : 'your GM'
+  return (
+    <>
+      <h2>
+        <Ico as={asGM ? BookOpen : MaskHappy} /> This invite link doesn’t work any more
+      </h2>
+      <p>
+        It has been used, turned off or replaced{asGM ? ', or it ran out' : ''}. Ask {who} for a new one.
+      </p>
+      <p className="muted small">If you joined with it before, you don’t need it: sign in from your worlds and the world is there.</p>
+      <div className="join-actions">
+        <Link className="button primary" to="/">
+          Go to your worlds
+        </Link>
+      </div>
+    </>
   )
 }
