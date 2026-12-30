@@ -1,4 +1,5 @@
 import { expect, go, open, test, type Page } from './fixtures'
+import { nameSpots } from '../src/printNameSpots'
 import { TOOLS } from '../src/nav'
 
 /**
@@ -101,7 +102,6 @@ test('on a phone, a long Undo note keeps its button under the words (LOOK-23)', 
   expect((await shape('“Ilse Marrow” deleted.')).under).toBe(false)
 })
 
-test('a printed page is in the book’s letters; a wide map prints on its side, whole on one sheet (PAINT-9, MAPSBUILD-14)', async ({ page, world }) => {
 test('on an upright tablet a note with two buttons has room for its words (review of build 1, 6)', async ({ page, world }) => {
   await page.setViewportSize({ width: 820, height: 1180 })
   await open(page, `/w/${world.slug}`)
@@ -141,6 +141,7 @@ test('no name on a printed map stands on another, and each keeps by its pin or h
   expect(over).toEqual([])
 })
 
+test('a printed page is in the book’s letters; a wide map prints on its side, whole on one sheet (PAINT-9, MAPSBUILD-14)', async ({ page, world }) => {
   await open(page, `/w/${world.id}/print/e/${world.page('Ford Street').id}`)
   expect(await page.locator('.print-sheet p').first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain('EB Garamond')
   await open(page, `/w/${world.id}/print/m/${world.map('Vael Ardith').id}`)
