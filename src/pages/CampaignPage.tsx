@@ -28,6 +28,7 @@ import { glide, useKeepScroll } from '../jump'
 import { SavedMark, toast } from '../undo'
 import { prepCounts } from '../counts'
 import { capital, showDay } from '../text'
+import { sureToShowCampaign } from '../campaignReveal'
 import { formatDate } from '../calendar'
 
 export default function CampaignPage() {
@@ -249,6 +250,8 @@ export default function CampaignPage() {
             <VisibilityToggle
               value={campaign.visibility ?? 'players'}
               onChange={async (v) => {
+                // (a second campaign shown splits the world by campaign, so it asks first)
+                if (v === 'players' && !(await sureToShowCampaign(campaign))) return
                 const was = campaign.visibility
                 await update({ visibility: v === 'players' ? undefined : v })
                 toast(v === 'players' ? `Players can see “${campaign.name}” and the sessions you’ve revealed.` : `“${campaign.name}” is GM only now.`, () => update({ visibility: was }))

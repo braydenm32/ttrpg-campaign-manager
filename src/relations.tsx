@@ -9,6 +9,7 @@ import { CaretDown, Graph } from '@phosphor-icons/react'
 import { kindsToMake } from './pickerMake'
 import { toast } from './undo'
 import { useWordsHere } from './building'
+import { askIfNamed } from './SecretNamesWarning'
 import { pagePath, worldPath } from './paths'
 import { familyOtherSide, familyTie } from './familyWords'
 
@@ -191,11 +192,13 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
                       <input
                         type="checkbox"
                         checked={!!rel.known}
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const known = e.target.checked
-                          changeRelations(owner.id, (l) => l.map((r) => (r.id === rel.id ? { ...r, known: known || undefined } : r)))
+                          const both = l.alsoOn && l.alsoRel
+                          if (known && !(await sureOfTie(owner, rel.to, rel.kind, rel.note, both?.kind, both?.note))) return
+                          await changeRelations(owner.id, (l) => l.map((r) => (r.id === rel.id ? { ...r, known: known || undefined } : r)))
                           const twin = l.alsoOn && l.alsoRel
-                          if (twin) changeRelations(l.alsoOn!.id, (list) => list.map((r) => (r.id === twin.id ? { ...r, known: known || undefined } : r)))
+                          if (twin) await changeRelations(l.alsoOn!.id, (list) => list.map((r) => (r.id === twin.id ? { ...r, known: known || undefined } : r)))
                         }}
                       />{' '}
                       {words.building ? 'Public' : 'Players know'}
@@ -246,6 +249,15 @@ const needsIs = (kind: string) => {
   return !!first && !/^(?:is|was|were|has|had)$/.test(first) && !/[^s]s$/.test(first)
 }
 
+/**
+ * Before “Players know” goes on a relationship: asks when its words or its note name a GM-only page (the
+ * owner's answer to digest 1's question 4, part 4). Players get a tie once they can see both pages, so those
+ * two names are no secret by then; asked even while one is still hidden, as revealing that one wouldn't
+ * show what is written here.
+ */
+const sureOfTie = (a: Pick<Entity, 'id' | 'worldId'>, b: string, ...said: (string | undefined)[]) =>
+  askIfNamed(a.worldId, said, { open: [a.id, b], when: ' once they can see both pages' })
+
 /** The add form, for a page's Relationships box and the web's side panel. */
 export function AddRelation({ entity, entities, onDone, focusFirst }: { entity: Entity; entities: Entity[]; onDone: () => void; /** The Relationship box takes the focus as the form opens. */ focusFirst?: boolean }) {
   const words = useWordsHere()
@@ -274,7 +286,9 @@ export function AddRelation({ entity, entities, onDone, focusFirst }: { entity: 
         } catch {
           // Storage blocked; the default just isn't remembered.
         }
-        await changeRelations(entity.id, (l) => [...l, { id: newId(), to, kind: kind.trim(), note: note.trim() || undefined, known: known || undefined }])
+        // (on a no it is added all the same, for the GM only)
+        const tell = known && (await sureOfTie(entity, to, kind, note))
+        await changeRelations(entity.id, (l) => [...l, { id: newId(), to, kind: kind.trim(), note: note.trim() || undefined, known: tell || undefined }])
         setTo('')
         setNote('')
         onDone()

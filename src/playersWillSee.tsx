@@ -93,7 +93,7 @@ export function PlayersWillSee({ world }: { world: World }) {
         Right now players get {count(now.pages, 'page')}, {count(now.maps, 'map')} and {count(now.sessions, 'session')}
         {data.campaigns.length > 0 && <> of {now.campaigns === data.campaigns.length ? (data.campaigns.length === 1 ? 'the campaign' : 'every campaign') : `${now.campaigns} of ${count(data.campaigns.length, 'campaign')}`}</>}. Everything else is GM only{hiddenAny ? `: ${[hiddenPages.length && count(hiddenPages.length, 'page'), hiddenMaps.length && count(hiddenMaps.length, 'map'), hiddenCampaigns.length && count(hiddenCampaigns.length, 'campaign')].filter(Boolean).join(', ')}` : ''}.
       </p>
-      {hiddenCampaigns.length > 0 && <p className="notice small">{hiddenCampaigns.map((c) => `“${c.name}”`).join(', ')} {hiddenCampaigns.length === 1 ? 'is' : 'are'} GM only, so players get none of {hiddenCampaigns.length === 1 ? 'its' : 'their'} sessions yet.{now.waiting > 0 && ` ${count(now.waiting, 'revealed page')} of ${hiddenCampaigns.length === 1 ? 'it' : 'them'} ${now.waiting === 1 ? 'reaches' : 'reach'} only a player whose character is in ${hiddenCampaigns.length === 1 ? 'it' : 'one of them'}.`}</p>}
+      {hiddenCampaigns.length > 0 && <p className="notice small">{hiddenCampaigns.map((c) => `“${c.name}”`).join(', ')} {hiddenCampaigns.length === 1 ? 'is' : 'are'} GM only, so players get none of {hiddenCampaigns.length === 1 ? 'its' : 'their'} sessions yet.{now.waiting > 0 && ` ${count(now.waiting, 'revealed page')} of ${hiddenCampaigns.length === 1 ? 'it' : 'them'} ${now.waiting === 1 ? 'reaches' : 'reach'} only a player whose character is in ${hiddenCampaigns.length === 1 ? 'it' : 'one of them'}, and anyone with the public wiki link.`}</p>}
       {hiddenAny && (
         <button type="button" className="small" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Ico as={Eye} /> {open ? 'Close' : 'Reveal a starter set…'}
@@ -139,13 +139,16 @@ export async function revealPicked(
   after?: { done?: () => void; undone?: () => void },
 ) {
   const total = pickPages.length + pickMaps.length + pickCampaigns.length
-  const r = pagesReveal(pickPages, all)
+  const r = await pagesReveal(pickPages, all, { named: true })
   const see: ReactNode[] = [
     ...pickCampaigns.map((c) => <><strong>{c.name}</strong> (campaign): its name, and the sessions you’ve revealed</>),
-    ...(pickPages.length === 1 ? [<><strong>{pickPages[0].name}</strong>: {r.see.join('; ')}</>] : r.see),
+    ...r.see,
     ...pickMaps.map((m) => <><strong>{m.name}</strong> (map): its picture as players may see it{m.fog?.on ? ', under the fog' : ''}, and its revealed pins</>),
   ]
-  const ok = await ask({ title: `Reveal ${count(total, 'thing')} to players?`, see, kept: pickPages.length === 1 ? r.kept.map((k) => <><strong>{pickPages[0].name}</strong>: {k}</>) : r.kept, warn: r.warn, confirm: 'Reveal to players' })
+  // A second campaign shown splits the world by campaign (src/campaignReveal.tsx): said here, in the one question.
+  const shownNow = pickCampaigns.length ? (await db.campaigns.where({ worldId: pickCampaigns[0].worldId }).toArray()).filter((c) => c.visibility !== 'gm' && !pickCampaigns.some((p) => p.id === c.id)).length : 0
+  const split = pickCampaigns.length && shownNow + pickCampaigns.length > 1 ? 'Players will then have more than one campaign: each gets only the pages and sessions of the one their own character plays in.' : ''
+  const ok = await ask({ title: `Reveal ${count(total, 'thing')} to players?`, see, kept: r.kept, warn: [split, r.warn].filter(Boolean).join('\n\n') || undefined, confirm: 'Reveal to players' })
   if (ok !== 'ok') return false
   const before: Entity[] = []
   // (revealed, a date they were waiting for has done its job, the day in the world too: src/revealDates.ts)

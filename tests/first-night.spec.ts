@@ -115,7 +115,7 @@ test('a new game world: the campaign and the player characters start visible, th
     await page.locator('.getting-started').getByText('All the steps').click()
     await step.getByRole('button', { name: 'What players will see' }).click()
     await expect(check).toContainText('Right now players get 2 pages')
-    await expect(check).toContainText('“The Quiet Game” is GM only, so players get none of its sessions yet. 1 revealed page of it reaches only a player whose character is in it.')
+    await expect(check).toContainText('“The Quiet Game” is GM only, so players get none of its sessions yet. 1 revealed page of it reaches only a player whose character is in it, and anyone with the public wiki link.')
   } finally {
     await context.close()
   }

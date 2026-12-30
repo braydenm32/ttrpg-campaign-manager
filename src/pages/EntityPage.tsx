@@ -69,7 +69,8 @@ import { PagePrompts } from '../prompts'
 import { PageVisibility, pageReveal, SeenMark, useReview } from '../reveal'
 import { RevealOnChip, RevealOnField, revealDay, sameDay } from '../timedReveal'
 import { setRevealOnDay } from '../worldDate'
-import { secretNames } from '../SecretNamesWarning'
+import { namesRevealed } from '../SecretNamesWarning'
+import { handMarked } from '../revealWords'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
@@ -982,7 +983,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
     if (reveal) {
       const now = (await db.entities.get(opened.id)) ?? opened
       // (the world's pages read now: the screen's own list is empty until it has loaded, and an empty list warns of no name)
-      const { see, kept, warn } = pageReveal({ ...now, ...changes(opened, d) }, await db.entities.where({ worldId: opened.worldId }).filter((e) => !e.template).toArray())
+      const { see, kept, warn } = await pageReveal({ ...now, ...changes(opened, d) }, await db.entities.where({ worldId: opened.worldId }).filter((e) => !e.template).toArray())
       const answer = await askReview({
         title: words.building ? `Make “${d.name.trim() || 'Untitled'}” public?` : `Reveal “${d.name.trim() || 'Untitled'}” to players?`,
         note: opened.revealedTo?.length ? 'It was revealed to some players by name. This lets every player read it.' : undefined,
@@ -1014,7 +1015,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       const page = { ...now, ...changes(opened, toSave) }
       // (the world's pages read now, not the screen's list, which is empty until it has loaded)
       const all = await db.entities.where({ worldId: opened.worldId }).filter((e) => !e.template).toArray()
-      const named = (e: Pick<Entity, 'summary' | 'body' | 'playerBody'>) => secretNames([e.summary, e.body, e.playerBody], all)
+      // (everything that goes out with the page, its details and short lines too, as the review itself looks: digest 1 G)
+      const named = (e: Entity) => [...namesRevealed([e], all), ...handMarked([e.summary, e.body, ...e.fields.filter((f) => !f.gm).flatMap((f) => [f.key, f.value])])]
       const before = new Set(named(opened).map((n) => n.toLowerCase()))
       const added = newAt || newDay ? [] : named(page).filter((n) => !before.has(n.toLowerCase()))
       if (newAt || newDay || added.length) {
@@ -1031,11 +1033,11 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           : toSave.revealAt! <= Date.now()
             ? 'That time has passed: players get it as soon as you save.'
             : 'Players get it then by themselves, even if your app is closed.'
-        const { see, kept: stays, warn } = pageReveal(page, all)
+        const { see, kept: stays, warn } = await pageReveal(page, all)
         const had = typeof opened.revealAt === 'number' || !!storedDay
         const answer = await askReview({
           title: `Reveal “${d.name.trim() || 'Untitled'}” to players on ${when}?`,
-          note: added.length ? `This page already reveals itself then. Since that was set, you have named ${added.length === 1 ? 'a GM-only page' : 'GM-only pages'} in it. ${how}` : how,
+          note: added.length ? `This page already reveals itself then. Since that was set, you have written ${added.length === 1 ? 'something' : 'things'} in it that may be meant for you alone (below). ${how}` : how,
           see,
           kept: stays,
           warn,

@@ -12,7 +12,7 @@ import { ChartPieSlice } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { allClocks, clockSize, isTicking, tickingClocks } from './counts'
 import { PagePicker } from './PagePicker'
-import { sureTheyMayKnow } from './SecretNamesWarning'
+import { sureOnPage } from './SecretNamesWarning'
 import { toast } from './undo'
 import { cleanCalendar, formatDate } from './calendar'
 import { setClockFill } from './worldDate'
@@ -98,7 +98,7 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
                 checked={!!clock.known}
                 onChange={async (e) => {
                   const known = e.target.checked
-                  if (known && owner.visibility === 'players' && !(await sureTheyMayKnow(worldId, clock.name))) return
+                  if (known && !(await sureOnPage(owner, clock.name))) return
                   await changeClocks(owner.id, (l) => l.map((c) => (c.id === clock.id ? { ...c, known: known || undefined } : c)))
                 }}
               />{' '}

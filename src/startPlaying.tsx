@@ -11,6 +11,7 @@ import { worldPath } from './paths'
 import { recordingSupported } from './recorder'
 import { recordingStore, useLiveRecording } from './recordingStore'
 import { startPlaying } from './sessions'
+import { sureToShowCampaign } from './campaignReveal'
 import { toast } from './undo'
 import './startPlaying.css'
 
@@ -177,6 +178,7 @@ function HiddenNote({ session, campaign }: { session: Session; campaign: Campaig
           type="button"
           className="small"
           onClick={async () => {
+            if (!(await sureToShowCampaign(campaign))) return
             await db.campaigns.update(campaign.id, { visibility: 'players' })
             toast(`Players can see “${campaign.name}” and the sessions you’ve revealed.`, () => db.campaigns.update(campaign.id, { visibility: 'gm' }))
           }}

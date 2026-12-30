@@ -9,8 +9,8 @@ import { PagePicker } from './PagePicker'
 import { pagePath } from './paths'
 import { coinKey, coinsIn, editPurse } from './purse'
 import { secretNamesInPlain } from './links'
-import { pageReveal, useReview } from './reveal'
-import { sureTheyMayKnow } from './SecretNamesWarning'
+import { pagesReveal, useReview } from './reveal'
+import { sureOnPage } from './SecretNamesWarning'
 import { toast } from './undo'
 import { forDevice } from './onPhone'
 
@@ -118,8 +118,8 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
             {isGM && (
               <span className="row">
                 <KnownToggle known={o.known} onChange={async (v) => {
-                    // A quest still GM only is reviewed whole when it is revealed.
-                    if (v && quest.visibility === 'players' && !(await sureTheyMayKnow(quest.worldId, o.text))) return
+                    // A quest still GM only is reviewed whole when it is revealed (sureOnPage knows).
+                    if (v && !(await sureOnPage(quest, o.text))) return
                     await change(o.id, (x) => void (x.known = v || undefined))
                   }} />
                 <button className="ghost small" aria-label="Remove" title="Remove" onClick={() => removeOne(quest, 'objectives', o.id, `Objective “${o.text}” removed.`)}>
@@ -138,8 +138,8 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
             const step = text.trim()
             if (!step) return
             setText('')
-            // On a quest players can see, a step that names a GM-only page asks first (kept GM only on a no).
-            const known = !hidden && (quest.visibility !== 'players' || (await sureTheyMayKnow(quest.worldId, step)))
+            // On a quest a player can see, a step that names a GM-only page asks first (kept GM only on a no).
+            const known = !hidden && (await sureOnPage(quest, step))
             await changeQuest(quest.id, (q) => void (q.objectives = [...(q.objectives ?? []), { id: newId(), text: step, done: false, ...(known ? { known: true } : {}) }]))
           }}
         >
@@ -167,18 +167,21 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
     const coins = r.coins ?? coinsIn(r.text)
     const item = r.itemId ? entities.find((e) => e.id === r.itemId) : undefined
     // A GM-only item's page is revealed with it: the same review as on the page itself.
-    const page = item && item.visibility !== 'players' ? pageReveal(item, entities) : undefined
+    const page = item && item.visibility !== 'players' ? await pagesReveal([item], await db.entities.where({ worldId }).filter((e) => !e.template).toArray(), { named: true }) : undefined
     // Its own words go to players too, once the quest is one they can see.
-    const named = quest.visibility === 'players' ? secretNamesInPlain(stripSecrets(r.text), entities) : []
+    // (by every player, or by the ones it was revealed to: review-secrets N1). The page given out with it is no secret any more.
+    const known = entities.map((e) => (e.id === quest.id || e.id === item?.id || (quest.revealedTo?.length && quest.revealedTo.every((id) => e.revealedTo?.includes(id))) ? { ...e, visibility: 'players' as const } : e))
+    const named = quest.visibility === 'players' || quest.revealedTo?.length ? secretNamesInPlain(stripSecrets(r.text), known) : []
     const ok = await ask({
       title: 'Give this to the party?',
       see: [
         `The reward: “${r.text || item?.name || 'reward'}”`,
         ...(coins.length ? [`${coins.map((c) => `${c.amount} ${c.name}`).join(', ')} added to the party’s purse`] : []),
-        ...(item ? [`“${item.name}” in the party stash${page ? `, and its page (revealed now): ${page.see.join('; ')}` : ''}`] : []),
+        ...(item ? [`“${item.name}” in the party stash${page ? ', and its page, revealed now:' : ''}`] : []),
+        ...(page?.see ?? []),
       ],
       kept: page?.kept,
-      warn: [named.length ? `The reward’s words have ${named.length === 1 ? 'a GM-only name' : 'GM-only names'} in them, so players will read ${named.length === 1 ? 'it' : 'them'}: ${named.join(', ')}.` : '', page?.warn].filter(Boolean).join(' ') || undefined,
+      warn: [named.length ? `The reward’s words have ${named.length === 1 ? 'a GM-only name' : 'GM-only names'} in them, so players will read ${named.length === 1 ? 'it' : 'them'}: ${named.join(', ')}.` : '', page?.warn].filter(Boolean).join('\n\n') || undefined,
       confirm: 'Give to the party',
     })
     if (!ok) return
@@ -245,7 +248,7 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
                     </button>
                   )}
                   <KnownToggle known={r.known} onChange={async (v) => {
-                      if (v && quest.visibility === 'players' && !(await sureTheyMayKnow(quest.worldId, r.text))) return
+                      if (v && !(await sureOnPage(quest, r.text))) return
                       await change(r.id, (x) => void (x.known = v || undefined))
                     }} />
                   <button className="ghost small" aria-label="Remove" title="Remove" onClick={() => removeOne(quest, 'rewards', r.id, `Reward “${r.text || item?.name || 'reward'}” removed.`)}>
