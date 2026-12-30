@@ -474,7 +474,7 @@ test('a cloud not yet updated for transcripts: nothing of the world goes up with
     await putRows(page, 'sessions', [blankSession(worldId, id, 'Wait', [{ assetId: 'rec-wait', startedAt: 1, bookmarks: [], transcript: transcript(line(0, 'Not yet')) }])])
     await page.goto(`${w}/settings?tab=world`)
     await expect(page.locator('.sync-badge')).toHaveText(/Sync problem/, { timeout: 20_000 })
-    await expect(page.locator('.sync-badge')).toHaveAttribute('title', /isn’t ready for transcripts yet/)
+    await expect(page.locator('.sync-badge')).toHaveAttribute('title', /can’t take transcripts yet/)
     // Asked for, refused: and the session never went up without it.
     expect(sent.some((r) => r.table_name === 'transcripts')).toBe(true)
     expect(sent.filter((r) => r.table_name === 'sessions')).toEqual([])

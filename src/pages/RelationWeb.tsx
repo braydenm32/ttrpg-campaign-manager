@@ -33,8 +33,9 @@ type Pos = Record<string, { x: number; y: number }>
 export default function RelationWeb() {
   const { worldId } = useWorld()
   const { isGM, previewAs } = useViewMode()
-  const noGame = useNoCampaign()
   const { world } = useWorld()
+  const noCampaign = useNoCampaign()
+  const noGame = noCampaign && !world?.shared?.memberOf
   const entities = useVisibleEntities(worldId)
   const { owners } = useCharacterOwners(world)
   const [params, setParams] = useSearchParams()
