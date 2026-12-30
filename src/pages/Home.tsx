@@ -23,6 +23,7 @@ import { Ico } from '../icons'
 import { Cloud, DownloadSimple } from '@phosphor-icons/react'
 import { errorText } from '../errorWords'
 import { inApp } from '../saveFile'
+import { BrowserWorldsNote } from '../browserWorlds'
 import { askHowToRestore, dayOf, noteRestored, rememberRestore } from '../restoreOver'
 import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
@@ -117,6 +118,7 @@ export default function Home() {
           </p>
         )}
       </header>
+      <BrowserWorldsNote />
       {empty && <Welcome opening={opening} onExample={() => openExample()} onStart={() => setCreating(true)} />}
       <div className="shelf-head">
         <h2>

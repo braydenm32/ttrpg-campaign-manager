@@ -6,7 +6,7 @@ The Warded Atlas is a web app first (wardedatlas.com). The same app also comes a
 - **An Android app**, from Google Play.
 - **An iPhone and iPad app**, from the App Store.
 
-All of them keep worlds on the device itself and sync through your account the same way. The apps are built from the `src-tauri` folder (Tauri 2) by the **Desktop and phone apps** workflow on GitHub (`.github/workflows/desktop.yml`). In both stores the app's id is **com.wardedatlas.atlas** (it can never change once the app is in a store; an id ending in `.app` clashes with how a Mac names programs, so it isn't that).
+All of them keep worlds on the device itself and sync through your account the same way. The apps are built from the `src-tauri` folder (Tauri 2) by the **Desktop and phone apps** workflow on GitHub (`.github/workflows/desktop.yml`). In both stores the app's id is **com.wardedatlas.atlas** (it can never change once the app is in a store: phones and computers keep everyone's worlds under it, so every build checks it, `scripts/app-identity.mjs`; an id ending in `.app` clashes with how a Mac names programs, so it isn't that).
 
 ## Making a new version
 
@@ -76,19 +76,36 @@ The iPhone app itself needs no certificate of yours: with the API key, Xcode mak
 
 - **Saving files** (backups, exports, map pictures, stories, spreadsheets) asks where to save, as any program does. A browser downloads them instead. (`src/saveFile.ts`)
 - **Links to other websites** open in your own browser, and email links in your mail program. Privacy, Terms and Delete your data open there too, at wardedatlas.com. (`src/appShell.ts`)
-- **The table screen** opens in the app's own window, since an app has no tabs. Move the mouse, tap or press a key for the “Leave the table screen” button, or press Escape. (`src/tvScreen.tsx`)
+- **The table screen** opens in a second window on a computer: drag it to the TV or second monitor and maximise it, and your own screen stays beside it. Closing the app closes both. On a phone or tablet it fills the app instead; tap for the “Leave the table screen” button. (`src/appShell.ts`, `src/tvScreen.tsx`)
+- **Printing** works in the desktop apps. A phone's or tablet's app can't print, so Print is gone there and the app says to use a computer or wardedatlas.com. (`src/printButton.tsx`)
+- **Worlds** are the app's own: one made in a browser stays in that browser, even on the same computer, until sync or a backup file brings it over. The app's front page says so once. (`src/browserWorlds.tsx`)
+- **PDFs** in Files are downloaded and read in your own PDF reader; a browser opens them in a tab.
 - **Links you send** (invites, the public wiki, sign-up emails) always start with https://wardedatlas.com/. (`appUrl` in `src/cloud/client.ts`)
 - **Signing in** is with email and password; Google sign-in only works in the browser for now, so someone who signed up with Google presses “Forgot password” in the app to set a password for the same email. (So the App Store's rule that an app with Google sign-in must offer Sign in with Apple doesn't apply.)
-- **Recording** asks for the microphone the first time, like a browser does. The words it shows are in `src-tauri/Info.plist` (Mac) and `src-tauri/Info.ios.plist` (iPhone and iPad).
+- **Recording** asks for the microphone the first time, like a browser does. The words it shows are in `src-tauri/Info.plist` (Mac) and `src-tauri/Info.ios.plist` (iPhone and iPad). The screen stays on while it records; locking the phone still stops it. (`src/stayAwake.ts`)
 - **Updates:** the desktop app updates itself from GitHub (`src/appUpdate.tsx`); the phone apps leave it to their store (Apple allows no other way).
 
 ## How the store builds are made
 
-- **Android:** `src-tauri/gen/android` is kept in the repository (package `com.wardedatlas.atlas`). The workflow builds an app bundle (`--aab`) for the three kinds of phone processor Google Play asks for, signed with the upload key. Its version code grows with every run (1.0.<number>), which Play needs.
+- **Android:** `src-tauri/gen/android` is kept in the repository (package `com.wardedatlas.atlas`). The workflow builds an app bundle (`--aab`) for the three kinds of phone processor Google Play asks for, signed with the upload key. Its version code grows with every run (1.0.<number>), which Play needs. Google's automatic copy of the app's data is off, since it would hold the sign-in and the AI keys (`data_extraction_rules.xml`), so on a new phone worlds come back by sync or a backup file.
 - **iPhone and iPad:** the Xcode project can only be made on a Mac, so it isn't kept: the workflow makes it fresh (`tauri ios init`) on a Mac runner each time, with the icons from `src-tauri/icons/ios` (no see-through corners: the App Store refuses them) and the privacy manifest `src-tauri/PrivacyInfo.xcprivacy` (no tracking, and why the app reads its own files' dates, times things and keeps settings). With the Apple secrets it builds for the App Store and sends it with `altool`; without them, for the iPhone simulator, only to check it builds. It isn't part of the GitHub release, so a problem there never holds back the desktop apps.
 - **Mac:** signed with the Developer ID certificate and notarized with the API key when both are there (`src-tauri/Entitlements.plist` lets the signed app use the microphone).
 
+## The map pieces: one switch to turn on first
+
+**Do this before the first app goes out.** The map builder's own pieces (walls, trees, houses) are kept at Cloudflare, which today hands them only to wardedatlas.com. The apps ask from addresses of their own, so they are refused, and the map builder says the pieces couldn't be fetched. To let the apps in:
+
+1. Open [the Cloudflare dashboard](https://dash.cloudflare.com) › **R2 Object Storage** › the bucket **warded-atlas-pack** › **Settings**.
+2. Under **CORS Policy**, press **Edit** (or **Add CORS policy** if there is none).
+3. In the `"AllowedOrigins"` list, keep what is there and add these two, with a comma between entries: `"tauri://localhost"` (Mac, iPhone, iPad and Linux) and `"http://tauri.localhost"` (Windows and Android).
+4. **Save**. It can take a minute, and a device that was refused may need the app closed and opened again.
+
+If Cloudflare won't take `"tauri://localhost"` (its guide only shows addresses beginning http or https, and we couldn't try it), put `"*"` in the list instead, which means everyone. That is safe here: the pieces are public pictures.
+
+To check: in an app, open a map in the map builder › **Place** › **Your packs**. The pieces should show; if not, press **Try again** under the message.
+
 ## Not done yet
 
+- Recording while a phone is locked (it needs each phone's own background recording).
 - Paid signing for the Windows installer (it removes the warning above).
 - Sending each Android version to Google Play by itself (it needs a Google Cloud service account given access in the Play Console; the first upload is by hand either way).
