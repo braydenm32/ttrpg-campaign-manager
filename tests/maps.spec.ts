@@ -305,7 +305,12 @@ test('names on a map never lie over one another; pointing at a pin brings a left
   const few = (await namesOn(page)).shown
   expect(few).toBeGreaterThan(4)
   const left = page.locator('.leaflet-tooltip.crowded')
-  const id = await left.first().getAttribute('id')
+  // One left out that belongs to a pin's marker, once the names have settled: the first in the page may be a region's, which has none.
+  const ofAPin = () =>
+    page.evaluate(() => [...document.querySelectorAll('.leaflet-tooltip.crowded')].map((el) => el.id).find((id) => document.querySelector(`.leaflet-marker-icon[aria-describedby="${id}"]`)))
+  await expect(left.first()).toBeAttached()
+  await expect.poll(ofAPin).toBeTruthy()
+  const id = await ofAPin()
   // (from the keyboard's side of the pin: the pins themselves may stand close together)
   await page.locator(`.leaflet-marker-icon[aria-describedby="${id}"]`).dispatchEvent('mouseover')
   await expect(page.locator(`#${id}`)).not.toHaveClass(/crowded/)
