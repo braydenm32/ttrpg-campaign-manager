@@ -1,9 +1,10 @@
 /* The formatted editor (src/editor/FormattedEditor.tsx). Loaded with it, when an editor opens. */
 .pm-editor { display: flex; flex-direction: column; gap: .35em; color: var(--text); font-size: 1rem; }
-.pm-top { display: flex; flex-direction: column; gap: .35em; position: sticky; top: calc(var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top, 0px))) + 4px); z-index: 15; }
+.pm-top { display: flex; flex-direction: column; gap: .35em; position: sticky; top: calc(var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top, 0px))) - 1px); z-index: 15; }
+/* (Both stand a hair under what is above them: any gap shows half a line of the text sliding by.) */
 /* The page editor's jump row sticks there first: the formatting buttons stick just under it, not behind it (on a phone and in a short window the row scrolls away). */
 @media (min-width: 801px) and (min-height: 601px) {
-  .editor:has(> .edit-jumps) .pm-top { top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 44px + .8rem + 4px); }
+  .editor:has(> .edit-jumps) .pm-top { top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 44px + .8rem - 1px); }
 }
 .pm-toolbar { display: flex; flex-wrap: wrap; gap: .2em; align-items: center; padding: .25em .3em; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .pm-top > .name-suggestions, .pm-top > .pm-bar { box-shadow: var(--shadow); }
