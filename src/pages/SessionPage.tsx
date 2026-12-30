@@ -83,12 +83,11 @@ export default function SessionPage() {
         <h1>
           #{session.number} {session.title}
         </h1>
-        <div className="row spread">
+        <div className="row spread wrap">
           <div className="muted">
-            {showDay(session.date)}
-            {session.worldDate && world?.calendar && ` · in the world: ${formatDate(world.calendar, session.worldDate)}`}
+            {[showDay(session.date), session.worldDate && world?.calendar && `in the world: ${formatDate(world.calendar, session.worldDate)}`].filter(Boolean).join(' · ')}
           </div>
-          <div className="row">
+          <div className="row wrap">
             <ReadAloud text={session.recap} id={`recap-${session.id}`} className="small" />
             {world && <SessionCardButton world={world} campaign={campaign} session={session} entities={entities} isGM={false} />}
             <PrintButton to={`${worldPath(worldId)}/print/s/${session.id}`} />
