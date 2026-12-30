@@ -1,5 +1,5 @@
 import { expect, open, setView, test, type Page } from './fixtures'
-import { getRecord, patchRecord, play5e, putBack, type Row } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { detailsUnderHeadings, GAME_NAMES, starterSheet } from '../src/sheetSetup'
 
 /**
@@ -24,7 +24,6 @@ const fieldsOf = async (page: Page, id: string) => ((await getRecord(page, 'enti
 
 test('the sheet setup starts from the game, keeps GM-only details from players, and goes back to the starter set', async ({ page, world }) => {
   await open(page, `/w/${world.slug}`)
-  const back5e = await play5e(page, world)
   const before = await worldOf(page, world.id)
   try {
     await open(page, `/w/${world.slug}/settings?at=sheets`)
@@ -83,7 +82,6 @@ test('the sheet setup starts from the game, keeps GM-only details from players, 
     await expect.poll(async () => (await worldOf(page, world.id)).gmScreen?.conditions).toBeUndefined()
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])
-    await back5e()
   }
 })
 
@@ -136,14 +134,13 @@ test('the initiative line shows the sheet’s details, fighters get the world’
   const borrin = world.page('Borrin Halt')
   const rook = world.page('Dannic Rook')
   await open(page, `/w/${world.slug}`)
-  const back5e = await play5e(page, world)
   const before = await worldOf(page, world.id)
   const session = (await getRecord(page, 'sessions', s1.id))!
   const borrinBefore = (await getRecord(page, 'entities', borrin.id))!
   const rookBefore = (await getRecord(page, 'entities', rook.id))!
   const campaignBefore = (await getRecord(page, 'campaigns', s1.campaignId))!
   try {
-    await patchRecord(page, 'entities', borrin.id, { fields: [...(borrinBefore.fields as Detail[]), { key: 'Passive Perception', value: '14' }] })
+    await patchRecord(page, 'entities', borrin.id, { fields: [...(borrinBefore.fields as Detail[]).filter((f) => f.key !== 'Passive Perception'), { key: 'Passive Perception', value: '14' }] })
     await patchRecord(page, 'entities', rook.id, { fields: [...(rookBefore.fields as Detail[]), { key: 'Thresholds', value: '6/12' }] })
     await patchRecord(page, 'worlds', world.id, { gmScreen: { ...(before.gmScreen ?? { pages: [], rolls: [] }), conditions: ['Vulnerable', 'Restrained', 'Hidden'] } })
     await patchRecord(page, 'sessions', s1.id, {
@@ -181,7 +178,6 @@ test('the initiative line shows the sheet’s details, fighters get the world’
     await putBack(page, 'entities', [[borrin.id, borrinBefore], [rook.id, rookBefore]])
     await putBack(page, 'worlds', [[world.id, before]])
     await putBack(page, 'campaigns', [[campaignBefore.id, campaignBefore]])
-    await back5e()
   }
 })
 
@@ -190,11 +186,10 @@ test('what is typed in a starter sheet’s boxes stays, box by box: AC, HP and t
   // kept as “AC 1” and “AC 5”, and the boxes stayed empty.
   const borrin = world.page('Borrin Halt')
   await open(page, `/w/${world.slug}`)
-  const back5e = await play5e(page, world)
   const before = await worldOf(page, world.id)
   const pageBefore = (await getRecord(page, 'entities', borrin.id))!
   try {
-    // A D&D 5e world with no sheet of its own, so the starter set for its game is used.
+    // The world as it comes: no sheet of its own, so the starter set for its game (D&D 5e) is used.
     expect(before.gmScreen?.sheets?.pc).toBeUndefined()
     await patchRecord(page, 'entities', borrin.id, { fields: [{ key: 'Level', value: '1' }] })
     await open(page, `/w/${world.slug}/p/${borrin.id}?edit=1`)
@@ -214,7 +209,6 @@ test('what is typed in a starter sheet’s boxes stays, box by box: AC, HP and t
   } finally {
     await putBack(page, 'entities', [[borrin.id, pageBefore]])
     await putBack(page, 'worlds', [[world.id, before]])
-    await back5e()
   }
 })
 

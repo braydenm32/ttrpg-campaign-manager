@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, open, setView, test, mapTool } from './fixtures'
 import { allText } from './lib/checks'
-import { getRecord } from './lib/records'
+import { getRecord, patchRecord, putBack } from './lib/records'
 import { splitSecrets } from './lib/secrets'
 import type { FogShape } from '../src/db'
 import { adviceFor } from '../src/arms/advice'
@@ -300,12 +300,66 @@ test('three quests have steps and rewards, players see only their own, session 1
   }
 })
 
-test('the party’s table shows armour and hit points first, though the world names no system (Q3b)', async ({ page, world }) => {
-  await open(page, `/w/${world.slug}/c/${(world.dump.campaigns[0] as { id: string }).id}`)
-  const table = page.locator('table', { has: page.getByRole('columnheader', { name: 'AC', exact: true }) })
-  await expect(table.getByRole('columnheader').nth(1)).toHaveText('AC')
-  await expect(table.getByRole('columnheader').nth(2)).toHaveText('HP')
-  await expect(table.getByRole('row', { name: /Borrin Halt/ })).toContainText('13')
+/** The five recruits' numbers as the D&D 5e sheet has them: AC, HP, Initiative, Passive Perception and, for the two who cast spells, their DC. */
+const RECRUITS: Record<string, { ac: string; hp: string; init: string; pp: string; dc?: string }> = {
+  'Varra Nine-Knuckles': { ac: '16', hp: '12', init: '+1', pp: '11' },
+  'Ysse Lampwright': { ac: '12', hp: '7', init: '+2', pp: '11', dc: '13' },
+  'Borrin Halt': { ac: '15', hp: '13', init: '+3', pp: '12' },
+  'Tibbet Marlowe': { ac: '14', hp: '9', init: '+3', pp: '11' },
+  'Quorl Many-Words': { ac: '16', hp: '9', init: '+2', pp: '13', dc: '13' },
+}
+
+test('the five recruits have a D&D 5e sheet: each number once, under its heading, for the GM and for players, and the rest of the stat line stays with the GM', async ({ page, world }) => {
+  const game = (world.dump.campaigns as unknown as { system: string }[]).map((c) => c.system)
+  expect(game).toEqual(['D&D 5e (2024)'])
+  try {
+    for (const view of ['gm', 'player'] as const) {
+      await setView(page, world, view)
+      for (const [name, n] of Object.entries(RECRUITS)) {
+        const pc = world.page(name)
+        // Each detail is there once, and no number in it is said again in the GM's stat line.
+        const keys = (pc.fields as { key: string }[]).map((f) => f.key)
+        expect(new Set(keys).size, name).toBe(keys.length)
+        const line = (pc.fields as { key: string; value: string; gm?: boolean }[]).find((f) => f.key === '5e')!
+        expect(line.gm).toBe(true)
+        expect(line.value).not.toMatch(/\bHP \d|^AC \d/)
+        await open(page, `/w/${world.slug}/p/${pc.id}`)
+        const facts = page.locator('dl.facts, .facts').first()
+        await expect(facts).toContainText('Fighting')
+        await expect(facts).toContainText('Senses')
+        const says = (await facts.innerText()).replace(/\s+/g, ' ')
+        expect(says).toMatch(new RegExp(`AC ${n.ac}\\b.*HP ${n.hp}\\b.*Initiative \\${n.init}\\b.*Speed 30 ft.*Passive Perception ${n.pp}\\b`, 'i'))
+        if (n.dc) expect(says).toMatch(new RegExp(`Spell save DC ${n.dc}`, 'i'))
+        // Players read those and no more of it: no ability scores, no features.
+        if (view === 'player') expect(await allText(page)).not.toMatch(/\bSTR \d|Relentless Endurance|dead-sight|Favoured Enemy|Arcane Recovery|Disciple of Life/)
+      }
+    }
+    await setView(page, world, 'gm')
+    // The party's table reads them as columns.
+    await open(page, `/w/${world.slug}/c/${world.dump.campaigns[0].id}`)
+    const table = page.locator('.party-glance table')
+    for (const [i, c] of ['AC', 'HP', 'Level', 'Passive Perception'].entries()) await expect(table.getByRole('columnheader').nth(i + 1)).toHaveText(c)
+    await expect(table.getByRole('row', { name: /Borrin Halt/ }).getByRole('cell')).toContainText(['Borrin Halt', '15', '13', '1', '12'])
+  } finally {
+    await setView(page, world, 'gm')
+  }
+})
+
+test('the party’s table shows armour and hit points first when the world names no system (Q3b)', async ({ page, world }) => {
+  const campaign = world.dump.campaigns[0].id
+  await page.goto('/')
+  const wasWorld = await patchRecord(page, 'worlds', world.id, { system: 'Any system' })
+  const wasCampaign = await patchRecord(page, 'campaigns', campaign, { system: 'Any system' })
+  try {
+    await open(page, `/w/${world.slug}/c/${campaign}`)
+    const table = page.locator('.party-glance table')
+    await expect(table.getByRole('columnheader').nth(1)).toHaveText('AC')
+    await expect(table.getByRole('columnheader').nth(2)).toHaveText('HP')
+    await expect(table.getByRole('row', { name: /Borrin Halt/ })).toContainText('13')
+  } finally {
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+    await putBack(page, 'campaigns', [[campaign, wasCampaign]])
+  }
 })
 
 test('the pictures the example draws are kept small, as the drawn maps are (SPEED-12)', async ({ page, world }) => {

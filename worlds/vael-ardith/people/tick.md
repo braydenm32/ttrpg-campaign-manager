@@ -10,14 +10,18 @@ image: sil:tick
 status: alive
 statusKnown: true
 fields:
+  AC: 14
   HP: 9
   Ancestry: Human (Hollowborn)
   Role: Local hire, sapper
-  Class (5e): Rogue
+  Class: Rogue
   Level: 1
   Background: Urchin
+  Initiative: "+3"
+  Speed: 30 ft
+  Passive Perception: 11
 gmFields:
-  5e: AC 14 (leather). STR 10, DEX 16, CON 13, INT 15, WIS 12, CHA 10. Sneak Attack 1d6; Expertise in tinker's tools and Stealth; Thieves' Cant; Hollowborn dead-sight (left eye sees spirits and the recently dead, 30 ft). Carries 2 flasks of alchemist's fire and 1 "Tick special" (DEX save DC 12, 2d6 fire in a 5 ft radius, loud).
+  5e: Leather armour. STR 10, DEX 16, CON 13, INT 15, WIS 12, CHA 10. Sneak Attack 1d6; Expertise in tinker's tools and Stealth; Thieves' Cant; Hollowborn dead-sight (left eye sees spirits and the recently dead, 30 ft). Carries 2 flasks of alchemist's fire and 1 "Tick special" (DEX save DC 12, 2d6 fire in a 5 ft radius, loud).
 relations:
   - to: f-ninth-lantern
     kind: serves

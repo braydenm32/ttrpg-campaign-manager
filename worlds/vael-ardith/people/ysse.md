@@ -9,14 +9,19 @@ image: sil:ysse
 status: alive
 statusKnown: true
 fields:
+  AC: 12
   HP: 7
   Ancestry: Vesh
   Role: Recruit, apprentice lantern-keeper
-  Class (5e): Wizard
+  Class: Wizard
   Level: 1
   Background: Sage
+  Initiative: "+2"
+  Speed: 30 ft
+  Passive Perception: 11
+  Spell save DC: 13
 gmFields:
-  5e: AC 12 (15 with mage armour). STR 8, DEX 14, CON 13, INT 16, WIS 12, CHA 10. Cantrips fire bolt, light, mage hand; prepared magic missile, shield, detect magic, find familiar (a lantern-beetle called Wick). Arcane Recovery; Vesh ward-sight (sees where a ward runs thin, 60 ft).
+  5e: Mage armour makes AC 15. STR 8, DEX 14, CON 13, INT 16, WIS 12, CHA 10. Cantrips fire bolt, light, mage hand; prepared magic missile, shield, detect magic, find familiar (a lantern-beetle called Wick). Arcane Recovery; Vesh ward-sight (sees where a ward runs thin, 60 ft).
 relations:
   - to: f-ninth-lantern
     kind: serves
