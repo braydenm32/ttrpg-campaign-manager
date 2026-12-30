@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Entity, SheetField, World } from './db'
 import { Help } from './help'
+import { useCutEdges } from './jump'
 import { pagePath, worldPath } from './paths'
 import { useGameSystem } from './gameSystem'
 import { isField, ownSheet, saveSheet, sheetFor, sheetValue, ticksOf, sheetDetails } from './sheetSetup'
@@ -77,6 +78,8 @@ export function PartyGlance({
   footer?: ReactNode
 }) {
   const [choosing, setChoosing] = useState(false)
+  const table = useRef<HTMLDivElement>(null)
+  useCutEdges(table)
   const system = useGameSystem(world, party[0]?.campaignId)
   const sheet = sheetFor(world, 'pc', system)
   const columns = glanceColumns(world, party, sheet)
@@ -98,7 +101,7 @@ export function PartyGlance({
   const ticksField = (k: string) => sheet.find((x) => x.kind === 'ticks' && isField(x, k))
   return (
     <div className="party-glance">
-      <div className="table-scroll">
+      <div className="table-scroll" ref={table}>
         <table>
           <thead>
             <tr>

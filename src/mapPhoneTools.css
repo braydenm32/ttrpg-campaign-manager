@@ -42,7 +42,7 @@
   .map-tool-group h3 { margin: .7em 0 .4em; font: 600 .8rem/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .map-tool-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .map-tool-grid .map-tool,
-  .map-tool-grid .map-tool-cell.own > :is(button, .map-live-chip) { min-height: 64px; background: var(--panel-2); border-color: var(--border); }
+  .map-tool-grid .map-tool-cell.own > :is(button, .map-live-chip) { min-height: 64px; background: var(--panel-2); border-color: var(--control-line); }
   .map-tool-grid .map-tool .tool-word { white-space: normal; }
   .map-tool-grid .map-tool.on { background: var(--accent); border-color: var(--accent); }
   /* “Change the bar”: what is on the bar wears a gold ring and a tick */
