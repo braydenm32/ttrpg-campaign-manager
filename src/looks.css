@@ -789,3 +789,15 @@
 body:has(.lectern-page, .map-page, .players-screen, .master-screen, .live-map-layer) {
   --ornament-title-on: none; --ornament-end: none; --ornament-corner-1: none; --ornament-corner-2: none; --ornament-window: none; --ornament-side-on: none; --page-rules: none; --page-tall: 0;
 }
+/* The computer's own contrast theme (Windows') is on: it paints words, grounds and edges in its own few colours by itself, but not what is drawn (the logo, icons, the web, clocks, a map's marks). So every variable is one of its colours while it is on. (Twice over, to outweigh the look worn; the look keeps its shapes.) */
+@media (forced-colors: active) {
+  :root:root {
+    --bg: Canvas; --panel: Canvas; --panel-2: Canvas; --border: CanvasText; --control-line: CanvasText; --text: CanvasText; --muted: CanvasText; --heading: CanvasText; --link: LinkText; --link-line: LinkText;
+    --accent: Highlight; --accent-ink: CanvasText; --accent-text: CanvasText; --accent-on-tint: CanvasText; --good: CanvasText; --good-text: CanvasText; --good-on-tint: CanvasText; --danger: CanvasText; --danger-ink: CanvasText; --warn: CanvasText;
+    --secret-bg: Canvas; --secret-border: CanvasText; --secret-ink: CanvasText; --ward: CanvasText; --here: CanvasText; --side-pc: CanvasText; --sun: CanvasText; --moon: CanvasText; --focus: Highlight;
+    --speaker-0: CanvasText; --speaker-1: CanvasText; --speaker-2: CanvasText; --speaker-3: CanvasText; --speaker-4: CanvasText; --speaker-5: CanvasText;
+    --chrome: Canvas; --chrome-side: Canvas; --chrome-ink: CanvasText; --chrome-muted: CanvasText; --chrome-on: Canvas; --chrome-search: Canvas; --chrome-line: CanvasText; --chrome-accent: Highlight; --chrome-accent-ink: CanvasText; --chrome-danger: CanvasText;
+    --logo-gold: none; --logo-ink: block; --logo-band: CanvasText; --logo-needle: CanvasText; --chrome-logo-band: CanvasText; --chrome-logo-needle: CanvasText;
+  }
+}
+

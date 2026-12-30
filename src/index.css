@@ -141,8 +141,24 @@ input:focus, select:focus, textarea:focus { outline: var(--focus-w) solid var(--
 /* (a button that opens a file box is a <label>: it looks as the buttons beside it, its words in the middle and not at the top: PAGES-28, FIRSTRUN-21) */
 .form label.button { flex-direction: row; align-items: center; gap: .35em; font-size: inherit; color: var(--text); }
 .form label > input, .form label > select, .form label > textarea { color: var(--text); font-size: 1rem; }
+  /* (a row of a list is a button inside the chosen line, with a ground and an ink of its own) */
+  [role='option'][aria-selected='true'] > button { background: none !important; color: inherit !important; }
+  :is(button, .button):is(.primary, .danger) { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
+  :is(button, .button, input, select, textarea):disabled { color: GrayText; border-color: GrayText; }
 /* The Picture button is a label round a file box, but it looks like the plain ones beside it (LOOK-17). */
 .form label.button.ghost { flex-direction: row; align-items: center; gap: .35em; padding: .2em .5em; background: transparent; border-color: transparent; font-size: max(.8rem, .85em); color: inherit; }
+  /* One of a set that says it by its class alone (the Journal's parts), and a count on a chosen row, which was an empty blob. */
+  :is(button, .segmented > a, .people-switch > a).on { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important; }
+  :is([aria-pressed='true'], [aria-current]:not([aria-current='false']), .on) > .count { background: none !important; color: inherit !important; border: 1px solid; }
+  /* What is drawn as a ground, which this mode paints over: the timeline's dots (hollow for a date guessed at), the sign on a dangerous button, a die in the text, the knob of a switch, a bar of hit points. */
+  .tl-ev .tl-dot, .tl-ghost .tl-dot { forced-color-adjust: none; background: CanvasText; border: 2px solid CanvasText; box-sizing: border-box; box-shadow: 0 0 0 2px Canvas; }
+  .tl-ev.guess .tl-dot { background: Canvas; }
+  .tl-ev.on .tl-dot { box-shadow: 0 0 0 2px Canvas, 0 0 0 5px Highlight; }
+  button.danger::before, .inline-roll::before { forced-color-adjust: none; background: ButtonText; }
+  :is(.switch-knob, .tips-knob) { forced-color-adjust: none; background: Canvas !important; outline: 1px solid CanvasText; }
+  :is(.switch-knob, .tips-knob)::after { background: CanvasText !important; }
+  /* A line icon takes the ink of the words it stands with. */
+  .icon.icon { color: inherit; }
 .form label.button.ghost:hover { border-color: var(--accent); }
 .form div.label { flex-direction: row; align-items: center; flex-wrap: wrap; gap: .3em; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .9em; }
