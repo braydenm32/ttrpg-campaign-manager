@@ -81,6 +81,7 @@
   --foe-side: solid;
   --fighter-w: 4px;
   --foe-corner: 50%;
+  --hostile-dash: none;
   --ally-ring: solid;
   --ally-ring-w: 3px;
   /* Faces: titles, long text, everything else, and typed code. --font-title is the face of the smaller headings. */
@@ -433,6 +434,7 @@
   --fighter-w: 7px;
   --turn-glow: var(--accent);
   --foe-corner: 18%;
+  --hostile-dash: 7 5;
   --ally-ring: double;
   --ally-ring-w: 6px;
   --primary-frame: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--accent-ink);
@@ -531,6 +533,7 @@
   --fighter-w: 7px;
   --turn-glow: var(--accent);
   --foe-corner: 18%;
+  --hostile-dash: 7 5;
   --ally-ring: double;
   --ally-ring-w: 6px;
   --primary-frame: inset 0 0 0 2px var(--accent), inset 0 0 0 3px var(--accent-ink);

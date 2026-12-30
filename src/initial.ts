@@ -27,8 +27,11 @@ export function withInitial(html: string): string {
   // (drawn as a capital; ß has none of its own)
   const letter = m[1].toUpperCase()
   if ([...letter.normalize('NFC')].length > 1) return html
-  p.setAttribute('data-initial', letter.normalize('NFC'))
   const how = sits(letter)
-  if (how) p.setAttribute('data-initial-sits', how)
-  return t.innerHTML
+  // Written into the text as it came, not by taking the parsed copy back: what was cleaned of anything harmful stays exactly that.
+  const from = p === first ? 0 : html.indexOf('</h') + 5
+  const tag = /^\s*<p(?=[\s>])/.exec(html.slice(from))
+  if (!tag) return html
+  const at = from + tag[0].length
+  return `${html.slice(0, at)} data-initial="${letter.normalize('NFC')}"${how ? ` data-initial-sits="${how}"` : ''}${html.slice(at)}`
 }
