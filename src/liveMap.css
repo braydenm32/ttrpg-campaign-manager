@@ -29,8 +29,8 @@
 .print-choice small { display: block; font-weight: 400; }
 
 /* Turn order and timers on the players' screen (src/screenTable.tsx): beside what's shown, big enough to read across a room. */
-.screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: var(--glass); color: var(--glass-ink); font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; box-shadow: 0 6px 24px var(--glass-shadow); }
-.screen-table h2 { margin: 0; font-size: max(.8rem, .8em); letter-spacing: .08em; text-transform: uppercase; color: var(--glass-muted); display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
+.screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: var(--glass); color: var(--glass-ink); font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; border: var(--glass-edge); box-shadow: 0 6px 24px var(--glass-shadow); }
+.screen-table h2 { margin: 0 0 .45em; font-size: max(.8rem, .8em); letter-spacing: .08em; text-transform: uppercase; color: var(--glass-muted); display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
 .screen-table h2 span { text-transform: none; letter-spacing: 0; }
 .screen-table .turn-order { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
 .screen-table .turn-order > .muted { display: none; }
@@ -192,13 +192,13 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .play-tool-row .segmented { border-color: var(--chrome-line); }
 .play-tool-row .segmented button { color: var(--chrome-ink); }
 .play-tool-row .segmented button.on { background: var(--chrome-accent); color: var(--chrome-accent-ink); }
-.play-tool-row .segmented small { font-size: .8rem; opacity: .8; }
+.play-tool-row .segmented small { font-size: .8rem; opacity: max(.8, var(--least-seen)); }
 .play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink); border-color: var(--chrome-line); }
 .play-tool-off { color: var(--chrome-warn); font-weight: 600; }
 .play-colour { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }
 
 /* Doors (src/mapDoorsLayer.tsx): a round badge on each door, a solid door when shut and an empty frame with the door swung out when open. The GM clicks one to open or shut it; players' are only looked at. */
-.door-badge { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; border: 2px solid #2b2118; box-shadow: 0 1px 4px rgba(0, 0, 0, .55); --door-knob: #8a5a2b; }
+.door-badge { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; border: 2px solid #2b2118; box-shadow: 0 1px 4px var(--pin-shadow); --door-knob: #8a5a2b; }
 .door-badge.shut { background: #e9d9b8; color: #6b3f1d; }
 .door-badge.open { background: #bfe3b4; color: #1f4a1a; }
 .door-badge.secret-door { border-style: dashed; }

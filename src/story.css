@@ -38,13 +38,13 @@
 /* The chapter in hand */
 .story-desk { padding: 1.2em 1.6em 1.4em; gap: .6em; }
 .chapter-head { display: flex; flex-direction: column; gap: .3em; }
-.chapter-title { font-family: var(--font-book); font-size: 1.7rem; font-weight: 500; color: var(--heading); background: transparent; border-color: transparent; padding: .1em 0; width: 100%; text-overflow: ellipsis; }
+.chapter-title { font-family: var(--font-title); font-size: 1.7rem; font-weight: var(--title-weight); color: var(--heading); background: transparent; border-color: transparent; padding: .1em 0; width: 100%; text-overflow: ellipsis; }
 .chapter-title:hover, .chapter-title:focus { border-color: var(--border); padding-left: .3em; }
 .chapter-meta { gap: .5em .7em; }
 .chapter-meta .grow { min-width: 0; }
 .chapter-acts { flex-wrap: nowrap; gap: .4em; }
 .story-by { display: inline-flex; gap: .35em; align-items: center; margin: 0; padding: .1em .6em; border-radius: 999px; border: var(--secret-edge); background: var(--secret-bg); color: var(--secret-ink); font-size: .85rem; white-space: nowrap; }
-.story-chip { padding: .1em .6em; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); font-size: .85rem; text-decoration: none; white-space: nowrap; }
+.story-chip { padding: .1em .6em; border-radius: 999px; border: var(--line-w) solid var(--border); color: var(--muted); font-size: .85rem; text-decoration: none; white-space: nowrap; }
 .story-chip:hover { color: var(--text); border-color: var(--accent); }
 /* A story is read as a book, so it is written in the book face, a little larger than a page of notes. */
 .story-desk .pm-text, .story-desk .text-editor-preview, .story-prose { font-family: var(--font-book); font-size: calc(1.22rem * var(--book-scale)); line-height: var(--book-leading); }
@@ -69,7 +69,7 @@
 .story-bit-kind { font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; display: inline-flex; gap: .3em; align-items: center; }
 .story-bits button { flex: none; }
 .story-bit-used { color: var(--good); border-color: var(--good); }
-.story-bit-used:disabled { opacity: .7; }
+.story-bit-used:disabled { opacity: max(.7, var(--least-seen)); }
 .story-panel-foot { margin: 0; }
 
 /* Parts: headings among the chapters */
@@ -105,11 +105,11 @@ button.margin-quote:hover { color: var(--text); }
 .story-panel-tabs { flex-wrap: wrap; }
 
 /* About: the cover, typeface and page size */
-.story-look { border: 1px solid var(--border); border-radius: 8px; padding: .6em .8em .4em; display: flex; flex-direction: column; gap: .6em; margin: 0; }
+.story-look { border: var(--line-w) solid var(--border); border-radius: 8px; padding: .6em .8em .4em; display: flex; flex-direction: column; gap: .6em; margin: 0; }
 .story-look legend { padding: 0 .3em; display: flex; gap: .4em; align-items: center; }
 .story-look p { margin: 0; }
 .story-cover-pick { display: flex; gap: .8em; align-items: center; flex-wrap: wrap; }
-.story-cover-thumb { width: 72px; height: 104px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); flex: none; }
+.story-cover-thumb { width: 72px; height: 104px; object-fit: cover; border-radius: 4px; border: var(--line-w) solid var(--border); flex: none; }
 .story-cover-thumb.empty { display: grid; place-items: center; font-size: .8rem; color: var(--muted); text-align: center; }
 .story-cover-small { width: 100%; max-height: 260px; object-fit: contain; border-radius: 4px; margin-bottom: .5em; }
 
@@ -118,7 +118,7 @@ button.margin-quote:hover { color: var(--text); }
 .story-contents { padding: .8em; gap: .3em; position: sticky; top: calc(var(--topbar-h) + .75em); }
 .story-contents h2 { margin: 0 0 .3em; font-size: 1.2rem; letter-spacing: .06em; text-transform: uppercase; color: var(--heading); }
 .story-chapter { scroll-margin-top: calc(var(--topbar-h) + .75em); padding: 1.6em clamp(1em, 5vw, 3.2em) 1.6em; gap: .4em; }
-.story-chapter > h2 { font-family: var(--font-book); font-size: 2rem; font-weight: 500; text-transform: none; letter-spacing: 0; margin: 0 0 .3em; }
+.story-chapter > h2 { font-family: var(--font-title); font-size: 2rem; font-weight: var(--title-weight); text-transform: none; letter-spacing: 0; margin: 0 0 .3em; }
 .story-chapter-n { margin: 0; letter-spacing: .06em; text-transform: uppercase; }
 .story-chapter > .story-by { align-self: flex-start; }
 .story-prose { max-width: 38em; margin-top: .6em; color: var(--text); }

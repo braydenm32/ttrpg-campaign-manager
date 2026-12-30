@@ -1,24 +1,25 @@
 /* The formatted editor (src/editor/FormattedEditor.tsx). Loaded with it, when an editor opens. */
-.pm-editor { display: flex; flex-direction: column; gap: .35em; color: var(--text); font-size: 1rem; }
+.pm-editor { display: flex; flex-direction: column; gap: max(.35em, var(--ring-room)); color: var(--text); font-size: 1rem; }
 .pm-top { display: flex; flex-direction: column; gap: .35em; position: sticky; top: calc(var(--stick-top, calc(var(--topbar-h) + env(safe-area-inset-top, 0px))) - 1px); z-index: 15; }
 /* (Both stand a hair under what is above them: any gap shows half a line of the text sliding by.) */
 /* The page editor's jump row sticks there first: the formatting buttons stick just under it, not behind it (on a phone and in a short window the row scrolls away). */
 @media (min-width: 801px) and (min-height: 601px) {
   .editor:has(> .edit-jumps) .pm-top { top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 44px + .8rem - 1px); }
 }
-.pm-toolbar { display: flex; flex-wrap: wrap; gap: .2em; align-items: center; padding: .25em .3em; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.pm-toolbar { display: flex; flex-wrap: wrap; gap: .2em; align-items: center; padding: .25em .3em; border: var(--line-w) solid var(--border); border-radius: 8px; background: var(--panel); }
 .pm-top > .name-suggestions, .pm-top > .pm-bar { box-shadow: var(--shadow); }
 .pm-tool { min-width: 2.3em; min-height: 2.3em; justify-content: center; padding: .25em .45em; background: transparent; border-color: transparent; }
 .pm-tool.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: var(--accent); }
-.pm-tool.wide { border-color: var(--border); font-size: max(.8rem, .85em); }
-label.pm-tool.disabled { opacity: .5; pointer-events: none; }
+.pm-tool.wide { border-color: var(--tool-edge); font-size: max(.8rem, .85em); }
+label.pm-tool.disabled { opacity: max(.5, var(--least-seen)); border-style: var(--off-edge); border-color: var(--off-quiet); pointer-events: none; }
 .pm-toolbar .pm-type { width: auto; min-height: 2.3em; padding: .25em .4em; font-size: .9em; }
 .pm-bar { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; padding: .35em .5em; border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 .pm-top > .name-suggestions { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 .pm-bar input { flex: 1; width: auto; min-width: 9em; }
 .pm-bar .pm-address { overflow-wrap: anywhere; min-width: 0; }
-.pm-page { position: relative; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: .6em .8em; cursor: text; }
-.pm-page:focus-within { outline: 2px solid var(--accent); }
+.pm-page { position: relative; border: var(--line-w) solid var(--tool-edge); border-radius: 8px; background: var(--panel-2); padding: .6em .8em; cursor: text; }
+/* (the ring a box has; the room over it keeps it clear of the tools) */
+.pm-page:focus-within { outline: var(--focus-w) solid var(--accent); box-shadow: var(--focus-halo); }
 .pm-placeholder { position: absolute; left: .8em; right: .8em; top: .6em; color: var(--muted); pointer-events: none; }
 
 /* What ProseMirror needs to behave (from prosemirror-view and prosemirror-gapcursor). */
@@ -50,15 +51,15 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .pm-text li[data-checked='true']::before { content: '☑'; }
 .pm-text hr { border: none; border-top: 1px solid var(--border); margin: 1em 0; }
 .pm-text table { border-collapse: collapse; margin: .6em 0; max-width: 100%; }
-.pm-text th, .pm-text td { border: 1px solid var(--border); padding: .3em .6em; min-width: 3em; vertical-align: top; text-align: left; }
+.pm-text th, .pm-text td { border: var(--line-w) solid var(--border); padding: .3em .6em; min-width: 3em; vertical-align: top; text-align: left; }
 .pm-text th { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
-.pm-text pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: .5em .7em; margin: 0 0 .6em; font: .9em/1.45 var(--mono); }
+.pm-text pre { background: var(--panel); border: var(--line-w) solid var(--border); border-radius: 8px; padding: .5em .7em; margin: 0 0 .6em; font: .9em/1.45 var(--mono); }
 .pm-text pre.pm-raw { border-style: dashed; padding-top: 1.7em; position: relative; }
 .pm-text pre.pm-raw::before { content: 'Kept as typed (Markdown)'; position: absolute; top: .35em; left: .7em; font: 600 .8rem/1.4 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .pm-text .pm-wikilink { color: var(--link); text-decoration: underline; text-decoration-color: var(--link-line); cursor: pointer; border-radius: 3px; }
 .pm-text a { cursor: text; }
 .pm-text img.pm-picture { cursor: pointer; max-height: 40vh; }
-.pm-text .pm-picture-missing { border: 1px dashed var(--border); border-radius: 4px; padding: 0 .3em; color: var(--muted); }
+.pm-text .pm-picture-missing { border: var(--line-w) dashed var(--border); border-radius: 4px; padding: 0 .3em; color: var(--muted); }
 
 /* A secret passage: a box whose heading says who reads it. */
 .pm-secret { background: var(--secret-bg); border: var(--secret-edge); border-left: var(--secret-bar); border-radius: var(--radius); margin: .7em 0; }
