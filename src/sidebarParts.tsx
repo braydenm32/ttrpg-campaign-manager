@@ -7,7 +7,7 @@ import { addFamilyKind, FAMILY, familyKind } from './families'
 import { saveFailed, toast } from './undo'
 import { createNextSession } from './sessions'
 import { Logo } from './logo'
-import { BUILDING_TYPES, db, PICKER_TYPES, typeLabel, type Entity, type World } from './db'
+import { blankEntity, BUILDING_TYPES, db, fromTemplate, PICKER_TYPES, typeLabel, type Entity, type World } from './db'
 import { useMenu } from './components'
 import { Help, useTips } from './help'
 import { Ico, TypeIcon } from './icons'
@@ -16,6 +16,7 @@ import { useTemplates } from './hooks'
 import { Link } from 'react-router-dom'
 import type { NavFacts } from './nav'
 import { pagePath, storyPath, worldPath } from './paths'
+import { dropHeldPage, openNewPage } from './pendingPages'
 import { keepPlaceInList } from './sidebarRail'
 
 /**
@@ -133,16 +134,30 @@ export function KindLine({ templates, close, create, children }: { templates: En
  * The foot of New (the owner's 8a): “More kinds of page…” opens, in the menu itself, the ready-made
  * kinds the world doesn't have yet (Beast, Family: the same one button as World settings › Kinds of
  * page, `addReadyKind`, with Undo) and “Make your own…”, which goes to Kinds of page. Opening it adds
- * nothing: only pressing Beast or Family does. Folded again each time the menu opens. The Desk's
+ * nothing: only pressing Beast or Family does, and that opens a new page of it too (WORLDBUILDING-20). Folded again each time the menu opens. The Desk's
  * “New page” (a phone's New) has the same line.
  */
 export function MoreKinds({ world, close, go }: { world: World; close: () => void; go: (to: string) => void }) {
   const { HELP } = useTips()
   const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
+  /** One step (WORLDBUILDING-20): the kind goes in and a new page of it opens to write in, from the template that came with it. */
   const add = async (ready: typeof BEAST, adding: () => ReturnType<typeof addBeastKind>, what: string) => {
     close()
-    const { added, undo } = await adding()
-    if (added) toast(`Added ${ready.many}: ${what} It’s in New now.`, undo)
+    const { kind, added, undo } = await adding()
+    const template = await db.entities.where({ worldId: world.id }).filter((e) => !!e.template && e.customType === kind.id).first()
+    const page = template ? fromTemplate(template) : { ...blankEntity(world.id, 'custom', `New ${kind.one}`), customType: kind.id }
+    const from = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    openNewPage(navigate, page)
+    if (added)
+      toast(`Added ${ready.many}: ${what} This is your first one, and it’s in New from now on.`, async () => {
+        await undo()
+        // The page that was open to write in goes with its kind, unless it has been saved.
+        if (window.location.href.includes(page.id) && !(await db.entities.get(page.id))) {
+          dropHeldPage(page.id)
+          navigate(from.replace(/^.*#(?=\/)/, ''), { replace: true })
+        }
+      })
   }
   return (
     <>

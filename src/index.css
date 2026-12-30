@@ -1442,6 +1442,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .web-arrow { fill: var(--muted); }
 .family-line, .family-partner { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .family-partner { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 3; }
+.family-far { stroke-dasharray: 2 5; }
 
 /* Clocks */
 .clock-list { display: flex; flex-wrap: wrap; gap: .75em 1.5em; }

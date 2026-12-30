@@ -389,6 +389,8 @@ function unreachable(name: string, e: unknown) {
 
 /** "Keep it as" a Beast in a world that has no such kind yet: the kind is added with the page. */
 const NEW_BEAST = 'beast:new'
+/** The rules' own words for a creature, whichever game they are from. */
+const CREATURE = /creature|monster|adversary|beast|animal/i
 
 /** A result in a line. Many begin with their own kind (“Creature -1 · Small, Goblin”), so it isn't said twice (WORLDBUILDING-18). */
 const aboutHit = (h: Hit) => (h.snippet.toLowerCase().startsWith(h.kind.toLowerCase()) ? h.snippet : [h.kind, h.snippet].filter(Boolean).join(' · '))
@@ -428,8 +430,10 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
   // A beast from Beast lore is kept as a Beast, the ready-made kind of page, which the world gets with it if it has none.
   const beast = hit.source.id === 'beasts'
   const beasts = beastKind(world)
+  // Any creature from a game's rules is a Beast first where the world has that kind (WORLDBUILDING-19), and can bring the kind where it hasn't.
+  const creature = beast || (found?.type === 'npc' && CREATURE.test(hit.kind))
   // (The kind may arrive while this is open, from the button above: then “adds Beasts” means that kind.)
-  const pickedType = type === NEW_BEAST && beasts ? `custom:${beasts.id}` : (type ?? (beast ? (beasts ? `custom:${beasts.id}` : NEW_BEAST) : (found?.type ?? 'lore')))
+  const pickedType = type === NEW_BEAST && beasts ? `custom:${beasts.id}` : (type ?? (creature && beasts ? `custom:${beasts.id}` : beast ? NEW_BEAST : (found?.type ?? 'lore')))
 
   const save = async () => {
     if (!found) return
@@ -456,7 +460,6 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
         if (custom) page.customType = custom
         page.summary = found.summary
         page.body = pageBody(found)
-        // A beast also gets the two headings that are the GM's to fill: what people here believe, and (private) the truth of it.
         if (beast) Object.assign(page, beastPage(found))
         page.fields = found.fields
         await db.entities.add(page)
@@ -533,7 +536,7 @@ function Result({ hit, worldId, entities, isGM, onBack }: { hit: Hit; worldId: s
                         {c.icon} {c.one}
                       </option>
                     ))}
-                    {beast && !beasts && (
+                    {creature && !beasts && (
                       <option value={NEW_BEAST}>
                         {BEAST.one} (adds {BEAST.many} as a kind of page)
                       </option>

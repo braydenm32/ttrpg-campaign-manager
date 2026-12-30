@@ -291,7 +291,7 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
     await expect(page.getByRole('button', { name: /the party dead/ })).toHaveCount(0)
 
     if (device !== 'phone') {
-      // New › More kinds of page…: opening it adds nothing; Beast adds the kind, with Undo; Make your own goes to Kinds of page.
+      // New › More kinds of page…: opening it adds nothing; Beast adds the kind and opens a page of it, with Undo; Make your own goes to Kinds of page.
       const newButton = page.locator('.sidebar-new > button')
       await newButton.click()
       const more = page.getByRole('menuitem', { name: /More kinds of page/ })
@@ -309,7 +309,10 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
       await page.getByRole('menuitem', { name: /Beast/ }).click()
       await expect.poll(kinds).toEqual(['Beast'])
       const toast = page.locator('.undo-toast').filter({ hasText: 'Added Beasts' }).first()
-      await expect(toast).toBeVisible()
+      await expect(toast).toContainText('This is your first one')
+      // In one step a new Beast is open to write in, with its sheet (WORLDBUILDING-20). It isn't kept until it is saved.
+      await expect(page.locator('.entity-editor, form').filter({ hasText: 'Stands for' }).first()).toBeVisible()
+      const pageAt = new URL(page.url()).pathname
       // Now it's one of New's kinds, and More kinds of page… offers only Family.
       await newButton.click()
       await expect(page.getByRole('menuitem', { name: /Beast/ })).toHaveCount(1)
@@ -319,6 +322,8 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
       await page.keyboard.press('Escape')
       await toast.getByRole('button', { name: 'Undo' }).click()
       await expect.poll(kinds).toEqual([])
+      // Undo takes the unsaved page away too, back to where New was pressed.
+      await expect.poll(() => new URL(page.url()).pathname).not.toBe(pageAt)
       await newButton.click()
       await page.getByRole('menuitem', { name: /More kinds of page/ }).click()
       await page.getByRole('menuitem', { name: /Make your own/ }).click()
