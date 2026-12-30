@@ -2718,6 +2718,7 @@ function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boo
 
 /** Where a map was looking: what stood in its top left corner, and how near. */
 type Look = { corner: L.LatLng; zoom: number }
+const lookOf = (map: L.Map): Look => ({ corner: map.containerPointToLatLng([0, 0]), zoom: map.getZoom() })
 
 /**
  * Brings a picked pin or token into view, only when it isn't in view already: what was clicked on the
@@ -2732,13 +2733,28 @@ function FocusPin({ pin }: { pin?: Pin }) {
   // Where it was looking before it slid; let go as soon as the person moves the map (or presses Whole map).
   const before = useRef<Look>(undefined)
   const sliding = useRef(false)
+  // Where it was looking when the pin was pressed: Leaflet itself nudges a pressed pin near the edge into
+  // view (it takes the focus), before its card is here.
+  const pressed = useRef<Look>(undefined)
   const theirs = () => {
     if (!sliding.current) before.current = undefined
   }
+  useEffect(() => {
+    const press = (e: Event) => {
+      const onPin = e.target instanceof Element && map.getContainer().contains(e.target) && !e.target.closest('.leaflet-control-container')
+      pressed.current = onPin ? lookOf(map) : undefined
+    }
+    window.addEventListener('pointerdown', press, true)
+    return () => window.removeEventListener('pointerdown', press, true)
+  }, [map])
   useMapEvents({
     movestart: theirs,
-    zoomstart: theirs,
+    zoomstart: () => {
+      pressed.current = undefined
+      theirs()
+    },
     dragstart: () => {
+      pressed.current = undefined
       before.current = undefined
       sliding.current = false
     },
@@ -2758,8 +2774,11 @@ function FocusPin({ pin }: { pin?: Pin }) {
       return
     }
     // (from one card straight to another: back to where it was before the first)
-    const look = before.current ?? { corner: map.containerPointToLatLng([0, 0]), zoom: map.getZoom() }
+    const look = before.current ?? pressed.current ?? lookOf(map)
+    pressed.current = undefined
     const slide = (go: () => void) => {
+      // (a pan still under way ends first: its end is not the end of this one)
+      map.stop()
       before.current = look
       sliding.current = true
       go()
