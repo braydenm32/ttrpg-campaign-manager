@@ -215,6 +215,28 @@ test('no playing bar when nothing is being played, or in the player view', async
   }
 })
 
+test('two foes of one name stay two: the bar cuts the name and keeps its number', async ({ page, world, device }) => {
+  const { s1, done } = await playing(page, world)
+  try {
+    const session = (await getRecord(page, 'sessions', s1.id))!
+    const two = FIGHT.map((c, i) => ({ ...c, name: `Glass-sick digger of the drowned company ${i + 1}` }))
+    await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), combat: { round: 2, activeId: two[0].id, combatants: two } } })
+    if (device === 'laptop') await page.setViewportSize({ width: 1024, height: 768 })
+    await open(page, `/w/${world.slug}/npcs`)
+    const now = page.locator('.play-now')
+    await expect(now.locator('.play-name-no')).toHaveText(/^\s*1$/)
+    const drawn = await now.evaluate((el) => {
+      const name = el.querySelector('.play-name')!
+      const no = el.querySelector('.play-name-no')!.getBoundingClientRect()
+      return { cut: name.scrollWidth > name.clientWidth, no: no.width > 4 && no.right <= el.closest('.play-turn')!.getBoundingClientRect().right + 1 }
+    })
+    expect(drawn).toEqual({ cut: true, no: true })
+    await expect(now).toContainText('Glass-sick digger of the drowned company 1')
+  } finally {
+    await done()
+  }
+})
+
 test('a long name in the kit’s fight list ends in “…”, and on a tablet the open kit leaves the editor’s Cancel and Save in reach', async ({ page, world, device }) => {
   test.skip(device !== 'laptop', 'on a phone the kit has no fight list, and the bar steps aside while editing')
   const { s1, done } = await playing(page, world)

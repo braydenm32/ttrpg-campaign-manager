@@ -1,6 +1,8 @@
 import { expect, setView, test, type Page } from './fixtures'
 import { patchRecord, putBack, type Row } from './lib/records'
 import { LOOKS } from '../src/looks'
+import { coverColor, WORLD_COLORS } from '../src/db'
+import { naturalWord } from '../src/dice'
 
 /**
  * The two looks and the shared styles (the December 2026 audit's look and paint findings): the chosen
@@ -292,7 +294,7 @@ for (const { id, name } of LOOKS.filter((l) => l.contrast)) {
     })
     expect(got).toEqual({
       gm: ['dashed', 'dashed', 'dashed'], fight: ['solid', 'double', 'dashed'], order: ['solid', 'double', 'dashed'], down: ['1'],
-      ring: ['solid', 'double', 'solid'], corner: ['50%', '50%', '18%'], sign: ['""'], off: ['dashed', '1'], on: ['underline'], edges: ['2px'], shadow: 'none',
+      ring: ['solid', 'double', 'solid'], corner: ['50%', '50%', '18%'], sign: ['""'], off: ['dotted', '1'], on: ['underline'], edges: ['2px'], shadow: 'none',
     })
   })
 
@@ -311,6 +313,191 @@ for (const { id, name } of LOOKS.filter((l) => l.contrast)) {
     }
   })
 }
+
+/* What is GM only, chosen, or a link, in a look where colour says nothing (the second review of the looks). */
+const step = (id: string, text: string, known: boolean) => ({ id, text, done: false, known })
+for (const { id, name } of LOOKS)
+  test(`${name}: a quest’s step and reward players don’t know say GM only in words, with an edge the known ones lack`, async ({ page, world }) => {
+    await look(page, id)
+    await setView(page, world, 'gm')
+    const q = world.dump.entities.find((x) => x.type === 'quest' && !x.template)!
+    await page.goto('/')
+    const was = await patchRecord(page, 'entities', q.id, { objectives: [step('a', 'Ask at the ford', true), step('b', 'Find who paid him', false)], rewards: [{ id: 'c', text: 'Forty silver', known: true }, { id: 'd', text: 'The key', known: false }] })
+    try {
+      await page.goto(`/w/${world.slug}/p/${q.id}`)
+      for (const [known, secret] of [['Ask at the ford', 'Find who paid him'], ['Forty silver', 'The key']]) {
+        const row = (t: string) => page.locator('.objective-list li', { hasText: t })
+        await expect(row(secret)).toContainText('GM only')
+        await expect(row(known)).not.toContainText('GM only')
+        const edge = (t: string) => row(t).evaluate((el) => [getComputedStyle(el).borderTopStyle, getComputedStyle(el).borderTopColor])
+        const [drawn, bare] = [await edge(secret), await edge(known)]
+        expect(bare[1], 'a known one has no edge').toMatch(/, 0\)$|transparent/)
+        expect(drawn[1]).not.toBe(bare[1])
+        if (id.startsWith('contrast')) expect(drawn[0]).toBe('dashed')
+      }
+      // A world with no game says Private, as everywhere else.
+      const w = await patchRecord(page, 'worlds', world.id, { hideGame: true })
+      try {
+        await page.reload()
+        const row = page.locator('.objective-list li', { hasText: 'Find who paid him' })
+        await expect(row).toContainText('Private')
+        await expect(row).not.toContainText('GM only')
+      } finally {
+        await page.goto('/')
+        await putBack(page, 'worlds', [[world.id, w]])
+      }
+    } finally {
+      await page.goto('/')
+      await putBack(page, 'entities', [[q.id, was]])
+    }
+  })
+
+for (const { id, name } of LOOKS.filter((l) => l.contrast)) {
+  test(`${name}: the chosen one, a link drawn as a button, an empty tick box and a page known only to the GM each have a mark besides colour`, async ({ page, world }) => {
+    await look(page, id)
+    await setView(page, world, 'gm')
+    await page.goto(`/w/${world.slug}/npcs`)
+    await page.locator('main button.primary').first().waitFor()
+    const got = await page.evaluate(() => {
+      const box = document.createElement('div')
+      box.innerHTML = `<button class="on">x</button><button aria-pressed="true">x</button><button class="link">x</button><button class="ghost">x</button><button class="link row"><strong>x</strong></button><input type="checkbox"><input type="checkbox" disabled><input type="radio">
+        <span class="tag gm">x</span><div class="passage-where">x</div><div class="month-item lasting gm">x</div><dl class="facts"><div class="gm-field"><dt>x</dt></div></dl>
+        <div class="map-ping"><span></span></div><div class="map-ping gm"><span></span></div>`
+      document.querySelector('main')!.append(box)
+      const of = (s: string, k: keyof CSSStyleDeclaration) => [...box.querySelectorAll(s)].map((e) => String(getComputedStyle(e)[k]))
+      // (its shape, wide by high, too: an edge round a stretched box would be a bar across the card)
+      const tick = [...box.querySelectorAll('input')].map((e) => [getComputedStyle(e).outlineStyle, getComputedStyle(e).outlineWidth, Math.round(e.offsetWidth / e.offsetHeight)].join(' '))
+      const got = {
+        on: of(':scope > .on, [aria-pressed]', 'textDecorationLine'), edge: of(':scope > .on', 'boxShadow').map((x) => x.includes('inset')), words: of('.link, .ghost', 'textDecorationLine'), tick,
+        gm: of('.tag.gm, .passage-where, .month-item.gm', 'borderTopStyle'), field: of('.gm-field', 'borderLeftWidth').concat(of('.gm-field', 'boxShadow')).some((x) => parseFloat(x) > 2 || x.includes('inset')),
+        pings: new Set(of('.map-ping span', 'borderTopLeftRadius')).size,
+      }
+      box.remove()
+      return got
+    })
+    expect(got).toEqual({
+      on: ['underline', 'underline'], edge: [true], words: ['underline', 'underline', 'none'], tick: ['solid 2px 1', 'dotted 2px 1', 'solid 2px 1'],
+      gm: ['dashed', 'dashed', 'dashed'], field: true, pings: 2,
+    })
+    // A page only the GM knows has a small lock in a list, with its words for a screen reader.
+    const secret = world.dump.entities.find((x) => x.type === 'npc' && !x.template && x.visibility === 'gm')!
+    await page.getByLabel('Filter npcs').fill(secret.name)
+    await expect(page.locator('main .card', { hasText: secret.name }).first()).toContainText('GM only')
+    // Search: the line picked with the arrows has a bar at its side.
+    await page.locator('.topbar .search-button').click()
+    await page.getByRole('textbox', { name: 'Search' }).fill('ferry')
+    await expect.poll(() => page.locator('.search-results li.active button, .search-results li.active .search-answer').first().evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset')
+  })
+
+  test(`${name}: a page’s first letter is as bold as the word it starts, and nothing is in the browser’s typewriter face`, async ({ page, world }) => {
+    await look(page, id)
+    await setView(page, world, 'gm')
+    const e = world.dump.entities.find((x) => x.type === 'location' && !x.template)!
+    await page.goto('/')
+    const was = await patchRecord(page, 'entities', e.id, { body: '**The question.** Who paid him, and with what?' })
+    try {
+      await page.goto(`/w/${world.slug}/p/${e.id}`)
+      const p = page.locator('.entity-prose .markdown > p').first()
+      const ink = async () => p.evaluate((el) => {
+        const r = document.createRange()
+        const text = el.querySelector('strong')!.firstChild!
+        r.setStart(text, 0)
+        r.setEnd(text, 1)
+        return [r.getBoundingClientRect().width / parseFloat(getComputedStyle(el, '::first-letter').fontSize), getComputedStyle(el, '::first-letter').fontWeight] as const
+      })
+      const wide = (await ink())[0]
+      await page.addStyleTag({ content: '.entity-prose .markdown > p:first-child::first-letter { font-weight: 700 !important; }' })
+      expect(Math.abs((await ink())[0] - wide), 'the T is the bold one').toBeLessThan(0.005)
+      expect(await page.locator('.topbar .search-button kbd').evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Inclusive Sans/)
+    } finally {
+      await page.goto('/')
+      await putBack(page, 'entities', [[e.id, was]])
+    }
+  })
+
+  test(`${name}: the words on a book are 7 to 1 on every colour a world can have, and none of them fades`, async ({ page }) => {
+    await look(page, id)
+    await page.goto('/')
+    const book = page.locator('.book').first()
+    await book.waitFor()
+    for (const { value } of WORLD_COLORS) {
+      const got = await book.evaluate((el, c) => {
+        el.classList.remove('has-picture')
+        ;(el as HTMLElement).style.setProperty('--world', c)
+        const s = getComputedStyle(el)
+        return { ink: s.color, ground: s.backgroundColor, dim: s.backgroundImage.slice(0, 80), fade: [...el.querySelectorAll('small, b')].map((x) => getComputedStyle(x).opacity) }
+      }, coverColor(value))
+      expect(got.dim, 'a shade is laid over the cloth').toContain('rgba(0, 0, 0, 0.5)')
+      const shaded = `rgb(${got.ground.match(/[\d.]+/g)!.slice(0, 3).map((v) => Number(v) / 2).join(', ')})`
+      expect(contrast(got.ink, shaded), value).toBeGreaterThanOrEqual(7)
+      expect(new Set(got.fade)).toEqual(new Set(['1']))
+    }
+  })
+
+  test(`${name} with the computer’s own contrast colours on: the logo, the chosen part, a button’s words, dots and signs are all still drawn`, async ({ page, world }) => {
+    await look(page, id)
+    await setView(page, world, 'gm')
+    await page.emulateMedia({ forcedColors: 'active' })
+    await page.goto(`/w/${world.slug}/npcs`)
+    await page.locator('main button.primary').first().waitFor()
+    const got = await page.evaluate(() => {
+      const box = document.createElement('div')
+      box.innerHTML = `<i class="want" style="color:CanvasText;background:Canvas"></i><button class="tl-ev"><span class="tl-dot"></span></button><button class="danger">x</button><a class="nav" aria-current="page"><span class="count">3</span></a><button class="on">x</button><button class="primary">x</button><button>x</button>`
+      document.querySelector('main')!.append(box)
+      const s = (q: string, pseudo?: string) => getComputedStyle(box.querySelector(q)!, pseudo)
+      const words = s('.want').color
+      const paper = s('.want').backgroundColor
+      const got = {
+        dot: s('.tl-dot').backgroundColor === words, sign: s('.danger', '::before').backgroundColor !== paper, count: s('.count').color !== s('.count').backgroundColor && s('.count').color === s('[aria-current]').color,
+        on: s('.on').backgroundColor !== paper && s('.on').color !== s('.on').backgroundColor, main: s('.primary').color === s(':scope > button:last-child').color && s('.primary').backgroundColor === s(':scope > button:last-child').backgroundColor,
+        needle: getComputedStyle(document.documentElement).getPropertyValue('--logo-needle').trim(), icon: getComputedStyle(document.querySelector('.sidebar .icon')!).color === getComputedStyle(document.querySelector('.sidebar .icon')!.parentElement!).color,
+      }
+      box.remove()
+      return got
+    })
+    expect(got).toEqual({ dot: true, sign: true, count: true, on: true, main: true, needle: 'CanvasText', icon: true })
+  })
+}
+
+test('Illuminated: printed from the browser, a page’s first letter is dark ink on plain paper; and a figure is as tall as a capital', async ({ page, world }) => {
+  await look(page, 'illuminated')
+  await setView(page, world, 'gm')
+  const e = world.dump.entities.find((x) => x.type === 'location' && !x.template)!
+  await page.goto('/')
+  const was = await patchRecord(page, 'entities', e.id, { body: 'Wide water runs under the hill for nine miles.' })
+  try {
+    await page.goto(`/w/${world.slug}/p/${e.id}`)
+    const p = page.locator('.entity-prose .markdown > p').first()
+    await expect(p).toHaveAttribute('data-initial', 'W')
+    await page.emulateMedia({ media: 'print' })
+    const got = await p.evaluate((el) => ({ square: getComputedStyle(el, '::before').display, size: parseFloat(getComputedStyle(el, '::first-letter').fontSize), ink: getComputedStyle(el, '::first-letter').color }))
+    expect(got.square).toBe('none')
+    expect(got.size, 'the letter itself is back in the line').toBeGreaterThan(14)
+    expect(contrast(got.ink, 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(4.5)
+    // Texturina's own 0 is an old-style one, which read as an o: “o of 5 done”.
+    const tall = await page.evaluate(async () => {
+      await document.fonts.load('600 100px Texturina', 'H0123456789')
+      const c = document.createElement('canvas').getContext('2d')!
+      c.font = '600 100px Texturina'
+      const at = (t: string) => { const m = c.measureText(t); return [m.actualBoundingBoxAscent, m.actualBoundingBoxDescent] }
+      return { H: at('H'), figures: [...'0123456789'].map(at) }
+    })
+    for (const [i, [up, down]] of tall.figures.entries()) {
+      expect(Math.abs(up - tall.H[0]), `${i} reaches as high as an H`).toBeLessThan(5)
+      expect(Math.abs(down - tall.H[1]), `${i} stands on the line`).toBeLessThan(5)
+    }
+  } finally {
+    await page.goto('/')
+    await putBack(page, 'entities', [[e.id, was]])
+  }
+})
+
+test('a natural 20 or 1 is said in words beside its total, and a roll that has its own words keeps them', () => {
+  expect(naturalWord({ crit: 'high' })).toBe('Natural 20')
+  expect(naturalWord({ crit: 'low' })).toBe('Natural 1')
+  expect(naturalWord({ crit: 'high', outcome: 'Critical success' })).toBeUndefined()
+  expect(naturalWord({})).toBeUndefined()
+})
 
 test('the little “?” keeps its 44 px to tap with High contrast’s thicker edges', async ({ browser, world, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' })

@@ -130,13 +130,13 @@ export async function faint(page: Page, { small = 4.5, big = 3 } = {}): Promise<
 }
 
 /** Buttons and boxes whose edge (or, with none drawn, whose own ground) is under 3 to 1 against what is round them. Bare ones, told by their words alone, are left out. */
-export async function faintEdges(page: Page): Promise<string[]> {
+export async function faintEdges(page: Page, notOff = false): Promise<string[]> {
   await page.evaluate(KIT)
-  return page.evaluate(() => {
+  return page.evaluate((notOff) => {
     const { read, over, ratio, hex, seen, say } = (window as unknown as { paint: any }).paint
     const out = new Set<string>()
     for (const e of document.querySelectorAll<HTMLElement>('button, .button, select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden])')) {
-      if (!seen(e) || !e.parentElement || e.closest('.leaflet-container, .world-cover, .book, .sr-only, .tag-input, .tonight-answer, .quick-note')) continue
+      if (!seen(e) || !e.parentElement || (notOff && e.matches(':disabled')) || e.closest('.leaflet-container, .world-cover, .book, .sr-only, .tag-input, .tonight-answer, .quick-note')) continue
       const s = getComputedStyle(e)
       const edge = read(s.borderTopColor)
       if (parseFloat(s.borderTopWidth) < 1 || s.borderTopStyle === 'none' || edge[3] < 0.02) continue
@@ -152,7 +152,7 @@ export async function faintEdges(page: Page): Promise<string[]> {
       if (best < 2.95) out.add(`${best.toFixed(2)} ${hex(over(edge, b))} on ${hex(b)} “${(e.textContent ?? '').trim().slice(0, 24)}” ${say(e)}`)
     }
     return [...out]
-  })
+  }, notOff)
 }
 
 /** Turns every colour the looks set to a blue: whatever isn't blue after it is written by hand, and no look can change it. */

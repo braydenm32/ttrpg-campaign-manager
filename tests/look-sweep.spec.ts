@@ -52,7 +52,8 @@ for (const { id, name, light, contrast } of LOOKS) {
       const bad: string[] = []
       const read = async (screen: string) => {
         bad.push(...(await faint(page, most)).map((x) => `${screen}: ${x}`))
-        if (contrast) bad.push(...(await faintEdges(page)).map((x) => `${screen}, an edge: ${x}`))
+        // (Illuminated's edges are held to it too, but for a switched-off button's; the other four looks' are softer)
+        if (contrast || id === 'illuminated') bad.push(...(await faintEdges(page, !contrast)).map((x) => `${screen}, an edge: ${x}`))
       }
       await open(page, '/')
       await read('Front page')
