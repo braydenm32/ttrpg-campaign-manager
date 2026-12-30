@@ -992,6 +992,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             ] as MapTool[])
           : []),
         ...(ownWorld ? [{ id: 'time', group: 'map', label: 'Time', icon: <Ico as={ClockCounterClockwise} />, on: showTime, run: () => setTimeBar(!showTime) } as MapTool] : []),
+        ...(shownNow ? [{ id: 'names', group: 'map', label: 'Names', icon: <Ico as={Tag} />, on: showNames, run: () => setShowNames(!showNames) } as MapTool] : []),
         ...(ownWorld ? [{ id: 'layers', group: 'map', label: 'Layers', icon: <Ico as={Stack} />, on: layersShown, run: toggleLayers } as MapTool] : []),
         ...(isGM
           ? ([
@@ -1681,7 +1682,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )
   )
   return (
-    <div className="map-page">
+    <div className={`map-page${phone && shownNow ? ' live-now' : ''}`}>
       <div className="map-toolbar">
         <Link className="map-back" to={`${worldPath(worldId)}/maps`} aria-label="All maps">
           ← <span>Maps</span>
@@ -1689,9 +1690,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         <h1 className="map-title">{map.name}</h1> {isGM && <MapVisibility map={map} compact />} <Help topic="mapView" />
         <MapUpLink mapId={map.id} />
         <div className="row map-quick">
-          <button type="button" className={`names-toggle ${showNames ? 'on' : ''}`} aria-pressed={showNames} onClick={() => setShowNames(!showNames)} title="Show the pins’ names on the map">
-            <Ico as={Tag} /> Names
-          </button>
+          {/* (a phone running a live map keeps this row to one line: Names and Layers are in All tools then, 6.3a) */}
+          {!(phone && shownNow) && (
+            <button type="button" className={`names-toggle ${showNames ? 'on' : ''}`} aria-pressed={showNames} onClick={() => setShowNames(!showNames)} title="Show the pins’ names on the map">
+              <Ico as={Tag} /> Names
+            </button>
+          )}
           {partyPin ? (
             <button type="button" className="where-we-are" onClick={() => select(partyPin.id)} title="Where the party is on this map">
               <Ico as={Flag} /> <span className="where-text">{isGM ? 'The party' : 'You are here'}</span>
@@ -1717,7 +1721,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </button>
           )}
           {/* (Layers and Time are on Build, with the tools that set up the map) */}
-          {ownWorld && showBuild && (
+          {ownWorld && showBuild && !(phone && shownNow) && (
             <button
               type="button"
               className={`layers-toggle ${layersShown ? 'on' : ''}`}

@@ -406,6 +406,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const [versions, setVersions] = useState(false)
   // On a phone: the tool's options sit in a sheet over the foot of the map (folded to one line until opened), and the rarer buttons in a ⋯ menu.
   const [sheet, setSheet] = useState(false)
+  const sheetHandle = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState(false)
   // see the map as players get it, without the secrets
   const [seePlayers, setSeePlayers] = useState(false)
@@ -1691,6 +1692,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     pick(shapes.map((s) => s.id))
   }
   const groupsFull = allGroups.length >= GROUPS_MOST
+  // The folded sheet's strip names the piece in hand, with its picture: the one picked on the map, or the one Place will put down (6.2a).
+  const handPiece = pickedHere.length > 1 ? undefined : selected ? (selected.kind === 'asset' ? selected.asset : undefined) : !selectedStroke && tool === 'stamp' ? piece.asset : undefined
+  const handLabel = handPiece ? Atlas.assets[handPiece]?.label : undefined
+  const stripPiece = handPiece && handLabel ? { asset: handPiece, words: !selected && piece.mix.length ? `${handLabel} and ${piece.mix.length} more` : handLabel } : undefined
 
   return (
     <div className={`map-page builder${TOOLS.length > 8 ? ' many-tools' : ''}`}>
@@ -1868,8 +1873,15 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           />
         )}
         <aside className={`map-panel builder-panel ${sheet ? 'sheet-open' : ''}`}>
-          <button className="phone-only sheet-handle" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
-            <span>{pickedHere.length > 1 ? `${pickedHere.length} things picked` : selected || selectedStroke ? 'The piece you picked' : (TOOLS.find((t) => t.id === tool)?.label ?? 'Tool')}</span>
+          <button ref={sheetHandle} className="phone-only sheet-handle" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
+            {stripPiece ? (
+              <span className="sheet-piece">
+                <PieceThumb asset={stripPiece.asset} look={drawing.look} biome={drawing.biome} colours={drawing.colours} px={36} />
+                <span>{stripPiece.words}</span>
+              </span>
+            ) : (
+              <span>{pickedHere.length > 1 ? `${pickedHere.length} things picked` : selected || selectedStroke ? 'The piece you picked' : (TOOLS.find((t) => t.id === tool)?.label ?? 'Tool')}</span>
+            )}
             <span className="muted small">{sheet ? 'Hide' : 'Options'}</span>
             <Ico as={sheet ? CaretDown : CaretUp} />
           </button>
@@ -1921,6 +1933,12 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               {...{ lineStyle, setLineStyle, lineOpts, setLineOpts, labelText, setLabelText, labelSize, setLabelSize }}
               {...{ brush, setBrush, piece, setPiece, recent, spray, setSpray, labelFont, setLabelFont, groundBrush, setGroundBrush, roomBrush, setRoomBrush, tileBrush, setTileBrush, groundKits }}
               setOutside={(outside) => commit({ ...drawing, outside })}
+              // (the sheet folds, so the map is there to place it on; its strip says which piece is ready)
+              onPiecePicked={() => {
+                if (!sheet) return
+                setSheet(false)
+                sheetHandle.current?.focus({ preventScroll: true })
+              }}
             />
           )}
           {tool === 'select' && !selected && !selectedStroke && pickedHere.length < 2 && (
@@ -2156,6 +2174,7 @@ function ToolOptions(p: {
   tileBrush: TileBrush
   setTileBrush: (b: TileBrush) => void
   groundKits: PackPiece[]
+  onPiecePicked?: () => void
 }) {
   const words = useWords()
   const battle = p.drawing.scene === 'battle'
@@ -2323,7 +2342,7 @@ function ToolOptions(p: {
       )}
       {p.tool === 'stamp' && (
         <>
-          <PiecePicker drawing={p.drawing} W={p.W} H={p.H} piece={p.piece} setPiece={p.setPiece} recent={p.recent} />
+          <PiecePicker drawing={p.drawing} W={p.W} H={p.H} piece={p.piece} setPiece={p.setPiece} recent={p.recent} onPicked={p.onPiecePicked} />
           {city && WALL_PIECES.includes(p.piece.asset) && <p className="muted small">{forDevice('Click on a town wall and it fits itself into the wall, facing out of town.')}</p>}
           <h3>
             Scatter brush <Help topic="scatterBrush" />
@@ -2470,7 +2489,7 @@ const TURNS: Turn[] = ['random', 0, 45, 90, 135, 180, 225, 270, 315]
  * The library: search it, or browse it by group, with a little drawing of each piece in the map's
  * own look. With "Mix several pieces" on, clicking pieces adds them to the brush or takes them out.
  */
-function PiecePicker({ drawing, W, H, piece, setPiece, recent }: { drawing: Drawing; W: number; H: number; piece: PieceChoice; setPiece: (b: PieceChoice) => void; recent: string[] }) {
+function PiecePicker({ drawing, W, H, piece, setPiece, recent, onPicked }: { drawing: Drawing; W: number; H: number; piece: PieceChoice; setPiece: (b: PieceChoice) => void; recent: string[]; /** A piece was picked and is ready to place (not while mixing, where more are to come). */ onPicked?: () => void }) {
   const def = Atlas.assets[piece.asset]
   const big = Math.max(W, H)
   const battle = drawing.scene === 'battle'
@@ -2499,7 +2518,10 @@ function PiecePicker({ drawing, W, H, piece, setPiece, recent }: { drawing: Draw
     .sort((a, b) => a.rank - b.rank)
     .map((x) => x.n)
   const pick = (n: string) => {
-    if (!mixing) return setPiece({ ...choose(n, W, H, drawing), ...(piece.tint ? { tint: true } : {}), ...(piece.state ? { state: piece.state } : {}) })
+    if (!mixing) {
+      setPiece({ ...choose(n, W, H, drawing), ...(piece.tint ? { tint: true } : {}), ...(piece.state ? { state: piece.state } : {}) })
+      return onPicked?.()
+    }
     if (n === piece.asset) {
       // taking out the main piece hands its place to the next one in the mix
       if (piece.mix.length) setPiece({ ...choose(piece.mix[0], W, H, drawing), turn: piece.turn, mix: piece.mix.slice(1) })

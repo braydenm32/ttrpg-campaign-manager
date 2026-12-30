@@ -1,7 +1,7 @@
 import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
@@ -34,6 +34,7 @@ import { forShowing, gmIdOf, liveSessionOf, ownTableSession } from './cloud/tabl
 import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
 import { forDevice, toolboxName } from './onPhone'
 import { PagePicker } from './PagePicker'
+import { useNarrow } from './narrow'
 import { setTableTouch, useTableTouch } from './tableTouch'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
@@ -974,7 +975,20 @@ function ShowingModal({ title, close, children }: { title: string; close: () => 
 export function ShowingBanner({ world }: { world: World }) {
   const what = onScreensNow(world)
   const curtain = !!world.screen?.curtain
+  const phone = useNarrow()
+  const { pathname } = useLocation()
   if (!what && !curtain) return null
+  // On a phone, on the very map that is live, the map needs the room: one slim line (6.3a). What it is and where else it shows is in Show players.
+  if (phone && !curtain && !world.spread && isLiveMap(world.showing) && !!world.showing?.mapId && pathname.endsWith(`/maps/${world.showing.mapId}`))
+    return (
+      <div className="player-banner showing-banner slim" role="group" aria-label="On players’ screens">
+        <span className="live-dot" aria-hidden />
+        <strong>Live</strong>
+        <button type="button" className="link" onClick={() => stopShowingAll(world.id, false)} aria-label="Stop showing" title="Take this map off players’ screens">
+          Stop
+        </button>
+      </div>
+    )
   const held = curtain ? heldInWords(world) : ''
   const anything = !!what || !!held || !!world.showingFor || !!world.gmScreen?.held
   return (
