@@ -377,6 +377,8 @@ a.world-date:hover { color: var(--chrome-ink, var(--text)); background: var(--ch
 .section-header h2 { margin: 0; }
 .age-span { font: 400 .8em var(--font-body); }
 .age-summary { margin: 0 0 .6em; max-width: 65ch; }
+/* Words beside a button give way and wrap, so the button keeps its place at their side (it dropped under every age of the Timeline on a phone). */
+.section-header > div:first-child { flex: 1 1 12em; min-width: 0; }
 .ages-list { list-style: none; padding: 0; display: grid; gap: .6em; }
 .ages-list .card { display: grid; gap: .4em; min-width: 0; }
 /* Name and years share a line while there is room; every box keeps inside the dialog. */
@@ -1491,7 +1493,9 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 /* Help marks stay faint until you reach for them. */
 .help-button { background: transparent; border-color: transparent; }
 .sidebar .help-button, .areas-help .help-button { color: var(--chrome-muted, var(--muted)); }
-:is(h1, h2, h3, label, .nav-heading, .card):hover .help-button, .help-button:focus-visible, .help-button[aria-expanded='true'] { opacity: 1; border-color: var(--border); }
+.help-button:focus-visible, .help-button[aria-expanded='true'] { opacity: 1; border-color: var(--border); }
+/* (only where there is a pointer to reach with: on a touch screen the “hover” stays after a tap, and drew a 44 px ring over the words beside every “?” in the card) */
+@media (hover: hover) { :is(h1, h2, h3, label, .nav-heading, .card):hover .help-button { opacity: 1; border-color: var(--border); } }
 
 /* Home */
 .home-page { display: flex; flex-direction: column; gap: 1.1em; }
@@ -2193,7 +2197,7 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 .featured-chips .tag button { min-width: 32px; min-height: 30px; justify-content: center; font-size: 1.05em; }
 @media (pointer: coarse) {
   .plan-actions button, .featured-chips .tag button { min-width: 44px; min-height: 44px; }
-  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; }
+  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; gap: .3em; }
 }
 .show-all { align-self: flex-start; }
 .details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1em; }
@@ -2238,8 +2242,11 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
   .plan-item { grid-template-columns: 44px minmax(0, 1fr); }
   .plan-actions { grid-column: 2; justify-self: end; margin-top: -.3em; }
   .plan-actions button { min-width: 44px; min-height: 44px; }
-  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; }
+  .featured-chips .tag a { min-height: 44px; display: inline-flex; align-items: center; gap: .3em; }
   .featured-chips .tag button { min-width: 44px; min-height: 44px; }
+  /* (this row runs to the window's edges, so its fades do too, past its own side room) */
+  .jump-row.phone-only[data-cut~='left']::before { left: -1em; }
+  .jump-row.phone-only[data-cut~='right']::after { right: -1em; }
   .finish-row .primary { flex: 1 1 100%; justify-content: center; }
   .last-recap.folded { max-height: 9em; }
   .last-time :is(.last-open, .last-write, .last-others > summary) { min-height: 44px; display: inline-flex; align-items: center; }

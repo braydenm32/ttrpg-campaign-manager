@@ -115,7 +115,7 @@
   /* No hover on a touch screen: a card's tools (string, colour, take off) always show, in a row along its top. */
   .more-screen .board-card-tools { position: static; display: flex; justify-content: flex-end; margin: -.3em -.3em .2em; }
   /* (the room is around the name, not in its line, so a name keeps to the words under it: LOOK-19) */
-  .more-screen .entity-list li > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; margin-block: -10px; }
+  .more-screen .entity-list li > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; margin-block: -10px; padding-block: 10px; }
   .more-screen .entity-list li { padding-block: .6em; }
 }
 

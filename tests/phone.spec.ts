@@ -390,3 +390,37 @@ test('a shop’s stock fits the screen, with its buttons whole', async ({ page, 
   const b = (await sold.boundingBox())!
   expect(b.x + b.width).toBeLessThanOrEqual(390)
 })
+
+test('a random table’s name that takes two or three lines keeps clear of the words under it, and an age’s “+ Add here” stays beside its name', async ({ page, world }) => {
+  const now = Date.now()
+  const id = 'long-table-name'
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'entities', [
+    [id, { id, worldId: world.id, type: 'table', name: 'Names: Orcs, Dwarves, Vesh, Ravelers, Shellbacks, Iskavethi and all of the Far Peoples', summary: 'ZZ names for the company peoples.', body: '1. One\n2. Two', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: now, updatedAt: now }],
+  ])
+  try {
+    await open(page, `/w/${world.slug}/generators`)
+    const line = page.locator('.gen-table-list li', { hasText: 'ZZ names for' })
+    await line.scrollIntoViewIfNeeded()
+    const gap = await line.evaluate((li) => {
+      const words = (el: Element) => {
+        const r = document.createRange()
+        r.selectNodeContents(el)
+        return r.getBoundingClientRect()
+      }
+      return { lines: Math.round(words(li.querySelector('a')!).height / 22), gap: words(li.querySelector('span')!).top - words(li.querySelector('a')!).bottom }
+    })
+    expect(gap.lines, 'the name takes more than one line').toBeGreaterThan(1)
+    expect(gap.gap, 'the words under it start below its last line').toBeGreaterThanOrEqual(-1)
+
+    await open(page, `/w/${world.slug}/timeline`)
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    const head = page.locator('.timeline-era .section-header').first()
+    const words = (await head.locator('> div').boundingBox())!
+    const add = (await head.getByRole('button', { name: '+ Add here' }).boundingBox())!
+    expect(add.x, 'beside the words, not under them').toBeGreaterThanOrEqual(words.x + words.width)
+    expect(add.y).toBeLessThan(words.y + words.height)
+  } finally {
+    await putBack(page, 'entities', [[id, null]])
+  }
+})
