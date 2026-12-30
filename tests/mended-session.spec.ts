@@ -210,7 +210,7 @@ test('“Give them an HP detail” writes the fight’s number on their pages, o
     await expect(fight).toContainText('same number as on their page')
     await expect(give).toHaveCount(0)
     // Undo takes the details off again; the fight keeps its numbers.
-    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click()
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
     await expect.poll(() => hpOf(a.id)).toEqual([])
     expect(await hpOf(b.id)).toEqual([])
     await expect(fight.locator('.hp-here')).toContainText('kept in this fight only')

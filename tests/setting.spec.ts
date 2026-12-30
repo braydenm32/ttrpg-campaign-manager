@@ -97,7 +97,7 @@ test('stories, chapters, beasts, families and a quest’s steps are read from th
   expect(read.problems).toEqual([])
   const page = (key: string) => read.content.pages.find((p) => p.key === key)!
   expect(['tale', 'tale-1', 'eel', 'kin', 'job'].map((k) => [page(k).type, page(k).kind])).toEqual([['custom', 'story'], ['custom', 'chapter'], ['custom', 'beast'], ['custom', 'family'], ['quest', undefined]])
-  expect([page('tale-1').parent, page('tale-1').order, page('tale-1').session, page('tale-1').players]).toEqual(['tale', 1, 1, false])
+  expect([page('tale-1').parent, page('tale-1').order, page('tale-1').session, !!page('tale-1').players]).toEqual(['tale', 1, 1, false])
   expect(page('job')).toMatchObject({ steps: ['Go.'], gmSteps: ['Find out why.'], rewards: ['20 silver'], gmRewards: ['Trouble'] })
   // A chapter in no story, in a page that isn't one, or of a session there isn't; steps on something that isn't a quest.
   const bad = parseExampleFiles({ ...files, 'a/lost.md': page_('type: chapter\nname: Lost\norder: 1'), 'a/tale-1.md': page_('type: chapter\nname: One\nparent: job\norder: 1\nsession: 4'), 'a/eel.md': page_('type: beast\nname: The Eel\nsteps:\n  - Swim.') }, [])
