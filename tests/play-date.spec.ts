@@ -4,7 +4,7 @@ import { lastPlanner, plannerMemory } from '../src/players/bookDate'
 import { nextSession } from '../src/players/roomStage'
 import type { Campaign, DateOption, Session, World } from '../src/db'
 import type { Page } from '@playwright/test'
-import { expect, open, test } from './fixtures'
+import { expect, open, setView, test } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 
 /**
@@ -105,24 +105,23 @@ test('the play date set on the Desk is the one players read, with Undo; Session 
     await expect(details.locator('.date-seen')).toHaveText('Players see this date.')
 
     // Players: the day, with no made-up hour.
-    await page.evaluate((id) => localStorage.setItem(`viewMode.${id}`, 'player'), world.id)
+    await setView(page, world, 'player')
     await open(page, w)
     const answer = page.locator('.room-answers .answer-row').first()
     await expect(answer).toContainText('in 8 days')
     await expect(answer).not.toContainText(/\d:\d\d/)
-    await page.evaluate((id) => localStorage.setItem(`viewMode.${id}`, 'gm'), world.id)
+    await setView(page, world, 'gm')
 
     // Deleted: players don't go on reading the day of a game that isn't there. Undo brings both back.
     await open(page, `${w}/s/${s1.id}?tab=prep`)
     await details.getByRole('button', { name: 'Delete session' }).click()
-    const ask = page.getByRole('dialog')
-    if (await ask.count()) await ask.getByRole('button', { name: /^Delete/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete session' }).click()
     await expect.poll(async () => (await campaignRow(page, cid)).booked).toBeUndefined()
     await toast.getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await campaignRow(page, cid)).booked?.at).toBe(day(8))
     c = await campaignRow(page, cid)
   } finally {
-    await page.evaluate((id) => localStorage.setItem(`viewMode.${id}`, 'gm'), world.id)
+    await setView(page, world, 'gm')
     await open(page, '/')
     await putBack(page, 'sessions', [[s1.id, wasSession]])
     await putBack(page, 'campaigns', [[cid, was]])

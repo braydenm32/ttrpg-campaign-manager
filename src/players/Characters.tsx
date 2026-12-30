@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ClaimNameClash, MyNewCharacters } from './NewCharacters'
-import { onNowTab } from './liveNow'
+import { onNowTab } from './onNowTab'
 import { cloudErrorMessage } from '../cloud/client'
 import { Help } from '../help'
 import { lazy, Suspense, useState } from 'react'

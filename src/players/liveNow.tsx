@@ -7,6 +7,7 @@ import { Ico } from '../icons'
 import { worldPath } from '../paths'
 import { useCampaigns } from '../threads'
 import { NewsBanner } from './News'
+import { onNowTab } from './onNowTab'
 
 /**
  * For a player, on every screen: is their game being played right now, and the bar that says so
@@ -31,13 +32,6 @@ export function useLiveNow(world: World): TableState | null {
   const { characters } = useMe(world)
   const campaigns = useCampaigns(world.id)
   return oursTable(table, characters, campaigns)
-}
-
-/** Whether an address is the Common Room's Now tab: the table itself. */
-export function onNowTab(worldId: string, pathname: string, search: string) {
-  if (pathname.replace(/\/$/, '') !== worldPath(worldId)) return false
-  const tab = new URLSearchParams(search).get('tab')
-  return !tab || !['me', 'party', 'journal', 'leads', 'notes'].includes(tab)
 }
 
 /** “Session 2 is being played. Go to the table”: on every screen but the table itself. */

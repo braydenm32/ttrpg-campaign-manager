@@ -487,11 +487,12 @@ function SessionDetails({ session, campaign, world, entities }: Omit<ViewProps, 
         Session details <Help topic="sessionDetails" />
       </h2>
       <div className="details-grid">
-        <label>
-          <span>The date you play</span>
+        <div className="label">
+          <span id={`date-${session.id}`}>The date you play</span>
           <span className="row">
             <input
               type="date"
+              aria-labelledby={`date-${session.id}`}
               value={typing ?? session.date}
               aria-describedby={`date-seen-${session.id}`}
               onChange={(e) => {
@@ -512,7 +513,7 @@ function SessionDetails({ session, campaign, world, entities }: Omit<ViewProps, 
             )}
           </span>
           {campaign && <DateSeen session={session} campaign={campaign} />}
-        </label>
+        </div>
         {world.calendar && (
           <div className="label">
             <span>

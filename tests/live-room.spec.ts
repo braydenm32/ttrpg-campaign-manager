@@ -46,7 +46,11 @@ async function clear(page: Page) {
       }),
     MEMBER_WORLD,
   )
+  await signOut(page)
 }
+
+/** The next test in this browser starts signed out (each page's own script signs Sam in as it opens). */
+const signOut = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => /^sb-.*-auth-token$/.test(k)).forEach((k) => localStorage.removeItem(k)))
 
 test('a new player’s Now: Welcome, then their character, then the dates, with “choose your character” said once; the X-card below the welcome (questions 5 and 7)', async ({ page, device }) => {
   const server = await memberServer(page)
@@ -197,14 +201,13 @@ test('“Your turn!” with a map up has See the map (question 8)', async ({ pag
   }
 })
 
-test('for the GM an old X-card tap is a quiet line that says when, and a fresh one the alert (question 7)', async ({ page, context, world, device }) => {
+test('for the GM an old X-card tap is a quiet line that says when, and a fresh one the alert (question 7)', async ({ page, world, device }) => {
   test.skip(device !== 'laptop', 'the same on a phone')
-  const state = { worldId: world.id, world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] as string[] }
-  await fakeCloud(context, state)
+  const server = await memberServer(page)
   await fakeRealtime(page)
   const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
   let taps = [{ at: minutes(16) }, { at: minutes(48) }]
-  await page.route('**/rest/v1/xcard_taps**', (r) => r.fulfill({ json: taps }))
+  server.answers['GET xcard_taps'] = () => ({ body: taps })
   await open(page, '/')
   const was = await getRecord(page, 'worlds', world.id)
   try {
@@ -223,6 +226,7 @@ test('for the GM an old X-card tap is a quiet line that says when, and a fresh o
   } finally {
     await page.goto('/')
     await putBack(page, 'worlds', [[world.id, was!]])
+    await signOut(page)
   }
 })
 
