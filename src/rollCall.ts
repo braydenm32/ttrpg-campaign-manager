@@ -23,8 +23,11 @@ export interface ParsedCall {
 }
 
 const DICE = /^(?:\d*d(?:\d+|%|f)!?(?:k[hl]\d+)?(?:(?:>=|<=|>|<)\d+)?|duality)(?:[+-](?:\d*d)?\d+)*$/i
-/** One die with what to beat written on it: "d100<=45", "d20>=15". */
-const AIMED = /^1?(d(?:\d+|%))(<=|>=)(\d+)$/i
+/**
+ * Dice that come to one number, with what to beat written on them: "d100<=45", "d20>14", and the best
+ * or worst of several, "2d20kh1>=15" (review-secrets N3). Anything added after it is kept: "d20>=15+2".
+ */
+const AIMED = /^(?:1?(d(?:\d+|%)!?)|(\d+d\d+!?k[hl]1))(<=|>=|<|>)(\d+)((?:[+-]\d+)*)$/i
 const EVERYONE = ['all', 'everyone', 'party', 'everybody', 'table']
 const SECRET = ['secret', 'secretly', 'hidden', 'private', 'quietly']
 const FILLER = ['roll', 'rolls', 'a', 'an', 'for', 'check', 'save', 'saving', 'throw', 'please', 'make', 'me', 'give', 'the', 'vs', 'against', 'with']
@@ -42,7 +45,9 @@ export function callDie(system?: string) {
 
 /**
  * How a call's dice are read. A number written on a single die is the call's number, never part of
- * its dice, so players are only told it when the GM says so ("d100<=45" is a d100, 45 or under). In
+ * its dice, so players are only told it when the GM says so ("d100<=45" is a d100, 45 or under), and so
+ * is one on dice that keep a single result ("2d20kh1>=15"). On a pool the number is how each die is
+ * counted ("6d6>=5"), so it stays in the dice: the panel says players see it (`countedDice`). In
  * Call of Cthulhu a d100 is always rolled under. Where the number on a sheet isn't added to the dice
  * (a skill to roll under, dots that are more dice in Vampire and Blades), no bonus is.
  */
@@ -50,17 +55,25 @@ export function readCallDice(typed: string, dc: number | undefined, system?: str
   const dice = typed.trim().toLowerCase().replace(/\s+/g, '') || callDie(system)
   const game = gameOf(system)
   const aimed = dice.match(AIMED)
-  if (aimed) return { dice: aimed[1], dc: dc ?? Number(aimed[3]), way: aimed[2] === '<=' ? 'under' : undefined }
+  if (aimed) {
+    const [, one, kept, op, n, more] = aimed
+    // (over 14 is 15 or more; under 45 is 44 or less)
+    const goal = op === '>' ? Number(n) + 1 : op === '<' ? Number(n) - 1 : Number(n)
+    return { dice: `${one ?? kept}${more}`, dc: dc ?? goal, way: op.startsWith('<') ? 'under' : undefined }
+  }
   if (game === 'coc' && /^1?d(100|%)$/.test(dice)) return { dice, dc, way: 'under' }
   if (/[<>]/.test(dice) || game === 'vampire' || game === 'blades') return { dice, dc, way: 'asIs' }
   return { dice, dc, way: undefined }
 }
 
+/** Dice that still carry a number after readCallDice: a pool, whose number players see as they roll it. The game's own pool needs no telling. */
+export const countedDice = (dice: string, system?: string) => /[<>]/.test(dice) && gameOf(system) !== 'vampire'
+
 /** Reads a typed call. Returns null when there's nothing to roll for. */
 export function parseCall(line: string, party: Entity[], system?: string): ParsedCall | null {
   const words = line
-    // "d100 <= 45" is one thing.
-    .replace(/(d(?:\d+|%))\s*([<>]=?)\s*(?=\d)/gi, '$1$2')
+    // "d100 <= 45" is one thing, and so is "2d20kh1 >= 15".
+    .replace(/(d(?:\d+|%)!?(?:k[hl]\d+)?)\s*([<>]=?)\s*(?=\d)/gi, '$1$2')
     .trim()
     .split(/\s+/)
     .map((w) => w.replace(/^[-–—]+/, '').replace(/[,.;!?]+$/, ''))

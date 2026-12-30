@@ -353,7 +353,7 @@ function QuestionItem({
                 act(async () => {
                   const e = await db.entities.get(page.id)
                   if (!e) return
-                  const ok = await askToReveal(ask, [e], { title: `Reveal “${e.name}” to ${who}?`, note: `Only ${who} gets it; the rest of the table doesn’t.`, confirm: `Reveal to ${who}` })
+                  const ok = await askToReveal(ask, [e], { title: `Reveal “${e.name}” to ${who}?`, note: `Only ${who} gets it; the rest of the table doesn’t.`, confirm: `Reveal to ${who}`, some: true })
                   if (!ok) return
                   await saveEntity({ ...e, revealedTo: [...new Set([...(e.revealedTo ?? []), q.userId!])], updatedAt: Date.now() })
                   toast(`${page.name} revealed to ${who}.`, async () => {

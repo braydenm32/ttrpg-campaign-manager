@@ -13,6 +13,8 @@ import { BookOpen, Cloud, Scroll } from '@phosphor-icons/react'
 import { DeleteCloudCopyButton } from '../worldDelete'
 import { sure } from '../review'
 import { useBuilding } from '../building'
+import { HiddenCampaignShown } from '../campaignReveal'
+import { StartHere } from '../startHere'
 import { ReadyToPublish } from '../readyToPublish'
 
 /** World settings section: turn on sync, and manage the player share link. */
@@ -232,6 +234,8 @@ export default function CloudSettings({ world }: { world: World }) {
             GM notes and anything revealed to just one player are removed on the server before anything is sent. It updates as you sync.
             To bring players into the game, use the invite link below instead.
           </p>
+          <HiddenCampaignShown worldId={world.id} where="the link" />
+          <StartHere world={world} />
           {token ? (
             <>
               <div className="row">

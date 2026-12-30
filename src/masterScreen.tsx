@@ -559,8 +559,8 @@ function MasterMap({
   const liveId = useLiveSession(world.id)
   const wrote = useWritesTo(LIVE_PIN_TABLES)
   const pinsText = useLiveQuery(async () => {
-    const { fight } = await fightFor(world.id, 'table')
-    const out = await pinsForPlayers(map, undefined, claimedCharacters(world.id), { fight })
+    const { fight, showNames } = await fightFor(world.id, 'table')
+    const out = await pinsForPlayers(map, undefined, claimedCharacters(world.id), { fight, showNames })
     const ids = [...new Set(out.flatMap((p) => (p.token && p.entityId ? [p.entityId] : [])))]
     const pages = new Map((await db.entities.bulkGet(ids)).flatMap((e) => (e ? [[e.id, e] as const] : [])))
     return JSON.stringify(

@@ -183,13 +183,13 @@ function PrintStory({ world, id }: { world: World; id: string }) {
           <section key={c.id} className="print-book-part">
             <p className="print-book-part-label">{partLabel(at.part)}</p>
             {c.name.trim() && <h2>{c.name.trim()}</h2>}
-            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks />
+            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks allHeadings />
           </section>
         ) : (
           <section key={c.id} className="print-book-chapter">
             <h2>{chapterTitle(c, at.n)}</h2>
             {c.storyBy && <p className="print-book-by">Written by {c.storyBy}</p>}
-            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks playerWritten={!!c.storyBy} />
+            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks allHeadings playerWritten={!!c.storyBy} />
           </section>
         )
       })}

@@ -12,6 +12,7 @@ import { useDialog } from './components'
 import { stillReading, useVisibleEntities } from './hooks'
 import { stripSecrets } from './Markdown'
 import { listedEntries } from './tables'
+import { withoutEmptyHeadings } from './emptyHeadings'
 import { fold, plainLinks, sameLetters } from './text'
 import { everyWord, everyWordNear, folded, rankOf, RANK, readQuery, startsWord, type Folded } from './finder'
 import { actHits, gameToolHint } from './searchActs'
@@ -100,7 +101,8 @@ export function readyWorld({ entities, sessions, maps, isGM }: { entities: Entit
   return {
     isGM,
     pages: entities.map((e) => {
-      const body = text(e.body)
+      // (what a player searches is what they read: no heading with nothing under it)
+      const body = isGM ? text(e.body) : withoutEmptyHeadings(text(e.body))
       const extra = plainLinks([isGM ? e.gmNotes : '', text(e.playerBody), ...(isGM ? (e.entries ?? []) : listedEntries(e, false))].join('\n'))
       return {
         e,

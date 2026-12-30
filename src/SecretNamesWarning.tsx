@@ -76,18 +76,43 @@ export function namesRevealed(list: Entity[], pages: Entity[]) {
  * clock, a note on how a place sees the party): asks only when the words name a GM-only page
  * (CAMPAIGN-2), as giving loot does. True to go on.
  */
-export async function sureTheyMayKnow(worldId: string, ...texts: (string | undefined)[]) {
+export const sureTheyMayKnow = (worldId: string, ...texts: (string | undefined)[]) => askIfNamed(worldId, texts)
+
+/**
+ * The same for a line on a page (a quest's step or reward, a clock): only when someone but the GM can
+ * read that page. That is every player, or the players it was revealed to by name (review-secrets N1),
+ * or, for a page with a reveal date, everyone on that day. A page still GM only is read whole when it
+ * is revealed, so nothing is asked. The page's own name is no secret to those who read it.
+ */
+export async function sureOnPage(page: Pick<Entity, 'id' | 'worldId'>, ...texts: (string | undefined)[]) {
+  const now = await db.entities.get(page.id)
+  if (!now) return true
+  if (now.visibility === 'players') return askIfNamed(now.worldId, texts, { open: [now.id] })
+  if (now.revealedTo?.length) return askIfNamed(now.worldId, texts, { open: [now.id], to: now.revealedTo, who: 'the players this page is revealed to' })
+  const dated = typeof now.revealAt === 'number' || !!(await db.worlds.get(now.worldId))?.gmScreen?.revealOn?.[now.id]
+  return dated ? askIfNamed(now.worldId, texts, { open: [now.id], when: ' on the day this page reveals itself' }) : true
+}
+
+/** The question behind them. `open`: pages whose names are no secret here. `to`: only these players read it, so a page revealed to all of them by name is none either. `had`: words they already have. */
+export async function askIfNamed(
+  worldId: string,
+  texts: (string | undefined)[],
+  { open = [], to, who, when = '', had = [], title, confirm }: { open?: string[]; to?: string[]; who?: string; when?: string; had?: (string | undefined)[]; title?: string; confirm?: string } = {},
+) {
   const said = texts.map((t) => stripSecrets(t ?? '').trim()).filter(Boolean)
   if (!said.length) return true
-  const pages = await db.entities.where({ worldId }).filter((e) => !e.template).toArray()
-  const named = secretNamesInPlain(said.join('\n'), pages)
+  const pages = (await db.entities.where({ worldId }).filter((e) => !e.template).toArray()).map((p) =>
+    p.visibility === 'gm' && (open.includes(p.id) || (to && to.every((id) => p.revealedTo?.includes(id)))) ? { ...p, visibility: 'players' as const } : p,
+  )
+  const before = new Set(secretNamesInPlain(had.map((t) => stripSecrets(t ?? '')).join('\n'), pages).map((n) => n.toLowerCase()))
+  const named = secretNamesInPlain(said.join('\n'), pages).filter((n) => !before.has(n.toLowerCase()))
   if (!named.length) return true
   const words = wordsFor(buildingWorlds.has(worldId))
   return sure({
-    title: words.building ? 'Make this public?' : 'Let players know this?',
+    title: title ?? (words.building ? 'Make this public?' : 'Let players know this?'),
     see: said.map((t) => `“${linkWordsOnly(t)}”`),
-    warn: `It has ${named.length === 1 ? 'a' : ''} ${words.building ? 'Private' : 'GM-only'} ${named.length === 1 ? 'name' : 'names'} in it, so ${words.building ? 'readers' : 'players'} would read ${named.length === 1 ? 'it' : 'them'}: ${named.join(', ')}.`.replace('has  ', 'has '),
-    confirm: words.building ? 'Make it public' : 'Players may know',
+    warn: `It has ${named.length === 1 ? 'a' : ''} ${words.building ? 'Private' : 'GM-only'} ${named.length === 1 ? 'name' : 'names'} in it, so ${words.building ? 'readers' : (who ?? 'players')} would read ${named.length === 1 ? 'it' : 'them'}${when}: ${named.join(', ')}.`.replace('has  ', 'has '),
+    confirm: confirm ?? (words.building ? 'Make it public' : 'Players may know'),
     cancel: words.building ? 'Keep it private' : 'Keep it GM only',
   })
 }

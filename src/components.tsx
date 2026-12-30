@@ -192,7 +192,7 @@ export function useMenu() {
     },
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
       if (!open || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
-      const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+      const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemradio"]') ?? [])
       if (!items.length) return
       e.preventDefault()
       const at = items.indexOf(document.activeElement as HTMLElement)

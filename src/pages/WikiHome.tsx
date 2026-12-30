@@ -4,16 +4,18 @@ import { Link } from 'react-router-dom'
 import { Empty } from '../components'
 import { db, ENTITY_LABELS, ENTITY_TYPES, type World } from '../db'
 import { WorldCover } from '../WorldCover'
-import { useVisibleEntities } from '../hooks'
+import { useStoryPages, useVisibleEntities } from '../hooks'
 import { Markdown } from '../Markdown'
 import { searchWorld, useSearchable } from '../search'
 import { plainLinks, showDay } from '../text'
 import { useCampaigns, useWorldSessions } from '../threads'
 import { Ico, TypeIcon } from '../icons'
-import { Hourglass, MapTrifold } from '@phosphor-icons/react'
+import { Graph, Hourglass, MapTrifold, PenNib, Signpost } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { countByType, useVisibleMaps } from '../counts'
 import { HelpTipsToggle } from '../help'
+import { startPage } from '../startHere'
+import { isStory } from '../story'
 import { RoomWelcome, WelcomeAgain } from '../players/roomWelcome'
 import { ReportButton } from '../report'
 
@@ -36,6 +38,12 @@ export default function WikiHome({ world }: { world: World }) {
   // Custom pages with no custom type of their own are "Other pages", after the built-in types.
   const types = [...ENTITY_TYPES.filter((t) => t !== 'custom'), 'custom' as const].map((t) => [t, counts.get(t === 'custom' ? 'other' : t) ?? 0] as const).filter(([, n]) => n)
   const custom = (world.customTypes ?? []).map((c) => [c, counts.get(`custom:${c.id}`) ?? 0] as const).filter(([, n]) => n)
+  // The owner's pick for readers to open first (src/startHere.tsx): a page this reader has, or there is none.
+  const start = startPage(entities)
+  // Stories, and who is tied to whom (the owner's 3.2b), once there is one to read.
+  const stories = (useStoryPages(worldId) ?? []).filter(isStory).length
+  const ids = new Set(entities.map((e) => e.id))
+  const ties = entities.reduce((n, e) => n + (e.relations ?? []).filter((r) => ids.has(r.to)).length, 0)
   const recent = [...entities].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6)
   // A world with no game in it (no campaign, or its game tools hidden) is read as a setting: no sessions, no GM, no players.
   // (Until the campaigns have been counted it goes by the switch alone, so a game's wiki never flashes the other face.)
@@ -65,9 +73,20 @@ export default function WikiHome({ world }: { world: World }) {
         </ul>
       )}
 
+      {start && !query.trim() && (
+        <Link className="wiki-card wiki-start" to={pagePath(worldId, start.id)}>
+          <span className="wiki-card-icon"><Ico as={Signpost} /></span>
+          <span>
+            <span className="muted small">Start reading here</span>
+            <strong>{start.name}</strong>
+            {start.summary && <span className="small">{plainLinks(start.summary)}</span>}
+          </span>
+        </Link>
+      )}
+
       <section>
         <h2>Browse</h2>
-        {types.length + custom.length === 0 ? (
+        {types.length + custom.length + stories === 0 ? (
           <Empty>{setting ? 'Nothing here is public yet. Check back later.' : 'Nothing has been revealed yet. Check back after the next session.'}</Empty>
         ) : (
           <div className="wiki-cards">
@@ -96,6 +115,20 @@ export default function WikiHome({ world }: { world: World }) {
               <span className="wiki-card-icon"><Ico as={Hourglass} /></span>
               <strong>Timeline</strong>
             </Link>
+            {ties > 0 && (
+              <Link className="wiki-card" to={`${worldPath(worldId)}/web`}>
+                <span className="wiki-card-icon"><Ico as={Graph} /></span>
+                <strong>Relationships</strong>
+                <span className="muted small">{ties}</span>
+              </Link>
+            )}
+            {stories > 0 && (
+              <Link className="wiki-card" to={`${worldPath(worldId)}/stories`}>
+                <span className="wiki-card-icon"><Ico as={PenNib} /></span>
+                <strong>Stories</strong>
+                <span className="muted small">{stories}</span>
+              </Link>
+            )}
           </div>
         )}
       </section>

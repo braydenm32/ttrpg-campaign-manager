@@ -2,7 +2,7 @@ import { expect, mapTool, open, test, type Page } from './fixtures'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { World } from './lib/world'
-import { couldBeNamed, namedForPage } from '../src/mapTokens'
+import { couldBeNamed, namedForPage, nameNow } from '../src/mapTokens'
 
 /**
  * The turn order players get never tells them of a creature they can't see, and never calls anyone by
@@ -233,14 +233,18 @@ test('what phones are sent: no word of a hidden foe until its token is shown, th
 
 // ---------- a token and a combatant made apart (the review's blocker) ----------
 
-test('names that could be one creature: the same name, a number, “the”, a plural, or one name inside the other as whole words', () => {
+test('names that are one creature: the same but for capitals, accents, a number, “the” or a plural; a longer name is another creature', () => {
   expect(couldBeNamed('The Cold Captain', 'the cold captain')).toBe(true)
-  expect(couldBeNamed('The Cold Captain', 'The Cold Captain of the Seventh')).toBe(true)
+  // (the owner's 1.5: "Wolf and Dire wolf are close but distinct")
+  expect(couldBeNamed('Wolf', 'Wolf 2')).toBe(true)
+  expect(couldBeNamed('Wolf', 'Dire wolf')).toBe(false)
+  expect(couldBeNamed('Dire wolves', 'dire wolf 3')).toBe(true)
+  expect(couldBeNamed('The Cold Captain', 'The Cold Captain of the Seventh')).toBe(false)
   expect(couldBeNamed('Cold Captain', 'The Cold Captain')).toBe(true)
   expect(couldBeNamed('Glass-spider', 'Glass-spider 2')).toBe(true)
   expect(couldBeNamed('Glass-spiders', 'Glass-spider')).toBe(true)
-  expect(couldBeNamed('Spider', 'Glass-spider')).toBe(true)
-  expect(couldBeNamed('Goblin', 'Goblin boss')).toBe(true)
+  expect(couldBeNamed('Spider', 'Glass-spider')).toBe(false)
+  expect(couldBeNamed('Goblin', 'Goblin boss')).toBe(false)
   // Not part of a word, not a scrap of a name, not nothing.
   expect(couldBeNamed('Goblin', 'Hobgoblin')).toBe(false)
   // Accents, a number written on, and one for many.
@@ -272,7 +276,7 @@ async function tableOrder(page: Page, world: World) {
 const combatWith = async (page: Page, s: ReturnType<typeof setUp>, combat: object) =>
   patchRecord(page, 'sessions', s.session.id, { lectern: { ...((await getRecord(page, 'sessions', s.session.id))!.lectern as object), combat } })
 
-test('a hidden token that isn’t tied to its combatant keeps it out all the same: a name typed twice, a tie left from an earlier fight, a longer name, two combatants of one page', async ({ page, world }) => {
+test('a hidden token that isn’t tied to its combatant keeps it out all the same: a name typed twice, a tie left from an earlier fight, a plural and a number, two combatants of one page', async ({ page, world }) => {
   test.setTimeout(180_000)
   const base = setUp(world)
   const [y, x] = [base.map.height / 2, base.map.width / 2]
@@ -296,15 +300,20 @@ test('a hidden token that isn’t tied to its combatant keeps it out all the sam
     await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
     expect(await t.html()).not.toContain('Captain')
 
-    // The prepared fight's longer name against the token's shorter one (the example world's own Captain).
-    await combatWith(page, s, fight({ id: 'tos-captain', name: `${CAPTAIN} of the Seventh`, init: 15, side: 'foe', conditions: [] }))
+    // Written another way (capitals, a plural, a number), it is the same creature.
+    await combatWith(page, s, fight({ id: 'tos-captain', name: 'the COLD captains 3', init: 15, side: 'foe', conditions: [] }))
     t = await tableOrder(page, world)
     await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
-    for (const hiddenThing of ['Captain', 'Seventh']) expect(await t.html()).not.toContain(hiddenThing)
+    expect((await t.html()).toLowerCase()).not.toContain('captain')
     // Shown, the token speaks for it: in the order, by the name typed, where it stands.
     await patchRecord(page, 'pins', 'tos-lone-1', { visibility: 'players' })
     t = await tableOrder(page, world)
-    await expect(t.order).toHaveText([named(base.pc.name), named(`${CAPTAIN} of the Seventh`), /Cutthroat/])
+    await expect(t.order).toHaveText([named(base.pc.name), /the COLD captains 3/, /Cutthroat/])
+    // A longer name is someone else (the owner's 1.5): the Captain in hiding says nothing about his sergeant.
+    await patchRecord(page, 'pins', 'tos-lone-1', { visibility: 'gm' })
+    await combatWith(page, s, fight({ id: 'tos-captain', name: `${CAPTAIN}’s sergeant`, init: 15, side: 'foe', conditions: [] }))
+    t = await tableOrder(page, world)
+    await expect(t.order).toHaveText([named(base.pc.name), /sergeant/, /Cutthroat/])
 
     // (c) One hidden token of a page players know, and two combatants of that page: neither name goes out.
     const two = [
@@ -340,21 +349,26 @@ test('a hidden token that isn’t tied to its combatant keeps it out all the sam
     await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
     expect(await t.html()).not.toContain('Ghost')
 
-    // Nor does an ally in view vouch for a foe: an ally "Wolf" on the map, a "Dire wolf" in hiding, and the foe "Wolf".
+    // Nor does an ally in view vouch for a foe: an ally "Wolf" on the map, "Wolves" in hiding, and the foe "Wolf".
     await combatWith(page, s, fight({ id: 'tos-wolf', name: 'Wolf', init: 15, side: 'foe', conditions: [] }))
     await putBack(page, 'pins', [
       ['tos-lone-1', token('tos-lone-1', 'Wolf', 'players', { entityId: undefined, token: { side: 'ally' } }) as unknown as Row],
-      ['tos-lone-2', token('tos-lone-2', 'Dire wolf', 'gm', { entityId: undefined }) as unknown as Row],
+      ['tos-lone-2', token('tos-lone-2', 'Wolves', 'gm', { entityId: undefined }) as unknown as Row],
     ])
     t = await tableOrder(page, world)
     await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
+    // With a "Dire wolf" in hiding instead, the wolf everyone is fighting is in the order: two different creatures.
+    await putBack(page, 'pins', [['tos-lone-2', token('tos-lone-2', 'Dire wolf', 'gm', { entityId: undefined }) as unknown as Row]])
+    t = await tableOrder(page, world)
+    await expect(t.order).toHaveText([named(base.pc.name), /Wolf/, /Cutthroat/])
+    expect(await t.html()).not.toContain('Dire')
   } finally {
     await putBack(page, 'pins', extra.map((id) => [id, null]))
     await tidy()
   }
 })
 
-test('a token of the same page forgotten on a map the GM keeps private leaves a foe everyone is fighting in the order; on a map players can open it keeps the foe out, whatever map is on their screens; a tie by the token’s own combatant counts everywhere', async ({ page, world }) => {
+test('a foe whose token stands on any map players can’t see it on stays out of the order, whatever map is on their screens: one the GM keeps private too, by its page alone, until the GM ticks “Show in players’ order anyway”', async ({ page, world }) => {
   test.setTimeout(150_000)
   const base = setUp(world)
   const other = world.dump.maps.find((m) => m.id !== base.map.id)!
@@ -375,9 +389,15 @@ test('a token of the same page forgotten on a map the GM keeps private leaves a 
     const map = (await getRecord(page, 'maps', base.map.id))!
     await patchRecord(page, 'worlds', world.id, { showing: { id: 'tos-showing', kind: 'image', title: MAP, live: true, mapId: base.map.id, assetId: map.playerImageId ?? map.imageId, at: Date.now() }, spread: null })
     let t = await tableOrder(page, world)
+    await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
+    expect(await t.html()).not.toContain(base.known.name)
+    // The GM says the table knows it is there: in the order, by its page's name (the page is revealed, so its token's "Enemy 1" has given way).
+    await combatWith(page, s, { ...s.fight, combatants: s.fight.combatants.map((c) => (c.id === foe.id ? { ...c, anyway: true } : c)) })
+    t = await tableOrder(page, world)
     await expect(t.order).toHaveText([named(base.pc.name), named(base.known.name), /Cutthroat/])
     await expect(t.order.nth(1)).toHaveClass(/active/)
     await expect(t.order.nth(1)).toContainText('now')
+    await combatWith(page, s, s.fight)
 
     // Put down for this very combatant, a token counts wherever it is: hidden there, the foe is left out.
     await patchRecord(page, 'pins', 'tos-forgotten', { token: { side: 'foe', fighter: 'tos-known' } })
@@ -396,10 +416,14 @@ test('a token of the same page forgotten on a map the GM keeps private leaves a 
     t = await tableOrder(page, world)
     await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
     await patchRecord(page, 'worlds', world.id, { showing: null })
-    // …and a map the GM keeps private doesn't: a fight run with no map names its foes as always.
+    // …and on a map the GM keeps private and isn't showing it is out just the same, by a name typed as by a page.
     await patchRecord(page, 'maps', other.id, { visibility: 'gm' })
     t = await tableOrder(page, world)
-    await expect(t.order).toHaveText([named(base.pc.name), named(base.known.name), /Cutthroat/])
+    await expect(t.order).toHaveText([named(base.pc.name), /Cutthroat/])
+    await patchRecord(page, 'pins', 'tos-forgotten', { label: 'Cutthroats', entityId: undefined })
+    t = await tableOrder(page, world)
+    await expect(t.order).toHaveText([named(base.pc.name), named(base.known.name)])
+    expect(await t.html()).not.toContain('Cutthroat')
   } finally {
     await tidy()
     await putBack(page, 'maps', [[other.id, wasOther]])
@@ -411,6 +435,9 @@ test('taking a hidden token off the map in a fight, or deleting its map, asks fi
   test.setTimeout(150_000)
   const s = setUp(world)
   await open(page, '/')
+  // The example world's own Captain, on his GM-only barrow, would keep his namesake out by himself (1.4a): put away here, so this token is all that does.
+  const his = (world.dump.pins as unknown as (Row & { token?: object; label: string; entityId?: string })[]).filter((p) => p.token && (p.label === CAPTAIN || world.dump.entities.find((e) => e.id === p.entityId)?.name === CAPTAIN))
+  await putBack(page, 'pins', his.map((p) => [p.id, null] as [string, null]))
   const tidy = await begin(page, world, s)
   try {
     await open(page, `/w/${world.slug}/maps/${s.map.id}`)
@@ -459,6 +486,7 @@ test('taking a hidden token off the map in a fight, or deleting its map, asks fi
     await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
     await expect.poll(() => getRecord(page, 'pins', 'tos-t-captain')).toBeTruthy()
   } finally {
+    await putBack(page, 'pins', his.map((p) => [p.id, p] as [string, Row]))
     await tidy()
   }
 })
@@ -513,12 +541,15 @@ test('the example world’s own fights under the Glass Barrow: players read the 
     const now = (await getRecord(page, 'sessions', session.id))!.lectern as { combat: { combatants: { id: string; name: string }[] } }
     expect(now.combat.combatants.map((c) => c.name)).toEqual(['Glass-spider', 'Glass-spider 2'])
     const party = pcs.map((p, i) => ({ id: `tos-pc-${i}`, name: world.dump.entities.find((e) => e.id === p.entityId)!.name, init: 20 - i, side: 'pc', conditions: [], entityId: p.entityId }))
-    const captain = { id: 'tos-seventh', name: 'The Cold Captain of the Seventh', init: 3, side: 'foe', conditions: [] }
+    // (his row in session 1's prepared fight carries his token's own name)
+    const prepared = (session.prep as Prep).encounters!.find((e) => e.name === 'The Cold Captain of the Seventh')!
+    expect(prepared.foes.map((f) => f.name)).toEqual(['The Cold Captain'])
+    const captain = { id: 'tos-seventh', name: prepared.foes[0].name, init: 3, side: 'foe', conditions: [] }
     const combat = { ...now.combat, round: 1, activeId: party[0].id, combatants: [...party, ...now.combat.combatants.map((c, i) => ({ ...c, init: 10 - i })), captain] }
     await patchRecord(page, 'sessions', session.id, { lectern: { ...((await getRecord(page, 'sessions', session.id))!.lectern as object), combat } })
 
     // What the table reads: the party and the two spiders they can see. Not the Captain, who before this
-    // was named here ("The Cold Captain of the Seventh") the moment his fight was added.
+    // was named here the moment his fight was added.
     let t = await tableOrder(page, world)
     await expect(t.order).toHaveText([...party.map((c) => named(c.name)), /^Glass-spider(?! 2)/, /^Glass-spider 2/])
     for (const hiddenThing of ['Captain', 'Seventh']) expect(await t.html()).not.toContain(hiddenThing)
@@ -532,7 +563,7 @@ test('the example world’s own fights under the Glass Barrow: players read the 
     // The GM's own list says why, with the map's name, in words under the list.
     await open(page, `/w/${world.slug}/s/${session.id}/lectern`)
     const note = page.locator('#lectern-initiative .unseen-note')
-    await expect(note).toContainText('The Cold Captain of the Seventh')
+    await expect(note).toContainText('The Cold Captain')
     await expect(note).toContainText('Glass-spider 2')
     await expect(note).toContainText('“The Glass Barrow”')
     await expect(note).toContainText('tied to nobody in this fight')
@@ -544,4 +575,154 @@ test('the example world’s own fights under the Glass Barrow: players read the 
     await putBack(page, 'maps', [[barrow.id, wasMap]])
     await putBack(page, 'worlds', [[world.id, wasWorld]])
   }
+})
+
+test('“Show in players’ order anyway”: a foe on a map only the GM sees joins the order phones get, under its disguise and never by its page’s name; the tick stays on the GM’s side, and off it goes again', async ({ page, world }) => {
+  test.setTimeout(150_000)
+  const base = setUp(world)
+  const SECRET = base.secret.name
+  // A token put down for the secret page's combatant on a GM-only map: "Enemy 1" to players, whatever the Lectern calls it.
+  const s = {
+    ...base,
+    fight: { ...base.fight, activeId: 'tos-secret' },
+    pins: [
+      { ...base.pins[0], label: 'A hooded figure' },
+      { ...base.pins[0], id: 'tos-t-secret', label: 'Enemy 1', position: [80, 80] as [number, number], entityId: base.secret.id, token: { side: 'foe', fighter: 'tos-secret' } },
+    ],
+  }
+  const gm = await fakeRealtime(page)
+  await open(page, '/')
+  const wasWorld = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true } })
+  const tidy = await begin(page, world, s)
+  await patchRecord(page, 'maps', s.map.id, { visibility: 'gm' })
+  type Sent = { combat?: { turnId?: string; order: { name: string; tokens?: string[] }[] } }
+  const lastTable = () => gm.sent.filter((x) => x.event === 'table' && x.topic === `realtime:table:${world.id}`).at(-1)?.payload as Sent | undefined
+  const names = () => lastTable()?.combat?.order.map((t) => t.name)
+  const everything = () => JSON.stringify(gm.sent)
+  try {
+    await page.evaluate(({ w, id }) => sessionStorage.setItem(`codex.liveSession.${w}`, id), { w: world.id, id: s.session.id })
+    await open(page, `/w/${world.slug}/s/${s.session.id}/lectern`)
+    await expect.poll(names).toEqual([base.pc.name, base.known.name, 'Cutthroat'])
+    const row = (name: string) => page.locator('#lectern-initiative li.combatant').filter({ hasText: name })
+    const tick = (name: string) => page.getByRole('checkbox', { name: `Show ${name} in players’ order anyway` })
+    // Only the rows players aren't shown have the tick.
+    await expect(tick(CAPTAIN)).toBeVisible()
+    await expect(tick(SECRET)).toBeVisible()
+    await expect(page.locator('#lectern-initiative .anyway-tick')).toHaveCount(2)
+    // The Captain's token is in disguise: that is the name the table reads.
+    await tick(CAPTAIN).click()
+    await expect(tick(CAPTAIN)).toBeChecked()
+    await expect(row(CAPTAIN)).not.toContainText('Players don’t see')
+    await expect.poll(names).toEqual([base.pc.name, 'A hooded figure', base.known.name, 'Cutthroat'])
+    // The page players can't see: by its number, and its turn is named now.
+    await tick(SECRET).click()
+    await expect.poll(names).toEqual([base.pc.name, 'A hooded figure', base.known.name, 'Cutthroat', 'Enemy 1'])
+    expect(lastTable()!.combat!.turnId).toBe('tos-secret')
+    // No token's id goes with them, no tick, and neither real name was ever said.
+    for (const hiddenThing of ['Captain', SECRET, 'tos-t-', 'anyway']) expect(everything()).not.toContain(hiddenThing)
+    // Kept in the session's fight, never on the pin.
+    expect(JSON.stringify(await getRecord(page, 'pins', 'tos-t-secret'))).not.toContain('anyway')
+    // Unticked: out of the order again.
+    await tick(SECRET).click()
+    await expect.poll(names).toEqual([base.pc.name, 'A hooded figure', base.known.name, 'Cutthroat'])
+    expect(lastTable()!.combat!.turnId).toBeUndefined()
+    await expect(row(SECRET)).toContainText('Players don’t see')
+  } finally {
+    await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
+    await tidy()
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})
+
+test('“Enemy 1” gives way to the real name once its page is revealed, in the turn order and on the live map, and comes back when the page is hidden again; a typed name, hidden names and a hidden campaign keep it', async ({ page, world }) => {
+  test.setTimeout(180_000)
+  const base = setUp(world)
+  const SECRET = base.secret.name
+  const s = {
+    ...base,
+    fight: { ...base.fight, activeId: 'tos-secret' },
+    pins: [{ ...base.pins[0], id: 'tos-t-secret', label: 'Enemy 1', visibility: 'players' as const, entityId: base.secret.id, token: { side: 'foe', fighter: 'tos-secret' } }],
+  }
+  const gm = await fakeRealtime(page)
+  await open(page, '/')
+  const wasPage = (await getRecord(page, 'entities', base.secret.id))!
+  const wasWorld = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true } })
+  const tidy = await begin(page, world, s)
+  const wasMap = (await getRecord(page, 'maps', s.map.id))!
+  type Sent = { combat?: { order: { id: string; name: string }[] } }
+  const inOrder = () => (gm.sent.filter((x) => x.event === 'table' && x.topic === `realtime:table:${world.id}`).at(-1)?.payload as Sent | undefined)?.combat?.order.find((t) => t.id === 'tos-secret')?.name
+  const onMap = () => (gm.sent.filter((x) => x.event === 'map' && x.topic === `realtime:table:${world.id}`).at(-1)?.payload.pins as { id: string; label: string; entityId?: string }[] | undefined)?.find((p) => p.id === 'tos-t-secret')
+  const everything = () => JSON.stringify(gm.sent)
+  try {
+    await page.evaluate(({ w, id }) => sessionStorage.setItem(`codex.liveSession.${w}`, id), { w: world.id, id: s.session.id })
+    await open(page, `/w/${world.slug}/maps/${s.map.id}`)
+    await expect(page.locator('.leaflet-image-layer').first()).toBeVisible()
+    await (await mapTool(page, 'Show this map (live)')).click()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    // Its page is GM only: a number in both places, and not a word of who it is.
+    await expect.poll(inOrder).toBe('Enemy 1')
+    await expect.poll(() => onMap()?.label).toBe('Enemy 1')
+    expect(everything()).not.toContain(SECRET)
+    expect(everything()).not.toContain(base.secret.id)
+
+    // A page of a campaign players are kept from: the number stays on the map every player sees.
+    // The names of foes hidden on the Lectern: it stays too.
+    const lectern = (await getRecord(page, 'sessions', s.session.id))!.lectern as object
+    await patchRecord(page, 'sessions', s.session.id, { lectern: { ...lectern, share: { hideNames: true } } })
+    await patchRecord(page, 'entities', base.secret.id, { visibility: 'players', campaignId: undefined })
+    await page.reload()
+    await expect(page.locator('.map-live-chip')).toBeVisible()
+    await page.waitForTimeout(2500)
+    expect([inOrder(), onMap()?.label]).toEqual(['Enemy 1', 'Enemy 1'])
+    expect(everything()).not.toContain(SECRET)
+
+    // Names shown, and the page revealed: the real name in both places at once.
+    await patchRecord(page, 'sessions', s.session.id, { lectern })
+    await page.reload()
+    await expect.poll(inOrder).toBe(SECRET)
+    await expect.poll(() => onMap()?.label).toBe(SECRET)
+    // Nothing was written: the pin itself still says "Enemy 1", and the card tells the GM what players read.
+    expect((await getRecord(page, 'pins', 'tos-t-secret'))!.label).toBe('Enemy 1')
+    await (await mapTool(page, 'Tokens')).click()
+    await page.locator('.tokens-panel').getByRole('button', { name: named(SECRET) }).first().click()
+    await expect(page.locator('.token-name-now')).toContainText(`players read “${SECRET}”`)
+
+    // Hidden again: the number is back, in both.
+    await patchRecord(page, 'entities', base.secret.id, { visibility: 'gm' })
+    await page.reload()
+    await expect.poll(inOrder).toBe('Enemy 1')
+    await expect.poll(() => onMap()?.label).toBe('Enemy 1')
+
+    // A name the GM typed is a disguise and stays one, whatever the page does.
+    await patchRecord(page, 'pins', 'tos-t-secret', { label: DISGUISE })
+    await patchRecord(page, 'entities', base.secret.id, { visibility: 'players' })
+    await page.reload()
+    await expect.poll(inOrder).toBe(DISGUISE)
+    await expect.poll(() => onMap()?.label).toBe(DISGUISE)
+    expect(onMap()!.entityId).toBeUndefined()
+  } finally {
+    await page.evaluate((w) => sessionStorage.removeItem(`codex.liveSession.${w}`), world.id)
+    await tidy()
+    await putBack(page, 'maps', [[s.map.id, wasMap]])
+    await putBack(page, 'entities', [[base.secret.id, wasPage]])
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})
+
+test('nameNow: a hidden campaign’s page, a template and a page that isn’t here never lend their name', () => {
+  const page = { name: 'PLANTED-NAME', visibility: 'players', type: 'npc' } as unknown as Parameters<typeof nameNow>[1]
+  const token = { label: 'Enemy 1', token: { side: 'foe' as const } }
+  const camps = [{ id: 'c1', visibility: 'gm' as const }]
+  expect(nameNow(token, page, { campaigns: camps })).toBe('PLANTED-NAME')
+  expect(nameNow(token, { ...page!, campaignId: 'c1' }, { campaigns: camps })).toBe('Enemy 1')
+  expect(nameNow(token, { ...page!, campaignId: 'c1' }, {})).toBe('Enemy 1')
+  expect(nameNow(token, { ...page!, visibility: 'gm' }, { campaigns: camps })).toBe('Enemy 1')
+  expect(nameNow(token, { ...page!, template: true }, { campaigns: camps })).toBe('Enemy 1')
+  expect(nameNow(token, undefined, { campaigns: camps })).toBe('Enemy 1')
+  expect(nameNow(token, page, { campaigns: camps, hideNames: true })).toBe('Enemy 1')
+  expect(nameNow({ ...token, label: 'A stranger' }, page, { campaigns: camps })).toBe('A stranger')
+  // The combatant's own number, so two of a kind stay two.
+  const goblin = { ...page!, name: 'Goblin' }
+  expect(nameNow({ label: 'Enemy 2', token: { side: 'foe', fighter: 'g2' } }, goblin, { campaigns: camps, fighters: [{ id: 'g2', name: 'Goblin 2' } as never] })).toBe('Goblin 2')
+  expect(nameNow({ label: 'Enemy 2', token: { side: 'foe', fighter: 'g2' } }, goblin, { campaigns: camps, fighters: [{ id: 'g2', name: 'The traitor' } as never] })).toBe('Goblin')
 })

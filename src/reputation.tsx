@@ -10,7 +10,7 @@ import { Ico, TypeIcon } from './icons'
 import { PagePicker } from './PagePicker'
 import { pagePath, worldPath } from './paths'
 import { stripSecrets } from './Markdown'
-import { sureTheyMayKnow } from './SecretNamesWarning'
+import { askIfNamed, sureTheyMayKnow } from './SecretNamesWarning'
 import { isPlayed, partyOf } from './sessions'
 import { useWorldSessions } from './threads'
 import { toast } from './undo'
@@ -469,7 +469,19 @@ function PlaceNotes({ worldId, rep, entities, isGM }: { worldId: string; rep: Re
                   )}
                 </div>
                 {isGM ? (
-                  <DraftText className="rep-note-text" value={n.text} aria-label={`How ${n.place} sees the party`} onCommit={(v) => edit((l) => l.map((x) => (x.id === n.id ? { ...x, text: v } : x)))} />
+                  // One players already have is saved as the box is left, and asks first when the new words name a GM-only
+                  // page the old ones didn't (digest 1, G). On a no the words are kept, for the GM only.
+                  <DraftText
+                    className="rep-note-text"
+                    value={n.text}
+                    saveOn={n.known ? 'leave' : undefined}
+                    aria-label={`How ${n.place} sees the party`}
+                    onCommit={async (v) => {
+                      const keep = n.known && !(await askIfNamed(worldId, [v], { had: [n.place, n.text], title: 'Players can read this note. Let them know this too?' }))
+                      await edit((l) => l.map((x) => (x.id === n.id ? { ...x, text: v, ...(keep ? { known: undefined } : {}) } : x)))
+                      if (keep) toast(`Saved. The note on ${n.place} is GM only now.`, () => edit((l) => l.map((x) => (x.id === n.id ? { ...x, text: n.text, known: n.known } : x))))
+                    }}
+                  />
                 ) : (
                   <p className="rep-note-text">{n.text}</p>
                 )}

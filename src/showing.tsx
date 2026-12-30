@@ -785,7 +785,7 @@ export function ShowingView({
         ))}
       {showing.kind === 'text' && showing.cards && <CardsView showing={showing} big={big} />}
       {showing.kind === 'text' && !showing.cards && (
-        <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
+        <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} allHeadings stillLinks={big} />
       )}
       {showing.kind === 'page' &&
         (page ? (

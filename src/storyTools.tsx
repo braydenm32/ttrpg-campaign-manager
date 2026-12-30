@@ -1,26 +1,24 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DownloadSimple, Images, MagnifyingGlass, PencilSimpleLine, UploadSimple } from '@phosphor-icons/react'
+import { Images, MagnifyingGlass, PencilSimpleLine, UploadSimple } from '@phosphor-icons/react'
 import { useAiHidden } from './ai/hidden'
 import { OpenedNote, OpenInChat, type Opened } from './ai/OpenInChat'
 import { pageText, sessionText } from './ai/worldText'
 import { useWords } from './building'
 import { cloudErrorMessage } from './cloud/client'
 import { suggestPage } from './cloud/players'
-import { Modal, useMenu } from './components'
+import { Modal } from './components'
 import type { Entity, Session, World } from './db'
 import { Help } from './help'
 import { saveFileAsAsset, useAssetUrl, useVisibleEntities } from './hooks'
 import { Ico } from './icons'
 import { ImagePicker } from './ImagePicker'
-import { storyPath, worldPath } from './paths'
+import { storyPath } from './paths'
 import { tellMySuggestions } from './players/Suggestions'
 import { checkPrompt, countWords, pagesNamedIn, pieceLine, STORY_FONTS, STORY_PAGES, storyNote, wordsLabel } from './story'
 import { authorOf, deleteStory, patchPage, withAuthor } from './storyActions'
-import { saveBook } from './storyFiles'
 import { TextArea } from './stretch'
 import { saveFailed, toast } from './undo'
-import { inApp } from './saveFile'
 
 /**
  * The story writer's side tools, each a small box of its own: about the story (its name, who reads
@@ -210,52 +208,6 @@ export function AboutStory({
         {sure && <p className="small muted">The story and every chapter go to Recently deleted (World settings › Data and backups), where they can be restored.</p>}
       </form>
     </Modal>
-  )
-}
-
-/** Export: the book as a Word file or an ebook, made here, or the print screen for a PDF. */
-export function ExportMenu({ world, story, chapters }: { world: World; story: Entity; chapters: Entity[] }) {
-  const menu = useMenu()
-  const navigate = useNavigate()
-  const save = async (kind: 'docx' | 'epub') => {
-    menu.setOpen(false)
-    try {
-      const saved = await saveBook(kind, story, chapters)
-      if (saved === undefined) return toast('There are no chapters in this story to export yet.')
-      // Closed the desktop or phone app's save box without saving.
-      if (!saved) return
-      const look = inApp() ? '' : ' Look in your downloads.'
-      toast(kind === 'docx' ? `Saved as a Word file.${look}` : `Saved as an ebook.${look}`)
-    } catch (err) {
-      console.warn('Export failed', err)
-      toast('That export didn’t work. Try again, or use PDF.')
-    }
-  }
-  return (
-    <span className="menu-wrap story-export" {...menu.wrapProps}>
-      <button {...menu.buttonProps}>
-        <Ico as={DownloadSimple} /> Export ▾
-      </button>
-      {menu.open && (
-        <span className="menu" {...menu.menuProps}>
-          <button role="menuitem" onClick={() => void save('docx')}>
-            Word (.docx)
-          </button>
-          <button role="menuitem" onClick={() => void save('epub')}>
-            Ebook (.epub)
-          </button>
-          <button
-            role="menuitem"
-            onClick={() => {
-              menu.setOpen(false)
-              navigate(`${worldPath(world.id)}/print/b/${story.id}`)
-            }}
-          >
-            PDF (print or save)
-          </button>
-        </span>
-      )}
-    </span>
   )
 }
 

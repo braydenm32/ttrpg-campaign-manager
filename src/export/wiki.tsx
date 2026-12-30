@@ -24,6 +24,7 @@ import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../shee
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
 import { nameOrder } from '../text'
 import { ageOfDate, buildLine, inTimeOrder, ticks, uOf, whenOf, type Era } from '../timelineScale'
+import { startPage } from '../startHere'
 import type { WorldRows } from './publicCopy'
 
 /**
@@ -156,7 +157,7 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
   /** Markdown as the file shows it: links go to pages in the file, rolls are plain words, pictures are filled in later. */
   const prose = (text: string | undefined, from?: string, playerWritten = false): string => {
     if (!text?.trim()) return ''
-    const html = renderMarkdown(text, { entities: pages, worldId: world.id, showSecrets: whole, gmView: false, viewer: new Set(), playerWritten })
+    const html = renderMarkdown(text, { entities: pages, worldId: world.id, showSecrets: whole, gmView: false, viewer: new Set(), playerWritten, allHeadings: true })
     const t = document.createElement('template')
     t.innerHTML = html
     const root = t.content
@@ -1247,6 +1248,8 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
     : [...rows.maps].filter((m) => !!m.imageId && !(m.locationId && byId.has(m.locationId))).sort((a, b) => b.width * b.height - a.width * a.height || nameOrder.compare(a.name, b.name))[0]
   const cover = picture(world.coverId, COVER) ?? (mainMap ? picture(mainMap.imageId, COVER) : undefined)
   const readCount = [pages.length && (pages.length === 1 ? '1 page' : `${pages.length} pages`), rows.maps.length && (rows.maps.length === 1 ? '1 map' : `${rows.maps.length} maps`), books.length && (books.length === 1 ? '1 story' : `${books.length} stories`)].filter(Boolean) as string[]
+  // The page the owner picked for readers to open first: only ever one of the pages in this file.
+  const start = startPage(pages)
   const Home = () => (
     <section className="view" id="home" data-nav="home" data-title="">
       {whole && (
@@ -1269,9 +1272,17 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
         readCount.length > 0 && (
           <p className="lede">
             {readCount.length === 1 ? readCount[0] : `${readCount.slice(0, -1).join(', ')} and ${readCount[readCount.length - 1]}`} to read.
-            {mainMap ? <> Start with <a href={`#m-${mapSlug.get(mainMap.id)}`}>the map of {mainMap.name}</a>, or pick a list below.</> : ' Pick a list below, or search.'}
+            {start ? '' : mainMap ? <> Start with <a href={`#m-${mapSlug.get(mainMap.id)}`}>the map of {mainMap.name}</a>, or pick a list below.</> : ' Pick a list below, or search.'}
           </p>
         )
+      )}
+      {start && (
+        <a className="start-here" href={`#p-${pageSlug.get(start.id)}`}>
+          <small>Start reading here</small>
+          <b>{start.name}</b>
+          {start.summary && <span className="sum">{line(start.summary)}</span>}
+          <Private show={start.visibility === 'gm'} />
+        </a>
       )}
       <ul className="tiles kinds">
         {kinds.map((k) => (

@@ -14,6 +14,7 @@ import { inApp } from './saveFile'
 import { nowDay, pinAt, playersPin } from './mapTime'
 import { afterTry, hasPin, keepTries, MOST_WRONG, nextWait, PIN_LONGEST, PIN_SHORTEST, pinLength, pinMatches, triesHere, waitFor, waitLeft, waitWords, type Tries } from './masterPin'
 import { setTokenHidden } from './partySight'
+import { fightFor } from './tableReferee'
 import { sightNow } from './sightNow'
 
 /**
@@ -182,7 +183,7 @@ export async function revealNear(mapId: string, at: Point, r: number, what: Reve
     backs.set(p.id, () => db.pins.update(p.id, { visibility: was }))
   }
   // (what players now get, by the names they get: never a hidden page's name)
-  const out = backs.size ? new Map((await pinsForPlayers(await db.maps.get(mapId))).map((p) => [p.id, p.label])) : new Map<string, string | undefined>()
+  const out = backs.size ? new Map((await pinsForPlayers(await db.maps.get(mapId), undefined, undefined, { showNames: (await fightFor(map.worldId, 'table')).showNames })).map((p) => [p.id, p.label])) : new Map<string, string | undefined>()
   // (one that didn't come out after all, the map having changed meanwhile: back as it was, at once)
   for (const [id, back] of [...backs]) {
     if (out.has(id)) continue

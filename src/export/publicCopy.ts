@@ -2,6 +2,7 @@ import { readArms } from '../arms/model'
 import { underlayOf } from '../mapDrawing'
 import { isStoryPage, type Campaign, type Detail, type Entity, type Pin, type PinStage, type Session, type World, type WorldMap } from '../db'
 import { roll } from '../dice'
+import { withoutEmptyHeadings } from '../emptyHeadings'
 import { pinRevealed } from '../fog'
 import { cleanWhen, playersPin, shapeAt, stagesOf } from '../mapTime'
 import { widthOf } from '../mapLineKinds'
@@ -111,13 +112,16 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
     ...(e.customType ? { customType: e.customType } : {}),
     name: e.name,
     summary: openLinks(openText(e.summary), names),
-    body: text(e.body),
+    // (no heading with nothing under it, once the passages are out: src/emptyHeadings.ts)
+    body: withoutEmptyHeadings(text(e.body)),
     gmNotes: '',
     visibility: 'players',
     tags: Array.isArray(e.tags) ? [...e.tags] : [],
     ...(seen(e.parentId) ? { parentId: e.parentId } : {}),
     fields: details(e.fields),
     ...(e.imageId ? { imageId: e.imageId } : {}),
+    // “Start reading here” (src/startHere.tsx): it goes with its page, so one readers can't see is never named.
+    ...(typeof e.startHere === 'number' ? { startHere: e.startHere } : {}),
     ...(e.eventDate ? { eventDate: e.eventDate } : {}),
     ...(e.eventEra ? { eventEra: e.eventEra } : {}),
     ...(e.eventAge ? { eventAge: e.eventAge } : {}),
@@ -242,7 +246,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
         visibility: 'players' as const,
         ...(seen(p.entityId) ? { entityId: p.entityId } : {}),
         ...(p.childMapId && fogOf.has(p.childMapId) ? { childMapId: p.childMapId } : {}),
-        note: text(p.note),
+        note: withoutEmptyHeadings(text(p.note)),
         ...(p.category ? { category: p.category } : {}),
         ...(p.number ? { number: p.number } : {}),
         ...(p.party ? { party: true } : {}),
@@ -262,7 +266,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       description: text(c.description),
       system: c.system,
       status: c.status,
-      ...(c.storySoFar ? { storySoFar: text(c.storySoFar) } : {}),
+      ...(c.storySoFar ? { storySoFar: withoutEmptyHeadings(text(c.storySoFar)) } : {}),
       createdAt: c.createdAt,
     }))
   const campaignIds = new Set(campaigns.map((c) => c.id))
@@ -279,7 +283,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       // When the group meets next is nobody else's business: the date only once it's been played.
       date: played(s, day) ? s.date : '',
       notes: '',
-      recap: text(s.recap),
+      recap: withoutEmptyHeadings(text(s.recap)),
       visibility: 'players',
       // What came up in play, not the rest of the plan (SESSION-31; a player's own copy came that way already).
       entityIds: (world.shared ? (s.entityIds ?? []) : pagesPlayersRead({ ...s, entityIds: s.entityIds ?? [] }, day)).filter((id) => ids.has(id)),

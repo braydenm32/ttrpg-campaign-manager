@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Eye, Lock, Warning } from '@phosphor-icons/react'
 import { Modal } from './components'
@@ -109,6 +109,12 @@ function ReviewDialog({ review: r, onDone }: { review: Review; onDone: (v: strin
   const { building } = useWordsHere()
   const [typed, setTyped] = useState(r.input?.value ?? '')
   const ready = !r.input?.must || typed.trim().toUpperCase() === r.input.must.toUpperCase()
+  // The button takes the focus, which on a phone scrolled a long review past its first lines: it opens at its top, to be read.
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // In braces: Chrome's scrollTo gives back a promise, and React would call that when the box closes.
+    box.current?.closest('.modal')?.scrollTo(0, 0)
+  }, [])
   const buttons = (
     <div className="row end wrap review-step-buttons">
       {r.cancel !== false && (
@@ -134,7 +140,7 @@ function ReviewDialog({ review: r, onDone }: { review: Review; onDone: (v: strin
   )
   return (
     <Modal title={r.title} onClose={() => onDone(null)}>
-      <div className="review-step">
+      <div className="review-step" ref={box}>
         {r.note && <p className="small">{r.note}</p>}
         {!!r.see?.length && (
           <>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { NothingHere } from '../NothingHere'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Books, DotsThreeOutline, Eye, GearSix, Lock, PenNib, Plus, Printer, Trash, UsersThree } from '@phosphor-icons/react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Books, DotsThreeOutline, DownloadSimple, Eye, GearSix, Lock, PenNib, Plus, Printer, Trash, UsersThree } from '@phosphor-icons/react'
+import { BookMenu } from '../bookMenu'
 import { useWords } from '../building'
 import type { PageSuggestion } from '../cloud/players'
 import { Empty, Skeleton, useMenu } from '../components'
@@ -18,11 +19,10 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useInbox } from '../Sidebar'
 import { bookTitle, chaptersOf, chapterTitle, countWords, inBook, isChapter, isPart, isStory, onlyChapters, partLabel, pieceStory, placesOf, storyNote, wordsLabel, type Place } from '../story'
 import { addChapter, addPart, authorOf, deleteChapter, patchPage, setAside, shiftChapter } from '../storyActions'
-import { saveBook } from '../storyFiles'
 import type { Margin } from '../editor/margin'
 import type { Picked } from '../storyComments'
 import { StoryPanel, type PanelTab } from '../storyPanel'
-import { AboutStory, CheckButton, ExportMenu, WriteChapterButton } from '../storyTools'
+import { AboutStory, CheckButton, WriteChapterButton } from '../storyTools'
 import { TextEditor } from '../TextEditor'
 import { useCampaigns, useWorldSessions } from '../threads'
 import { markSaved, saveFailed, SavedMark, toast } from '../undo'
@@ -132,7 +132,9 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
             <Ico as={BookOpen} /> Read
           </Link>
           <CheckButton world={world} story={story} chapters={numbered} current={current} entities={entities} sessions={sessions} />
-          <ExportMenu world={world} story={story} chapters={chapters} />
+          <BookMenu world={world} story={story} chapters={chapters} writer>
+            <Ico as={DownloadSimple} /> Export
+          </BookMenu>
         </div>
       </header>
       <div className="story-writer">
@@ -568,6 +570,7 @@ function ChapterEditor({
         rows={part ? 6 : 20}
         placeholder={part ? 'Nothing, or a few lines for the part’s page.' : 'Start writing. Type @ or [[ to link a place or a person.'}
         preview={entities}
+        everyHeading
         inserter={inserter}
         margin={margin}
       />
@@ -596,14 +599,6 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
   const link = (c: Entity) => `${storyPath(worldId, story.id)}?${writer ? 'read=1&' : ''}ch=${c.id}`
   const gmStoryId = story.id.replace(/@m[0-9a-f]{8}$/, '')
   const cover = useAssetUrl(story.imageId)
-  const take = async (kind: 'docx' | 'epub') => {
-    try {
-      await saveBook(kind, story, chapters)
-    } catch (err) {
-      console.warn('Export failed', err)
-      toast('That didn’t work. Try Print instead.')
-    }
-  }
   // Another chapter (the button at the foot, or Contents on a phone) starts at its top, not wherever the last one was left.
   const sheet = useRef<HTMLElement>(null)
   const readingId = useRef(current?.id)
@@ -614,7 +609,6 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
     const top = sheet.current?.getBoundingClientRect().top ?? 0
     if (!first && (top < 0 || top > window.innerHeight * 0.6)) sheet.current?.scrollIntoView({ block: 'start' })
   }, [current?.id])
-  const menu = useMenu()
   const words = useWords()
   const lock = (c: Entity) => writer && c.visibility === 'gm' && <Ico as={Lock} aria-label={words.hidden} />
   return (
@@ -633,24 +627,9 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
         <div className="row wrap story-tools">
           <WriteChapterButton world={world} story={story} />
           {book.length > 0 && (
-            <span className="menu-wrap" {...menu.wrapProps}>
-              <button {...menu.buttonProps}>
-                <Ico as={Printer} /> Take it with you ▾
-              </button>
-              {menu.open && (
-                <span className="menu" {...menu.menuProps}>
-                  <Link role="menuitem" className="button" to={`${worldPath(worldId)}/print/b/${story.id}${writer ? '' : '?copy=players'}`}>
-                    Print, or save as a PDF
-                  </Link>
-                  <button role="menuitem" onClick={() => (menu.setOpen(false), void take('docx'))}>
-                    Word (.docx)
-                  </button>
-                  <button role="menuitem" onClick={() => (menu.setOpen(false), void take('epub'))}>
-                    Ebook (.epub)
-                  </button>
-                </span>
-              )}
-            </span>
+            <BookMenu world={world} story={story} chapters={chapters} writer={writer}>
+              <Ico as={Printer} /> Take it with you
+            </BookMenu>
           )}
         </div>
       </header>
@@ -719,7 +698,7 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
                 </p>
               )}
               <div className="story-prose">
-                {current.body.trim() ? <Markdown text={current.body} entities={entities} worldId={worldId} showSecrets={false} playerWritten={!!current.storyBy} /> : isPart(current) ? null : <p className="muted">Nothing written here yet.</p>}
+                {current.body.trim() ? <Markdown text={current.body} entities={entities} worldId={worldId} showSecrets={false} allHeadings playerWritten={!!current.storyBy} /> : isPart(current) ? null : <p className="muted">Nothing written here yet.</p>}
               </div>
               <div className="row spread story-turn">
                 {at > 0 ? (
