@@ -48,6 +48,8 @@ set client_min_messages = warning;
 \ir ../migrations/20261215000000_storage_limits.sql
 \ir ../migrations/20261216000000_campaign_pages.sql
 \ir ../migrations/20261220000000_invite_preview.sql
+\ir ../migrations/20261230000000_reports.sql
+\ir ../migrations/20261230100000_block_players.sql
 
 \ir lib.sql
 \ir seed.sql

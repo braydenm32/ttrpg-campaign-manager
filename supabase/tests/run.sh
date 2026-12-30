@@ -70,6 +70,14 @@ db -U postgres -d atlas12 -f "$here/campaign_pages.sql"
 db -U supabase_admin -d postgres -c 'create database atlas13 owner postgres'
 db -U supabase_admin -d atlas13 -f "$here/stubs.sql"
 db -U postgres -d atlas13 -f "$here/invite_preview.sql"
+# Reports: anyone signed in sends one, nobody but the owner of the project reads them (30 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas14 owner postgres'
+db -U supabase_admin -d atlas14 -f "$here/stubs.sql"
+db -U postgres -d atlas14 -f "$here/reports.sql"
+# Remove and block: a blocked player's invite links let them in no more (30 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas15 owner postgres'
+db -U supabase_admin -d atlas15 -f "$here/stubs.sql"
+db -U postgres -d atlas15 -f "$here/block_players.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"
