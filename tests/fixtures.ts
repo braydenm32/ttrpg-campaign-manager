@@ -1,4 +1,7 @@
-import { test as base, expect, type BrowserContext, type Page } from '@playwright/test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test as base, expect, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
 import { PORT, type Device } from './lib/server'
 import { addCustomType, addOldBoard, addStory, readDatabase, World } from './lib/world'
 
@@ -33,9 +36,9 @@ interface WorkerFixtures {
 export const test = base.extend<Fixtures, WorkerFixtures>({
   device: ['laptop', { scope: 'worker', option: true }],
   atlas: [
-    async ({ browser, device }, provide) => {
+    async ({ browser, browserName, playwright, launchOptions, device }, provide) => {
       const phone = device === 'phone'
-      const context = await browser.newContext({
+      const settings: BrowserContextOptions = {
         baseURL: `http://localhost:${PORT}`,
         serviceWorkers: 'block',
         viewport: phone ? { width: 390, height: 844 } : device === 'tablet' ? { width: 820, height: 1180 } : { width: 1366, height: 860 },
@@ -48,22 +51,32 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
                 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1',
             }
           : {}),
-      })
+      }
+      // Safari's engine can't keep a picture in the device's database in a private window (WebKit bug 156347), and
+      // Playwright's ordinary profile is one there: the example's pictures and maps never came, and every test
+      // waited four minutes for them. A profile in a folder of its own is an ordinary window.
+      const folder = browserName === 'webkit' ? await mkdtemp(join(tmpdir(), 'atlas-webkit-')) : undefined
+      const context = folder ? await playwright.webkit.launchPersistentContext(folder, { ...launchOptions, ...settings }) : await browser.newContext(settings)
       await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
       // The print screen opens the print dialog by itself; there's no one to close it here.
       await context.addInitScript(() => {
         window.print = () => {}
       })
       const page = await context.newPage()
+      // A drawing that fails is only said in the console: stop there and say why, instead of waiting for it to finish.
+      const stopped = new Promise<never>((_, reject) =>
+        page.on('console', (m) => m.text().startsWith('Drawing the example world failed') && reject(new Error(m.text()))),
+      )
+      stopped.catch(() => {})
       await page.goto('/')
       await page.getByRole('button', { name: /Vael Ardith/ }).first().click()
       await page.waitForURL(/\/w\/[^/]+/, { timeout: 120_000 })
       // Its maps and pictures are drawn in the background; wait until they're all there.
       await page.waitForTimeout(500)
-      await page.getByText(/this world’s (maps and pictures|pictures and maps)/).waitFor({ state: 'detached', timeout: 240_000 })
+      await Promise.race([stopped, page.getByText(/this world’s (maps and pictures|pictures and maps)/).waitFor({ state: 'detached', timeout: 240_000 })])
       // The note can come and go before this looks, so also wait for the list of what's left to draw
       // (src/example/load.ts keeps it on the device until the last map is in) to be gone.
-      await page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.startsWith('example.toDraw.')), undefined, { timeout: 240_000, polling: 500 })
+      await Promise.race([stopped, page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.startsWith('example.toDraw.')), undefined, { timeout: 240_000, polling: 500 })])
       const first = new World(await readDatabase(page))
       await page.goto('/')
       await addCustomType(page, first.id)
@@ -75,6 +88,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       await page.close()
       await provide({ context, world })
       await context.close()
+      if (folder) await rm(folder, { recursive: true, force: true })
     },
     { scope: 'worker', timeout: 300_000 },
   ],
@@ -84,12 +98,13 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     const page = await atlas.context.newPage()
     // Each test's tab starts the map toolbar on its usual side (Build | Play, src/mapToolbar.tsx), as a
     // new device does, whatever side a test before it in this browser profile left (once per tab, so a
-    // reload still finds the side the test picked).
+    // reload still finds the side the test picked). And with nobody picked in the player view: a test that
+    // previewed as one character left them picked for whichever test this browser ran next.
     await page.addInitScript(() => {
       try {
         if (sessionStorage.getItem('test.mapSide')) return
         sessionStorage.setItem('test.mapSide', '1')
-        for (const k of Object.keys(localStorage)) if (k.startsWith('atlas.mapSide.')) localStorage.removeItem(k)
+        for (const k of Object.keys(localStorage)) if (k.startsWith('atlas.mapSide.') || k.startsWith('previewAs.')) localStorage.removeItem(k)
         // And in the usual look: a test that goes through the looks leaves the last one on, letters and all.
         localStorage.removeItem('theme')
         // And signed out, with no invite waiting: a test before it may have left either, and then the front
@@ -163,6 +178,15 @@ export async function settle(page: Page) {
     last = now
   }
   await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0, { timeout: 20_000 })
+}
+
+/**
+ * Closes the note along the bottom, if one is up. It goes by itself (after a few seconds, or once its Undo is
+ * done), so it may be gone between the look and the press: then there is nothing to close, and nothing to wait for.
+ */
+export async function closeNote(page: Page) {
+  const close = page.locator('.undo-toast .undo-close')
+  if (await close.isVisible()) await close.click({ timeout: 2000 }).catch(() => {})
 }
 
 /** Opens an address and waits for the screen. */

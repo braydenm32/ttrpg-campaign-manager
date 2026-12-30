@@ -10,7 +10,7 @@ fields:
   Homelands: None by right. Company towns, garrisons, the Ashenreach; the Mothers keep a hall at Ardmere
   Numbers: Perhaps sixty thousand, two in three under arms
 gmFields:
-  5e: Orc stats (SRD half-orc works). An orc exiled by the Mothers has disadvantage on Charisma (Persuasion) with any orc under contract.
+  5e: Orc stats. An orc exiled by the Mothers has disadvantage on Charisma (Persuasion) with any orc under contract.
 ---
 
 ### Appearance

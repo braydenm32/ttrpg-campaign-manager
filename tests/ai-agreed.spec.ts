@@ -116,10 +116,19 @@ test('an “Open in…” link keeps no words in its address once pressed, nor a
     await tab.close()
     // Taken back while the link is still on the screen (in another tab): a middle click opens an empty chat.
     await page.evaluate(() => localStorage.setItem('codex.ai', '{}'))
-    const [other] = await Promise.all([context.waitForEvent('page'), link.click({ button: 'middle' })])
-    await expect.poll(() => other.url()).toContain('https://claude.ai/new')
-    expect(other.url()).toBe('https://claude.ai/new')
-    await other.close()
+    // Read off the link at the moment the browser follows it, once the app has had its say. (The tab a middle
+    // click opens has no opener, and Playwright doesn't always get to answer for it: its address can stay empty.)
+    const followed = page.evaluate(
+      () =>
+        new Promise<string>((resolve) =>
+          window.addEventListener('auxclick', (e) => {
+            e.preventDefault()
+            resolve((e.target as Element).closest('a')!.href)
+          }, { once: true }),
+        ),
+    )
+    await link.click({ button: 'middle' })
+    expect(await followed).toBe('https://claude.ai/new')
     await expect(link).toHaveAttribute('href', 'https://claude.ai/new')
   } finally {
     await context.unroute(chat)

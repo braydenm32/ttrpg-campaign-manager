@@ -1244,7 +1244,9 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 @media print {
   /* (the colours on paper are in src/looks.css) */
   body { background: #fff; }
-  .print-controls, .sidebar, .player-banner, .help { display: none !important; }
+  .print-controls, .sidebar, .bottom-bar, .player-banner, .help { display: none !important; }
+  /* The sidebar's column goes with it, or the page itself moves into that column, one letter to a line. */
+  .layout-body.layout-body { grid-template-columns: minmax(0, 1fr); }
   .print-page { padding: 0; max-width: none; }
   a { color: inherit; text-decoration: none; }
   /* A heading stays with what follows it, and a long section goes on over the page instead of leaving a blank (PAINT-9). */

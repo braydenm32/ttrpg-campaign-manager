@@ -59,6 +59,7 @@
 .story-panel-tabs button { flex: 1; justify-content: center; padding: .3em .5em; font-size: .9rem; }
 .story-from { display: flex; flex-direction: column; gap: .5em; min-width: 0; }
 .story-from-count { margin: 0; }
+@media (pointer: coarse) { .story-from-count a { display: inline-flex; align-items: center; min-height: 44px; } }
 .story-bits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .story-bits > li { display: flex; justify-content: space-between; align-items: flex-start; gap: .6em; padding: .55em 0; border-top: 1px solid var(--panel-2); }
 .story-bits > li:first-child { border-top: none; }

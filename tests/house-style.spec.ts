@@ -141,6 +141,23 @@ test('no name on a printed map stands on another, and each keeps by its pin or h
   expect(over).toEqual([])
 })
 
+test('the browser’s own Print puts an ordinary page across the paper, upright or on its side, in every width of sidebar', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/p/${world.pageSlug('Ostrakai')}`)
+  await page.emulateMedia({ media: 'print' })
+  const looks = () => page.evaluate(() => {
+    const wide = (sel: string) => Math.round(document.querySelector(sel)!.getBoundingClientRect().width)
+    return { content: wide('main.content'), words: wide('.entity-prose p'), bars: ['.sidebar', '.bottom-bar'].filter((s) => document.querySelector(s)?.checkVisibility()) }
+  })
+  // A4 upright, Letter without margins (where the sidebar is the narrow rail), either on its side.
+  for (const width of [718, 816, 980, 1047]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const seen = await looks()
+    expect(seen.content, `${width} px of paper`).toBe(width)
+    expect(seen.words, `${width} px of paper`).toBeGreaterThan(350)
+    expect(seen.bars).toEqual([])
+  }
+})
+
 test('a printed page is in the book’s letters; a wide map prints on its side, whole on one sheet (PAINT-9, MAPSBUILD-14)', async ({ page, world }) => {
   await open(page, `/w/${world.id}/print/e/${world.page('Ford Street').id}`)
   expect(await page.locator('.print-sheet p').first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain('EB Garamond')
