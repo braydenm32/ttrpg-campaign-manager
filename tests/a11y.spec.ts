@@ -107,16 +107,23 @@ test('typing a new place in “Located in” and pressing Enter keeps the editor
     await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
     const box = page.locator('.editor .page-picker').first().getByRole('combobox')
     await box.fill('ZZ Zebra Lane')
-    const lit = async () => page.locator(`[id="${await box.getAttribute('aria-activedescendant')}"]`)
+    // What the box points at now, looked up again each time: it moves a moment after the key.
+    const lit = (said: string) =>
+      expect.poll(() =>
+        box.evaluate((el, said) => {
+          const at = document.getElementById(el.getAttribute('aria-activedescendant') ?? '')
+          return (said === 'words' ? at?.textContent?.trim() : at?.getAttribute(said)) ?? ''
+        }, said),
+      )
     await expect(box).not.toHaveAttribute('aria-activedescendant', /./)
     // The first Enter only goes to the first Make button: nothing is saved, and the name is still there.
     await box.press('Enter')
     await expect(box).toHaveValue('ZZ Zebra Lane')
     await expect(page.locator('.editor-bar')).toBeVisible()
-    await expect(await lit()).toHaveAttribute('aria-label', /^Make “ZZ Zebra Lane” as /)
+    await lit('aria-label').toMatch(/^Make “ZZ Zebra Lane” as /)
     await box.press('ArrowRight')
     await box.press('ArrowDown')
-    await expect(await lit()).toHaveAttribute('aria-selected', 'true')
+    await lit('aria-selected').toBe('true')
     await box.press('ArrowUp')
     // The second makes the page and picks it.
     await box.press('Enter')
@@ -139,7 +146,7 @@ test('typing a new place in “Located in” and pressing Enter keeps the editor
     // Clear, above the pages, by the keys alone.
     await expect(page.locator('.page-picker-list')).toBeVisible()
     await box.press('ArrowUp')
-    await expect(await lit()).toHaveText('Clear')
+    await lit('words').toBe('Clear')
     await box.press('Enter')
     await expect(box).toHaveValue('')
     // Tab goes on to the next box, not into the list.
