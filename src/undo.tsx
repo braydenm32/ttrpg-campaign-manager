@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowCounterClockwise, Check } from '@phosphor-icons/react'
 import { Ico } from './icons'
 import { keepFocus } from './keepFocus'
+import { pressesUndone } from './onePress'
 
 /**
  * Two quiet signs that the app did what you asked, shared by every screen:
@@ -47,7 +48,15 @@ function letGo(t: Toast | undefined) {
 /** Shows a note along the bottom of the screen, with Undo if `undo` is given. */
 export function toast(text: string, undo?: () => unknown, undoLabel?: string) {
   const before = current
-  current = { id: nextId++, text, undo, undoLabel }
+  // (once it has put things back, the same button pressed again is a new press: src/onePress.ts)
+  const back = undo && (async () => {
+    try {
+      await undo()
+    } finally {
+      pressesUndone()
+    }
+  })
+  current = { id: nextId++, text, undo: back, undoLabel }
   letGo(before)
   emit()
   return current.id

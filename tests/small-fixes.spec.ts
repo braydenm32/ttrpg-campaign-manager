@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate'
 import { modifierFrom, roll } from '../src/dice'
 import { renameInText } from '../src/links'
 import { bonusFor } from '../src/rollCall'
-import { onePress, PRESS_GAP } from '../src/onePress'
+import { onePress, PRESS_GAP, pressesUndone } from '../src/onePress'
 import { fillFromUsual, stillAhead } from '../src/players/datePlanner'
 import { outOfRoom } from '../src/undo'
 import { partNotFetched } from '../src/appUpdate'
@@ -59,6 +59,23 @@ test.describe('small fixes (no browser)', () => {
     await expect(onePress('test:fails', () => Promise.reject(new Error('no')))).rejects.toThrow('no')
     await new Promise((r) => setTimeout(r, PRESS_GAP + 60))
     expect(await onePress('test:fails', async () => 'again')).toBe('again')
+  })
+
+  test('once Undo has run, the same press is a new one straight away; one still at work is not let go (CODE-1)', async () => {
+    let done = 0
+    const job = async () => {
+      await new Promise((r) => setTimeout(r, 30))
+      return ++done
+    }
+    expect(await onePress('test:undone', job)).toBe(1)
+    expect(await onePress('test:undone', job)).toBe(1)
+    pressesUndone()
+    const going = onePress('test:undone', job)
+    pressesUndone()
+    expect(await onePress('test:undone', job)).toBe(2)
+    expect(await going).toBe(2)
+    // The first press's own half second running out doesn't let the second one go early.
+    expect(done).toBe(2)
   })
 
   test('a save refused for want of room is known as that however it is wrapped; a part of the app that couldn’t be fetched is told from a crash (DATASAFE-6, CODE-4)', () => {
