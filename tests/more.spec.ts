@@ -573,11 +573,13 @@ test.describe('before players see something', () => {
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
       await page.locator('.show-find input[type=file]').setInputFiles({ name: 'upload-test-handout.png', mimeType: 'image/png', buffer: png })
       const waiting = page.locator('.show-just-uploaded')
-      await expect(waiting).toContainText('Uploaded, and not shown yet. Tap it to show it to players.')
+      await expect(waiting).toContainText(/Uploaded, and not shown yet\. (Click|Tap) it to show it to players\./)
       // Nothing went on players' screens.
       expect((await getRecord(page, 'worlds', world.id))?.showing).toEqual(before?.showing)
       await waiting.locator('.show-thumb').click()
       await expect.poll(async () => ((await getRecord(page, 'worlds', world.id))?.showing as { kind?: string } | undefined)?.kind).toBe('image')
+      // Shown now, so the line that says it isn't has gone.
+      await expect(waiting).not.toContainText('not shown yet')
     } finally {
       await putBack(page, 'worlds', [[world.id, before]])
       const now = await page.evaluate(

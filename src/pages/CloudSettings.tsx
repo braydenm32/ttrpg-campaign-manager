@@ -105,7 +105,7 @@ export default function CloudSettings({ world }: { world: World }) {
             {building ? (
               <>
                 <li>
-                  <strong>Share a read-only wiki link</strong> with anyone, no account needed. It shows only what’s Public: Private pages, Private notes and private passages never leave your devices.
+                  <strong>Share a read-only wiki link</strong> with anyone, no account needed. It shows only what’s Public: Private pages, Private notes and private passages never reach your readers.
                 </li>
                 <li>
                   <strong>Start a campaign</strong> and you can invite players too, each claiming their character, and a co-GM.
@@ -115,7 +115,7 @@ export default function CloudSettings({ world }: { world: World }) {
               <>
                 <li>
                   <strong>Invite your players.</strong> You get an invite link to send them. Each player signs in, joins, and claims their character.
-                  They see only what you reveal: GM-only pages, GM notes and GM-only passages never leave your devices.
+                  They see only what you reveal: GM-only pages, GM notes and GM-only passages never reach your players.
                 </li>
                 <li>
                   <strong>Or share a read-only wiki link</strong> with anyone, no account needed. It shows only what’s revealed to the whole table.
@@ -192,8 +192,8 @@ export default function CloudSettings({ world }: { world: World }) {
           {sync.message && <p className="notice small">{sync.message}</p>}
           {coGM && (
             <p className="notice small">
-              <Ico as={BookOpen} /> You’re a co-GM of this world <Help topic="coGM" />. Everything you change syncs to the other GM. Share links, players and
-              the cloud copy are managed by the world’s owner.
+              <Ico as={BookOpen} /> You’re a co-GM of this world. Everything you change syncs to the other GM. Share links, players and
+              the cloud copy are managed by the world’s owner. <Help topic="coGM" />
             </p>
           )}
           <div className="row wrap">

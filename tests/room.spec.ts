@@ -317,8 +317,16 @@ test('a joined player: a welcome once (and back on asking), the X-card in reach,
       await expect(page.locator('.sidebar-foot').getByRole('button', { name: 'Leave this world' })).toHaveCount(0)
     }
     await expect(xcard.first()).toBeVisible()
+    // The Archivist's own address says whose it is, and names no GM view a player hasn't got (LIVE-10).
+    await open(page, `/w/${copy.id}/archivist`)
+    await expect(page.locator('main')).toContainText('The Archivist is a tool for the GM, so there’s nothing here for you.')
     await open(page, `/w/${copy.id}?tab=me`)
     await expect(page.getByRole('button', { name: 'Leave this world' })).toBeVisible()
+    // Leaving ends on the front page, which says it is done (LIVE-12).
+    const name = (await getRecord(page, 'worlds', copy.id))!.name as string
+    await page.getByRole('button', { name: 'Leave this world' }).click()
+    await page.getByRole('dialog', { name: 'Leave this world?' }).getByRole('button', { name: 'Leave the world' }).click()
+    await expect(page.getByText(`You’ve left “${name}”. It’s off this device.`)).toBeVisible()
   } finally {
     await copy.remove()
   }

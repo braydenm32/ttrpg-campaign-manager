@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ShoppingBag } from '@phosphor-icons/react'
 import { useMe } from '../atTheTable'
 import { buyItem, type Bought } from '../cloud/players'
-import { sendSignal } from '../cloud/table'
+import { gmIdOf, sendSignal } from '../cloud/table'
 import { db, type Entity, type World } from '../db'
 import { errorText } from '../errorWords'
 import { Ico } from '../icons'
@@ -42,7 +42,8 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
     }
     const last = got[got.length - 1]
     if (last) {
-      void sendSignal(cloudId, 'bought', who, last.id)
+      // Named by the shop's own item: the one just bought may not have reached the GM's device yet, and the note then couldn't say what it was.
+      void sendSignal(cloudId, 'bought', who, gmIdOf(item.id))
       // The whole purse, not only the coin it was paid in (JOURNEYS-16): what this copy has, with that coin as the server left it.
       const has = tidyPurse((await db.worlds.get(world.id))?.partyCoin ?? world.partyCoin)
       const paid = has.find((c) => coinKey(c.name) === coinKey(last.coin))

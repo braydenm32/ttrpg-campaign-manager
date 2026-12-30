@@ -4,6 +4,9 @@
 /* The whole window on the TV (or a player's laptop). */
 .tv-frame { width: 100vw; height: 100vh; height: 100dvh; container-type: size; overflow: hidden; position: relative; }
 .tv-frame > .players-screen { height: 100cqh; min-height: 0; box-sizing: border-box; overflow: hidden auto; }
+/* The way back in the desktop and phone apps: over everything while it shows, out of the way (and untouchable) when it doesn't. */
+.leave-table-screen { position: absolute; z-index: 1000; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); min-height: 44px; font-size: 1rem; box-shadow: 0 2px 12px rgb(0 0 0 / .5); transition: opacity .3s; }
+.leave-table-screen.away:not(:focus-visible) { opacity: 0; pointer-events: none; }
 
 /* What's shown fades in each time it changes. It's no box of its own, so the screen lays out as before. */
 .screen-show { display: contents; }

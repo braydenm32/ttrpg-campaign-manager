@@ -42,7 +42,8 @@ export function LeaveWorld({ world }: { world: World }) {
             setError(errorText('Couldn’t leave just now, so you’re still in this world. Try again in a moment.', err, 'Couldn’t leave: no connection, so you’re still in this world. Try again when you’re online.'))
             return
           }
-          navigate('/')
+          // The front page says it is done (it has no notes along the bottom).
+          navigate('/', { state: { left: world.name } })
         }}
       >
         Leave this world

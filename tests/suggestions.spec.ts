@@ -47,6 +47,8 @@ test('a suggested edit changes only the lines the player changed, never a secret
   expect(rewritten.missed).toHaveLength(1)
   // A line the player saw that matches one hidden in a GM passage is never taken from the passage.
   expect(mergeSuggestion('Secret below.\n:::gm\nThe end.\n:::\nThe end.', 'Secret below.\nThe end.', 'Secret below.').text).toBe('Secret below.\n:::gm\nThe end.\n:::')
+  // New words that land between the GM's blank line and the passage under it keep a blank line there (LIVE-10).
+  expect(mergeSuggestion('The inn.\n\n:::gm\nZZSECRET\n:::', 'The inn.\n', 'The inn.\n\nThe ale is good.').text).toBe('The inn.\n\nThe ale is good.\n\n:::gm\nZZSECRET\n:::')
   // Nothing seen (a page with only secrets): new words go at the end.
   expect(mergeSuggestion(':::gm\nHidden.\n:::', '', 'Out in the open.').text).toBe(':::gm\nHidden.\n:::\nOut in the open.')
 })

@@ -135,7 +135,7 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   const madeAt = new Date()
   // The pages are drawn in one go, with no second look: the code that draws coats of arms has to be here first.
   if (rows.entities.some((e) => e.arms)) await loadArms()
-  const wiki = buildWiki({ rows, whole, words, canEmbed, madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
+  const wiki = await buildWiki({ rows, whole, words, canEmbed, madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
 
   // Each picture, at each size it is shown, once.
   const urls = new Map<string, string>()

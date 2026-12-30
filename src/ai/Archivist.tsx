@@ -38,7 +38,8 @@ export default function Archivist() {
   const tab = params.get('tab') === 'check' ? 'check' : 'ask'
   const words = useWords()
   if (!world) return <Skeleton />
-  if (!isGM) return <Empty>The Archivist is a GM tool. Switch back to the GM view to use it.</Empty>
+  // Someone else's world has no GM view to switch to (LIVE-10).
+  if (!isGM) return <Empty>{world.shared ? 'The Archivist is a tool for the GM, so there’s nothing here for you.' : 'The Archivist is a GM tool. Switch back to the GM view to use it.'}</Empty>
   if (aiHidden(world))
     return (
       <div className="page archivist more-screen">
