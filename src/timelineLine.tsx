@@ -677,7 +677,7 @@ export function TimelineLine({
           placed.map((p) => {
             if (p.right < viewL - 20 || p.left > viewL + W + 20) return null
             const on = picked.includes(p.x.e.id)
-            const cls = `${on ? 'on' : ''} ${p.x.e.visibility === 'gm' ? 'gm' : ''} ${p.x.guess ? 'guess' : ''} label-${p.label} ${lift?.id === p.x.e.id ? 'lifting' : ''}`
+            const cls = `${on ? 'on' : ''} ${p.x.e.visibility === 'gm' ? 'gm' : ''} ${p.x.guess ? 'guess' : ''} label-${p.label} ${line.bands[p.x.band].era === 'campaign' ? 'over-campaign' : p.x.band % 2 ? 'over-odd' : ''} ${lift?.id === p.x.e.id ? 'lifting' : ''}`
             const secret = isGM && p.x.e.visibility === 'gm' ? ` (${words.hidden})` : ''
             const title = `${p.x.e.name}${secret}${p.x.guess ? ' (no date yet: placed by its order)' : ''}${!moving ? '' : scale(line.bands[p.x.band]) ? '. Drag to change its date.' : '. This part of the timeline has no dates yet, so there are no days to drag to: give one of its events a date on its page first.'}`
             if (p.b === undefined) {

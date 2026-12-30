@@ -3,6 +3,7 @@ import { getRecord, patchRecord, putBack } from './lib/records'
 import { CALENDAR_PRESETS, formatDate, formatSpan, toDays } from '../src/calendar'
 import { ageOfDate, buildLine, dateForNew, eventDays, inTimeOrder, ticks, yearsIn, type Era } from '../src/timelineScale'
 import type { Entity, WorldCalendar } from '../src/db'
+import { LOOKS } from '../src/looks'
 
 /**
  * The timeline's Line view (src/timelineLine.tsx, src/timelineScale.ts), on a laptop.
@@ -376,6 +377,47 @@ test('nothing on the Line is printed over anything else: names, Today, session m
       await page.waitForTimeout(350)
       expect(await clashes()).toEqual([])
     }
+  }
+})
+
+test('a name on the Line lies on its own ground, so no age’s edge or Today line crosses its letters', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/timeline?view=line`)
+  await expect(page.locator('.tl-ev').first()).toBeVisible()
+  // (a name written inside its own bar has the bar behind it)
+  const bare = () => page.locator('.tl-ev:not(.label-in) > .tl-name').evaluateAll((els) => els.filter((el) => /^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(el).backgroundColor)).map((el) => el.textContent))
+  for (const id of LOOKS.map((l) => l.id)) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), id)
+    expect(await bare(), id).toEqual([])
+  }
+  // And it lies over the edges, not under them.
+  const under = await page.locator('.tl-ev:not(.label-in) > .tl-name').evaluateAll((els) =>
+    els.flatMap((el) => {
+      const r = el.getBoundingClientRect()
+      const box = el.closest('.tl-box')!.getBoundingClientRect()
+      const x = r.left + r.width / 2
+      if (r.width < 4 || x < box.left || x > box.right || r.bottom > innerHeight) return []
+      return document.elementFromPoint(x, r.top + r.height / 2)?.closest('.tl-ev') ? [] : [el.textContent]
+    }),
+  )
+  expect(under).toEqual([])
+})
+
+test('on a phone the timeline keeps to the page with a very long place name in its list, and “+ New event” is in sight', async ({ page, world }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const place = world.dump.entities.find((e) => e.type === 'location' && !(e as { template?: boolean }).template)!
+  const was = await patchRecord(page, 'entities', place.id, { name: 'The Long Wet Causeway of the Seventh Lantern Keeper and All Her Many Sisters' })
+  try {
+    for (const view of ['line', 'list']) {
+      await open(page, `/w/${world.slug}/timeline?view=${view}`)
+      await expect(page.locator('.timeline-controls select').first()).toBeVisible()
+      expect(await page.locator('.content, .app-shell').evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth).filter((d) => d > 1)), view).toEqual([])
+      const wide = await page.locator('.timeline-controls, .timeline-controls select, main .page-header button.primary').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width && (r.right > innerWidth + 1 || r.left < -1)).length)
+      expect(wide, view).toBe(0)
+      await expect(page.getByRole('button', { name: /New event/ }).first()).toBeInViewport({ ratio: 1 })
+    }
+  } finally {
+    await putBack(page, 'entities', [[place.id, was]])
   }
 })
 
