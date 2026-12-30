@@ -63,7 +63,8 @@ import { RecentlyOpenedRow } from '../RecentlyOpened'
 import { ExampleStartHere } from '../firstSteps'
 import { GettingStarted } from '../gettingStarted'
 import { KitCard } from '../kit/KitCard'
-import { gamesInOrder, notListed, suggestedCampaignName } from '../firstRun'
+import { suggestedCampaignName } from '../firstRun'
+import { asListed, GamePicker } from '../gamePicker'
 import { KeepItSafe } from '../keepSafe'
 import { RestoredNote } from '../restoreOver'
 import { useBuilding } from '../building'
@@ -1307,12 +1308,13 @@ export function NewCampaign({
           e.preventDefault()
           if (!name.trim()) return
           const id = newId()
+          const game = system ? asListed(system) : GAME_SYSTEMS[0]
           const othersSee = (await db.campaigns.where({ worldId }).toArray()).some((c) => c.visibility !== 'gm')
           await db.campaigns.add({
             id,
             worldId,
             name: name.trim(),
-            system: system || GAME_SYSTEMS[0],
+            system: game,
             description: '',
             status: 'planning',
             // A world's first campaign players can see starts visible (the owner's answer 12b): its sessions
@@ -1323,7 +1325,7 @@ export function NewCampaign({
             createdAt: Date.now(),
           })
           // The game system is asked here, once: the world's first campaign sets the world's too (New world doesn't ask).
-          if ((await db.campaigns.where({ worldId }).count()) === 1) await db.worlds.update(worldId, { system: system || GAME_SYSTEMS[0], updatedAt: Date.now() })
+          if ((await db.campaigns.where({ worldId }).count()) === 1) await db.worlds.update(worldId, { system: game, updatedAt: Date.now() })
           onCreated(id)
         }}
       >
@@ -1333,19 +1335,8 @@ export function NewCampaign({
           Name
           <input autoFocus key={count === undefined ? 'wait' : 'ready'} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} placeholder="e.g. The Lantern Gutters" />
         </label>
-        <label>
-          Which game?
-          <select value={system} onChange={(e) => setSystem(e.target.value)}>
-            {!system && <option value="">Not picked yet (no rules in particular)</option>}
-            {/* The world's own words for its game, when they aren’t on the list: what is shown is what is made (WORLDBUILDING-2, CAMPAIGN-22). */}
-            {notListed(GAME_SYSTEMS, defaultSystem).map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-            {gamesInOrder(GAME_SYSTEMS).map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
+        {/* The world's own words for its game keep a line, when they aren’t on the list: what is shown is what is made (WORLDBUILDING-2, CAMPAIGN-22). */}
+        <GamePicker title="Which game?" value={system} onChange={setSystem} own={[defaultSystem]} unpicked="Not picked yet (no rules in particular)" />
         {/* A second campaign is GM only, name and all: the line above says so (LIVE-10, CAMPAIGN-22). */}
         <p className="muted small">{seen ? 'Its sessions and pages start GM only too.' : 'Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.'}</p>
         <div className="row end">

@@ -6,7 +6,8 @@ import { Help } from '../help'
 import { Ico } from '../icons'
 import { TextArea } from '../stretch'
 import { toast } from '../undo'
-import { gamesInOrder, notListed, suggestedCampaignName } from '../firstRun'
+import { suggestedCampaignName } from '../firstRun'
+import { asListed, GamePicker } from '../gamePicker'
 import { makeParty, partyNames } from '../addParty'
 import { useReview } from '../reveal'
 import { revealPicked, TickBox, TickGroup } from '../playersWillSee'
@@ -292,7 +293,8 @@ function GameStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
   const [draft, setDraft, clear] = useDraft(world, 'game', () => (c ? { name: c.name, system: c.system === GAME_SYSTEMS[0] ? '' : c.system } : { name: suggestedCampaignName(made.campaigns.length), system: world.system === GAME_SYSTEMS[0] ? '' : world.system }))
   const { name, system } = draft
   const othersSee = !c && made.campaigns.some((x) => x.visibility !== 'gm')
-  const changed = !!c && (c.name !== name.trim() || c.system !== (system || GAME_SYSTEMS[0]))
+  const game = system ? asListed(system) : GAME_SYSTEMS[0]
+  const changed = !!c && (c.name !== name.trim() || c.system !== game)
   useFoot(setFoot, c ? (changed ? 'Save and go on' : 'Next') : 'Make the campaign', !name.trim())
   // The made campaign's own name and game, once it is made here or elsewhere.
   useEffect(() => {
@@ -304,12 +306,12 @@ function GameStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
     if (c) {
       if (changed) {
         const was = { name: c.name, system: c.system }
-        await db.campaigns.update(c.id, { name: name.trim(), system: system || GAME_SYSTEMS[0] })
+        await db.campaigns.update(c.id, { name: name.trim(), system: game })
         toast(`Saved the campaign “${name.trim()}”.`, () => db.campaigns.update(c.id, was))
       }
       return onDone()
     }
-    const { campaign, undo } = await makeCampaign(world.id, name.trim(), system)
+    const { campaign, undo } = await makeCampaign(world.id, name.trim(), game)
     const before = readWalk(world.id) ?? walk
     writeWalk(world.id, { campaignId: campaign.id })
     toast(`Made the campaign “${campaign.name}”.${campaign.visibility === 'players' ? ' Players can see its name.' : ''}`, async () => {
@@ -324,19 +326,8 @@ function GameStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
         What’s the campaign called?
         <input value={name} onFocus={(e) => e.target.select()} onChange={(e) => setDraft({ name: e.target.value, system })} placeholder="e.g. The Lantern Gutters" />
       </label>
-      <label>
-        Which game?
-        <select value={system} onChange={(e) => setDraft({ name, system: e.target.value })}>
-          {!system && <option value="">Not picked yet (no rules in particular)</option>}
-          {/* The world's own words for its game, when they aren't on the list: without their line the browser shows the first game while another is kept (WORLDBUILDING-2). */}
-          {notListed(GAME_SYSTEMS, system, world.system).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-          {gamesInOrder(GAME_SYSTEMS).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-      </label>
+      {/* The world's own words for its game keep a line, when they aren't on the list: without it the browser shows the first game while another is kept (WORLDBUILDING-2). */}
+      <GamePicker title="Which game?" value={system} onChange={(system) => setDraft({ name, system })} own={[world.system]} unpicked="Not picked yet (no rules in particular)" />
       <p className="fg-gm-note small">
         <Ico as={Eye} />{' '}
         {othersSee || c?.visibility === 'gm'

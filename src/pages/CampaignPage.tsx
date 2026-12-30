@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { DeleteCampaignButton } from '../deleteAsk'
 import { NothingHere } from '../NothingHere'
-import { gamesInOrder } from '../firstRun'
+import { GamePicker } from '../gamePicker'
 import { setCampaignStatus, STATUS_WORDS } from '../campaignStatus'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DraftText, Empty, Skeleton, VisibilityBadge, VisibilityToggle } from '../components'
-import { db, GAME_SYSTEMS, type Campaign, type Session } from '../db'
+import { db, type Campaign, type Session } from '../db'
 import { useLiveRecording } from '../recordingStore'
 import { PartyGlance } from '../partyGlance'
 import { AddPartyBox } from '../addParty'
@@ -249,12 +249,7 @@ export default function CampaignPage() {
           <summary>Campaign settings</summary>
           <div className="row wrap campaign-facts">
             <span className="row">
-              <select aria-label="Game system" value={campaign.system} onChange={(e) => update({ system: e.target.value })}>
-                {!GAME_SYSTEMS.includes(campaign.system) && <option>{campaign.system}</option>}
-                {gamesInOrder(GAME_SYSTEMS).map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
+              <GamePicker label="Game system" value={campaign.system} onChange={(system) => update({ system })} whenLeft />
               <Help topic="gameSystem" keep />
             </span>
             <span className="row">

@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, Article, MagnifyingGlass } from '@phosphor-icons/react'
 import { onPhone } from '../onPhone'
 import { newTab } from '../appKind'
-import { blankEntity, db, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
+import { blankEntity, db, GAME_SYSTEMS, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
 import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
 import { useVisibleEntities, useWorld } from '../hooks'
@@ -21,6 +21,8 @@ import { kindsFor, useBuilding, useWords } from '../building'
 import { ObjectFinder } from '../realObjectPicker'
 import { keepAsPage } from '../realObjectsSave'
 import { useGameSystem, useMyCampaignId } from '../gameSystem'
+import { OTHER_GAME } from '../gamePicker'
+import { gameOf } from '../sheetSetup'
 import '../more.css'
 
 /**
@@ -50,6 +52,8 @@ export default function Lookup() {
   // A game with no open rules of its own (Blades in the Dark, say) starts on the D&D ones.
   const hasOwn = LOOKUP_SYSTEMS.includes(playing)
   const startSystem = hasOwn ? playing : 'D&D 5e (2024)'
+  // A game of your own naming with no rules here says so, rather than opening on D&D’s without a word (WORLDBUILDING-22).
+  const noRules = !!playing && !hasOwn && playing !== GAME_SYSTEMS[0] && gameOf(playing) !== 'dnd'
   const [system, setSystem] = useKept(`${kept}:system:${playing}`, '')
   const game = system || startSystem
   // A worldbuilding world has no game to look rules up for, so it opens on the references.
@@ -171,6 +175,11 @@ export default function Lookup() {
             </button>
           </div>
         </div>
+        {!refs && noRules && (
+          <p className="muted small lookup-no-rules" role="note">
+            {playing === OTHER_GAME ? 'We have no rules for a game that isn’t on the list.' : `We have no rules for ${playing}.`} Pick a game to look in.
+          </p>
+        )}
         {/* The references have one place to search and no game to pick, so this row is only for more. */}
         {(!refs || askable.length > 1) && (
           <div className="row wrap bottom">
