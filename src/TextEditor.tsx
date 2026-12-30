@@ -8,6 +8,7 @@ import { Markdown } from './Markdown'
 import { SecretTextarea } from './SecretTextarea'
 import { ArrowsIn, ArrowsOut, Eye } from '@phosphor-icons/react'
 import { TextArea } from './stretch'
+import { toast } from './undo'
 import { typedWhileWaiting } from './waitingText'
 import type { Inserter } from './editor/FormattedEditor'
 import type { Handover } from './editor/handover'
@@ -47,39 +48,112 @@ const useMode = () =>
     () => fallback ?? readMode(),
   )
 
-/** The plain box that stands in while the formatted editor is fetched: it takes typing (never into a passage's marker: src/waitingText.ts), and hands its words and caret on (src/editor/handover.ts). */
+let saidAt = 0
+/** Said when a key in the waiting box is refused: once, not for every repeat of a held key. */
+function sayKept() {
+  if (Date.now() - saidAt < 4000) return
+  saidAt = Date.now()
+  toast('That would have changed where a hidden passage starts or ends, so nothing was changed. To add or open a passage, use its button once the editor has finished loading.')
+}
+
+/**
+ * The plain box that stands in while the formatted editor is fetched: it takes typing (never into a
+ * passage's marker: src/waitingText.ts), and hands its words and caret on (src/editor/handover.ts).
+ */
 function Waiting({ handover, value, onChange, rows, label }: { handover: RefObject<Handover | null>; value: string; onChange: (v: string) => void; rows: number; label: string }) {
   const box = useRef<HTMLTextAreaElement>(null)
   // What is typed shows at once: the saved text can come back a moment later, and would drop letters.
+  // Once it has caught up it is followed again, so a change from elsewhere shows (as SecretTextarea does).
   const [typed, setTyped] = useState<string>()
-  const caret = useRef<number | undefined>(undefined)
+  if (typed !== undefined && typed === value) setTyped(undefined)
+  // (a text box gives every line end back as \n)
+  const text = (typed ?? value).replace(/\r\n?/g, '\n')
+  const wrote = useRef(false)
+  /** The selection before the change now being made. */
+  const was = useRef<[number, number] | null>(null)
+  /** A word being put together (a phone's keyboard, an accent): the text and selection it began with, and the caret in what is kept of it. */
+  const word = useRef<{ text: string; sel: [number, number]; caret: [number, number] } | null>(null)
+  /** What the box shows meanwhile, letter for letter: changing it under the keyboard would double them. */
+  const [shown, setShown] = useState<string>()
   useLayoutEffect(() => {
-    if (caret.current !== undefined) box.current?.setSelectionRange(caret.current, caret.current)
-    caret.current = undefined
-  })
+    const el = box.current!
+    const before = () => {
+      if (!word.current) was.current = [el.selectionStart, el.selectionEnd]
+    }
+    el.addEventListener('beforeinput', before)
+    return () => el.removeEventListener('beforeinput', before)
+  }, [])
+  const latest = useRef(typed)
+  latest.current = typed
   useLayoutEffect(() => {
     const el = box.current!
     handover.current = null
     // (runs just before the box leaves the page, while it still has the focus)
     return () => {
-      if (document.activeElement === el) handover.current = { ...handover.current, caret: [el.selectionStart, el.selectionEnd] }
+      handover.current = { text: latest.current, wrote: wrote.current, ...(document.activeElement === el ? { caret: word.current?.caret ?? [el.selectionStart, el.selectionEnd] } : {}) }
     }
   }, [handover])
+  const save = (next: string, from: string) => {
+    if (next === from) return
+    wrote.current = true
+    latest.current = next
+    setTyped(next)
+    onChange(next)
+  }
+  /** Puts words and the caret in the box now, before the next key: left to the redraw, the caret would jump to the end of the page. */
+  const put = (el: HTMLTextAreaElement, to: string, [from, till]: [number, number]) => {
+    if (el.value === to) return
+    const top = el.scrollTop
+    el.value = to
+    el.setSelectionRange(from, till)
+    el.scrollTop = top
+  }
   return (
     <TextArea
       ref={box}
       rows={rows}
-      value={typed ?? value}
+      value={shown ?? text}
       aria-label={label}
       aria-busy="true"
+      onCompositionStart={(ev) => {
+        const el = ev.currentTarget
+        const sel: [number, number] = [el.selectionStart, el.selectionEnd]
+        word.current = { text, sel, caret: sel }
+      }}
+      onCompositionEnd={(ev) => {
+        const w = word.current
+        word.current = null
+        setShown(undefined)
+        if (!w) return
+        const el = ev.currentTarget
+        const kept = typedWhileWaiting(w.text, el.value, el.selectionStart)
+        if (!kept) sayKept()
+        put(el, kept?.text ?? w.text, kept ? [kept.caret, kept.caret] : w.sel)
+        save(kept?.text ?? w.text, text)
+      }}
       onChange={(ev) => {
-        // (a text box gives every line end back as \n)
-        const kept = typedWhileWaiting((typed ?? value).replace(/\r\n?/g, '\n'), ev.target.value, ev.target.selectionStart)
-        if (!kept) return
-        if (kept.text !== ev.target.value) caret.current = kept.caret
-        handover.current = { text: kept.text }
-        setTyped(kept.text)
-        onChange(kept.text)
+        const el = ev.target
+        const w = word.current
+        if (w) {
+          const kept = typedWhileWaiting(w.text, el.value, el.selectionStart)
+          w.caret = kept ? [kept.caret, kept.caret] : w.sel
+          setShown(el.value)
+          save(kept?.text ?? w.text, text)
+          return
+        }
+        const kept = typedWhileWaiting(text, el.value, el.selectionStart)
+        if (!kept) {
+          // Not made: the words, and the caret or selection, are as they were.
+          let i = 0
+          while (i < text.length && text[i] === el.value[i]) i++
+          put(el, text, was.current ?? [i, i])
+          was.current = null
+          sayKept()
+          return
+        }
+        was.current = null
+        put(el, kept.text, [kept.caret, kept.caret])
+        save(kept.text, text)
       }}
     />
   )
