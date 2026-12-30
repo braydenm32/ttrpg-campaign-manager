@@ -44,6 +44,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${Math.abs(n)
 
 const passes = (value: number, op: string, target: number) => (op === '>=' ? value >= target : op === '>' ? value > target : op === '<=' ? value <= target : value < target)
 
+/** A natural 20 or 1 on a d20 said in words, where a roll has no other word for it: its total alone would only change colour. */
+export const naturalWord = (r: { crit?: 'high' | 'low'; outcome?: string }) => (r.outcome || !r.crit ? undefined : r.crit === 'high' ? 'Natural 20' : 'Natural 1')
+
 /** One percentile roll under a skill, in Call of Cthulhu's words. */
 function percentile(rolled: number, skill: number): { outcome: string; crit?: Roll['crit'] } {
   if (rolled === 1) return { outcome: 'Critical success', crit: 'high' }
