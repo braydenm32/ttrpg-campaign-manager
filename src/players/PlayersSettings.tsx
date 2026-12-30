@@ -9,7 +9,7 @@ import {
   approveClaim,
   createGmInviteLink,
   createInviteLink,
-  getGmInviteToken,
+  getGmInvite,
   getInviteToken,
   gmInviteUrl,
   inviteUrl,
@@ -217,9 +217,16 @@ export function PlayersSettings({ world }: { world: World }) {
   )
 }
 
+/** "Wednesday 6 January at 14:05": a week is short enough that the time counts. */
+const linkDay = (at: number) =>
+  `${new Date(at).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} at ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+
 /** World settings: invite a co-GM, who gets the whole world (secrets included) on their own account. */
 export function CoGmSettings({ world }: { world: World }) {
   const [token, setToken] = useState<string | null>(null)
+  /** The last moment the link works, where the server keeps one, and whether that is past. */
+  const [until, setUntil] = useState<number>()
+  const [ranOut, setRanOut] = useState(false)
   const [gms, setGms] = useState<Member[]>([])
   const [everyone, setEveryone] = useState<Member[]>([])
   const [copied, setCopied] = useState(false)
@@ -228,8 +235,10 @@ export function CoGmSettings({ world }: { world: World }) {
 
   const load = useCallback(async () => {
     try {
-      const [t, p] = await Promise.all([getGmInviteToken(world.id), listPlayers(world.id)])
-      setToken(t)
+      const [t, p] = await Promise.all([getGmInvite(world.id), listPlayers(world.id)])
+      setToken(t?.token ?? null)
+      setUntil(t?.until)
+      setRanOut(t?.until !== undefined && t.until <= Date.now())
       setGms(p.members.filter((m) => m.role === 'gm'))
       setEveryone(p.members)
     } catch (e) {
@@ -262,7 +271,14 @@ export function CoGmSettings({ world }: { world: World }) {
       <p className="muted">
         A co-GM sees and edits everything, secrets included. Only send this link to someone you’d trust with your GM notes. Each co-GM link works once: when someone joins with it, it’s turned off, so make a new one for the next co-GM.
       </p>
-      {token ? (
+      {token && ranOut ? (
+        <>
+          <p className="notice small">The co-GM link you made ran out on {linkDay(until!)}, unused. It doesn’t let anyone in any more.</p>
+          <button disabled={busy} onClick={() => run(() => createGmInviteLink(world.id))}>
+            Make a new co-GM link
+          </button>
+        </>
+      ) : token ? (
         <>
           <div className="row">
             <input readOnly value={gmInviteUrl(token)} onFocus={(e) => e.target.select()} />
@@ -277,6 +293,11 @@ export function CoGmSettings({ world }: { world: World }) {
               {copied ? 'Copied!' : 'Copy co-GM link'}
             </button>
           </div>
+          {until !== undefined && (
+            <p className="muted small">
+              It works until {linkDay(until)}, then it stops by itself. If they haven’t joined by then, make a new one.
+            </p>
+          )}
           <div className="row wrap">
             <button
               className="danger"

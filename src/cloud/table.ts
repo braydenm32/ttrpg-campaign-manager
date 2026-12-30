@@ -34,7 +34,7 @@ import {
 import { listenLimit } from '../tokenMoves'
 import { supabase } from './client'
 import { joinRoom, JOINED, postOnce, sendOnce, type LiveRoom } from './live'
-import { listPlayers, memberWorldId, soundsLikeGM } from './players'
+import { listPlayers, loadMemberWorld, memberWorldId, soundsLikeGM } from './players'
 
 /**
  * The live link between the GM's Lectern and the players' Common Room. Nothing here is saved
@@ -1374,6 +1374,9 @@ export function linkAsPlayer(cloudId: string) {
     })
   })
   table.on('downtime', () => update(cloudId, (s) => ({ ...s, downtime: Date.now() })))
+  // The GM took someone out of the world. If it's this person, the server says so to this fetch, and the
+  // copy and the live table go at once, in a hidden tab too (tellRemoved, loadMemberWorld).
+  table.on('left', (p) => void myUserId().then((me) => (me && p.uid === me ? loadMemberWorld(cloudId).catch(() => undefined) : undefined)))
   table.on<{ id?: unknown }>('signal-seen', (p) => {
     const id = text(p.id)
     update(cloudId, (s) => (s.sent[id] ? { ...s, sent: { ...s.sent, [id]: 'seen' } } : s))
