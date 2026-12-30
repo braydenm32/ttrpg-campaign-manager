@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, BookOpenText, MagnifyingGlass } from '@phosphor-icons/react'
+import { onPhone } from '../onPhone'
 import { blankEntity, db, kindLabel, PICKER_TYPES, saveEntity, type Entity, type EntityType } from '../db'
 import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
@@ -119,6 +120,23 @@ export default function Lookup() {
     }
   }
 
+  /** What the box takes, with examples. A phone's box has room for the first half alone. */
+  const hint = !source
+    ? 'What are you looking for?'
+    : source.id === 'wikipedia'
+      ? 'A craft, a people, a weapon, a custom: “falconry”, “longship”'
+      : source.kind === 'peek'
+        ? 'A garment, a decade, a cloth: “doublet”, “1480s”, “velvet”'
+        : source.id === 'beasts'
+          ? 'A beast, or what you need one for: “pelican”, “mirror”, “envy”'
+          : source.kind === 'open5e'
+            ? 'A spell, monster, item or rule: “fireball”, “goblin”'
+            : source.id === 'pf2e' || source.id === 'sf2e'
+              ? `A creature, spell, feat or condition: “${source.id === 'pf2e' ? 'goblin warrior' : 'akata'}”, “frightened”`
+              : source.kind === 'bundled'
+                ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
+                : 'A place, person, god or anything else'
+
   return (
     <div className="page more-screen lookup">
       <header className="page-header">
@@ -219,23 +237,7 @@ export default function Lookup() {
               type="search"
               value={words}
               onChange={(e) => setWords(e.target.value)}
-              placeholder={
-                !source
-                  ? 'What are you looking for?'
-                  : source.id === 'wikipedia'
-                    ? 'A craft, a people, a weapon, a custom: “falconry”, “longship”'
-                    : source.kind === 'peek'
-                      ? 'A garment, a decade, a cloth: “doublet”, “1480s”, “velvet”'
-                    : source.id === 'beasts'
-                      ? 'A beast, or what you need one for: “pelican”, “mirror”, “envy”'
-                    : source.kind === 'open5e'
-                      ? 'A spell, monster, item or rule: “fireball”, “goblin”'
-                      : source.id === 'pf2e' || source.id === 'sf2e'
-                        ? `A creature, spell, feat or condition: “${source.id === 'pf2e' ? 'goblin warrior' : 'akata'}”, “frightened”`
-                      : source.kind === 'bundled'
-                        ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
-                        : 'A place, person, god or anything else'
-              }
+              placeholder={onPhone() ? hint.split(':')[0] : hint}
               aria-label="Look up"
             />
             <button className="primary" disabled={!source || !words.trim() || busy}>

@@ -31,6 +31,8 @@
 .tonight-panels { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
 .tonight-panels > button, .tonight-more > summary { display: inline-flex; align-items: center; gap: .35em; }
 .tonight-panels > button.on, .tonight-more > summary.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+/* A tablet held upright: the words alone, so More… keeps to the same row instead of standing alone on a second one (LOOK-18). */
+@media (min-width: 801px) and (max-width: 1000px) { .tonight-panels > button > svg { display: none; } }
 .tonight-more { position: relative; }
 .tonight-more > summary { list-style: none; cursor: pointer; }
 .tonight-more > summary::-webkit-details-marker { display: none; }

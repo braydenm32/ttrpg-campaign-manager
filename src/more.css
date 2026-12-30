@@ -87,6 +87,8 @@
   .gen-section .row.shop-choices > select { flex: 1 1 calc(50% - 2em); max-width: calc(50% - .75em); }
 }
 .gen-section > h2 { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; }
+/* (a button in a heading keeps a button's lettering) */
+.gen-section > h2 button { font-family: var(--font-body); letter-spacing: normal; }
 
 /* ——— A short "players will see" review before something is shown or given to them ——— */
 .players-review { border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); padding: .8em 1em; margin: .5em 0; display: grid; gap: .5em; }
@@ -121,6 +123,9 @@
 
 /* Phones: whole rows to tap, nothing wider than the screen. */
 @media (max-width: 700px) {
+  /* (Search under the box, so the box's hint has room for all its words) */
+  .lookup-search form[role='search'] { flex-wrap: wrap; }
+  .lookup-search form[role='search'] input[type='search'] { flex: 1 1 100%; }
   .settings-tabs > button { flex: 1 1 45%; min-height: 44px; }
   .safety-list li { display: flex; align-items: center; justify-content: space-between; gap: .5em; min-height: 44px; }
   .safety-list li > button, .custom-types button, .calendar-editor .field-row > button.ghost { min-width: 44px; min-height: 44px; }
