@@ -2038,7 +2038,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             <SelectOptions worldId={worldId} groups={allGroups.filter((g) => g.scene === scene)} others={allGroups.filter((g) => g.scene !== scene).length} several={several} setSeveral={setSeveral} onPlace={(g) => void placeGroup(g)}>
               <LinesList
                 drawing={drawing}
-                help={<Help topic="bendLines" />}
+                help={<Help topic="bendLines" keep />}
                 onPick={(id) => {
                   pick([id])
                   setSheet(false)
