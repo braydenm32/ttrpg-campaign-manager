@@ -337,6 +337,8 @@ a.world-date:hover { color: var(--chrome-ink); background: var(--chrome-on); }
 /* The half that is on is filled: with the accent, as every other switch, or Parchment's cream on its dark leather (PAINT-14: in Candlelit the half that was OFF looked pressed). */
 .sidebar .segmented button.on { background: var(--chrome-pick); color: var(--chrome-pick-ink); font-weight: 600; }
 .sidebar .sync-badge, .sidebar .leave-world { color: var(--chrome-muted); }
+/* (“Not syncing: sign in” is a link: it had a button's cream ground under the bar's pale words) */
+.sidebar a.sync-badge { background: none; border-color: transparent; color: var(--chrome-ink); }
 .gm-switch { font-size: max(.8rem, .85em); }
 .gm-switch button { padding: .35em .8em; white-space: nowrap; }
 .bottom-bar, .phone-only { display: none; }
@@ -2370,7 +2372,7 @@ a.more-item:hover { border-color: var(--accent); }
 .people-switch { margin-bottom: 1em; }
 .people-switch a { padding: .45em .9em; text-decoration: none; color: inherit; }
 .people-switch a.on { background: var(--accent); color: var(--accent-ink); text-decoration: var(--on-line); }
-@media (max-width: 800px) { .people-switch a { min-height: 44px; display: inline-flex; align-items: center; } }
+@media (max-width: 800px), (pointer: coarse) { .people-switch a { min-height: 44px; display: inline-flex; align-items: center; } }
 
 /*
  * Undo notes and "Saved" (src/undo.tsx): a small note along the bottom with Undo, instead of asking
@@ -3281,14 +3283,14 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 
 /* Small links and buttons that stand by themselves keep their looks on a touch screen; an invisible area round each takes the finger. */
 @media (pointer: coarse) {
-  :is(.desk-strip-name, .next-title, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a) { position: relative; }
-  :is(.desk-strip-name, .next-title, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a)::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  :is(.desk-strip-name, .next-title, .vis-control, .thread-name, .board-name > a, .map-back, .show-all, .runhead > a, .recently-opened > a, .desk-statline > a, .section-header > .row > a.small, .web-side h2 > a, .safety-reminder > summary, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a) { position: relative; }
+  :is(.desk-strip-name, .next-title, .vis-control, .thread-name, .board-name > a, .map-back, .show-all, .runhead > a, .recently-opened > a, .desk-statline > a, .section-header > .row > a.small, .web-side h2 > a, .safety-reminder > summary, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a)::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
   .tag-input .tag button { padding-inline: .3em; }
   /* lists of links, and headings that open: a line each, a fingertip tall */
   .thread-lines, .entity-list.campaign-quests { gap: 0; }
   .thread-lines > li > a, .campaign-quests > li > a, .page-table th > a, .board-card.page-card > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
   :is(.campaign-settings, .loot-else, .offer-dates) > summary { min-height: 44px; padding-block: .6em; box-sizing: border-box; }
-  .campaign-head-acts > .button { min-height: 44px; }
+  .campaign-head-acts > .button, .coin-steps > .chip { min-height: 44px; }
   .session-title .session-num { min-width: 44px; }
 }
 

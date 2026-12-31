@@ -427,6 +427,8 @@ test('a world whose sync another account turned on says it isn’t syncing, neve
     await open(page, w)
     const badge = page.locator('.sync-badge')
     await expect(badge).toHaveText('⚠️ Not syncing: another account')
+    // (no ground of its own: on Parchment its pale words stood on a button's cream)
+    await expect(badge).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await badge.click()
     await expect.poll(() => here(page)).toBe(`${w}/settings?tab=players`)
     await expect(page.getByText(/turned on here by a different account/)).toBeVisible()

@@ -46,7 +46,7 @@
   & .kit-hit .map-hit > span { flex: 1 0 100%; }
 }
 /* a box to pick from is as tall as the button beside it (the browser gives it a line of its own height) */
-:root[data-text][data-text] :is(select, .more-screen select) { min-height: calc(2.4em + 2 * var(--edge-w)); }
+:root[data-text][data-text] :is(select:not(.pm-type), .more-screen select) { min-height: calc(2.4em + 2 * var(--edge-w)); }
 :root[data-text='larger'] {
   & .layout-body { --side-w: 292px; }
   & :is(.playing-dock, .topbar) { --side-w: 292px; }
