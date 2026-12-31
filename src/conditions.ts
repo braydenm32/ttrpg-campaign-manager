@@ -26,12 +26,14 @@ export function numberedCondition(k: string) {
 const LEVELS = ['exhausted', 'exhaustion', 'fatigue', 'wounded', 'wounds', 'dying', 'doomed', 'drained', 'sickened', 'enfeebled', 'clumsy', 'stupefied', 'hunger', 'hungry', 'stress', 'harm', 'corruption']
 /**
  * And in one game only. Pathfinder 2e counts actions with Slowed and Stunned and damage with Persistent damage
- * (its Frightened does go down by itself each turn); in D&D “Stunned 2” is two turns.
+ * (its Frightened does go down by itself each turn); in D&D “Stunned 2” is two turns. The first editions say a
+ * number for the damage each turn (Bleed, and Starfinder's Burning) or for negative levels (Energy drained); the
+ * rest of theirs are for so many rounds. Blades in the Dark's harm has a level and heals between scores.
  */
 const GAME_LEVELS: Record<string, string[]> = {
   pf2: ['slowed', 'stunned', 'persistent', 'persistent damage', 'persistent bleed', 'persistent fire', 'persistent acid', 'persistent cold', 'persistent electricity', 'persistent poison'],
-  pf1: ['bleed'],
-  sf1: ['bleed', 'bleeding'],
+  pf1: ['bleed', 'energy drained'],
+  sf1: ['bleed', 'bleeding', 'burn', 'burning'],
   vampire: ['impaired'],
   blades: ['lesser harm', 'moderate harm', 'severe harm'],
 }

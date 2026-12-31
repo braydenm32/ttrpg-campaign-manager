@@ -33,6 +33,13 @@ sums('a condition’s number: a level stays, turns left go down, each game by it
   expect(countsDown('Stunned 2', pf2)).toBe(false)
   expect(countsDown('Slowed 1', pf2)).toBe(false)
   // Notes with a number that is neither.
+  // The first editions: damage each turn and negative levels stay, so many rounds go down. Blades in the Dark's harm stays.
+  const pf1 = { system: 'Pathfinder 1e' }
+  const sf1 = { system: 'Starfinder 1e' }
+  for (const k of ['Bleed 2', 'Energy drained 1']) expect(countsDown(k, pf1), k).toBe(false)
+  for (const k of ['Bleeding 4', 'Burning 3', 'Dying 1']) expect(countsDown(k, sf1), k).toBe(false)
+  for (const k of ['Shaken 3', 'Stunned 2', 'Dazed 1', 'Nauseated 4']) for (const r of [pf1, sf1]) expect(countsDown(k, r), k).toBe(true)
+  expect(countsDown('Severe harm 3', { system: 'Blades in the Dark' })).toBe(false)
   for (const k of ['ends round 5', 'save DC 5', 'Prone', 'Exhaustion level 2', 'Burning 40']) expect(countsDown(k), k).toBe(false)
   expect(countsDown('Burning 2', { counts: { burning: false } })).toBe(false)
   expect(countsDown('Exhausted 2', { ...dnd, counts: { exhausted: true } })).toBe(true)

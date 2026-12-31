@@ -214,7 +214,7 @@ test('what is typed in a starter sheet’s boxes stays, box by box: AC, HP and t
 
 test('every game’s starter sheet shows a page’s details, under their headings', () => {
   for (const system of Object.values(GAME_NAMES))
-    for (const kind of ['pc', 'npc']) {
+    for (const kind of ['pc', 'npc', 'faction']) {
       const sheet = starterSheet(system, kind)
       const details = sheet.map((x, i) => ({ key: x.name, value: String(i + 1) }))
       const shown = detailsUnderHeadings(details, sheet).flatMap((g) => g.details)
