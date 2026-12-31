@@ -20,7 +20,7 @@ import type { Entity, WorldCalendar } from '../src/db'
  * line on it; and the Month draws a war across every day it ran. Each test puts back what it changed.
  */
 
-test.skip(({ device }) => device !== 'laptop', 'dragging dates is for a mouse; a phone keeps “Change its dates” (and opens on the List)')
+test.skip(({ device }) => device !== 'laptop', 'this is the mouse’s “Move dates”; a finger’s is in timeline-phone.spec.ts')
 
 const calendar: WorldCalendar = { ...CALENDAR_PRESETS[Object.keys(CALENDAR_PRESETS)[0]].calendar, months: Array.from({ length: 12 }, (_, i) => ({ name: ['Hollowfrost', 'Thawmere', 'Seedwake', 'Bloomtide', 'Greenreach', 'Highsun', 'Emberwane', 'Reaping', 'Ashfall', 'Leafrot', 'Frostcall', 'Longnight'][i], days: 30 })), leapEvery: 0, era: 'AW', today: { year: 3011, month: 8, day: 14 } }
 const event = (name: string, more: Partial<Entity> = {}) => ({ id: name, name, type: 'event', worldId: 'w', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: 1, updatedAt: 1, ...more }) as Entity

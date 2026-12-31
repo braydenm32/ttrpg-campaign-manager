@@ -30,6 +30,8 @@ import './timelineLine.css'
  *
  * With “Move dates” on (the owner, with a mouse), dragging an event along the line changes its date,
  * and dragging an end of a bar changes when it started or ended (`redate`); each drag has an Undo.
+ * A finger needs no switch: holding an event for a moment picks it up, and it is dragged from there. A
+ * finger that moves first scrolls the page, moves the line or pinches it, as ever.
  */
 
 interface View {
@@ -65,6 +67,10 @@ const MORE = 30
 const PLAYED = 24
 const LABEL_MAX = 190
 const TO_SCALE = 'atlas.timeline.toScale'
+/** How long a finger rests on an event before it is picked up, how far it may stray meanwhile, and how near a bar's end takes that end alone. */
+const HOLD_MS = 420
+const HOLD_STRAY = 8
+const END_REACH = 24
 
 const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -155,7 +161,7 @@ export function TimelineLine({
   const [movingOn, setMoving] = useState(false)
   // (only ever for the owner with a mouse: switching to the player view keeps this screen, and must not keep the switch)
   const moving = movingOn && canAdd && !touch
-  const [lift, setLift] = useState<{ id: string; patch?: Redated }>()
+  const [lift, setLift] = useState<{ id: string; patch?: Redated; finger?: boolean }>()
   const [played, setPlayed] = useState<string[]>([])
 
   // The sessions with a date in the world: the campaign's part of the line runs on to the last of them.
@@ -269,7 +275,24 @@ export function TimelineLine({
   const fingers = useRef(new Map<number, number>())
   const drag = useRef<{ x: number; moved: boolean; gap?: number }>({ x: 0, moved: false })
   // An event being dragged to another date (Move dates): which, by what part, and how far the pointer was from its day.
-  const carry = useRef<{ pointer: number; x: LineEvent; band: Band; grip: Grip; from: number; offset: number; moved: boolean; patch?: Redated }>(undefined)
+  const carry = useRef<{ pointer: number; x: LineEvent; band: Band; grip: Grip; from: number; offset: number; moved: boolean; patch?: Redated; finger?: boolean }>(undefined)
+  // A finger resting on an event: picked up when the time is out, unless the finger moves or another joins it first.
+  const hold = useRef<{ timer: number; pointer: number; x: number; y: number }>(undefined)
+  const dropHold = () => {
+    if (hold.current) clearTimeout(hold.current.timer)
+    hold.current = undefined
+  }
+  useEffect(() => () => dropHold(), [])
+  // Once an event is held, the page must not scroll under it (React's own touch handler can't stop that).
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const still = (ev: TouchEvent) => {
+      if (carry.current?.finger && ev.cancelable) ev.preventDefault()
+    }
+    el.addEventListener('touchmove', still, { passive: false })
+    return () => el.removeEventListener('touchmove', still)
+  }, [])
   const dayUnder = (b: Band, clientX: number) => {
     const left = box.current?.getBoundingClientRect().left ?? 0
     const u = Math.min(Math.max(o + (clientX - left) / (z * W), b.u0), b.u1)
@@ -278,9 +301,19 @@ export function TimelineLine({
   const down = (ev: ReactPointerEvent<HTMLDivElement>) => {
     if (ev.pointerType === 'mouse' && ev.button !== 0) return
     cancelAnimationFrame(gliding.current)
+    // (a second finger, or the side of a hand, takes nothing from the finger that is carrying an event)
+    if (carry.current?.finger && carry.current.pointer !== ev.pointerId && ev.pointerType === 'touch' && !ev.isPrimary) return
     // a carry whose pointer was let go somewhere it couldn't be heard is over
+    if (carry.current) setLift(undefined)
     carry.current = undefined
-    const on = moving && ev.pointerType !== 'touch' ? (ev.target as HTMLElement).closest<HTMLElement>('[data-ev]') : null
+    dropHold()
+    const over = canAdd ? (ev.target as HTMLElement).closest<HTMLElement>('[data-ev]') : null
+    if (over && ev.pointerType !== 'mouse' && !(moving && ev.pointerType === 'pen') && !fingers.current.size) {
+      const { pointerId: pointer, clientX, clientY } = ev
+      const timer = window.setTimeout(() => pickUp(over, pointer, clientX), HOLD_MS)
+      hold.current = { timer, pointer, x: clientX, y: clientY }
+    }
+    const on = moving && ev.pointerType !== 'touch' ? over : null
     const x = on ? line.events.find((e) => e.e.id === on.dataset.ev) : undefined
     // (in a part with no dates there are no days to drag to: the drag moves the view, and the event's own tip says why)
     if (x && scale(line.bands[x.band])) {
@@ -295,7 +328,31 @@ export function TimelineLine({
     const xs = [...fingers.current.values()]
     drag.current = { x: xs.reduce((n, x) => n + x, 0) / xs.length, moved: fingers.current.size > 1, gap: xs.length > 1 ? Math.abs(xs[0] - xs[1]) : undefined }
   }
+  /** A finger has rested on an event long enough: it is in hand, whole or by the end of a bar it rests on, until it is let go. */
+  const pickUp = (on: HTMLElement, pointer: number, clientX: number) => {
+    dropHold()
+    const x = line.events.find((e) => e.e.id === on.dataset.ev)
+    const band = x && line.bands[x.band]
+    // (in a part with no dates there are no days to drag to: letting go opens its card, which has “Change its dates”)
+    if (!x || !band || !scale(band) || !fingers.current.has(pointer)) return
+    const bar = x.t2 !== undefined ? on.getBoundingClientRect() : undefined
+    const long = !!bar && bar.width >= END_REACH * 3
+    const left = box.current?.getBoundingClientRect().left ?? 0
+    // (an end that has gone off the side of the box can't be taken by where the box cuts it)
+    const grip: Grip = long && clientX - bar.left <= END_REACH && bar.left >= left ? 'start' : long && bar.right - clientX <= END_REACH && bar.right <= left + W ? 'end' : 'all'
+    fingers.current.delete(pointer)
+    carry.current = { pointer, x, band, grip, from: clientX, offset: dayUnder(band, clientX) - (grip === 'end' ? x.t2! : x.t!), moved: false, finger: true }
+    try {
+      box.current?.setPointerCapture(pointer)
+    } catch {
+      /* it's gone */
+    }
+    navigator.vibrate?.(12)
+    setLift({ id: x.e.id, finger: true })
+  }
   const move = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    const h = hold.current
+    if (h && h.pointer === ev.pointerId && Math.hypot(ev.clientX - h.x, ev.clientY - h.y) > HOLD_STRAY) dropHold()
     const k = carry.current
     if (k && k.pointer === ev.pointerId) {
       // the button came up where it couldn't be heard (outside the box, before the drag was held): nothing is carried any more
@@ -314,7 +371,7 @@ export function TimelineLine({
         }
       }
       k.patch = redate(k.x, k.band, c, dayUnder(k.band, ev.clientX) - k.offset, scale(k.band), k.grip)
-      setLift({ id: k.x.e.id, patch: k.patch })
+      setLift({ id: k.x.e.id, patch: k.patch, finger: k.finger })
       return
     }
     if (!fingers.current.has(ev.pointerId)) return
@@ -343,11 +400,20 @@ export function TimelineLine({
     setView((v) => clamp({ z: v.z, o: v.o - dx / (v.z * W) }))
   }
   const up = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    if (hold.current?.pointer === ev.pointerId) dropHold()
     const k = carry.current
     if (k && k.pointer === ev.pointerId) {
       carry.current = undefined
       setLift(undefined)
-      if (!k.moved) return
+      if (!k.moved) {
+        // Held and let go where it was: its card opens, as after a tap (some browsers send no click after a long press, so none is waited for).
+        if (k.finger && ev.type !== 'pointercancel') {
+          drag.current.moved = true
+          setPlayed([])
+          setPicked([k.x.e.id])
+        }
+        return
+      }
       // the drag isn't a click on the event it carried
       drag.current.moved = true
       if (ev.type !== 'pointercancel' && k.patch) void redateTo(k.x.e, k.patch)
@@ -365,9 +431,16 @@ export function TimelineLine({
     const same = (a: Redated, b: Redated) => JSON.stringify([a.eventWhen ?? null, a.eventEnd ?? null, a.eventDate ?? null]) === JSON.stringify([b.eventWhen ?? null, b.eventEnd ?? null, b.eventDate ?? null])
     if (same(before, patch)) return
     // The drag was worked out from the event as it was drawn: if it has changed since (an Undo still landing, another device), leave it be.
-    const fresh = await db.entities.get(e.id)
-    if (!fresh || !same(before, fresh)) return
-    await db.entities.update(e.id, { ...patch, updatedAt: Date.now() })
+    let written = false
+    await db.entities
+      .where('id')
+      .equals(e.id)
+      .modify((now) => {
+        if (!same(before, now)) return
+        Object.assign(now, patch, { updatedAt: Date.now() })
+        written = true
+      })
+    if (!written) return
     toast(`“${e.name}” is now ${whenOf(world, { ...e, ...patch }) || 'undated'}.`, () => db.entities.update(e.id, { ...before, updatedAt: Date.now() }))
   }
 
@@ -558,16 +631,18 @@ export function TimelineLine({
 
   // The event being dragged, where it would land.
   const lifted = (() => {
-    if (!lift?.patch) return undefined
+    // (a finger's shows as soon as the event is in hand, on the date it has)
+    if (!lift || (!lift.patch && !lift.finger)) return undefined
     const p = placed.find((q) => q.x.e.id === lift.id)
     if (!p) return undefined
     const b = line.bands[p.x.band]
     const next = { ...p.x.e, ...lift.patch }
     const days = eventDays(next, c)
-    if (days.t === undefined || !scale(b)) return undefined
-    const a = px(uOf(b, days.t)) - viewL
+    const t = days.t ?? (lift.patch ? undefined : p.x.t)
+    if (t === undefined || !scale(b)) return undefined
+    const a = px(uOf(b, t)) - viewL
     const end = days.t2 !== undefined ? Math.max(px(uOf(b, days.t2)) - viewL, a + 10) : undefined
-    return { p, a, end, words: whenOf(world, next) }
+    return { p, a, end, words: whenOf(world, next) || 'No date yet', finger: lift.finger }
   })()
 
   // On today's date in the world, where the line reaches it; else in the middle of what's on screen.
@@ -635,6 +710,10 @@ export function TimelineLine({
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
+        // (a finger held on an event picks it up: no menu of the browser's over it)
+        onContextMenu={(ev) => {
+          if (hold.current || carry.current?.finger) ev.preventDefault()
+        }}
         onClickCapture={(ev) => {
           if (!drag.current.moved) return
           ev.stopPropagation()
@@ -734,7 +813,13 @@ export function TimelineLine({
         {lifted && (
           <div className={`tl-ghost ${lifted.end !== undefined ? 'span' : ''}`} style={{ left: lifted.a, top: top(lifted.p.lane), height: laneH, width: lifted.end !== undefined ? lifted.end - lifted.a : undefined }} aria-hidden="true">
             {lifted.end !== undefined ? <span className="tl-bar" /> : <span className="tl-dot" />}
-            <span className="tl-ghost-when">{lifted.words}</span>
+            {!lifted.finger && <span className="tl-ghost-when">{lifted.words}</span>}
+          </div>
+        )}
+        {/* Under a finger the date stands at the top of the box, where the finger isn't, and always whole. */}
+        {lifted?.finger && (
+          <div className="tl-hand-when" style={{ minHeight: HEAD - 4 }} aria-hidden="true">
+            <span>{lifted.words}</span>
           </div>
         )}
         {width > 0 &&
@@ -773,7 +858,14 @@ export function TimelineLine({
       </div>
       <p className="muted small tl-hint">
         {touch ? 'Pinch to zoom from ages down to days, and drag to move.' : 'Scroll to zoom from ages down to days, and drag to move.'}
-        {canAdd && !touch && ' Double-click an empty spot to add an event dated there.'} An event with an end date is drawn as a bar.{dated.length > 0 && ' The numbers along the foot are sessions, on the day they were played in the world.'}
+        {canAdd && !touch && ' Double-click an empty spot to add an event dated there.'}
+        {canAdd && touch && (
+          <>
+            {' '}
+            Hold an event for a moment, then drag it, to change its date. <Help topic="timelineHold" />
+          </>
+        )}{' '}
+        An event with an end date is drawn as a bar.{dated.length > 0 && ' The numbers along the foot are sessions, on the day they were played in the world.'}
         {moving && ' Move dates is on: drag an event to change its date.'} <Help topic="timelineLine" />
       </p>
       {playedNow.length > 1 && (
