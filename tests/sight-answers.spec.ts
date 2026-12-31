@@ -806,7 +806,7 @@ test('in the app 31a: on a dark map in Party’s view, “Carries: Torch” on a
     // Her card: Carries a torch. Kept in the fog, never on the pin.
     await host.locator('.token-row').filter({ hasText: 'Wren' }).first().getByRole('button').click()
     const card = host.locator('.token-card')
-    const carries = card.getByRole('combobox', { name: 'The light this token carries' })
+    const carries = card.getByRole('combobox', { name: 'The light this token carries', exact: true })
     await expect(carries).toHaveValue('')
     // (M6: one pattern for every kind, its name as the pick-list shows it)
     await carries.selectOption('spell')
