@@ -11,7 +11,7 @@ import { Modal, useMenu } from '../components'
 import { blankEntity, BUILDING_TYPES, db, GAME_SYSTEMS, newId, PICKER_TYPES, typeLabel, type Campaign, type Entity, type Session, type World } from '../db'
 import { useCreatePage } from '../NewPage'
 import { formatBytes, stillReading, useAssetUrl, useTemplates, useVisibleEntities, useWorld } from '../hooks'
-import { initials, showDay } from '../text'
+import { initials, showDay, titleOf } from '../text'
 import { useFinish } from '../EndSession'
 import { campaignsOnDesk, isRunning, nextSessions, useCampaigns, useWorldSessions } from '../threads'
 import { WantedPages, wantedPages } from '../wanted'
@@ -69,7 +69,7 @@ import { suggestedCampaignName } from '../firstRun'
 import { asListed, GamePicker } from '../gamePicker'
 import { KeepItSafe } from '../keepSafe'
 import { RestoredNote } from '../restoreOver'
-import { useBuilding } from '../building'
+import { useBuilding, useReading } from '../building'
 import { openNewPage } from '../pendingPages'
 import { typePath } from '../paths'
 import { gameSystemOf } from '../gameSystem'
@@ -94,11 +94,13 @@ export default function Dashboard() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
   const building = useBuilding(world)
+  const reading = useReading(world)
   // Your first game (src/firstGame/): the walk or its one page, in place of the Desk while it is on.
   const firstGame = useFirstGame(isGM ? world : null)
   if (!world) return null
   // Opened from a public wiki link: a tidy front page for readers instead of the GM's overview.
-  if (world.shared?.token) return <WikiHome world={world} />
+  // So does the owner of a worldbuilding world looking as “A reader”: exactly what the link gives.
+  if (reading) return <WikiHome world={world} />
   // Players (and the GM previewing as one) get the Common Room.
   if (!isGM) return <CommonRoom world={world} />
   // Waiting as one page, it is drawn on the Desk, under the Desk's own top, so nothing waiting on the GM is hidden (F8).
@@ -444,7 +446,7 @@ function whenOf(campaign: Campaign, session: Session) {
 const NEXT: Record<SessionStage, { id: string; label: string }> = {
   planned: { id: 'prep', label: 'Start prep' },
   preparing: { id: 'play', label: 'Start playing' },
-  playing: { id: 'wrap', label: 'Wrap up' },
+  playing: { id: 'continue', label: 'Continue' },
   played: { id: 'plan', label: 'Plan the next session' },
 }
 
@@ -519,10 +521,10 @@ function SessionStrip({
     ),
     // One "Start playing" everywhere: a small box with "Go live to players" and "Record" (src/startPlaying.tsx).
     preparing: <StartPlayingButton session={s} dataNext={next.id} />,
+    // In the middle of a game the likely press is back to the game, here as on the campaign's page (SESSION-43).
     playing: (
-      // The two-minute box, like every "Wrap up" while a game runs, over the whole checklist (JOURNEYS-8). Nothing ends until Finish.
-      <Link className="button primary" data-next={next.id} to={`${w}/s/${s.id}?end=1&${BOX}`} title="The two-minute box: a line, the awards, what’s next, and Finish the night. Nothing changes until you finish.">
-        <Ico as={FlagCheckered} /> {next.label}
+      <Link className="button primary" data-next={next.id} to={`${w}/s/${s.id}/lectern`} title={HELP.continuePlaying}>
+        <Ico as={Play} weight="fill" /> {next.label}
       </Link>
     ),
     played: (
@@ -547,8 +549,9 @@ function SessionStrip({
       </Link>
     ),
     playing: (
-      <Link className="button" to={`${w}/s/${s.id}/lectern`} title={HELP.continuePlaying}>
-        <Ico as={Play} /> Continue
+      // The two-minute box, like every "Wrap up" while a game runs, over the whole checklist (JOURNEYS-8). Nothing ends until Finish.
+      <Link className="button" data-next="wrap" to={`${w}/s/${s.id}?end=1&${BOX}`} title="The two-minute box: a line, the awards, what’s next, and Finish the night. Nothing changes until you finish.">
+        <Ico as={FlagCheckered} /> Wrap up
       </Link>
     ),
     played: (
@@ -558,11 +561,11 @@ function SessionStrip({
     ),
   }
   return (
-    <section className="desk-strip next-sessions" aria-label="Next session" data-session={s.id}>
+    <section className="desk-strip next-sessions" aria-label={stage === 'playing' ? 'Playing now' : 'Next session'} data-session={s.id}>
       <div className="strip-title">
         <StageChip stage={stage} />
         <Link className="desk-strip-name" to={`${w}/s/${s.id}`}>
-          #{s.number} {s.title}
+          #{s.number} {titleOf(s)}
         </Link>
         <Help topic="nextSession" />
       </div>
@@ -725,13 +728,13 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
       tone: 'warn',
       text: (
         <>
-          #{s.number} {s.title} was due on {showDay(s.date)}. Did you play it?
+          #{s.number} {titleOf(s)} was due on {showDay(s.date)}. Did you play it?
         </>
       ),
       action: <Overdue session={s} />,
     })
   if (s && upcomingStage && !s.date && inHand && !upcoming(inHand.campaign))
-    needs.push({ key: 'date', chip: 'No play date', icon: CalendarBlank, tone: 'warn', text: <>#{s.number} {s.title} has no play date yet</>, action: <SetDate session={s} /> })
+    needs.push({ key: 'date', chip: 'No play date', icon: CalendarBlank, tone: 'warn', text: <>#{s.number} {titleOf(s)} has no play date yet</>, action: <SetDate session={s} /> })
   if (s && stage === 'planned')
     needs.push({
       key: 'prep',
@@ -1188,7 +1191,7 @@ function ComingUp({
           <li key={s.id}>
             <Link to={`${w}/s/${s.id}`}>
               <span className="coming-name">
-                #{s.number} {s.title}
+                #{s.number} {titleOf(s)}
               </span>
               {running.length > 1 && <small className="muted">{running.find((c) => c.id === s.campaignId)?.name}</small>}
             </Link>

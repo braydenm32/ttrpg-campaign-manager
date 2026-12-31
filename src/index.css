@@ -2099,15 +2099,23 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .secret-names { margin: .3em 0; padding: .35em .6em; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border-radius: 4px; color: var(--text); }
 
 /* Party at a glance */
-.party-glance .table-scroll { overflow-x: auto; --from: #000; --to: #000; mask-image: linear-gradient(to right, var(--from), #000 2.5em calc(100% - 2.5em), var(--to)); }
-/* More columns than fit (a tablet's Lectern, columns of one's own): the edge they are cut at fades, as the jump row's does (useCutEdges in src/jump.tsx). */
-.party-glance .table-scroll[data-cut~='left'] { --from: transparent; }
-.party-glance .table-scroll[data-cut~='right'] { --to: transparent; }
+.party-glance .table-scroll { overflow-x: auto; }
 .party-glance table { width: 100%; border-collapse: collapse; font-size: .92em; }
 .party-glance th, .party-glance td { text-align: left; padding: .25em .35em; border-bottom: 1px solid var(--border); vertical-align: middle; }
 /* A column's name and a character's break between their words before the last column (Passive Perception, inspiration's +) goes out of sight. */
 .party-glance th { color: var(--muted); font-weight: 600; }
 .party-glance-extra { width: 1%; white-space: nowrap; }
+/* Too narrow for its columns (src/tooWide.ts): a block for each character, the name over its numbers, each with its own name before it. */
+.party-glance table.stacked, .party-glance .stacked :is(tbody, td) { display: block; }
+.party-glance .stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.party-glance .stacked tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15em 1em; padding: .45em 0; border-bottom: 1px solid var(--border); }
+.party-glance .stacked td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.party-glance .stacked .party-glance-who { flex: 1 1 100%; font-weight: 600; }
+.party-glance .stacked:has(.party-glance-extra) .party-glance-who { flex-basis: 60%; }
+.party-glance .stacked .party-glance-extra { order: -1; width: auto; margin-left: auto; }
+.party-glance .stacked .party-glance-who { order: -2; }
+.party-glance .stacked td[data-name]::before { content: attr(data-name) ' '; color: var(--muted); font-weight: 400; }
+.party-glance .stacked .party-glance-value { display: inline; max-width: none; }
 .party-glance > .row { margin-top: .5em; }
 .party-glance-choose { display: flex; flex-wrap: wrap; gap: .3em 1em; margin-top: .4em; }
 .party-glance-choose form { flex-basis: 100%; }
@@ -2320,7 +2328,7 @@ body:has(.lectern-page) .undo-toast { left: auto; right: 1em; transform: none; m
 .session-title input:hover { border-color: var(--border); }
 .session-title input:focus { background: var(--panel-2); }
 .session-title .session-num { width: 2.6ch; flex: none; text-align: center; padding: .05em 0; }
-.session-title .session-name { flex: 1; width: 100%; }
+.session-title .session-name { flex: 1; width: 100%; text-overflow: ellipsis; }
 .session-details > h2, .needs-you .card-head h2 { margin-top: 0; }
 .needs-you .card-head h2 .count { margin-left: .45em; }
 button.big, .button.big { padding: .7em 1.3em; font-size: 1.05rem; }
@@ -2641,6 +2649,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .coin-purse h2 { margin: 0; }
 /* All sessions: the next one first, then each session on one line with its stage. */
 .next-up { margin: 1em 0; }
+.campaign-quests { columns: 2 18em; column-gap: 2em; }
+.campaign-quests li { break-inside: avoid; }
 .next-up h2 { margin-top: 0; }
 .next-up .next-title { font-family: var(--font-display); font-size: calc(1.25rem * var(--heading-scale)); }
 .campaign-settings { margin: 1.5em 0 1em; }
