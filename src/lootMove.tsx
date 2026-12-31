@@ -51,6 +51,7 @@ async function giveSome(id: string, heldBy: string | undefined, n: number, to: s
 export function Carrier({ item, holders }: { item: Entity; holders: Holder[] }) {
   const [to, setTo] = useState<string>()
   const [many, setMany] = useState('')
+  const [opened, setOpened] = useState(0)
   const have = item.quantity ?? 1
   const toWords = to === undefined ? '' : to === 'party' ? 'the party stash' : (holders.find((h) => h.id === to)?.name ?? 'nobody')
   const n = readAmount(many)
@@ -64,6 +65,7 @@ export function Carrier({ item, holders }: { item: Entity; holders: Holder[] }) 
           const heldBy = e.target.value || undefined
           if (have > 1 && e.target.value !== (item.heldBy ?? '')) {
             setTo(e.target.value)
+            setOpened((n) => n + 1)
             setMany(String(have))
           } else {
             setTo(undefined)
@@ -84,8 +86,8 @@ export function Carrier({ item, holders }: { item: Entity; holders: Holder[] }) 
           onSubmit={(e) => {
             e.preventDefault()
             if (!good) return
-            // (how many there are is in the key: the box closes at a press, so a second move is meant, however soon)
-            void onePress(`loot-move:${item.id}:${have}`, () => giveSome(item.id, to || undefined, n, toWords))
+            // (one press for each time the box is opened: a second move is meant, however soon it comes)
+            void onePress(`loot-move:${item.id}:${opened}`, () => giveSome(item.id, to || undefined, n, toWords))
             setTo(undefined)
           }}
           onKeyDown={(e) => e.key === 'Escape' && setTo(undefined)}
