@@ -106,3 +106,23 @@ test('the ring round a link in a switch is drawn inside it, whole', async ({ pag
     expect(await table.evaluate((e) => parseFloat(getComputedStyle(e).outlineOffset)), look).toBeLessThanOrEqual(-2)
   }
 })
+
+test('a tick with a whole sentence keeps its words inside its note', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/s/${world.session(1).id}`)
+  await page.getByRole('button', { name: /Reveal to players…/ }).first().click()
+  // (the example's campaign may be shown already, so the note about a hidden one is put there with the same classes)
+  await page.locator('.reveal-review').evaluate((e) => {
+    const label = document.createElement('label')
+    label.className = 'inline-check notice small tidy-try'
+    label.innerHTML = '<input type="checkbox"> Reveal the campaign “The Lantern Gutters” too. It is still GM only, so without it players won’t see this session.'
+    e.append(label)
+  })
+  const note = page.locator('.tidy-try')
+  await expect(note).toBeVisible()
+  expect(await note.evaluate((e) => {
+    const words = document.createRange()
+    words.selectNodeContents(e)
+    const [w, n] = [words.getBoundingClientRect(), e.getBoundingClientRect()]
+    return w.left >= n.left && w.right <= n.right + 1 && getComputedStyle(e).flexDirection === 'row'
+  })).toBe(true)
+})
