@@ -1,8 +1,7 @@
 import Dexie from 'dexie'
-import { isDetailList, mergeFields } from './mergeFields'
-import { mergeLectern } from './mergeLectern'
-import { mergeLines } from './mergeLines'
-import { mergeGmScreen, mergePart, same, stableStringify } from './mergeParts'
+import { told } from './mergeLectern'
+import { same, stableStringify } from './mergeParts'
+import { answered, charactersIn, markOf, meet, meetFight, noteSend, refused, takeMark, type Meeting, type Sends, type Settled } from './ownSends'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
@@ -259,7 +258,8 @@ function toData(table: SyncedTable, row: Record<string, unknown>): Record<string
     return withoutNul(rest as unknown as Record<string, unknown>)
   }
   // A session's transcripts go up as rows of their own.
-  if (table === 'sessions') return withoutNul(sessionWithoutTranscripts(row))
+  // (An older version of the app keeps the mark that says whose sends are in it: src/cloud/ownSends.ts.)
+  if (table === 'sessions') return withoutNul(sessionWithoutTranscripts(takeMark(row).data))
   return withoutNul(row)
 }
 
@@ -451,6 +451,19 @@ async function pullWorld(worldId: string, later?: Pulled[]) {
   // Rows saved together share a time, so pages are ordered by time, then kind and id, and each page
   // carries on from the exact row the last one ended at.
   let after: { at: string; table: string; id: string } | undefined
+  // Fights and the pages of characters wait until everything is read, and are then kept together: a page
+  // kept a moment before its fight would be copied onto it, and the hit would count twice (applyFights). A
+  // pull cut off before that keeps none of them, and the next one starts from the same place.
+  const fights: Pulled[] = []
+  const withFights: Pulled[] = []
+  // Ordinary rows are kept a hundred to a write: one write each drew the open screen again for every one, and
+  // a fight waited for all of them.
+  let plain: Pulled[] = []
+  const keepPlain = async () => {
+    const rows = plain
+    plain = []
+    await keepNews(worldId, rows.filter((r) => rowOf(worldId, r.table_name as SyncedTable, r.id, r.data) || !leftOut(r.table_name, r.id)).map((r) => newsOf(r.table_name as MergedTable, r.id, r.data!)))
+  }
   for (;;) {
     let query = supabase.from('records').select('table_name, id, data, deleted, updated_at').eq('world_id', worldId).gte('updated_at', since)
     if (after) {
@@ -464,6 +477,22 @@ async function pullWorld(worldId: string, later?: Pulled[]) {
     if (!data.length) break
     for (const rec of data as Pulled[]) {
       const key = metaKey(rec.table_name, rec.id)
+      after = { at: rec.updated_at, table: rec.table_name, id: rec.id }
+      if (rec.updated_at > newest) newest = rec.updated_at
+      if (ofFight(rec)) {
+        fights.push(rec)
+        continue
+      }
+      if (!rec.deleted && rec.data && PLAIN.has(rec.table_name)) {
+        plain.push(rec)
+        if (plain.length >= 100) await keepPlain()
+        continue
+      }
+      // A transcript of a session that waits comes after it.
+      if (rec.table_name === TRANSCRIPTS && fights.some((f) => f.table_name === 'sessions' && rec.id.startsWith(`${f.id}/`))) {
+        withFights.push(rec)
+        continue
+      }
       // A file left for later (or already on its way) holds the pull back to it, so it isn't skipped for good.
       const leave = rec.table_name === 'assets' && !!rec.data && !rec.deleted && (fetchingLater.has(key) || (!!later && !(await db.assets.get(rec.id))))
       if (leave && !fetchingLater.has(key)) later?.push(rec)
@@ -478,11 +507,12 @@ async function pullWorld(worldId: string, later?: Pulled[]) {
         // Given up for now. With no copy here at all, remember it, so it's counted and tried again next time.
         else if (rec.table_name !== TRANSCRIPTS && !(await tableOf(rec.table_name).get(rec.id))) await db.syncMeta.put({ key, worldId, hash: '', deleted: true, failed: DOWNLOAD_FAILED })
       }
-      after = { at: rec.updated_at, table: rec.table_name, id: rec.id }
-      if (rec.updated_at > newest) newest = rec.updated_at
     }
     if (data.length < 500) break
   }
+  await keepPlain()
+  await applyFights(worldId, fights)
+  for (const rec of withFights) await applyRemote(worldId, rec.table_name, rec.id, rec.data, rec.deleted, removed)
   if (removed.length) await binRemovedElsewhere(worldId, removed)
   // A file that couldn't be fetched holds the next pull back to it, so it's tried again.
   const pulledTo = retryFrom ?? newest
@@ -507,61 +537,6 @@ async function retryMissing(worldId: string) {
       await applyRemote(worldId, 'assets', rec.id, rec.data, rec.deleted)
     }
   }
-}
-
-/**
- * Parts of a row that are merged piece by piece rather than whole when both devices changed them:
- * a session's prep (its opening, scenes, clues and encounters) and a corkboard's cards and strings.
- */
-const BY_PIECE: Partial<Record<SyncedTable, string[]>> = { sessions: ['prep'], boards: ['cards', 'strings'] }
-
-/**
- * Merges a row changed both here and on another device since they last agreed (base): each part
- * (field) takes this device's value if it changed here, and the other device's otherwise. Where
- * both changed the same part, a session's prep and a board's cards are merged entry by entry, a
- * page's details detail by detail (src/cloud/mergeFields.ts), a session's Lectern combatant by combatant
- * (src/cloud/mergeLectern.ts), its What happened line by line (src/cloud/mergeLines.ts) and the GM's own things on a world (gmScreen) each kind on its own
- * (mergeGmScreen in src/cloud/mergeParts.ts);
- * anything else keeps this device's value. Returns the merged row, whether both sides changed the
- * same part in a way that couldn't be merged, and which parts those were.
- */
-export function mergeRows(base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>, table?: SyncedTable) {
-  const merged: Record<string, unknown> = { ...theirs }
-  const clashed: string[] = []
-  for (const k of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
-    if (same(mine[k], base[k])) continue
-    let value = mine[k]
-    // Both sides always move "updatedAt", so that alone isn't a clash.
-    if (k !== 'updatedAt' && !same(theirs[k], base[k]) && !same(theirs[k], mine[k])) {
-      if (table === 'entities' && k === 'fields' && isDetailList(base[k]) && isDetailList(mine[k]) && isDetailList(theirs[k])) {
-        // A page's details, one by one (a character's HP from the tracker and the player's phone).
-        const m = mergeFields(base[k], mine[k], theirs[k])
-        value = m.value
-        if (m.clash) clashed.push(k)
-      } else if (table && BY_PIECE[table]?.includes(k)) {
-        const m = mergePart(base[k], mine[k], theirs[k])
-        value = m.value
-        if (m.clash) clashed.push(k)
-      } else if (table === 'sessions' && k === 'lectern') {
-        // The fight and the rest of the Lectern, from both devices (src/cloud/mergeLectern.ts). Never a clash to
-        // tell of: what couldn't be put together is play passing by, not worth keeping.
-        value = mergeLectern(base[k], mine[k], theirs[k])
-      } else if (table === 'sessions' && k === 'happened' && [base[k] ?? '', mine[k], theirs[k]].every((v) => typeof v === 'string')) {
-        // Notes from play written on both, line by line (src/cloud/mergeLines.ts); the same line reworded twice is still a clash.
-        const both = mergeLines((base[k] ?? '') as string, mine[k] as string, theirs[k] as string)
-        if (both === undefined) clashed.push(k)
-        else value = both
-      } else if (table === 'worlds' && k === 'gmScreen') {
-        // The GM's own things, each kind on its own (a star on the phone, a margin comment on the laptop).
-        const m = mergeGmScreen(base[k], mine[k], theirs[k])
-        value = m.value
-        if (m.clash) clashed.push(k)
-      } else clashed.push(k)
-    }
-    if (value === undefined) delete merged[k]
-    else merged[k] = value
-  }
-  return { merged, clash: clashed.length > 0, clashed }
 }
 
 /** Parts of a session, board or world in plain words, for the sync note. */
@@ -619,10 +594,9 @@ function clashName(table: SyncedTable, theirs: Record<string, unknown>) {
  * and bring it back. A page keeps the other version in its History instead (see applyRemote).
  */
 async function keepTheirs(worldId: string, table: SyncedTable, theirs: Record<string, unknown>, clashed: string[]) {
-  if (!clashed.length || table === 'entities' || table === 'assets') return
   const label = `${clashName(table, theirs)} (${clashed.map((k) => PART_NAMES[k] ?? k).join(', ')})`
-  await db.bin.add({ id: newId(), worldId, at: Date.now(), kind: 'conflict', label, rows: [{ table, rows: [theirs] }], fields: clashed })
-  keptTheirs.set(worldId, [...(keptTheirs.get(worldId) ?? []), label])
+  await db.bin.add({ id: newId(), worldId, at: Date.now(), kind: 'conflict', label, rows: [{ table: table as Exclude<MergedTable, 'entities'>, rows: [theirs] }], fields: clashed })
+  return label
 }
 
 /**
@@ -661,8 +635,14 @@ async function applyRemote(worldId: string, table: CloudTable, id: string, data:
   // without them, and each is taken as if it had come as a row of its own (still to go up as one).
   const inside = deleted || !data ? [] : transcriptRows(data)
   const wasHere = inside.length > 0 && !!(await db.sessions.get(id))
-  const ok = await applyRow(worldId, table, id, inside.length ? toData('sessions', data!) : data, deleted, removed)
-  await afterSession(worldId, id, deleted || !data)
+  const ok = await applyRow(worldId, table, id, data, deleted, removed)
+  await sessionCame(worldId, id, deleted || !data, inside, wasHere)
+  return ok
+}
+
+/** What follows a session's row: the transcripts that waited for it, and the ones that came inside it. */
+async function sessionCame(worldId: string, id: string, gone: boolean, inside: ReturnType<typeof transcriptRows>, wasHere: boolean) {
+  await afterSession(worldId, id, gone)
   for (const t of inside) await applyTranscript(worldId, t.id, withoutNul(t.data), false, wasHere ? 'session here' : 'session back')
   if (inside.length) {
     // And the cloud's copy of the session goes up again without them.
@@ -675,7 +655,6 @@ async function applyRemote(worldId: string, table: CloudTable, id: string, data:
       heardWhileQuiet = true
     }
   }
-  return ok
 }
 
 /** A session's row, with the transcripts this device has for it put back on its recordings. */
@@ -838,22 +817,178 @@ async function applyTranscript(
   return true
 }
 
+/** A row that came down, with the mark a session came with set apart, made safe to compare and keep. */
+interface News {
+  table: MergedTable
+  id: string
+  data: Record<string, unknown>
+  hash: string
+  sends?: Sends
+}
+/** The tables whose rows are merged (a file is never: this device's copy wins). */
+type MergedTable = Exclude<SyncedTable, 'assets'>
+function newsOf(table: MergedTable, id: string, came: Record<string, unknown>): News {
+  if (table !== 'sessions') {
+    const data = cleanRow(table, came)
+    return { table, id, data, hash: fingerprint(data) }
+  }
+  const { data, sends } = takeMark(came)
+  const row = sessionWithoutTranscripts(data)
+  return { table, id, data: row, hash: fingerprint(row), sends }
+}
+/** Whether it says something this device's note of it doesn't. The same session with another mark does: another device's 5 instead of this one's 5, say. */
+const isNews = (n: News, meta: SyncMeta | undefined) => !meta || meta.hash !== n.hash || (n.table === 'sessions' && !same(n.sends ?? {}, meta.sends ?? {}))
+
+/** Fighters whose hit points two devices left in a way no sum can settle, by world: the lower number stays, and the GM is told. */
+const toCheck = new Map<string, Set<string>>()
+
+/** The kinds of row that need nothing but to be merged and kept. */
+const PLAIN = new Set<string>(['campaigns', 'entities', 'maps', 'pins', 'boards', 'sounds', 'reputation'])
+/** Whether a row that came down waits for the end of the pull: a fight with characters in it, or a character's page. */
+const ofFight = (rec: Pulled) =>
+  !rec.deleted && !!rec.data && ((rec.table_name === 'entities' && rec.data.type === 'pc') || (rec.table_name === 'sessions' && charactersIn(rec.data).length > 0))
+
 /**
- * Keeps a row that came down (or came out of a merge), in one write that first looks whether something was
- * saved here in the moment since it was read as `seen`: a hit in a fight, say, while the other device's hits
- * arrive (DATASAFE-8). Then that is merged too instead of written over. A session keeps the transcripts this
- * device has: they come and go as rows of their own.
+ * Keeps rows that came down, in one write that first reads what is here and noted now: a hit pressed in the
+ * same moment is merged too instead of written over (DATASAFE-8), and a fight and its characters' pages are
+ * never seen one without the other. What was done here since is put onto what came down
+ * (src/cloud/ownSends.ts). Nothing outside the database may be waited for inside it.
  */
-async function putPulled(table: SyncedTable, id: string, row: Record<string, unknown>, seen: Record<string, unknown> | undefined, base: Record<string, unknown> | undefined, theirs: Record<string, unknown>) {
-  await db.transaction('rw', tableOf(table), async () => {
-    const now = seen && ((await tableOf(table).get(id)) as Record<string, unknown> | undefined)
-    const newer = now && base && table !== 'assets' && !same(toData(table, now), toData(table, seen))
-    const kept = newer ? mergeRows(base, toData(table, now), theirs, table).merged : row
-    await tableOf(table).put(table === 'sessions' ? keepTranscripts(kept, now ?? seen) : kept)
+async function keepNews(worldId: string, news: News[]) {
+  if (!news.length) return
+  const tables = new Set<SyncedTable>(news.map((n) => n.table))
+  const fight = news.some((n) => n.table === 'sessions' || (n.table === 'entities' && n.data.type === 'pc'))
+  if (fight) (tables.add('sessions'), tables.add('entities'))
+  const clashes: string[] = []
+  const inHistory: string[] = []
+  const say = told()
+  await db.transaction('rw', [...[...tables].map(tableOf), db.syncMeta, db.history, db.bin], async () => {
+    clashes.length = inHistory.length = 0
+    say.check.clear()
+    /** A row as it is here and noted here, read once. */
+    const here = new Map<string, { raw?: Record<string, unknown>; mine?: Record<string, unknown>; meta?: SyncMeta; news?: News }>()
+    const look = async (table: SyncedTable, id: string, n?: News) => {
+      const key = metaKey(table, id)
+      const had = here.get(key)
+      if (had) return had
+      const raw = await tableOf(table).get(id)
+      const got = { raw, mine: raw && toData(table, raw), meta: await db.syncMeta.get(key), news: n }
+      here.set(key, got)
+      return got
+    }
+    const now = Date.now()
+    const came: News[] = []
+    for (const n of news) {
+      const { raw, mine, meta } = await look(n.table, n.id)
+      const at = here.get(metaKey(n.table, n.id))!
+      if ((meta && meta.worldId !== worldId) || (raw && n.table !== 'worlds' && raw.worldId !== worldId)) {
+        leftOut(n.table, n.id)
+        continue
+      }
+      // Already seen (pulls overlap a little): nothing to do.
+      if (!isNews(n, meta)) continue
+      // Deleted here since the last sync: this device's delete wins, but their version of a page is kept in
+      // its history, so "Recently deleted" brings back the newer one.
+      if (!mine && meta && !meta.deleted) {
+        if (n.table === 'entities') await keepVersion({ ...(n.data as unknown as Entity) }, 'deleted')
+        continue
+      }
+      // No copy to start from: the same here as there is agreed; anything else, this device's stands and goes up.
+      if (mine && !meta?.base && !meta?.own?.length) {
+        if (fingerprint(mine) === n.hash) await db.syncMeta.put({ key: metaKey(n.table, n.id), worldId, hash: n.hash, base: n.data, sends: n.sends })
+        continue
+      }
+      at.news = n
+      came.push(n)
+    }
+    const meeting = (table: SyncedTable, id: string): Meeting => {
+      const h = here.get(metaKey(table, id))!
+      // (A note of something deleted holds nothing to start from.)
+      return { id, mine: h.mine, meta: h.meta?.deleted ? undefined : h.meta, news: h.news }
+    }
+    const settled = new Map<string, Settled>()
+    const keep = (table: SyncedTable, got: Map<string, Settled>) => got.forEach((v, id) => here.has(metaKey(table, id)) && settled.set(metaKey(table, id), v))
+    const sessions = came.filter((n) => n.table === 'sessions').map((n) => n.id)
+    const pages = came.filter((n) => n.table === 'entities' && n.data.type === 'pc').map((n) => n.id)
+    if (sessions.length || pages.length) {
+      // A character's page came without its fight (a player changed it): the fights being played that have them.
+      if (pages.length)
+        for (const s of await db.sessions.where({ worldId }).toArray()) {
+          if (sessions.includes(s.id) || s.playedAt || !charactersIn(s as never).some((id) => pages.includes(id))) continue
+          const { meta } = await look('sessions', s.id)
+          if (s.startedAt || s.liveAt || s.lectern?.combat.activeId || meta?.own?.length) sessions.push(s.id)
+        }
+      // A fight came without its pages: they are here. And a page sent with a fight needs that fight's mark.
+      for (const id of [...sessions]) {
+        const h = here.get(metaKey('sessions', id))!
+        for (const page of new Set([...charactersIn(h.mine), ...charactersIn(h.news?.data)])) if (!pages.includes(page) && (await look('entities', page)).mine) pages.push(page)
+      }
+      for (const id of [...pages])
+        for (const w of here.get(metaKey('entities', id))!.meta?.own ?? []) if (w.with && !sessions.includes(w.with) && (await look('sessions', w.with)).mine) sessions.push(w.with)
+      const got = meetFight(sessions.map((id) => meeting('sessions', id)), pages.map((id) => meeting('entities', id)), now, say)
+      keep('sessions', new Map(sessions.map((id) => [id, got.get(id)!])))
+      keep('entities', new Map(pages.map((id) => [id, got.get(id)!])))
+    }
+    for (const n of came) {
+      const key = metaKey(n.table, n.id)
+      if (settled.has(key)) continue
+      const { mine, meta } = meeting(n.table, n.id)
+      const m = mine && meet(n.table, meta ?? {}, mine, n.data, undefined, (s) => s.hash === n.hash, now, say)
+      settled.set(key, m ? { ...m, row: m.merged } : { row: n.data, clashed: [], note: { base: n.data } })
+    }
+    for (const [key, got] of settled) {
+      const table = key.slice(0, key.indexOf(':')) as MergedTable
+      const { raw, mine, news: n } = here.get(key)!
+      if (got.apart) continue
+      if (n && got.clashed.length) {
+        // Where both changed the same part this device's edit wins; keep the other version to go back to
+        // (a page's in its History, anything else in Recently deleted).
+        if (table === 'entities') {
+          await keepVersion({ ...(n.data as unknown as Entity) }, 'conflict')
+          inHistory.push(`“${String(n.data.name ?? 'A page')}”`)
+        } else clashes.push(await keepTheirs(worldId, table, n.data, got.clashed))
+      }
+      if (!mine || !same(got.row, mine)) {
+        // Keep this device's copy of a page before another device's change replaces it.
+        if (n && raw && table === 'entities' && same(got.row, n.data)) await keepVersion(raw as unknown as Entity, 'synced')
+        if (table === 'worlds')
+          // Never switches sync back on: a world row only arrives for a world that's syncing (or being downloaded).
+          await db.worlds.put({ ...(got.row as unknown as World), cloud: (raw as unknown as World | undefined)?.cloud, ...(raw?.shared ? { shared: raw.shared as World['shared'] } : {}) })
+        else await tableOf(table).put(table === 'sessions' ? keepTranscripts(got.row, raw) : got.row)
+      }
+      if (n) await db.syncMeta.put({ key, worldId, hash: n.hash, ...got.note })
+    }
   })
+  if (clashes.length) keptTheirs.set(worldId, [...(keptTheirs.get(worldId) ?? []), ...clashes])
+  if (inHistory.length) keptInHistory.set(worldId, [...(keptInHistory.get(worldId) ?? []), ...inHistory])
+  if (say.check.size) toCheck.set(worldId, new Set([...(toCheck.get(worldId) ?? []), ...say.check]))
 }
 
-/** Applies one row of the device's own tables from the cloud (applyRemote). */
+/** Fights and characters' pages that came down, kept together (keepNews), each session with its transcripts after it. */
+async function applyFights(worldId: string, all: Pulled[]) {
+  // (A row saved again while the pull was reading comes twice: the later one counts.)
+  const recs = [...new Map(all.map((r) => [metaKey(r.table_name, r.id), r])).values()]
+  const news: News[] = []
+  const came: { id: string; inside: ReturnType<typeof transcriptRows>; wasHere: boolean }[] = []
+  for (const r of recs) {
+    const table = r.table_name as MergedTable
+    if (!rowOf(worldId, table, r.id, r.data)) {
+      leftOut(table, r.id)
+      continue
+    }
+    if (table === 'sessions') {
+      const inside = transcriptRows(r.data!)
+      came.push({ id: r.id, inside, wasHere: inside.length > 0 && !!(await db.sessions.get(r.id)) })
+      // An older version's note on a session holds its transcripts: compared with it, every session with one would look edited here.
+      await newStyleSessionMeta(worldId, await db.syncMeta.get(metaKey('sessions', r.id)))
+    }
+    news.push(newsOf(table, r.id, r.data!))
+  }
+  await keepNews(worldId, news)
+  for (const s of came) await sessionCame(worldId, s.id, false, s.inside, s.wasHere)
+}
+
+/** Applies one row of the device's own tables from the cloud (applyRemote): merged with what is here (keepNews), or, for a file or something deleted, taken or left. */
 async function applyRow(
   worldId: string,
   table: SyncedTable,
@@ -862,6 +997,12 @@ async function applyRow(
   deleted: boolean,
   removed?: Removed,
 ): Promise<boolean> {
+  if (table !== 'assets' && data && !deleted) {
+    if (!rowOf(worldId, table, id, data)) return leftOut(table, id)
+    if (table === 'sessions') await newStyleSessionMeta(worldId, await db.syncMeta.get(metaKey(table, id)))
+    await keepNews(worldId, [newsOf(table, id, data)])
+    return true
+  }
   const key = metaKey(table, id)
   let meta = await db.syncMeta.get(key)
   const local = await tableOf(table).get(id)
@@ -870,8 +1011,6 @@ async function applyRow(
   if (!rowOf(worldId, table, id, data) || (meta && meta.worldId !== worldId) || (local && table !== 'worlds' && local.worldId !== worldId)) return leftOut(table, id)
   // An older version's note on a session holds its transcripts: compared with it, every session with one would look edited here.
   if (table === 'sessions') meta = (await newStyleSessionMeta(worldId, meta)).meta
-  // Made safe before it's compared or kept, so a row in an odd shape can't stop a world opening.
-  if (data && !deleted) data = cleanRow(table, data)
   const localHash = local ? fingerprint(toData(table, local)) : undefined
   const remoteHash = deleted || !data ? undefined : fingerprint(data)
 
@@ -891,26 +1030,8 @@ async function applyRow(
   // Edited here since the last sync (a file whose upload failed too: its newer copy is still to go up,
   // so the cloud's older one mustn't come back over it).
   const dirty = local ? !meta || meta.deleted || meta.hash !== localHash || uploadFailed(meta) : !!meta && !meta.deleted
-  if (dirty) {
-    // Changed on both devices: keep both sets of changes where they touch different parts. Files
-    // aren't merged (this device's copy wins, as before). The merged row is pushed next.
-    if (local && data && remoteHash && meta?.base && table !== 'assets') {
-      const { merged, clash, clashed } = mergeRows(meta.base, toData(table, local), data, table)
-      // Where both changed the same part this device's edit wins; keep the other version to go back to
-      // (a page's in its History, anything else in Recently deleted).
-      if (clash && table === 'entities') {
-        await keepVersion({ ...(data as unknown as Entity) }, 'conflict')
-        keptInHistory.set(worldId, [...(keptInHistory.get(worldId) ?? []), `“${String(data.name ?? 'A page')}”`])
-      } else if (clash) await keepTheirs(worldId, table, data, clashed)
-      if (table === 'worlds') await db.worlds.put({ ...(merged as unknown as World), cloud: (local as unknown as World).cloud, shared: (local as unknown as World).shared })
-      else await putPulled(table, id, merged, local, meta.base, data)
-      await db.syncMeta.put({ key, worldId, hash: remoteHash, base: data })
-    }
-    // Deleted here but changed on another device: this device's delete wins, but keep their version
-    // of a page in its history, so "Recently deleted" brings back the newer one.
-    if (!local && data && table === 'entities') await keepVersion({ ...(data as unknown as Entity) }, 'deleted')
-    return true
-  }
+  // (A file isn't merged, and what was changed here isn't deleted: this device's copy goes up next.)
+  if (dirty) return true
   // Keep this device's copy of a page before another device's change replaces it.
   if (table === 'entities' && local) await keepVersion(local as unknown as Entity, deleted || !data ? 'deleted' : 'synced')
 
@@ -949,11 +1070,6 @@ async function applyRow(
       else if (!fileRefused(err)) throw err
       return false
     }
-  } else if (table === 'worlds') {
-    // Never switches sync back on: a world row only arrives for a world that's syncing (or being downloaded).
-    await db.worlds.put({ ...(data as unknown as World), cloud: (local as unknown as World | undefined)?.cloud })
-  } else {
-    await putPulled(table, id, data, local, meta?.base, data)
   }
   await db.syncMeta.put({ key, worldId, hash: remoteHash!, base: data })
   return true
@@ -1289,23 +1405,214 @@ async function sendFiles(worldId: string, files: FileSend[]) {
   return failures
 }
 
+/** This device's made-up name in the mark a session goes up with: nothing about the person or the device. */
+const DEVICE = 'atlas.syncDevice'
+let deviceName: string | undefined
+function thisDevice() {
+  try {
+    deviceName = localStorage.getItem(DEVICE) ?? deviceName
+    if (!deviceName) localStorage.setItem(DEVICE, (deviceName = newId().slice(0, 13)))
+  } catch {
+    // Storage blocked: a name for as long as the tab is open. (Each note keeps the name it was sent under.)
+  }
+  return (deviceName ??= newId().slice(0, 13))
+}
+
+/** The fights a character's page takes along when it goes up: the ones being played that they are in, and that the cloud has. */
+async function fightsWith(worldId: string, chunk: Send[]) {
+  const characters = chunk.filter((r) => fightRow(r) && r.upsert.table_name === 'entities').map((r) => r.upsert.id)
+  if (!characters.length) return []
+  const ids = (await db.sessions.where({ worldId }).toArray())
+    .filter((s) => !s.playedAt && (s.startedAt || s.liveAt || s.lectern?.combat.activeId) && charactersIn(s as never).some((id) => characters.includes(id)))
+    .map((s) => s.id)
+  const metas = await db.syncMeta.bulkGet(ids.map((id) => metaKey('sessions', id)))
+  return ids.filter((_, i) => !!metas[i]?.hash)
+}
+
+/** Rows that are merged with their notes; a file's details and a transcript are not. */
+const mergedRow = (u: Upsert) => !u.deleted && u.table_name !== 'assets' && u.table_name !== TRANSCRIPTS
+
+/**
+ * One last look at the cloud, just before sending: another device may have sent one of these rows since the
+ * pull, and it would be written over. What moved is merged here first, and what is to be sent is worked out
+ * again. (Between this look and the send there is still a moment, which only the server could close: see
+ * docs/notes/sync.md.)
+ */
+async function lookAgain(worldId: string, chunk: Send[], alone: boolean): Promise<Send[]> {
+  for (let round = 0; round < 3; round++) {
+    const along = alone ? [] : await fightsWith(worldId, chunk)
+    const ids = [...new Set([...chunk.filter((r) => mergedRow(r.upsert)).map((r) => r.meta.key), ...along.map((id) => metaKey('sessions', id))])]
+    const known = (await db.syncMeta.bulkGet(ids)).filter((m): m is SyncMeta => !!m && !!m.hash && !m.deleted)
+    if (!known.length) return chunk
+    const at = Date.parse(((await db.worlds.get(worldId))?.cloud?.lastPulledAt ?? '').replace(/(\.\d{3})\d+/, '$1'))
+    if (Number.isNaN(at)) return chunk
+    const since = new Date(at - OVERLAP_MS).toISOString()
+    const metas = new Map(known.map((m) => [m.key, m]))
+    const moved: Pulled[] = []
+    const rowIds = known.map((m) => m.key.slice(m.key.indexOf(':') + 1))
+    for (let i = 0; i < rowIds.length; i += 100) {
+      const { data, error } = await supabase.from('records').select('table_name, id, data, deleted, updated_at').eq('world_id', worldId).gte('updated_at', since).in('id', rowIds.slice(i, i + 100))
+      if (error) throw error
+      for (const rec of (data ?? []) as Pulled[]) {
+        const meta = metas.get(metaKey(rec.table_name, rec.id))
+        // (Something deleted there meanwhile and changed here goes up again, as after any pull.)
+        if (!meta || rec.deleted || !rec.data || !rowOf(worldId, rec.table_name as SyncedTable, rec.id, rec.data)) continue
+        if (meta.hash !== INSIDE && isNews(newsOf(rec.table_name as MergedTable, rec.id, rec.data), meta)) moved.push(rec)
+      }
+    }
+    if (!moved.length) return chunk
+    await quietly(async () => {
+      await applyFights(worldId, moved.filter(ofFight))
+      for (const rec of moved) if (!ofFight(rec)) await applyRemote(worldId, rec.table_name, rec.id, rec.data, rec.deleted)
+    })
+    // What was merged, and a fight or a page it took along, as they are now.
+    const rows = new Map<string, Set<string>>()
+    for (const r of chunk) if (mergedRow(r.upsert)) rows.set(r.upsert.table_name, (rows.get(r.upsert.table_name) ?? new Set()).add(r.upsert.id))
+    for (const id of along) rows.set('sessions', (rows.get('sessions') ?? new Set()).add(id))
+    const plan = await planPush(worldId, { all: false, rows })
+    chunk = [...plan.records.filter((r) => mergedRow(r.upsert)), ...chunk.filter((r) => !mergedRow(r.upsert))]
+  }
+  return chunk
+}
+
+/**
+ * Writes down exactly what is about to be sent, before it is (src/cloud/ownSends.ts), and reads it one last
+ * time in the same moment, so a fight and its characters' pages go up as one: a page that changed goes with
+ * its fight, a fight with its pages (not `alone`: one of them the cloud has refused). Gives back what to
+ * send, and the number it goes under.
+ */
+async function noteBefore(worldId: string, chunk: Send[], alone: boolean): Promise<{ chunk: Send[]; n: number; again: boolean; noted: Map<string, { sends?: Sends; keep: boolean }> }> {
+  const holding = undoHolds()
+  const onScreen = holding ? pagesOnScreen(await db.worlds.get(worldId)) : undefined
+  const by = thisDevice()
+  const noted = new Map<string, { sends?: Sends; keep: boolean }>()
+  const others = chunk.filter((r) => !mergedRow(r.upsert) || !['sessions', 'entities'].includes(r.upsert.table_name))
+  const of = (table: string) => new Map(chunk.filter((r) => mergedRow(r.upsert) && r.upsert.table_name === table).map((r) => [r.upsert.id, r]))
+  return db.transaction('rw', db.sessions, db.entities, db.syncMeta, async () => {
+    const [sessions, pages] = [of('sessions'), of('entities')]
+    const metas = new Map<string, SyncMeta | undefined>()
+    const metaOf = async (key: string) => (metas.has(key) ? metas.get(key) : (metas.set(key, await db.syncMeta.get(key)), metas.get(key)))
+    /** A row as it is this moment, to be sent, or nothing when it is gone. */
+    const fresh = async (table: 'sessions' | 'entities', id: string): Promise<Send | undefined> => {
+      const row = await tableOf(table).get(id)
+      if (!row || row.worldId !== worldId) return undefined
+      const data = toData(table, row)
+      const key = metaKey(table, id)
+      return { upsert: { world_id: worldId, table_name: table, id, data, deleted: false }, meta: { key, worldId, hash: fingerprint(data), base: data }, label: labelOf(table, data, id) }
+    }
+    // A character's page takes the fight they are in along: its mark speaks for the page.
+    if (!alone)
+      for (const id of await fightsWith(worldId, [...pages.values()])) {
+        const r = sessions.has(id) ? undefined : await fresh('sessions', id)
+        if (r) sessions.set(id, r)
+      }
+    const withSession = new Map<string, string>()
+    const held = new Set<string>()
+    for (const id of [...sessions.keys()]) {
+      const r = await fresh('sessions', id)
+      if (!r) {
+        sessions.delete(id)
+        continue
+      }
+      sessions.set(id, r)
+      const inIt = alone ? [] : [...charactersIn(r.upsert.data as Record<string, unknown>), ...charactersIn((await metaOf(r.meta.key))?.base)]
+      for (const page of new Set(inIt)) {
+        // (One the cloud has no room for stays here; the fight goes without it.)
+        if (heldRows.get(worldId)?.has(metaKey('entities', page))) continue
+        const p = await fresh('entities', page)
+        const meta = await metaOf(metaKey('entities', page))
+        if (!p || (meta && !meta.deleted && meta.hash === p.meta.hash)) continue
+        // Just revealed, and still waiting for its Undo note: the fight waits with it.
+        if (holding && !onScreen?.has(page) && newlyRevealed(meta && !meta.deleted ? meta.base : undefined, p.upsert.data as Record<string, unknown>)) {
+          held.add(id)
+          held.add(page)
+        }
+        if (playersCare('entities', meta?.base, p.upsert.data as Record<string, unknown>)) careToo.add(worldId)
+        pages.set(page, p)
+        withSession.set(page, id)
+      }
+    }
+    if (held.size) {
+      for (const id of held) (changes.again(sessions.has(id) ? 'sessions' : 'entities', id), sessions.delete(id), pages.delete(id))
+      syncWhenUndoGone()
+    }
+    const going: { r: Send; meta: SyncMeta; with?: string }[] = []
+    for (const r of [...others.filter((o) => mergedRow(o.upsert)), ...pages.values(), ...sessions.values()]) {
+      const meta = await metaOf(r.meta.key)
+      // Never seen in the cloud: only a fight and its characters are worth a note (a whole new world has thousands of rows).
+      const live = meta && !meta.deleted && meta.hash
+      if (!live && r.upsert.table_name !== 'sessions' && !withSession.has(r.upsert.id)) continue
+      going.push({ r, meta: live || meta?.own ? meta! : { key: r.meta.key, worldId, hash: '' }, with: withSession.get(r.upsert.id) })
+    }
+    const { metas: kept, n, again } = noteSend(going.map((g) => ({ meta: g.meta, sent: g.r.upsert.data as Record<string, unknown>, hash: g.r.meta.hash, with: g.with })), by, Date.now())
+    await db.syncMeta.bulkPut(kept)
+    going.forEach((g, i) => {
+      const session = g.r.upsert.table_name === 'sessions'
+      const sends = session ? markOf(kept[i], by, n) : undefined
+      noted.set(g.r.meta.key, { sends, keep: session || !!g.with })
+      if (session) g.r.upsert = { ...g.r.upsert, data: { ...(g.r.upsert.data as Record<string, unknown>), sends } }
+    })
+    // (Transcripts taken off go last, after their session: see pushWorld.)
+    const last = others.filter((r) => r.upsert.table_name === TRANSCRIPTS && r.upsert.deleted)
+    return { chunk: [...others.filter((r) => !last.includes(r)), ...pages.values(), ...sessions.values(), ...last], n, again, noted }
+  })
+}
+
+/** Worlds where something players can see changed between working out what to send and sending it. */
+const careToo = new Set<string>()
+
+/** The answer came: what was sent is what the cloud has. */
+async function noteAfter(chunk: Send[], n: number, noted: Map<string, { sends?: Sends; keep: boolean }>) {
+  await db.transaction('rw', db.syncMeta, async () => {
+    const now = Date.now()
+    const metas = await db.syncMeta.bulkGet(chunk.map((r) => r.meta.key))
+    await db.syncMeta.bulkPut(
+      chunk.map((r, i) => {
+        const how = noted.get(r.meta.key)
+        return how ? { ...r.meta, ...answered(metas[i] ?? {}, n, r.meta.base!, how.sends, how.keep, now) } : r.meta
+      }),
+    )
+  })
+}
+
+/** Rows that must go up in one request: fights and the pages of their characters. */
+const fightRow = (r: Send) => mergedRow(r.upsert) && (r.upsert.table_name === 'sessions' || (r.upsert.table_name === 'entities' && (r.upsert.data as Entity).type === 'pc'))
+
+const cantSave = (r: Send, error: { message: string }) => new Error(`“${r.label}” couldn’t be saved to the cloud: ${cloudErrorMessage(error, { reader: 'gm', doing: 'refreshing' })}`)
+
 /**
  * Sends rows in chunks, remembering each chunk once it's in. A chunk the cloud refuses is sent a row at a
  * time, to name the row at fault. What it has no room for (one row too big, or new things in a full
  * world) is held here and noted while the rest goes up; never a transcript, whose session must not go
  * up without it.
  */
-async function sendRecords(worldId: string, records: Send[]) {
+async function sendRecords(worldId: string, records: Send[], alone = false) {
+  // More than one request's worth: the fights, their pages and what follows them start a new one.
+  if (records.length > 200 && !records.every(fightRow)) {
+    const first = records.filter((r) => !fightRow(r) && !(r.upsert.table_name === TRANSCRIPTS && r.upsert.deleted))
+    if (first.length && first.length < records.length) {
+      await sendRecords(worldId, first)
+      return sendRecords(worldId, records.filter((r) => !first.includes(r)))
+    }
+  }
   for (let i = 0; i < records.length; i += 200) {
     await stillSyncing(worldId)
-    const chunk = records.slice(i, i + 200)
+    const { chunk, n, again, noted } = await noteBefore(worldId, await lookAgain(worldId, records.slice(i, i + 200), alone), alone)
+    if (!chunk.length) continue
     const gone = chunk.filter((r) => r.upsert.table_name === 'assets' && r.upsert.deleted).map((r) => storagePath(worldId, r.upsert.id))
     if (gone.length) await supabase.storage.from('assets').remove(gone)
-    const { error } = await supabase.from('records').upsert(
+    const { error, status } = await supabase.from('records').upsert(
       chunk.map((r) => r.upsert),
       { onConflict: 'table_name,id' },
     )
+    // No answer at all: whether the cloud took it nobody can say. The note stays, and the next pull tells.
+    if (error && !error.code && (!status || status >= 502)) throw cantSave(chunk[0], error)
     if (error) {
+      if (!again)
+        await db.transaction('rw', db.syncMeta, async () => {
+          const metas = await db.syncMeta.bulkGet([...noted.keys()])
+          await db.syncMeta.bulkPut(metas.filter((m): m is SyncMeta => !!m).map((m) => refused(m, n)))
+        })
       const limit = cloudLimit(error)
       if (limit && !chunk.some((r) => r.upsert.table_name === TRANSCRIPTS && !r.upsert.deleted)) {
         const hold = (r: Send) => heldFor(worldId).set(r.meta.key, { label: r.label, why: limit })
@@ -1316,19 +1623,22 @@ async function sendRecords(worldId: string, records: Send[]) {
         if (limit === 'world-full') {
           // Only new things are refused: changes and deletes of what the cloud has still go.
           const known = await db.syncMeta.bulkGet(chunk.map((r) => r.meta.key))
-          const there = chunk.filter((_, k) => known[k])
+          const there = chunk.filter((_, k) => known[k]?.hash)
           if (there.length < chunk.length) {
-            chunk.filter((_, k) => !known[k]).forEach(hold)
+            chunk.filter((_, k) => !known[k]?.hash).forEach(hold)
             await sendRecords(worldId, there)
             continue
           }
         }
       }
-      if (chunk.length === 1) throw new Error(`“${chunk[0].label}” couldn’t be saved to the cloud: ${cloudErrorMessage(error, { reader: 'gm', doing: 'refreshing' })}`)
-      for (const r of chunk) await sendRecords(worldId, [r])
+      if (chunk.length === 1) throw cantSave(chunk[0], error)
+      // One at a time, but a fight and its pages still together, unless it is one of them that is refused.
+      const fight = chunk.filter(fightRow)
+      if (fight.length > 1 && fight.length < chunk.length) await sendRecords(worldId, fight)
+      for (const r of fight.length > 1 && fight.length < chunk.length ? chunk.filter((x) => !fightRow(x)) : chunk) await sendRecords(worldId, [r], true)
       continue
     }
-    await db.syncMeta.bulkPut(chunk.map((r) => r.meta))
+    await noteAfter(chunk, n, noted)
     for (const r of chunk) heldRows.get(worldId)?.delete(r.meta.key)
     pushed(chunk.map((r) => r.upsert))
   }
@@ -1435,7 +1745,8 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
   for (const [k, v] of [...plan.failed, ...failures]) failed.set(k, v)
   failedBefore.set(worldId, failed)
   if (!look) missingBefore.set(worldId, plan.missing)
-  return { sent, forPlayers: forPlayers || plan.forPlayers, shown: shown || plan.shown, failed: [...new Set(failed.values())], missing: missingBefore.get(worldId) ?? plan.missing, looked }
+  const care = careToo.delete(worldId)
+  return { sent, forPlayers: forPlayers || plan.forPlayers || care, shown: shown || plan.shown, failed: [...new Set(failed.values())], missing: missingBefore.get(worldId) ?? plan.missing, looked }
 }
 
 // ---------- engine ----------
@@ -1758,6 +2069,14 @@ async function syncAll() {
           notes.push(note)
           clashNote(note)
         }
+        const check = toCheck.get(id)
+        toCheck.delete(id)
+        if (check?.size) {
+          const who = [...check].map((n) => `“${n}”`).join(', ')
+          const note = `“${name}”: the hit points of ${who} were changed on two devices in a way that can’t be added up for certain. The lower number was kept, so please check ${check.size === 1 ? 'it' : 'them'}.`
+          notes.push(note)
+          clashNote(note)
+        }
         const pages = keptInHistory.get(id)
         keptInHistory.delete(id)
         if (pages?.length) {
@@ -1969,7 +2288,7 @@ export async function wouldOverwriteCloud(worldId: string) {
   // Can't tell (offline, say): stop rather than skip the warning.
   if (error) throw error
   if (!count) return false
-  return (await db.syncMeta.where({ worldId }).count()) === 0
+  return (await db.syncMeta.where({ worldId }).filter((m) => !!m.hash || !!m.deleted).count()) === 0
 }
 
 /**
