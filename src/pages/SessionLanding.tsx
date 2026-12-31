@@ -72,7 +72,7 @@ export default function SessionLanding() {
       </header>
       <div className="row wrap">
         <button className="primary" onClick={() => (campaign ? plan(campaign.id) : setNaming(true))}>
-          <Ico as={ListChecks} /> {next ? `Plan session #${next.session.number + 1}` : !campaign && data.campaigns.length ? 'Make a new campaign' : 'Plan the first session'}
+          <Ico as={ListChecks} /> {next ? `Plan session #${next.session.number + 1}` : !campaign && data.campaigns.length ? 'Start a new campaign' : 'Plan the first session'}
         </button>
         {next && <Link className="button" to={`${w}/s/${next.session.id}?tab=notes`}>Wrap up #{next.session.number}</Link>}
         {/* The campaign's page, called by its name as the Session area's tab is (the owner's 16a). */}

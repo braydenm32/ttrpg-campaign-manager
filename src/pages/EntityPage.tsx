@@ -12,6 +12,7 @@ import { ImagePicker } from '../ImagePicker'
 import { PinOnMapButton } from '../pinOnMap'
 import { StockTable } from '../shopStock'
 import { NpcLines } from '../ai/Flavour'
+import { useNarrow } from '../narrow'
 import { nameIndex, renameLinks, renamePins } from '../links'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
@@ -19,7 +20,7 @@ import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from '
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
-import { blankEntity, db, isStoryPage, type CalDate, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PERSON_LABEL, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
+import { db, isStoryPage, type CalDate, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PERSON_LABEL, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -92,9 +93,10 @@ import { TextArea } from '../stretch'
 import { TagLink } from '../tagLinks'
 import { FamilyMembers } from '../familyMembers'
 import { MergeButton } from '../mergePage'
-import { HappenedMenuLine, StillSaysLater } from '../happenedLater'
 import { HeldPicturesBar } from '../heldPicturesBar'
+import { HappenedMenuLine, StillSaysLater } from '../happenedLater'
 import { forDevice } from '../onPhone'
+import { useTemplateChoice } from '../templateChoice'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
 // “Find a real object” (the museums' finder and its shelf of props) is fetched when it is opened.
@@ -214,7 +216,9 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
     ...(backlinks.length ? [{ id: 'page-mentioned', label: 'Mentioned in' }] : []),
     ...(e.type === 'shop' && entities.some((x) => x.type === 'item' && x.heldBy === e.id) ? [{ id: 'page-stock', label: 'Stock' }] : []),
   ]
-  // A shop players can buy in shows them its stock first, above the description (PLAYERS-4, 18c).
+  // A shop players can buy in shows them its stock first, above the description (PLAYERS-4, 18c); on a
+  // phone above its picture and details too, so Buy is on the first screen (JOURNEYS-36).
+  const narrow = useNarrow()
   const stockFirst = !isGM && e.type === 'shop' && !!e.shopOpen && !!world?.shared?.memberOf && !e.template
   const [allMentions, setAllMentions] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -422,11 +426,12 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
         </p>
       )}
 
+      {isGM && world && <HeldPicturesBar world={world} page={e} />}
       {isGM && !e.template && world && <StillSaysLater page={e} world={world} />}
+      {stockFirst && narrow && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}
       <div className="entity-layout">
         <div className="entity-main">
-          {stockFirst && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}
-      {isGM && world && <HeldPicturesBar world={world} page={e} />}
+          {stockFirst && !narrow && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}
           {e.type === 'table' && (
             <div className="card">
               {!isGM && e.playersRoll && world?.shared?.memberOf ? (
@@ -1802,19 +1807,21 @@ function QuestFields({ d, set }: { d: Entity; set: <K extends keyof Entity>(k: K
 function AddInside({ parent }: { parent: Entity }) {
   const navigate = useNavigate()
   const [name, setName] = useState('')
+  const { choice, blank } = useTemplateChoice(parent.worldId, 'location')
   return (
     <form
-      className="row add-inside"
+      className="row wrap add-inside"
       onSubmit={async (ev) => {
         ev.preventDefault()
         if (!name.trim()) return
-        const child = { ...blankEntity(parent.worldId, 'location', name.trim()), parentId: parent.id }
+        const child = { ...blank(name.trim()), parentId: parent.id }
         await db.entities.add(child)
         setName('')
         navigate(`${pagePath(parent.worldId, child.id)}`)
       }}
     >
       <input value={name} onChange={(ev) => setName(ev.target.value)} placeholder="e.g. a district or building" aria-label={`Add a place inside ${parent.name}`} />
+      {choice}
       <button disabled={!name.trim()}>+ New place inside</button>
     </form>
   )

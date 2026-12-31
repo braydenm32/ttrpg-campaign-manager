@@ -1,6 +1,7 @@
 import type { Entity, RollCall } from './db'
 import { plainMinus } from './dice'
 import { gameOf } from './sheetSetup'
+import { firstName } from './firstName'
 
 /**
  * Calling for a roll: the GM asks some or all of the party to roll ("everyone roll Perception,
@@ -91,7 +92,7 @@ export function parseCall(line: string, party: Entity[], system?: string): Parse
     if (w.startsWith('@')) {
       const name = lower.slice(1)
       if (!name || EVERYONE.includes(name)) continue
-      const who = party.find((e) => e.name.toLowerCase() === name || e.name.toLowerCase().split(/\s+/)[0] === name)
+      const who = party.find((e) => e.name.toLowerCase() === name || e.name.toLowerCase().split(/\s+/)[0] === name || firstName(e.name).toLowerCase() === name)
       if (who) to.add(who.id)
       else unknown.push(w.slice(1))
     } else if (lower === 'dc' && /^\d+$/.test(words[i + 1] ?? '')) {

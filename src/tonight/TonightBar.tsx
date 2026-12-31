@@ -25,7 +25,7 @@ const shorten = (text: string, n: number) => (text.length > n ? `${text.slice(0,
  * Tonight's one bar, “Find, roll or ask…” (the owner's 3c): the answers of the engine search uses
  * (src/answers: a roll, the date, the purse, how far, a table, a beast, a rule as typed; give, show and
  * +1 day only after “>”, and Enter on a roll rolls again into What happened), the Lectern's panels by
- * name (“loot” opens Loot in the drawer), the world's pages found by the app's one matcher and shown in
+ * name (“loot” opens Party loot in the drawer), the world's pages found by the app's one matcher and shown in
  * place (`found`, the Lectern's own FoundPages), and a question taken to the Archivist's box (only for
  * words ending in “?” or words that found nothing, never with AI tools hidden). Nothing here keeps
  * anything new: the acts are the engine's, each with its Undo. While the bar sits idle (no focus, no

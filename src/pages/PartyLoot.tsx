@@ -201,7 +201,7 @@ const ItemRow = memo(function ItemRow({ i, worldId, holders, isGM }: { i: Entity
   )
 })
 
-const DEFAULT_COIN = ['pp', 'gp', 'sp', 'cp']
+const DEFAULT_COIN = ['gold', 'silver', 'copper']
 const STEPS = [1, 5, 10, 100]
 
 /**
@@ -235,7 +235,7 @@ function CoinPurse({ world, coin, editable }: { world: World; coin: { name: stri
           <span className="muted small">No coin tracked yet.</span>
           {editable && (
             <button className="small" onClick={() => save(() => DEFAULT_COIN.map((name) => ({ name, amount: 0 })))}>
-              Start with pp, gp, sp, cp
+              Start with gold, silver and copper
             </button>
           )}
         </div>

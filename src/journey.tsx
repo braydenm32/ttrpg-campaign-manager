@@ -207,7 +207,7 @@ function PlanJourney({ world, session, edit, tables }: { world: World; session: 
         <input className="hp-input" type="number" min={0} value={rations} onChange={(e) => setRations(e.target.value)} aria-label="Rations" />
       </label>
       <button className="primary" disabled={!(d > 0)}>
-        Set off
+        Set out
       </button>
     </form>
   )

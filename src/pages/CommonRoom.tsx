@@ -88,6 +88,7 @@ import { BringBackHand } from '../players/redHand'
 import { LeaveWorld } from '../players/leaveWorld'
 import { OwnLook } from '../lookPicker'
 import { tableScreenOpens } from '../appKind'
+import { firstName } from '../firstName'
 
 /**
  * The Common Room: the players' home in a world, made for a phone in one hand. Its tabs (Now, Me,
@@ -137,7 +138,7 @@ export default function CommonRoom({ world }: { world: World }) {
     ? me.characters.map((c) => entities.find((e) => e.id === c.id) ?? c)
     : entities.filter((e) => e.type === 'pc' && previewAs?.characterNames.some((n) => n.toLowerCase() === e.name.toLowerCase()))
   const mineIds = new Set(mine.map((c) => gmIdOf(c.id)))
-  const who = memberOf ? me.who : mine.length ? mine.map((c) => c.name.split(' ')[0]).join(' & ') : 'You'
+  const who = memberOf ? me.who : mine.length ? mine.map((c) => firstName(c.name)).join(' & ') : 'You'
   // A world with several groups: another campaign's session isn't yours to see as "playing now".
   const table = oursTable(anyTable, mine, allCampaigns)
 
@@ -615,8 +616,8 @@ function PlayerTables({ ctx }: { ctx: RoomContext }) {
 
 /** The table screen on this device, in a tab of its own (for a laptop or a TV; not on a phone, the owner's question 29). */
 function TableScreenLink({ worldId }: { worldId: string }) {
-  return (
   if (useNarrow()) return null
+  return (
     <span className="row table-screen-link">
       <Link className="button small" to={screenPath(worldId)} target="_blank" title={`Opens what your GM shows the table, full size, ${tableScreenOpens()}: for a laptop or TV of your own`}>
         <Ico as={ProjectorScreen} /> Table screen
@@ -641,7 +642,7 @@ function YouAtTheTable({ ctx }: { ctx: RoomContext }) {
         const turn = order.find((x) => x.entityId === gmIdOf(c.id))
         return (
           <li key={c.id}>
-            <b>{c.name.split(' ')[0]}</b>
+            <b>{firstName(c.name)}</b>
             {hp && (
               <span className="you-hp" title={hp.key}>
                 <Ico as={Heart} /> {hp.value}
@@ -772,7 +773,7 @@ function PartyStrip({ ctx }: { ctx: RoomContext }) {
             <Link to={pagePath(ctx.worldId, e.id)}>
               <Avatar e={e} size={36} />
               <span>
-                {e.name.split(' ')[0]}
+                {firstName(e.name)}
                 {ctx.mineIds.has(gmIdOf(e.id)) && <small className="muted"> (you)</small>}
               </span>
             </Link>
@@ -890,7 +891,7 @@ function CharacterHead({ ctx, c, big }: { ctx: RoomContext; c: Entity; big?: boo
             <button
               className="small"
               disabled={!!asked}
-              onClick={async () => setAsked((await sendSignal(cloudId, 'inspiration', c.name.split(' ')[0], gmIdOf(c.id))) ? 'Asked your GM.' : 'Couldn’t reach your GM.')}
+              onClick={async () => setAsked((await sendSignal(cloudId, 'inspiration', firstName(c.name), gmIdOf(c.id))) ? 'Asked your GM.' : 'Couldn’t reach your GM.')}
             >
               Use one
             </button>
@@ -985,7 +986,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
               </Link>
             </div>
             {facts.length > 0 && (
-              <RollableFacts facts={facts} system={systemOf(world, ctx.campaign)} cloudId={memberOf && ctx.table ? ctx.cloudId : undefined} who={ctx.who} name={c.name.split(' ')[0]} />
+              <RollableFacts facts={facts} system={systemOf(world, ctx.campaign)} cloudId={memberOf && ctx.table ? ctx.cloudId : undefined} who={ctx.who} name={firstName(c.name)} />
             )}
             {items.length > 0 && (
               <div className="small">
@@ -1003,7 +1004,7 @@ function MeTab({ ctx }: { ctx: RoomContext }) {
             <MyStory c={c} sessions={ctx.sessions} worldId={worldId} fame={fameOf(c.id)} />
             {memberOf && (
               <>
-                <h3 className="small">My notes on {c.name.split(' ')[0]}</h3>
+                <h3 className="small">My notes on {firstName(c.name)}</h3>
                 <MyNote world={world} entityId={c.id} placeholder="Plans, goals, things to bring up…" />
               </>
             )}
@@ -1289,7 +1290,7 @@ function JournalTab({ ctx }: { ctx: RoomContext }) {
               <h3 className="room-card-title">
                 <Ico as={Hourglass} /> Downtime <Help topic="downtime" />
               </h3>
-              <p className="muted small">Your GM noted that {mine.map((c) => c.name.split(' ')[0]).join(' and ')} wasn’t at the last session, so there’s no downtime to send this time.</p>
+              <p className="muted small">Your GM noted that {mine.map((c) => firstName(c.name)).join(' and ')} wasn’t at the last session, so there’s no downtime to send this time.</p>
             </section>
           ) : memberOf && mine.length > 0 ? (
             <PlayerDowntime world={world} mine={wasThere} />

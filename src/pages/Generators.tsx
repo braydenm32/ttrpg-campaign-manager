@@ -38,6 +38,7 @@ import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { TavernMenu } from '../menu/menuPanel'
 import { menuCoinsOf } from '../menu/menuSave'
 import { NotForPlayers } from '../NotForPlayers'
+import { WrittenForDnd } from '../writtenForDnd'
 
 type Kind = 'tavern' | 'shop' | 'npc'
 
@@ -98,6 +99,7 @@ export default function Generators() {
           <Ico as={DiceFive} /> Generators and tables <Help topic="generators" />
         </h1>
         <p className="lead">Your own tables first, then a place, a person, names or treasure on the spot.</p>
+        <WrittenForDnd what="Prices, monsters and treasure are" system={system} />
       </div>
     </header>
   )

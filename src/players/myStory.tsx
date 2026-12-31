@@ -6,17 +6,18 @@ import { Help } from '../help'
 import { Ico } from '../icons'
 import { worldPath } from '../paths'
 import { isPlayed } from '../sessions'
+import { firstName } from '../firstName'
 
 /** Whether a highlight's "who" ("Wren", "Wren and Ash", "Wren Halloway") names this character. */
 function names(who: string | undefined, c: Pick<Entity, 'name'>) {
   if (!who) return false
   const full = c.name.trim().toLowerCase()
-  const first = full.split(/\s+/)[0]
+  const first = [full.split(/\s+/)[0], firstName(full)]
   return who
     .toLowerCase()
     .split(/,|&|\band\b/)
     .map((w) => w.trim())
-    .some((w) => w === full || w === first)
+    .some((w) => w === full || first.includes(w))
 }
 
 /**
@@ -31,7 +32,7 @@ export function MyStory({ c, sessions, worldId, fame }: { c: Entity; sessions: S
   const awards = played.flatMap((s) => (s.highlights ?? []).filter((h) => h.kind === 'award' && names(h.who, c)).map((h) => ({ s, h })))
   const quotes = played.flatMap((s) => (s.highlights ?? []).filter((h) => h.kind === 'quote' && names(h.who, c)).map((h) => ({ s, h })))
   if (!played.length && !fame) return null
-  const first = c.name.split(' ')[0]
+  const first = firstName(c.name)
   return (
     <details className="my-story">
       <summary>

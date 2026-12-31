@@ -10,6 +10,7 @@ import { RollHow, TypedTag } from './diceRoller'
 import { useTable } from './cloud/table'
 import { callBonus, callDie, callExpr, countedDice, goalWords, parseCall, passes, readCallDice } from './rollCall'
 import { gameOf } from './sheetSetup'
+import { firstName } from './firstName'
 
 type Edit = (fn: (l: LecternState) => void) => unknown
 
@@ -125,13 +126,13 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
   const rollFor = (e: Entity) => {
     if (!call) return
     const r = roll(callExpr(call, callBonus(e, call)))
-    answerFor(e, { id: newId(), entityId: e.id, who: e.name.split(' ')[0], expr: r.expr, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, byGM: true })
+    answerFor(e, { id: newId(), entityId: e.id, who: firstName(e.name), expr: r.expr, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, byGM: true })
   }
   /** What they rolled on real dice, typed in by the GM. */
   const typedFor = (e: Entity, total: number) => {
     if (!call) return
     const r = typedRoll(total, call.label)
-    answerFor(e, { id: newId(), entityId: e.id, who: e.name.split(' ')[0], expr: r.expr, total, detail: r.detail, typed: true, byGM: true })
+    answerFor(e, { id: newId(), entityId: e.id, who: firstName(e.name), expr: r.expr, total, detail: r.detail, typed: true, byGM: true })
   }
   const answerFor = (e: Entity, a: RollAnswer) =>
     edit((l) => {
@@ -231,7 +232,7 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
           </form>
           {parsed && (
             <p className="muted small">
-              {parsed.to.length ? party.filter((e) => parsed.to.includes(e.id)).map((e) => e.name.split(' ')[0]).join(', ') : 'Everyone'} rolls <b>{parsed.label}</b> ({rollName(parsed.dice)}
+              {parsed.to.length ? party.filter((e) => parsed.to.includes(e.id)).map((e) => firstName(e.name)).join(', ') : 'Everyone'} rolls <b>{parsed.label}</b> ({rollName(parsed.dice)}
               {parsed.dc !== undefined && `, ${goalWords(parsed)}`}){parsed.secret && ', secretly'}
             </p>
           )}
@@ -250,7 +251,7 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
                   </label>
                   {party.map((e) => (
                     <label key={e.id} className="row">
-                      <input type="checkbox" checked={to.includes(e.id)} onChange={(ev) => setTo(ev.target.checked ? [...to, e.id] : to.filter((x) => x !== e.id))} /> {e.name.split(' ')[0]}
+                      <input type="checkbox" checked={to.includes(e.id)} onChange={(ev) => setTo(ev.target.checked ? [...to, e.id] : to.filter((x) => x !== e.id))} /> {firstName(e.name)}
                     </label>
                   ))}
                 </div>

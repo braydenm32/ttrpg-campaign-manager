@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { BookOpenText, CaretDown, CaretUp, Eye, Toolbox } from '@phosphor-icons/react'
 import { blankLectern, ENTITY_LABELS, type Combatant, type Entity, type LecternState, type Session, type World } from './db'
@@ -9,20 +9,22 @@ import { Ico, TypeIcon } from './icons'
 import { byKeyboard } from './keepFocus'
 import { pagePath, worldPath } from './paths'
 import { Said } from './said'
-import { addNoteLine, editLectern, lastNoteLines, noteDraftKey, rollOnLectern, sendRoll, stepTurn, turnNow } from './playing'
+import { addNoteLine, editLectern, lastNoteLines, noteDraftKey, rollOnLectern, sendRoll, stepTurn, turnNow, type Edit } from './playing'
 import { useLiveSession } from './cloud/table'
 import { useVisibleEntities } from './hooks'
 import { markSaved, toast } from './undo'
 import { usePlayingSession } from './playingSession'
 import './playingBar.css'
 
+const KitHit = lazy(() => import('./kitHit'))
+
 /**
  * The playing bar: what follows the GM off the Lectern while a session is being played. A thin bar
  * at the foot of every GM screen (above the areas on a phone) with Back to Play, whose turn it is
  * with Next, and a quick note for “What happened”. Its one “Table kit” button pops the whole kit up
  * at once (the fight order, the dice, the notes so far and the Bookmarks) and folds it away again.
- * On a laptop the kit is a dock on the right; on a phone it's one sheet over the page, and leaves out
- * the fight order because the bar already says whose turn it is. The bar never moves when the kit
+ * On a laptop the kit is a dock on the right; on a phone it's one sheet over the page. A fighter in it
+ * opens to take damage or healing (src/kitHit.tsx). The bar never moves when the kit
  * opens, so Next stays in one place. It isn't shown on that session's Lectern, which has it all.
  * Everything here is GM-only and changes the same session the Lectern does.
  */
@@ -222,7 +224,7 @@ function TableKit({ world, session, lectern, play, onFold }: { world: World; ses
           <Ico as={CaretDown} />
         </button>
       </div>
-      <KitFight lectern={lectern} play={play} system={system} />
+      <KitFight lectern={lectern} play={play} system={system} edit={editLectern(session.id)} entities={entities} />
       <KitDice world={world} session={session} lectern={lectern} />
       <section className="kit-part kit-note phone-only">
         <h3 className="kit-label">Quick note</h3>
@@ -238,14 +240,15 @@ function TableKit({ world, session, lectern, play, onFold }: { world: World; ses
   )
 }
 
-/** The fight on a laptop: the round and the fighters from whoever's turn it is. All of them are on the Lectern. */
-function KitFight({ lectern, play, system }: { lectern: LecternState; play: string; system: string }) {
+/** The fight: the round and the fighters from whoever's turn it is, each opening to change its hit points. All of them are on the Lectern. */
+function KitFight({ lectern, play, system, edit, entities }: { lectern: LecternState; play: string; system: string; edit: Edit; entities: Entity[] }) {
+  const [openId, setOpenId] = useState<string>()
   const all = lectern.combat.combatants
   if (!all.length) return null
   const turn = turnNow(lectern, system)
   const shown = turn ? [...turn.order.slice(turn.at), ...turn.order.slice(0, turn.at)].slice(0, 3) : []
   return (
-    <section className="kit-part kit-fight not-phone">
+    <section className="kit-part kit-fight">
       <div className="kit-label-row">
         <h3 className="kit-label">{turn ? `Fight · round ${turn.round}` : 'Fight · not started'}</h3>
         <Link className="small" to={`${play}?at=lectern-initiative`}>
@@ -255,7 +258,16 @@ function KitFight({ lectern, play, system }: { lectern: LecternState; play: stri
       {turn ? (
         <ol className="kit-order">
           {shown.map((c) => (
-            <KitFighter key={c.id} c={c} now={c.id === turn.now.id} />
+            <li key={c.id} aria-current={c.id === turn.now.id ? 'true' : undefined}>
+              <KitFighter c={c} now={c.id === turn.now.id} open={openId === c.id} onOpen={() => setOpenId((id) => (id === c.id ? undefined : c.id))} />
+              {openId === c.id && (
+                <div className="kit-hit">
+                  <Suspense fallback={null}>
+                    <KitHit c={c} edit={edit} system={system} page={c.entityId ? entities.find((e) => e.id === c.entityId) : undefined} />
+                  </Suspense>
+                </div>
+              )}
+            </li>
           ))}
         </ol>
       ) : (
@@ -265,12 +277,12 @@ function KitFight({ lectern, play, system }: { lectern: LecternState; play: stri
   )
 }
 
-function KitFighter({ c, now }: { c: Combatant; now: boolean }) {
+function KitFighter({ c, now, open, onOpen }: { c: Combatant; now: boolean; open: boolean; onOpen: () => void }) {
   const hp = c.hp ?? null
   const most = c.maxHp ?? hp
   const pct = hp !== null && most ? Math.max(0, Math.min(100, Math.round((hp / most) * 100))) : undefined
   return (
-    <li className={`kit-fighter side-${c.side} ${now ? 'now' : ''}`} aria-current={now ? 'true' : undefined}>
+    <button type="button" className={`kit-fighter side-${c.side} ${now ? 'now' : ''}`} aria-expanded={open} title="Damage or healing" onClick={onOpen}>
       <span className="kit-init muted">{c.init ?? '–'}</span>
       {now && (
         <span className="play-arrow" aria-hidden="true">
@@ -283,8 +295,9 @@ function KitFighter({ c, now }: { c: Combatant; now: boolean }) {
           <span className={pct <= 25 ? 'low' : pct <= 50 ? 'mid' : ''} style={{ width: `${pct}%` }} />
         </span>
       )}
-      {hp !== null && <span className="kit-hp muted" title="Hit points now / most">{`${hp}/${most ?? hp}`}</span>}
-    </li>
+      {hp !== null && <span className="kit-hp muted">{`${hp}/${most ?? hp}`}</span>}
+      <Ico as={open ? CaretUp : CaretDown} />
+    </button>
   )
 }
 

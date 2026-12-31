@@ -16,6 +16,7 @@ import { pagePath, resolvePage, worldPath } from '../paths'
 import { TextArea } from '../stretch'
 import { sure } from '../review'
 import { onePress } from '../onePress'
+import { firstName } from '../firstName'
 
 // The sheet importer (the readers for every kind of sheet) is fetched when a player opens it.
 const ImportSheet = lazy(() => import('../sheets/ImportSheet').then((m) => ({ default: m.ImportSheet })))
@@ -236,7 +237,6 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
   )
 }
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
 
 /**
  * Notes a player wrote in the old second box on their character ("Your notes"), which the GM and

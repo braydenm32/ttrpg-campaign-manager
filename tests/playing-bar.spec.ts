@@ -140,6 +140,16 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
     await expect(kit.getByRole('heading', { name: 'Bookmarks' })).toBeVisible()
     await expect(kit.getByRole('link', { name: /Dannic Rook/ })).toContainText('open now')
     await expect(kit.getByRole('link', { name: /Cinderford/ })).toBeVisible()
+    // A fighter opens to take damage or healing, with an Undo, without going back to the Lectern.
+    const borrin = kit.getByRole('button', { name: /ZZBorrin Halt/ })
+    await borrin.click()
+    await kit.getByRole('textbox', { name: 'Damage or healing for ZZBorrin Halt' }).fill('4')
+    await kit.getByRole('button', { name: 'Damage', exact: true }).click()
+    await expect(borrin).toContainText('5/13')
+    if (device === 'phone') expect(await smallIn(page, '.kit-fight')).toEqual([])
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(borrin).toContainText('9/13')
+    await borrin.click()
     if (device === 'laptop') {
       // On a laptop: the fight order from whoever's turn it is, and the notes so far, newest first.
       await expect(kit.getByRole('heading', { name: 'Fight · round 2' })).toBeVisible()
@@ -157,9 +167,9 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
       expect(content.x + content.width + pad).toBeGreaterThanOrEqual(kitBox.x + kitBox.width - 1)
       expect(pad).toBeGreaterThanOrEqual(300)
     } else {
-      // On a phone: one sheet with the quick note in it; the bar says whose turn it is, so no fight order.
+      // On a phone: one sheet with the quick note in it.
       await expect(kit.getByRole('heading', { name: 'Quick note' })).toBeVisible()
-      await expect(kit.locator('.kit-fight')).toBeHidden()
+      await expect(kit.locator('.kit-fight')).toBeVisible()
       await expect(kit.locator('.kit-note li').first()).toContainText('ZZTibbet walked into a web.')
       expect(await smallIn(page, '.playing-dock')).toEqual([])
       await kit.getByRole('textbox', { name: 'Quick note' }).fill('ZZThe lantern went out.')

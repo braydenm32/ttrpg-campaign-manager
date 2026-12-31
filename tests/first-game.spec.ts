@@ -128,7 +128,7 @@ for (const device of ['laptop', 'phone'] as Device[]) {
         await walk(page).getByLabel('What’s the campaign called?').fill('The Lantern Road')
         await walk(page).getByLabel('Which game?').selectOption('D&D 5e (2024)')
         await expect(walk(page)).toContainText('Players can see the campaign’s name straight away')
-        await foot(page).getByRole('button', { name: /Make the campaign/ }).click()
+        await foot(page).getByRole('button', { name: /Start the campaign/ }).click()
         await expect(toast(page)).toContainText('Made the campaign “The Lantern Road”. Players can see its name.')
         let d = await dump(page, name)
         expect(d.campaigns).toHaveLength(1)
@@ -136,7 +136,7 @@ for (const device of ['laptop', 'phone'] as Device[]) {
         await undo(page)
         await expect.poll(async () => (await dump(page, name)).campaigns.length).toBe(0)
         await expect(walk(page).getByRole('heading', { name: /Your game/ })).toBeVisible()
-        await foot(page).getByRole('button', { name: /Make the campaign/ }).click()
+        await foot(page).getByRole('button', { name: /Start the campaign/ }).click()
         await expect(walk(page).getByRole('heading', { name: /The party/ })).toBeVisible()
 
         // 2. The party, as Add player characters makes them: visible, in the campaign.
@@ -283,7 +283,7 @@ for (const device of ['laptop', 'phone'] as Device[]) {
         const page = await context.newPage()
         const name = `Surprise World ${device}`
         await newWorld(page, name)
-        await foot(page).getByRole('button', { name: /Make the campaign/ }).click()
+        await foot(page).getByRole('button', { name: /Start the campaign/ }).click()
         await expect(walk(page).getByRole('heading', { name: /The party/ })).toBeVisible()
         await foot(page).getByRole('button', { name: 'Skip for now' }).click()
         await expect(walk(page).getByRole('heading', { name: /Where it starts/ })).toBeVisible()
@@ -341,7 +341,7 @@ for (const device of ['laptop', 'phone'] as Device[]) {
         const page = await context.newPage()
         const name = `Waiting World ${device}`
         const w = await newWorld(page, name)
-        await foot(page).getByRole('button', { name: /Make the campaign/ }).click()
+        await foot(page).getByRole('button', { name: /Start the campaign/ }).click()
         await expect(walk(page).getByRole('heading', { name: /The party/ })).toBeVisible()
         await walk(page).getByRole('textbox').fill('Wren\nOsk Hallow')
         await walk(page).getByRole('button', { name: 'Leave for now' }).click()
@@ -444,7 +444,7 @@ test('never offered in a worldbuilding world, or in a world that already has a s
     // A game world that has a session (as a starter kit arrives): the walk isn't shown, even if it was on.
     const name = 'Has A Session'
     const w = await newWorld(page, name)
-    await foot(page).getByRole('button', { name: /Make the campaign/ }).click()
+    await foot(page).getByRole('button', { name: /Start the campaign/ }).click()
     await expect(walk(page).getByRole('heading', { name: /The party/ })).toBeVisible()
     const d = await dump(page, name)
     const session = { id: 'kit-session', worldId: d.worldId, campaignId: d.campaigns[0].id, number: 1, title: 'Session 1', date: '', notes: '', happened: '', recap: '', visibility: 'gm', entityIds: [], recordings: [], createdAt: Date.now() }

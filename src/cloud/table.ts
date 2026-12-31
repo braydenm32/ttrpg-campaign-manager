@@ -36,6 +36,7 @@ import { supabase } from './client'
 import { joinRoom, JOINED, postOnce, sendOnce, type LiveRoom } from './live'
 import { noteGone, WORLD_GONE, type Gone } from './gone'
 import { listPlayers, loadMemberWorld, memberWorldId, soundsLikeGM } from './players'
+import { firstName } from '../firstName'
 
 /**
  * The live link between the GM's Lectern and the players' Common Room. Nothing here is saved
@@ -664,7 +665,7 @@ const rosters = new Map<string, Roster>()
 
 /** A member's name at the table: their characters' first names ("Wren & Bram"), else the name they joined with. Like useMe's. */
 const tableName = (joinedAs: string, characters: string[]) =>
-  characters.map((n) => n.trim().split(/\s+/)[0]).filter(Boolean).join(' & ') || joinedAs.trim() || 'A player'
+  characters.map(firstName).filter(Boolean).join(' & ') || joinedAs.trim() || 'A player'
 
 const isGM = (role: string | undefined) => role === 'owner' || role === 'gm'
 

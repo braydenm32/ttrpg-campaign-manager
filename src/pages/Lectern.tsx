@@ -68,6 +68,7 @@ import { pagesNamed } from '../finder'
 import { addNoteLine, editLectern, noteDraftKey, passSpotlight, rollOnLectern, stepTurn, type Edit } from '../playing'
 import { Tonight } from '../tonight/Tonight'
 import { useLecternView } from '../tonight/panels'
+import { firstName } from '../firstName'
 
 /**
  * The Lectern (Session › Play): one screen for running a session at the table. A strip across the
@@ -1039,7 +1040,7 @@ function Initiative({
       <div className="row wrap">
         <button onClick={() => step(-1)} disabled={!activeId}>◀ Back</button>
         <button className="primary" onClick={() => step(1)} disabled={!up.length}>
-          {activeId ? 'Next turn ▶' : 'Start combat ▶'}
+          {activeId ? 'Next turn ▶' : 'Start the fight ▶'}
         </button>
         {live && tonight.length > 0 && !activeId && !asking && rule.how === 'roll' && (
           <button
@@ -1111,7 +1112,7 @@ function Initiative({
           <Ico as={DeviceMobile} />{' '}
           {waiting.length ? (
             <>
-              Asked for initiative: waiting for {waiting.map((e) => e.name.split(' ')[0]).join(', ')}. <span className="muted">Type a number here for anyone without a phone.</span>
+              Asked for initiative: waiting for {waiting.map((e) => firstName(e.name)).join(', ')}. <span className="muted">Type a number here for anyone without a phone.</span>
             </>
           ) : (
             <>Everyone has rolled initiative.</>
@@ -1378,7 +1379,7 @@ function CommonRoomPanel({ world, lectern, edit, live }: PanelProps & { world: W
     <LecternPanel id="commonroom" name="Players’ Common Room" keywords="live players go live share rolls" title={<><Ico as={Armchair} /> Players’ Common Room <Help topic="tableLink" /></>}>
       <p className="muted small">
         {live
-          ? 'You’re live: they see the scene’s name (once its page is revealed), the music, your timers, and whose turn it is once you start combat. Never HP, foes’ conditions or your notes.'
+          ? 'You’re live: they see the scene’s name (once its page is revealed), the music, your timers, and whose turn it is once you start the fight. Never HP, foes’ conditions or your notes.'
           : 'Players see nothing of this session until you go live (Go live, at the top of the Lectern). Their dice and signals still reach you.'}
       </p>
       <label className="row small">
@@ -1614,7 +1615,7 @@ function FightBarRow({ lectern, edit, system }: PanelProps & { system: string })
   const turn = lectern.combat.combatants.find((c) => c.id === activeId)
   const fighters = lectern.combat.combatants
   // Not started yet: on a laptop only (a phone's bar waits for the first turn, as before), so the bar
-  // is already there when Start combat is pressed and nothing moves down under the pointer then.
+  // is already there when Start the fight is pressed and nothing moves down under the pointer then.
   if (!turn && fighters.length)
     return (
       <div key="waiting" className="fight-bar fight-bar-waiting" role="toolbar" aria-label="Combat">
@@ -1631,7 +1632,7 @@ function FightBarRow({ lectern, edit, system }: PanelProps & { system: string })
           }}
           disabled={!fighters.some((c) => !c.defeated)}
         >
-          Start combat ▶
+          Start the fight ▶
         </button>
       </div>
     )
@@ -1696,7 +1697,7 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
       const next = key === 'n' || key === 'N' || key === 'ArrowRight'
       if (next || key === 'b' || key === 'B' || key === 'ArrowLeft') {
         e.preventDefault()
-        if (!l.combat.activeId) return show('No fight running yet. Press “Start combat” first.')
+        if (!l.combat.activeId) return show('No fight running yet. Press “Start the fight” first.')
         void stepTurn(change, next ? 1 : -1, game)
       } else if (key === 'd' || key === 'D') {
         e.preventDefault()

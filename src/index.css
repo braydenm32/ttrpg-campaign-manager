@@ -3058,6 +3058,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 
 /* Stock on a shop's page */
 .stock-table { width: 100%; border-collapse: collapse; }
+:is(.stock, .held-pictures) + .entity-layout { margin-top: 1.5em; }
 .stock-table th, .stock-table td { text-align: left; padding: .35em .5em; border-bottom: 1px solid var(--border); vertical-align: top; }
 .stock-table td input { width: 7em; }
 @media (max-width: 800px) { .stock-table td input { width: 5.6em; padding-inline: .45em; } .stock-table td > button { white-space: normal; } .stock-table :is(th, td) { padding-inline: .3em; } }

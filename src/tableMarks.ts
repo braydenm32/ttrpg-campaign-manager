@@ -2,6 +2,7 @@ import type { WorldMap } from './db'
 import { hexAt, hexDistance, readHexes } from './hexGrid'
 import { ringOf, sideOf } from './mapTokens.ts'
 import { distanceText, pathPixels, scaleOf, squaresText, toDistance } from './travel'
+import { firstName } from './firstName'
 
 /**
  * Drawing on the map being shown, and the ruler everyone sees (round 3 of "shared maps players can
@@ -352,7 +353,6 @@ export interface MarkToken {
 
 /** A page's GM id, from its id on this device (as gmIdOf in src/cloud/table.ts). */
 const gmId = (id: string) => id.replace(/@m[0-9a-f]{8}$/, '')
-export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? ''
 
 /**
  * A mark's colour and the name by a ruler, worked out by the device that draws it, never taken from the

@@ -174,7 +174,7 @@ test('the town: names changed by hand and by Surprise me, the party and the play
     await expect(fight.locator('.combatant')).toHaveCount(5)
     await fight.getByRole('button', { name: /Add the party/ }).click()
     await expect(fight.locator('.combatant')).toHaveCount(7)
-    await fight.getByRole('button', { name: 'Start combat ▶' }).click()
+    await fight.getByRole('button', { name: 'Start the fight ▶' }).click()
     await fight.getByRole('button', { name: 'Next turn ▶' }).click()
     await expect(fight.locator('.combatant.active, .combatant[aria-current]')).toHaveCount(1)
   } finally {

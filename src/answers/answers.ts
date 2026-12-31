@@ -7,6 +7,7 @@ import { distanceText, OVERLAND, pathPixels, scaleOf, toDistance, travelDays } f
 import { folded, rankOf, RANK, readQuery, type Folded } from '../finder'
 import { rollOnTable } from '../tables'
 import { typePath, worldPath } from '../paths'
+import { firstName } from '../firstName'
 
 /**
  * The sums of “Search that answers and does” (the owner's 23b, 7c): what the typed words answer,
@@ -748,7 +749,7 @@ function examples(f: AnswerFacts): Answer[] {
     ...(f.building
       ? []
       : ([
-          [`give ${who ? who.name.split(' ')[0] : 'the party'} ${item ? item.replace(/^the\s+/i, 'the ') : 'a silver locket'}`, 'Give an item to a character', 'gift'],
+          [`give ${who ? firstName(who.name) : 'the party'} ${item ? item.replace(/^the\s+/i, 'the ') : 'a silver locket'}`, 'Give an item to a character', 'gift'],
           ...(shown ? [[`show ${shown}`, 'Show a page to players', 'show']] : []),
         ] as [string, string, AnswerIcon][])),
   ]

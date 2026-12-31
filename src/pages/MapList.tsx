@@ -15,7 +15,7 @@ import { playersImageId } from '../fog'
 import { useVisibleMaps } from '../counts'
 import { isVttFile, readVtt } from '../mapArt/vttImport'
 import { TOOLS, whereFor } from '../nav'
-import { forDevice, onPhone } from '../onPhone'
+import { forDevice, onPhone, toolboxName } from '../onPhone'
 import { useWords } from '../building'
 import { warnUntilClosed } from '../undo'
 import { errorText } from '../errorWords'
@@ -121,9 +121,14 @@ export default function MapList() {
       <StillArriving worldId={worldId} what="maps" />
       {maps.length === 0 && arriving ? null : maps.length === 0 ? (
         <Empty>
-          {isGM
-            ? 'Draw a map here, or upload one (from Inkarnate, Wonderdraft, Dungeon Alchemist, a scan, or a Dungeondraft .dd2vtt file), then add clickable pins and regions.'
-            : 'No map has been shared with you yet.'}
+          {isGM ? (
+            <>
+              Draw a map here, or upload one (from Inkarnate, Wonderdraft, Dungeon Alchemist, a scan, or a Dungeondraft .dd2vtt file), then add clickable pins and regions. Or let the app draw one: the{' '}
+              <Link to={`${worldPath(worldId)}/generators?at=sites`}>dungeon and village generator</Link> in {toolboxName() === 'More' ? 'More' : 'the Toolbox'} makes a map with a page for each room or house.
+            </>
+          ) : (
+            'No map has been shared with you yet.'
+          )}
         </Empty>
       ) : (
         <div className="card-grid">

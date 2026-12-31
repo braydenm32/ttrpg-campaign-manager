@@ -6,6 +6,7 @@ import { useWords } from './building'
 import { isPlace } from './nesting'
 import { NewDrawnMap } from './newDrawnMap'
 import { askOnPlace, isNewName, mapKindUnder, placePicks, setAskOnPlace } from './placeLink'
+import { useTemplateChoice } from './templateChoice'
 import './placePrompt.css'
 
 /** What was chosen: a page, a map, or both; `drawn` when the map was made just now, to be drawn. */
@@ -68,6 +69,7 @@ export function PlacePrompt({
   const [text, setText] = useState(startText)
   const [ask, setAsk] = useState(askOnPlace)
   const [busy, setBusy] = useState(false)
+  const { choice, blank } = useTemplateChoice(worldId, makeAs)
   /** The place whose map is about to be drawn (the "Draw a new map" box is showing). */
   const [drawFor, setDrawFor] = useState<Entity>()
   const here = useMemo(
@@ -97,7 +99,7 @@ export function PlacePrompt({
   const parent = asPlace && map.locationId ? entities.find((e) => e.id === map.locationId && isPlace(e)) : undefined
 
   const make = async () => {
-    const e = blankEntity(worldId, makeAs, name)
+    const e = blank(name)
     if (parent) e.parentId = parent.id
     await db.entities.add(e)
     return e
@@ -169,6 +171,7 @@ export function PlacePrompt({
         {name && !picks.length && <p className="muted small">Nothing has that name yet.</p>}
         {fresh && (
           <div className="place-new">
+            {choice}
             <button type="button" className="primary" disabled={busy} onClick={() => once(async () => onDone({ entity: await make() }))}>
               + New {one} “{name}”
             </button>
