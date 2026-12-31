@@ -1,5 +1,5 @@
 import { db, deleteEntity, restoreDeletedPage, type Entity, type PageVersion, type StoryComment, type StoryNote } from './db'
-import { chaptersOf, inBook, isPart, moveChapter, newChapter, newPart, newStory, withComment, withStoryNote } from './story'
+import { chaptersOf, inBook, isPart, moveChapter, placeChapter, newChapter, newPart, newStory, withComment, withStoryNote } from './story'
 import { toast } from './undo'
 
 /**
@@ -39,12 +39,28 @@ export async function addPart(story: Entity, pages: Entity[]) {
   return part
 }
 
-/** Moves a chapter one place up or down the book. */
-export async function shiftChapter(story: Entity, pages: Entity[], id: string, by: -1 | 1) {
-  const patch = moveChapter(inBook(chaptersOf(story.id, pages)), id, by)
-  await db.transaction('rw', db.entities, async () => {
-    for (const [cid, storyOrder] of Object.entries(patch)) await patchPage(cid, { storyOrder })
+/** Writes new places in the book, worked out from the chapters as they are saved. Gives back the places they had. */
+async function reorder(story: Entity, work: (book: Entity[]) => Record<string, number>) {
+  return db.transaction('rw', db.entities, async () => {
+    const book = inBook(chaptersOf(story.id, await db.entities.where({ worldId: story.worldId }).filter((e) => e.parentId === story.id).toArray()))
+    const patch = work(book)
+    for (const [id, storyOrder] of Object.entries(patch)) await patchPage(id, { storyOrder })
+    return Object.fromEntries(Object.keys(patch).map((id) => [id, book.find((c) => c.id === id)!.storyOrder]))
   })
+}
+
+/** Moves a chapter one place up or down the book. */
+export const shiftChapter = (story: Entity, id: string, by: -1 | 1) => reorder(story, (book) => moveChapter(book, id, by))
+
+/** Puts a chapter where it was dropped: right before another one, or last. With an Undo. */
+export async function dropChapter(story: Entity, id: string, before: string | undefined, title: string) {
+  const was = await reorder(story, (book) => placeChapter(book, id, before))
+  if (!Object.keys(was).length) return
+  toast(`“${title}” moved.`, () =>
+    db.transaction('rw', db.entities, async () => {
+      for (const [cid, storyOrder] of Object.entries(was)) await patchPage(cid, { storyOrder })
+    }),
+  )
 }
 
 /** Puts a chapter into the book (at the end) or sets it beside it. */

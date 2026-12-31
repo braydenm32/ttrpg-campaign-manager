@@ -114,6 +114,12 @@ export function StoryPanel({
 
 const sessionName = (s: Session, campaigns: Campaign[]) => `${campaigns.length > 1 ? `${campaigns.find((c) => c.id === s.campaignId)?.name ?? 'Campaign'} · ` : ''}#${s.number}${s.title ? ` ${s.title}` : ''}`
 
+/** What a session has to draw on, after its name in the list. */
+const holds = (s: Session) => {
+  const n = sessionBits(s).length
+  return n ? ` (${n} to draw on)` : ''
+}
+
 function FromSessions({ world, chapter, chapters, sessions, campaigns, add }: { world: World; chapter: Entity; chapters: Entity[]; sessions: Session[]; campaigns: Campaign[]; add: (markdown: string, inline?: boolean) => void }) {
   const note = storyNote(world, chapter.id)
   const ordered = [...sessions].sort((a, b) => campaigns.findIndex((c) => c.id === a.campaignId) - campaigns.findIndex((c) => c.id === b.campaignId) || a.number - b.number)
@@ -147,6 +153,8 @@ function FromSessions({ world, chapter, chapters, sessions, campaigns, add }: { 
           {ordered.map((s) => (
             <option key={s.id} value={s.id}>
               {sessionName(s, campaigns)}
+              {/* (which have something written up to draw on, HISTORY-25) */}
+              {holds(s)}
             </option>
           ))}
         </select>

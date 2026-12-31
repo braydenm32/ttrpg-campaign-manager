@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { NothingHere } from '../NothingHere'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Books, DotsThreeOutline, DownloadSimple, Eye, GearSix, Lock, PenNib, Plus, Printer, Trash, UsersThree } from '@phosphor-icons/react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Books, ArrowsOut, BookmarksSimple, DotsSixVertical, DotsThreeOutline, DownloadSimple, Eye, GearSix, Lock, PenNib, Plus, Printer, Trash, UsersThree } from '@phosphor-icons/react'
 import { BookMenu } from '../bookMenu'
 import { useWords } from '../building'
 import type { PageSuggestion } from '../cloud/players'
@@ -19,6 +19,7 @@ import { SecretNamesWarning } from '../SecretNamesWarning'
 import { useInbox } from '../Sidebar'
 import { bookTitle, chaptersOf, chapterTitle, countWords, inBook, isChapter, isPart, isStory, onlyChapters, partLabel, pieceStory, placesOf, storyNote, wordsLabel, type Place } from '../story'
 import { addChapter, addPart, authorOf, deleteChapter, patchPage, setAside, shiftChapter } from '../storyActions'
+import { useChapterDrag } from '../storyDrag'
 import type { Margin } from '../editor/margin'
 import type { Picked } from '../storyComments'
 import { StoryPanel, type PanelTab } from '../storyPanel'
@@ -67,6 +68,8 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
   const current = chapters.find((c) => c.id === params.get('ch')) ?? book[0] ?? aside[0]
   const [about, setAbout] = useState(params.get('new') === '1')
   const [reading, setReading] = useState<PageSuggestion>()
+  // On a phone About, Check and Export wait behind ⋯, so the writing starts higher (HISTORY-19).
+  const [more, setMore] = useState(false)
   const waiting = inbox.suggestions.filter((s) => pieceStory(s.suggestion) === story.id)
   const total = book.reduce((n, c) => n + countWords(c.body), 0)
   const places = placesOf(book)
@@ -125,16 +128,21 @@ function Writer({ world, story, pages }: { world: World; story: Entity; pages: E
           {story.summary && <p className="muted story-line">{story.summary}</p>}
         </div>
         <div className="row wrap story-tools">
-          <button onClick={() => setAbout(true)}>
-            <Ico as={GearSix} /> About
-          </button>
           <Link className="button" to={`${storyPath(worldId, story.id)}?read=1${current ? `&ch=${current.id}` : ''}`}>
             <Ico as={BookOpen} /> Read
           </Link>
+          <button type="button" className="story-more" aria-label="More for this story" aria-expanded={more} onClick={() => setMore(!more)}>
+            <Ico as={DotsThreeOutline} />
+          </button>
+          <span className={`row wrap story-extra ${more ? 'open' : ''}`}>
+          <button onClick={() => setAbout(true)}>
+            <Ico as={GearSix} /> About
+          </button>
           <CheckButton world={world} story={story} chapters={numbered} current={current} entities={entities} sessions={sessions} />
           <BookMenu world={world} story={story} chapters={chapters} writer>
             <Ico as={DownloadSimple} /> Export
           </BookMenu>
+          </span>
         </div>
       </header>
       <div className="story-writer">
@@ -246,9 +254,17 @@ function ChapterList({
   // Folded away on a phone, where the chapter itself needs the room.
   const [open, setOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia('(max-width: 800px)').matches)
   const chapters = onlyChapters(book).length
+  const drag = useChapterDrag(story, book, (c) => bookTitle(c, places.get(c.id)))
+  /** The grip a finger drags a chapter by (a mouse can take the row anywhere). */
+  const grip = (c: Entity) => !c.storyAside && book.length > 1 && (
+    <span className="chapter-grip" data-chapter-grip aria-hidden="true" title="Drag to move it in the book">
+      <Ico as={DotsSixVertical} />
+    </span>
+  )
   const row = (c: Entity, n: number) =>
     isPart(c) ? (
-      <li key={c.id} className="part-row">
+      <li key={c.id} {...drag.row(c, 'part-row')}>
+        {grip(c)}
         <button type="button" className={`chapter-link part-link ${c.id === current?.id ? 'on' : ''}`} aria-current={c.id === current?.id ? 'true' : undefined} onClick={() => onOpen(c.id)}>
           <span className="chapter-name">
             <span className="part-label">{partLabel(places.get(c.id)?.part ?? 1)}</span>
@@ -258,7 +274,8 @@ function ChapterList({
         </button>
       </li>
     ) : (
-    <li key={c.id}>
+    <li key={c.id} {...drag.row(c, '')}>
+      {grip(c)}
       <button type="button" className={`chapter-link ${c.id === current?.id ? 'on' : ''}`} aria-current={c.id === current?.id ? 'true' : undefined} onClick={() => onOpen(c.id)}>
         <span className="chapter-name">
           {n ? `${n}. ` : ''}
@@ -281,7 +298,7 @@ function ChapterList({
       </button>
       {open && (
         <>
-          <ol className="chapter-list">{book.map((c) => row(c, places.get(c.id)?.n ?? 0))}</ol>
+          <ol className={`chapter-list ${book.length > 1 ? 'can-drag' : ''} ${drag.id ? 'dragging' : ''}`} {...drag.list}>{book.map((c) => row(c, places.get(c.id)?.n ?? 0))}</ol>
           <span className="row chapter-adds">
             <button type="button" className="ghost chapter-add" onClick={() => onAdd()}>
               <Ico as={Plus} /> Chapter
@@ -394,6 +411,7 @@ function ChapterEditor({
   }, [left, chapter.id])
   const keptAt = useRef(0)
   const inserter = useRef<Inserter | null>(null)
+  const openFull = useRef<(() => void) | null>(null)
 
   const save = useCallback(async () => {
     if (!dirty.current) return
@@ -491,6 +509,7 @@ function ChapterEditor({
             {partLabel(place?.part ?? 1)} <Help topic="storyParts" />
           </h2>
         )}
+        <div className="chapter-title-row">
         <input
           className="chapter-title"
           aria-label={part ? 'Name of the part' : 'Chapter title'}
@@ -499,6 +518,11 @@ function ChapterEditor({
           maxLength={160}
           onChange={(e) => change({ name: e.target.value })}
         />
+        {/* (on a phone the same button stands here, beside the title, not under the edge of the screen: HISTORY-19) */}
+        <button type="button" className="ghost chapter-full" aria-label="Write full screen" title="Write full screen" onClick={() => openFull.current?.()}>
+          <Ico as={ArrowsOut} />
+        </button>
+        </div>
         <div className="row wrap chapter-meta">
           <span className="muted small">
             {part ? 'A part of the book' : n ? `Chapter ${n} of ${last}` : 'Beside the story'} · {wordsLabel(countWords(body))}
@@ -532,18 +556,18 @@ function ChapterEditor({
               {menu.open && (
                 <span className="menu" {...menu.menuProps}>
                   {index > 0 && (
-                    <button role="menuitem" onClick={act(() => shiftChapter(story, pages, chapter.id, -1))}>
+                    <button role="menuitem" onClick={act(() => shiftChapter(story, chapter.id, -1))}>
                       <Ico as={ArrowUp} /> Move earlier
                     </button>
                   )}
                   {index >= 0 && index < size - 1 && (
-                    <button role="menuitem" onClick={act(() => shiftChapter(story, pages, chapter.id, 1))}>
+                    <button role="menuitem" onClick={act(() => shiftChapter(story, chapter.id, 1))}>
                       <Ico as={ArrowDown} /> Move later
                     </button>
                   )}
                   {!chapter.storyAside && !part && (
                     <button role="menuitem" onClick={act(() => setAside(story, pages, chapter, true))}>
-                      Keep beside the story
+                      <Ico as={BookmarksSimple} /> Keep beside the story
                     </button>
                   )}
                   <button
@@ -573,6 +597,7 @@ function ChapterEditor({
         everyHeading
         inserter={inserter}
         margin={margin}
+        openFull={openFull}
       />
       <SecretNamesWarning worldId={world.id} texts={[body]} show={shown && story.visibility === 'players'} />
     </>
@@ -609,6 +634,22 @@ function Reader({ world, story, pages, writer }: { world: World; story: Entity; 
     const top = sheet.current?.getBoundingClientRect().top ?? 0
     if (!first && (top < 0 || top > window.innerHeight * 0.6)) sheet.current?.scrollIntoView({ block: 'start' })
   }, [current?.id])
+  // ← and → turn the chapters, as the buttons at the foot do (HISTORY-5): not while typing, in a menu, or over something that uses the arrows itself.
+  const navigate = useNavigate()
+  const turn = (by: -1 | 1) => (at >= 0 && book[at + by] ? link(book[at + by]) : undefined)
+  const [before, after] = [turn(-1), turn(1)]
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const to = e.key === 'ArrowLeft' ? before : e.key === 'ArrowRight' ? after : undefined
+      const on = e.target as HTMLElement | null
+      if (!to || on?.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], audio, video, .menu-wrap') || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+      e.preventDefault()
+      navigate(to, { replace: true })
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [navigate, before, after])
   const words = useWords()
   const lock = (c: Entity) => writer && c.visibility === 'gm' && <Ico as={Lock} aria-label={words.hidden} />
   return (
