@@ -16,6 +16,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { isPlayed, partyOf } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
 import { DraftText, Skeleton } from '../components'
+import { mergeLines } from '../cloud/mergeLines'
 import { PagePicker } from '../PagePicker'
 import { LIFE_STATUS, blankLectern, db, newId, type Combatant, type Entity, type LecternState, type Session, type World } from '../db'
 import { naturalWord, roll } from '../dice'
@@ -1359,11 +1360,16 @@ function SessionNotes({ session, entities, worldId }: { session: Session; entiti
     if (box.current) box.current.scrollTop = box.current.scrollHeight
   }, [session.happened, editing])
   const happened = session.happened ?? ''
-  const setNotes = (fn: (notes: string) => string) =>
+  // Each key saves the box, onto what is saved now: a line that came from elsewhere since the last key (a quick
+  // note, another device) stays, and comes into the box (`follow`).
+  const setNotes = (typed: string, before: string) =>
     db.sessions
       .where('id')
       .equals(session.id)
-      .modify((s) => void (s.happened = fn(s.happened ?? '')))
+      .modify((s) => {
+        const saved = s.happened ?? ''
+        s.happened = saved === before ? typed : (mergeLines(before, typed, saved) ?? typed)
+      })
   return (
     <LecternPanel
       id="notes"
@@ -1378,7 +1384,7 @@ function SessionNotes({ session, entities, worldId }: { session: Session; entiti
       }
     >
       {editing ? (
-        <DraftText multiline grow value={happened} onCommit={(v) => setNotes(() => v)} placeholder="What happened in play…" aria-label="What happened" />
+        <DraftText multiline grow follow value={happened} onCommit={setNotes} placeholder="What happened in play…" aria-label="What happened" />
       ) : happened.trim() ? (
         <>
           <div className={`lectern-notes ${all ? 'all' : ''} ${happened.split('\n').length > 8 ? 'long' : ''}`} ref={box}>

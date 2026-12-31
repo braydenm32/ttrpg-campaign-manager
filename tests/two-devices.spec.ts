@@ -300,3 +300,32 @@ test('another tab does the syncing while the Lectern is open: the character’s 
   await other.close()
   await end({ goblin: '12', varra: '13', page: '13 / 20' })
 })
+
+test('a line from another device comes into the Lectern’s open What happened box, and the next key doesn’t write it over', async ({ browser, device: kind }) => {
+  test.skip(kind !== 'laptop', 'once is enough')
+  test.setTimeout(180_000)
+  const { a, b, shared } = await table(browser, kind)
+  try {
+    // (These browsers open on Tonight: the box is one of Every panel's.)
+    await a.page.evaluate(() => localStorage.setItem('lectern.view', 'panels'))
+    await a.page.reload()
+    await a.page.getByRole('button', { name: 'All', exact: true }).click()
+    const panel = a.page.locator('#lectern-notes')
+    await panel.getByRole('button', { name: 'Edit' }).click()
+    const box = panel.getByRole('textbox', { name: 'What happened' })
+    await box.pressSequentially('START END')
+    const said = (page: Page) => rowOf(page, 'sessions', 'two-s').then((s) => s.happened as string | undefined)
+    await expect.poll(() => (shared.rows.get('sessions:two-s')!.data as { happened?: string }).happened, { timeout: 20_000 }).toBe('START END')
+    await expect.poll(async () => (await comeBack(b.page), said(b.page)), { timeout: 20_000, intervals: [1500] }).toBe('START END')
+    await box.evaluate((el) => (el as HTMLTextAreaElement).setSelectionRange(6, 6))
+    await b.page.getByRole('textbox', { name: /Quick note/i }).first().fill('The bridge fell.')
+    await b.page.keyboard.press('Enter')
+    await expect.poll(async () => (await comeBack(a.page), box.inputValue()), { timeout: 30_000, intervals: [1500] }).toContain('The bridge fell')
+    await a.page.keyboard.type('middle ')
+    await expect(box).toHaveValue(/^START middle END\n.*The bridge fell\.$/)
+    await expect.poll(() => said(a.page)).toMatch(/^START middle END\n.*The bridge fell\.$/)
+  } finally {
+    await a.context.close()
+    await b.context.close()
+  }
+})

@@ -302,7 +302,9 @@ export function Skeleton() {
  * so reading them straight back while typing would drop keystrokes. With `saveOn="leave"` it saves once,
  * when you press Enter or move on, for boxes whose value reorders a list (so rows don't jump while you type).
  * Each save lights any <SavedMark /> on screen. A multiline box with `grow` is as tall as its text,
- * so a long scene or note reads in full instead of scrolling inside a small box.
+ * so a long scene or note reads in full instead of scrolling inside a small box. With `follow`, words that
+ * arrive from elsewhere while the box is open (a quick note, another device) come into it, with the caret left
+ * where it was; `onCommit` is also given what the box held before the key, to tell the two apart.
  */
 export function DraftText({
   value,
@@ -311,14 +313,35 @@ export function DraftText({
   rows,
   saveOn,
   grow,
+  follow,
   ...rest
-}: { value: string; onCommit: (v: string) => unknown; multiline?: boolean; rows?: number; saveOn?: 'leave'; grow?: boolean } & Omit<
+}: { value: string; onCommit: (v: string, before: string) => unknown; follow?: boolean; multiline?: boolean; rows?: number; saveOn?: 'leave'; grow?: boolean } & Omit<
   InputHTMLAttributes<HTMLInputElement>,
   'value' | 'onChange'
 >) {
   const [draft, setDraft] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const shown = draft ?? value
+  // With `follow`: this box's own saves come back a moment later; anything else is from elsewhere.
+  const mine = useRef<string[]>([value])
+  const caret = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (!follow) return
+    const i = mine.current.lastIndexOf(value)
+    if (i >= 0) return void (mine.current = mine.current.slice(i))
+    mine.current = [value]
+    setDraft((d) => {
+      if (d === null || d === value) return d
+      const at = box.current?.selectionStart ?? d.length
+      caret.current = value.startsWith(d.slice(0, at)) ? at : value.endsWith(d.slice(at)) ? value.length - (d.length - at) : Math.min(at, value.length)
+      return value
+    })
+  }, [follow, value])
+  useLayoutEffect(() => {
+    if (caret.current === undefined || !box.current) return
+    box.current.setSelectionRange(caret.current, caret.current)
+    caret.current = undefined
+  }, [shown])
   useLayoutEffect(() => {
     const el = box.current
     if (!grow || !el) return
@@ -356,14 +379,15 @@ export function DraftText({
     onBlur: () => {
       if (saveOn === 'leave' && draft !== null && draft !== value) {
         const v = draft
-        saving(onCommit(v), () => setDraft((d) => d ?? v))
+        saving(onCommit(v, value), () => setDraft((d) => d ?? v))
       }
       setDraft(null)
     },
     onChange: (e: { target: { value: string } }) => {
       const v = e.target.value
       setDraft(v)
-      if (saveOn !== 'leave') saving(onCommit(v), () => setDraft((d) => d ?? v))
+      if (follow) mine.current.push(v)
+      if (saveOn !== 'leave') saving(onCommit(v, shown), () => setDraft((d) => d ?? v))
     },
     ...(saveOn === 'leave' ? { onKeyDown: (e: { key: string; currentTarget: { blur: () => void } }) => e.key === 'Enter' && e.currentTarget.blur() } : {}),
   }
