@@ -8,7 +8,7 @@ import { freshRows } from './keptFiles'
 import { sightWrite } from './partySight'
 import { changeBrought } from './sessions'
 import { dayIsBack, dayIsOver } from './playDate'
-import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type Pin, type Recording, type Session, type Sound, type WorldMap } from './db'
+import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type GmScreen, type Pin, type Recording, type Session, type Sound, type WorldMap } from './db'
 
 /**
  * The recently deleted bin: sessions, campaigns, files, maps, map pins, boards and sounds deleted on this
@@ -266,6 +266,7 @@ async function putBack(item: BinItem) {
           const now = await table.get(row.id as string)
           if (!now) continue
           const back = Object.fromEntries(item.fields.map((k) => [k, row[k]]))
+          if (r.table === 'worlds' && back.gmScreen) back.gmScreen = layersNoWider(now.gmScreen as GmScreen | undefined, back.gmScreen as GmScreen)
           if (r.table === 'sessions' && Array.isArray(back.recordings)) back.recordings = recordingsBack(now.recordings as Recording[], back.recordings as Recording[], item.transcript)
           await table.put({ ...now, ...back, updatedAt: Date.now() })
         }
@@ -279,6 +280,18 @@ async function putBack(item: BinItem) {
         .modify({ [l.field]: l.value })
     await db.bin.delete(id)
   })
+}
+
+/** The GM's own things put back from another device's version: a picture over a map that is GM only now stays so (showing one goes through its review, src/pictureLayersPanel.tsx). */
+function layersNoWider(now: GmScreen | undefined, back: GmScreen): GmScreen {
+  if (!back.pictureLayers) return back
+  const pictureLayers = Object.fromEntries(
+    Object.entries(back.pictureLayers).map(([mapId, list]) => {
+      const shown = new Set((now?.pictureLayers?.[mapId] ?? []).flatMap((l) => (l.players ? [l.id] : [])))
+      return [mapId, Array.isArray(list) ? list.map((l) => (l?.players && !shown.has(l.id) ? { ...l, players: undefined } : l)) : list]
+    }),
+  )
+  return { ...back, pictureLayers, ...(now?.pictureTurns ? { pictureTurns: now.pictureTurns } : {}) }
 }
 
 /**

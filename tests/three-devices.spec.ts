@@ -69,7 +69,7 @@ function night(seed: number, line: { lost: number; never: number; late: number; 
       const isNew = { s: news.s.hash !== d.metas.s.hash || !same(news.s.sends, d.metas.s.sends ?? {}), p: news.p.hash !== d.metas.p.hash }
       if (!isNew.s && !isNew.p) return
       const of = (k: Kind): Meeting => ({ id: ID[k], mine: d.rows[k], meta: d.metas[k], news: isNew[k] ? structuredClone(news[k]) : undefined })
-      const check = { spill: new Map(), check: checks }
+      const check = { spill: new Map(), check: checks, layers: new Map() }
       const got = meetFight([of('s')], [of('p')], now, check)
       for (const k of ['s', 'p'] as const) {
         const r = got.get(ID[k])!

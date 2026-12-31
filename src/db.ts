@@ -559,6 +559,12 @@ export interface GmScreen {
    */
   pictureLayers?: Record<string, PictureLayer[]>
   /**
+   * How many times who sees each of those layers has been changed, by the layer's id, and what it came to (a deleted
+   * one: nobody). Two devices that send in the same moment write over each other's list; by this the one whose
+   * change is gone knows, and puts it back (`whoSees` in src/cloud/mergeParts.ts).
+   */
+  pictureTurns?: Record<string, { n: number; players: boolean }>
+  /**
    * Each hex map's hexcrawl, by map id (src/hexcrawl.tsx): the ground in each hex, how long a hex
    * takes, and the encounter roll. The GM's own: terrain can give away what the fog still hides.
    */

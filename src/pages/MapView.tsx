@@ -126,7 +126,6 @@ import { useWords } from '../building'
 import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, keptBack, movePatch, nowDay, pinAt, playersPin, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
 import { AgesSetting } from '../mapAges'
 import { PictureLayers } from '../pictureLayersPanel'
-import { picturesStale, settlePictures } from '../pictureLayers'
 import { pictureKey, pictureWords, picturesOver, shownPictures, solidOf, takesPictures, visiblePictures } from '../pictureLayerList'
 import { neverForPlayers, ownPictures, picturesOn } from '../mapPictures'
 import { PinTimes, TimeBar } from '../mapTimeBar'
@@ -371,13 +370,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const hidden = useMemo(() => hiddenLayers(params, hideable), [params, hideable])
   // One whose slider is being dragged, as solid as the slider says.
   const [trying, setTrying] = useState<{ id: string; solid: number }>()
-  // What players get painted again when it is out of date (two devices, an older version of the app): only while the GM has the map open.
-  const stale = useLiveQuery(() => !!ownWorld && picturesStale(map.id), [!!ownWorld, map.id])
-  useEffect(() => {
-    if (!stale) return
-    const t = setTimeout(() => void settlePictures(map.id).catch((e) => console.warn('The players’ picture of a map with layers', e)), 600)
-    return () => clearTimeout(t)
-  }, [stale, map.id])
   // The choice lives in the address, so Back keeps it; picking a pin keeps it too.
   const setHidden = (next: Set<string>) =>
     setParams(

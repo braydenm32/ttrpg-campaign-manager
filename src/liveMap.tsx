@@ -28,6 +28,7 @@ import { rulerWords, type MarkToken, type Point } from './tableMarks'
 import type { DrawnOn } from './mapDrawings'
 import { worldPath } from './paths'
 import { askIfPicturesKept, CANT_KEEP_PICTURES, useCantKeepPictures } from './pictures'
+import { readyForPlayers } from './pictureSettle'
 import './liveMap.css'
 
 /** The map itself (Leaflet), only loaded when a map is on screen. */
@@ -457,6 +458,8 @@ export function LiveMapHost({ world, table }: { world: World; /** On the master 
     const doorsNow = async () => doorsForPlayers(await db.maps.get(mapId))
     const sendWhole = async () => {
       sentWhole = Date.now()
+      // (never one with a layer on it that is GM only since, or without a roof: src/pictureSettle.ts)
+      if (!(await readyForPlayers(mapId))) return
       const m = await db.maps.get(mapId)
       const id = m && playersCopyId(m)
       const asset = id ? await db.assets.get(id) : undefined

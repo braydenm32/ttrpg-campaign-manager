@@ -287,7 +287,7 @@ export function meetFight(sessions: Meeting[], pages: Meeting[], now: number, sa
     else if (!s.mine) out.set(s.id, { row: s.news.data, clashed: [], note: { base: s.news.data, sends: s.news.sends } })
     else {
       const mark = s.news.sends ?? {}
-      const heard: Told = { spill: new Map(), check: say.check }
+      const heard: Told = { spill: new Map(), check: say.check, layers: say.layers }
       const m = meet('sessions', s.meta ?? {}, s.mine, s.news.data, mark, (x) => (mark[x.by] ?? 0) >= x.n, now, heard)
       out.set(s.id, { row: m.merged, clashed: m.clashed, apart: m.apart, note: m.note })
       if (!m.apart) spills.set(s.id, heard.spill)

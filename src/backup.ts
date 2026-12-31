@@ -358,6 +358,8 @@ export async function importWorld(
         mapAges: b.world.gmScreen.mapAges && Object.fromEntries(Object.entries(b.world.gmScreen.mapAges).map(([k, list]) => [id(k), (list ?? []).map((a) => ({ ...a, id: id(a.id), imageId: id(a.imageId), ...(a.from ? { from: id(a.from) } : {}) }))])),
         // The pictures laid over each map: by its map, and each is a file.
         pictureLayers: b.world.gmScreen.pictureLayers && Object.fromEntries(Object.keys(b.world.gmScreen.pictureLayers).map((k) => [id(k), picturesOver(b.world, k).map((l) => ({ ...l, id: id(l.id), imageId: id(l.imageId) }))])),
+        // (how often who sees them changed is for this world's own devices: a restored one starts again)
+        pictureTurns: undefined,
         // Each hex map's hexcrawl: by its map, with its encounter table (the hexes are named by their numbers, which stay).
         hexcrawl: b.world.gmScreen.hexcrawl && Object.fromEntries(Object.entries(b.world.gmScreen.hexcrawl).map(([k, c]) => [id(k), { ...c, tableId: opt(c?.tableId) }])),
         storyNotes: b.world.gmScreen.storyNotes && Object.fromEntries(Object.entries(b.world.gmScreen.storyNotes).map(([k, n]) => [id(k), { ...n, session: opt(n?.session) }])),

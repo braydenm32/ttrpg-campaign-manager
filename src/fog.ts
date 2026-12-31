@@ -9,6 +9,7 @@ import { darkPatches, listedFoes, partyView } from './mapSight'
 import { wallsOf } from './mapWalls'
 import { eyesNow } from './partyEyes'
 import { noteClaimHere } from './liveHost'
+import { readyForFog } from './pictureSettle'
 import { saveFailed } from './undo'
 
 /**
@@ -442,6 +443,9 @@ const refused = new Set<string>()
 export const renderPlayerFog = (mapId: string) => oneAtATime(mapId, () => renderFogNow(mapId))
 
 async function renderFogNow(mapId: string) {
+  if (!(await db.maps.get(mapId))?.fog?.on) return
+  // The picture under it first: painted on one with a layer that is GM only since, the ground uncovered next would show it.
+  if (!(await readyForFog(mapId))) return
   const map = await db.maps.get(mapId)
   if (!map?.fog?.on) return
   const key = await fogKey(map)

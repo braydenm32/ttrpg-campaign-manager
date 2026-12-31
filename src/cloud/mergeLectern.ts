@@ -20,8 +20,10 @@ export interface Told {
   spill: Map<string, number>
   /** Names whose hit points couldn't be worked out: the lower was kept, and the GM is told to check. */
   check: Set<string>
+  /** Pictures over a map (gmScreen.pictureLayers) both devices touched and one showed, hid or deleted: who sees each now, for the GM to read. By map and layer. */
+  layers: Map<string, { mapId: string; name: string; players: boolean }>
 }
-export const told = (): Told => ({ spill: new Map(), check: new Set() })
+export const told = (): Told => ({ spill: new Map(), check: new Set(), layers: new Map() })
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
