@@ -3445,7 +3445,7 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   // (tokens counted as tokens, not as pins: JOURNEYS-17)
   const pins = all.filter((p) => !p.token && !p.picture)
   const tokens = all.filter((p) => p.token)
-  const earlier = map.fog?.on ? 0 : all.filter((p) => p.picture).length
+  const earlier = map.fog?.on ? 0 : all.filter((p) => p.picture && p.visibility === 'players').length
   const shown = pins.filter((p) => p.visibility === 'players').length
   const { world } = useWorld()
   // (under the fog a token players may see still waits for its ground: only those standing in the open are counted, MAPSPLAY-11)

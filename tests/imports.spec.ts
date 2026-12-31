@@ -2,8 +2,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { strFromU8, unzipSync } from 'fflate'
 import { deflateRawSync } from 'node:zlib'
 import { expect, open, setView, test, type Page } from './fixtures'
-import { getRecord, putBack } from './lib/records'
+import { getRecord, putBack, type Row } from './lib/records'
 import { planMarkdown } from '../src/importers'
+import { stripSecrets } from '../src/Markdown'
 
 /**
  * Files coming into the app, on a laptop: a ZIP made to freeze or fill the app (a world backup,
@@ -203,6 +204,16 @@ test('a secret in an imported note stays hidden from players once its page is re
   }
 })
 
+test('a callout straight under a nested secret one leaves the words after it secret', async () => {
+  const read = async (note: string) => (await planMarkdown(new Map([['V/N.md', new Blob([note])]]))).pages[0].body
+  const open = async (note: string) => stripSecrets(await read(note))
+  // (as Obsidian reads it, and as it was before callouts became quotes)
+  expect(await open('Before.\n\n> > [!secret] a\n> [!note] b\nMarigold')).not.toContain('Marigold')
+  expect(await read('Before.\n\n> > [!secret] a\n> [!note] b\nMarigold')).toContain('Marigold')
+  // One of its own, after an empty line, is open as before.
+  expect(await open('> > [!secret] a\n\n> [!note] b\nBluebell')).toContain('Bluebell')
+})
+
 test('an Obsidian secret callout stays hidden from players once its page is revealed (JOURNEYS-1)', async ({ page, world }) => {
   const w = `/w/${world.slug}`
   const name = 'Import Test Rook'
@@ -344,12 +355,13 @@ test('after an import: See them lists the new pages in one table where kinds are
     await expect(importArea(page)).toContainText('✓ Added 3 pages. 1 was left out, because this world has a page of that name.')
     expect(await pictures()).toBe(1)
 
-    // Undone straight away: nothing is left, not even the picture.
+    // Undone straight away: nothing is left in the world, not even the picture (they wait in Recently deleted).
     await importArea(page).getByRole('button', { name: 'Undo the import' }).click()
     await expect(importArea(page)).toContainText('Import undone: 3 pages taken out again.')
     await expect(importArea(page).getByRole('link', { name: 'See them' })).toHaveCount(0)
     expect(await ours()).toEqual([])
     expect(await pictures()).toBe(0)
+    expect((await rows(page, 'bin')).filter((b) => b.label === 'combe.png')).toHaveLength(1)
 
     // Again, and See them: every kind in one table, with its kind.
     await source(page, 'Obsidian').setInputFiles({ name: 'vault.zip', mimeType: 'application/zip', buffer: vault })
@@ -387,9 +399,82 @@ test('after an import: See them lists the new pages in one table where kinds are
   } finally {
     await setView(page, world, 'gm')
     await forget(page, 'entities', (await ours()).map((e) => e.id))
+    await forget(page, 'bin', (await rows(page, 'bin')).filter((b) => b.label === 'combe.png').map((b) => b.id))
     await forget(page, 'assets', (await rows(page, 'assets')).filter((a) => a.name === 'combe.png').map((a) => a.id))
     await page.evaluate((id) => localStorage.removeItem(`atlas.lastImport.${id}`), world.id)
     await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('undoing an import keeps what the world has come to use, and sends the rest to Recently deleted (review-b2-data S4)', async ({ page, world }) => {
+  test.setTimeout(180_000)
+  const w = `/w/${world.slug}`
+  const names = ['Mill', 'Ferry', 'Toll', 'Bell', 'Weir', 'Lock', 'Quay']
+  const articles = names.map((t) => ({ title: `Import Test ${t}`, content: t === 'Toll' ? 'Beside [b]the[/b] ferry.' : `A ${t.toLowerCase()}.` }))
+  const ours = async () => (await rows(page, 'entities')).filter((e) => e.worldId === world.id && e.name?.startsWith('Import Test '))
+  const undo = async () => {
+    await open(page, `${w}/everything?new=1`)
+    await page.getByRole('button', { name: 'Undo the import' }).click()
+    return page.getByRole('dialog', { name: 'Undo the import?' })
+  }
+  await open(page, `${w}/settings?tab=data`)
+  const before = (await getRecord(page, 'worlds', world.id))!
+  const session = (await rows(page, 'sessions')).find((x) => x.worldId === world.id)! as Row & { prep?: { scenes?: unknown[] } }
+  const pin = (await rows(page, 'pins')).find((p) => p.worldId === world.id && p.kind === 'point' && !p.entityId) ?? (await rows(page, 'pins')).find((p) => p.worldId === world.id && p.kind === 'point')!
+  const other = (await rows(page, 'entities')).find((e) => e.worldId === world.id && e.type === 'location')!
+  const made: string[] = []
+  try {
+    await source(page, 'World Anvil').setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(articles)) })
+    await importArea(page).getByRole('button', { name: 'Import 7 pages' }).click()
+    await expect(importArea(page)).toContainText('Added 7 pages')
+    const id = Object.fromEntries((await ours()).map((e) => [e.name!.replace('Import Test ', ''), e.id]))
+    made.push(...Object.values(id))
+    // Used since, none of them edited: a scene (the Mill), a pin (the Ferry), a hook (the Toll), a link in another page (the Bell).
+    const now = Date.now()
+    await putBack(page, 'worlds', [[world.id, { ...before, gmScreen: { pages: [], rolls: [], ...(before.gmScreen as object), hooks: { [id.Toll]: [{ id: 'h1', text: 'The keeper owes the duke' }] } } } as Row]])
+    await putBack(page, 'sessions', [[session.id, { ...session, prep: { ...session.prep, scenes: [...(session.prep?.scenes ?? []), { id: 'zz', text: 'At the mill', placeId: id.Mill }] } }]])
+    await putBack(page, 'pins', [[pin.id, { ...pin, entityId: id.Ferry }]])
+    await putBack(page, 'entities', [[other.id, { ...other, body: `${other.body}\n\nNear [[import test bell|the bell]].`, updatedAt: now }]])
+    // And one worked on (the Weir).
+    await putBack(page, 'entities', [[id.Weir, { ...(await getRecord(page, 'entities', id.Weir))!, gmNotes: 'Mine.', updatedAt: now }]])
+
+    const ask = await undo()
+    await expect(ask).toContainText('2 pages go to Recently deleted')
+    await expect(ask).toContainText('1 you have changed since stays.')
+    await expect(ask).toContainText('4 stay because something in this world uses them now')
+    await ask.getByRole('button', { name: 'Undo the import' }).click()
+    await expect(page.locator('.undo-toast')).toContainText('Import undone: 2 pages taken out again. 1 changed since stays. 4 stay because something in this world uses them now.')
+    expect((await ours()).map((e) => e.name!.replace('Import Test ', '')).sort()).toEqual(['Bell', 'Ferry', 'Mill', 'Toll', 'Weir'])
+    expect((await getRecord(page, 'pins', pin.id))!.entityId).toBe(id.Ferry)
+
+    // The two that went can be restored.
+    await open(page, `${w}/settings?tab=data`)
+    const gone = page.locator('li', { hasText: 'Import Test Quay' })
+    await gone.getByRole('button', { name: 'Restore' }).click()
+    await expect.poll(async () => (await ours()).length).toBe(6)
+    expect((await getRecord(page, 'entities', id.Quay))!.body).toContain('A quay.')
+
+    // A day on, the offer is gone; the list stays.
+    await forget(page, 'entities', made)
+    await source(page, 'World Anvil').setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(articles.slice(0, 2))) })
+    await importArea(page).getByRole('button', { name: 'Import 2 pages' }).click()
+    await expect(importArea(page)).toContainText('Added 2 pages')
+    made.push(...(await ours()).map((e) => e.id))
+    await page.evaluate((k) => {
+      const x = JSON.parse(localStorage.getItem(k)!)
+      localStorage.setItem(k, JSON.stringify({ ...x, at: x.at - 25 * 3_600_000 }))
+    }, `atlas.lastImport.${world.id}`)
+    await open(page, `${w}/everything?new=1`)
+    await expect(page.getByRole('region', { name: 'New pages as a table' }).getByRole('row')).toHaveCount(3)
+    await expect(page.getByRole('button', { name: 'Undo the import' })).toHaveCount(0)
+  } finally {
+    await forget(page, 'entities', made)
+    await forget(page, 'history', (await rows(page, 'history')).filter((h) => made.includes(h.entityId as string)).map((h) => h.id))
+    await putBack(page, 'worlds', [[world.id, before]])
+    await putBack(page, 'sessions', [[session.id, session]])
+    await putBack(page, 'pins', [[pin.id, pin]])
+    await putBack(page, 'entities', [[other.id, other]])
+    await page.evaluate((k) => localStorage.removeItem(k), `atlas.lastImport.${world.id}`)
   }
 })
 

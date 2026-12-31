@@ -355,7 +355,7 @@ export async function importWorld(
         fromNotes: b.world.gmScreen.fromNotes && Object.fromEntries(Object.entries(b.world.gmScreen.fromNotes).map(([k, n]) => [id(k), n])),
         // Each map's layers and earlier pictures are kept by the map's id (and the pictures are files; one players have is also a pin with the same id, src/mapPictures.ts), a chapter's notes by the chapter's.
         mapLayers: b.world.gmScreen.mapLayers && Object.fromEntries(Object.entries(b.world.gmScreen.mapLayers).map(([k, list]) => [id(k), list])),
-        mapAges: b.world.gmScreen.mapAges && Object.fromEntries(Object.entries(b.world.gmScreen.mapAges).map(([k, list]) => [id(k), (list ?? []).map((a) => ({ ...a, id: id(a.id), imageId: id(a.imageId) }))])),
+        mapAges: b.world.gmScreen.mapAges && Object.fromEntries(Object.entries(b.world.gmScreen.mapAges).map(([k, list]) => [id(k), (list ?? []).map((a) => ({ ...a, id: id(a.id), imageId: id(a.imageId), ...(a.from ? { from: id(a.from) } : {}) }))])),
         // The pictures laid over each map: by its map, and each is a file.
         pictureLayers: b.world.gmScreen.pictureLayers && Object.fromEntries(Object.keys(b.world.gmScreen.pictureLayers).map((k) => [id(k), picturesOver(b.world, k).map((l) => ({ ...l, id: id(l.id), imageId: id(l.imageId) }))])),
         // Each hex map's hexcrawl: by its map, with its encounter table (the hexes are named by their numbers, which stay).

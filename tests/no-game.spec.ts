@@ -4,6 +4,7 @@ import type { Entity } from '../src/db'
 import { familyMembers } from '../src/familyMembers'
 import { familyOtherSide, familyTie } from '../src/familyWords'
 import { generateNpc, generateShop, generateTavern, npcGreeting, npcMarkdown } from '../src/generators'
+import { pinGlyph } from '../src/pinGlyph'
 import { peoplesOf, PLAIN_LINES, TALE_CREATURES } from '../src/generatorWords'
 import { generateDungeon, generateVillage } from '../src/siteGenerators'
 import { STARTER_TABLES, starterTablesFor } from '../src/starterTables'
@@ -44,7 +45,7 @@ test('nothing rolled in a world with no game speaks of a game, and a world with 
 
 test('a world’s own peoples are its person sheet’s choices and what its people’s pages say, never what a generator made (WORLDBUILDING-13)', () => {
   const person = (value: string, more: Partial<Entity> = {}) => ({ type: 'npc', tags: [], fields: [{ key: 'People', value }], ...more }) as unknown as Entity
-  const own = peoplesOf(null, [person('[[Reedfolk]]'), person('reedfolk'), person('Hill people'), person('tiefling', { tags: ['generated'] }), person('Blank', { template: true })])
+  const own = peoplesOf(null, [person('[[Reedfolk]]'), person('reedfolk'), person('Hill people'), person('tiefling', { tags: ['generated'] }), person('dragonborn', { gmTags: ['generated'] }), person('Blank', { template: true })])
   expect(own).toEqual({ detail: 'People', names: ['Reedfolk', 'Hill people'] })
   expect(peoplesOf(null, [person('')])).toBeUndefined()
   for (let i = 0; i < 40; i++) expect(['Reedfolk', 'Hill people']).toContain(generateNpc(undefined, { building: true, peoples: own }).ancestry)
@@ -53,6 +54,10 @@ test('a world’s own peoples are its person sheet’s choices and what its peop
 test('a village’s buildings carry what they are, and a dungeon’s room says its kind once (WORLDBUILDING-16)', () => {
   const village = generateVillage('small', 3, 'Testwick')
   expect(village.pages.filter((p) => p.at).map((p) => p.tags?.[0]).sort()).toEqual(['house', 'shop', 'tavern', 'temple'])
+  // Each building's pin has its own picture, for players too: that it was generated is on the GM's tags alone.
+  const glyph = (tag: string, type = 'location') => pinGlyph({ type, tags: [tag] } as unknown as Entity)
+  expect(new Set(['house', 'shop', 'tavern', 'temple', 'other'].map((t) => glyph(t))).size).toBe(5)
+  expect(glyph('tavern', 'npc')).toBe(glyph('other', 'npc'))
   const vault = generateDungeon('small', TALE_CREATURES, 3, 'The Test Vaults')
   const rooms = vault.pages.filter((p) => p.at)
   expect(rooms.length).toBeGreaterThan(3)

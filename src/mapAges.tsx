@@ -5,7 +5,7 @@ import { db, type Entity, type MapAge, type PinWhen, type World, type WorldMap }
 import { Help } from './help'
 import { saveFileAsAsset, useAssetUrl } from './hooks'
 import { ImagePicker } from './ImagePicker'
-import { changeAges, neverForPlayers, ownPictures, showAge } from './mapPictures'
+import { changeAges, neverForPlayers, ownFile, ownPictures, showAge } from './mapPictures'
 import { cleanWhen, dayAfter, endOf, nowDay, startOf, whenText } from './mapTime'
 import { WhenInput } from './mapTimeBar'
 import { VisibilityControl } from './reveal'
@@ -26,6 +26,7 @@ import { errorText } from './errorWords'
 function AgeRow({ world, map, age, shown, never }: { world: World; map: WorldMap; age: MapAge; shown: boolean; never: boolean }) {
   const words = useWords()
   const url = useAssetUrl(age.imageId)
+  const [failed, setFailed] = useState('')
   const c = world.calendar
   const upTo = whenText(c, age.until)
   const them = words.building ? 'Readers' : 'Players'
@@ -67,7 +68,11 @@ function AgeRow({ world, map, age, shown, never }: { world: World; map: WorldMap
           <VisibilityControl
             compact
             value={shown ? 'players' : 'gm'}
-            onChange={(v) => showAge(world, map, age.id, v === 'players')}
+            onChange={async (v) => {
+              const done = await showAge(world, map, age.id, v === 'players')
+              setFailed(done ? '' : 'That picture couldn’t be shown: it has gone from this list, or isn’t on this device yet.')
+              return done
+            }}
             name={`the map’s picture up to ${upTo}`}
             see={[
               <span className="map-age-look" key="look">
@@ -81,6 +86,11 @@ function AgeRow({ world, map, age, shown, never }: { world: World; map: WorldMap
           />
         )}
         {(blocked || (shown && waits.length > 0)) && <small className="muted">{blocked || waits.join(' ')}</small>}
+        {failed && (
+          <p className="error small" role="alert">
+            {failed}
+          </p>
+        )}
       </div>
     </li>
   )
@@ -97,10 +107,15 @@ export function AgesSetting({ world, map, entities }: { world: World; map: World
   const file = useRef<HTMLInputElement>(null)
   const add = async (imageId: string) => {
     if (!until) return
+    setError('')
+    // (a map's own picture is painted over as that map is drawn on: this one keeps a copy of it as it is now)
+    const file = await ownFile(map, { imageId })
+    if (file === 'never') return setError('That is your own copy of a map with fog or hidden pieces, so it can’t be an earlier picture. Upload the picture instead.')
+    if (file === 'missing') return setError('That picture isn’t on this device yet. Try again once it has arrived.')
     // (one picture to a date: another given the same date takes its place)
     const last = endOf(world.calendar, until)
     const had = ages.some((a) => endOf(world.calendar, a.until) === last)
-    await changeAges(world, map, (l) => [...l.filter((a) => !cleanWhen(a.until) || endOf(world.calendar, cleanWhen(a.until)!) !== last), { id: crypto.randomUUID(), until, imageId }])
+    await changeAges(world, map, (l) => [...l.filter((a) => !cleanWhen(a.until) || endOf(world.calendar, cleanWhen(a.until)!) !== last), { id: crypto.randomUUID(), until, ...file }])
     if (had) toast(`That is now the picture up to ${whenText(world.calendar, until)}. The one it had is still in Files.`)
     setUntil(undefined)
   }
@@ -114,7 +129,7 @@ export function AgesSetting({ world, map, entities }: { world: World; map: World
         <>
           <ul>
             {ages.map((a) => (
-              <AgeRow key={a.id} world={world} map={map} age={a} shown={pins.some((p) => p.id === a.id && p.visibility === 'players')} never={!!never?.has(a.imageId)} />
+              <AgeRow key={a.id} world={world} map={map} age={a} shown={pins.some((p) => p.id === a.id && p.visibility === 'players')} never={!!never?.has(a.imageId) || (!!a.from && !!never?.has(a.from) && !pins.some((p) => p.id === a.id && p.visibility === 'players'))} />
             ))}
           </ul>
           <small className="muted">
@@ -162,7 +177,7 @@ export function AgesSetting({ world, map, entities }: { world: World; map: World
           onClose={() => setPicking(false)}
           onPick={(id) => {
             setPicking(false)
-            void add(id)
+            void add(id).catch((err) => setError(errorText(outOfRoom(err) ? 'Couldn’t keep that picture: this device has run out of room. Free some space, then try again.' : 'Couldn’t keep that picture. Try again.', err)))
           }}
         />
       )}

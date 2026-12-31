@@ -374,7 +374,9 @@ test('the sums: names swap whole and at once, first names only when safe, a kit 
     maps: [{ id: 'm', name: 'M', imageId: 'i' }],
     pins: [
       { id: 'p1', mapId: 'm', label: 'Hero camp', kind: 'point', entityId: 'pc' },
-      { id: 'p2', mapId: 'm', label: 'Town', kind: 'point', entityId: 'e1' },
+      { id: 'p2', mapId: 'm', label: 'Town', kind: 'point', entityId: 'e1', straight: true },
+      // An earlier picture of the map that players were shown: no pin of the map's, and its list stays behind.
+      { id: 'p3', mapId: 'm', label: '', kind: 'point', visibility: 'players', picture: true, note: '![](asset:e1000000-0000-4000-8000-000000000001)' },
     ],
     assets: [{ id: 'r', name: 'rec', mime: 'audio/webm', data: 'AAAA' }],
   })
@@ -389,5 +391,6 @@ test('the sums: names swap whole and at once, first names only when safe, a kit 
   expect(k.world).not.toHaveProperty('showing')
   expect(k.world).not.toHaveProperty('safety')
   expect(k.pins.map((p) => p.id)).toEqual(['p2'])
+  expect(k.pins[0].straight).toBe(true)
   expect(k.world.gmScreen).toEqual({ pages: [], rolls: [], kit: { names: [{ id: 'e1', what: 'The town', role: '' }] } })
 })

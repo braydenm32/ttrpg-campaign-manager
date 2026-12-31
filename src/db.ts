@@ -1660,6 +1660,8 @@ export interface MapAge {
   until: PinWhen
   /** The picture (a file of the world, GM only). */
   imageId: string
+  /** The map's file this one is a copy of (src/mapPictures.ts `ownFile`): where that may never go to players, nor may the copy be shown. */
+  from?: string
 }
 
 export interface PinWhen {

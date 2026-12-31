@@ -5,7 +5,7 @@ import { kindLabel, lowerKind, type EntityType } from './db'
 import { Help } from './help'
 import { useWords } from './building'
 import { applyImport, exportMarkdown, planImport, planNotesUpdate, readFiles, updateFromNotes, type ImportPlan, type ImportSource, type NotesUpdate } from './importers'
-import { nMaps, nPages, rememberImport, takeImportBack, useLastImport, type ImportMade } from './lastImport'
+import { canUndoImport, nMaps, nPages, rememberImport, takeImportBack, useLastImport, type ImportMade } from './lastImport'
 import { newPagesPath } from './paths'
 import { Ico } from './icons'
 import { ArrowCounterClockwise, ArrowsClockwise, DownloadSimple, Export, Folder, Lock, NotePencil, Shield, UploadSimple } from '@phosphor-icons/react'
@@ -199,7 +199,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       {done && (
         <p className="small import-done" role="status">
           {done}{' '}
-          {added && !!last && (
+          {added && !!last && canUndoImport(last) && (
             <span className="row wrap import-after">
               {last.pages.length > 0 && (
                 <Link className="button small" to={newPagesPath(worldId)}>

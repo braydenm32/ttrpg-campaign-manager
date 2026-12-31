@@ -15,7 +15,7 @@
  * relationships, tags, other names, picture, tables, clocks and arms, a quest back at its start; the
  * sessions not yet played, as plans (renumbered from #1, no play date, nothing done, no fight begun);
  * the maps, GM only, with their drawings, squares, hexes and walls, and their pins GM only (no tokens,
- * no party marker, no pin that points at a player character); the pictures those use. What it leaves out: player characters, players, claims, who
+ * no party marker, no earlier picture of a map shown to players, no pin that points at a player character); the pictures those use. What it leaves out: player characters, players, claims, who
  * anything was revealed to, players' writing, wants and hooks, recordings, transcripts, recaps, what
  * happened, played sessions, the fog as played, stories, handouts, the soundboard, reputation, boards,
  * map packs, and every setting of the GM's own but the sheets, map layers and the kit's names.
@@ -48,7 +48,7 @@ const ENTITY_KEPT = [
   'entries', 'tableDie', 'tableOnce', 'playersRoll', 'heldBy', 'quantity', 'relations', 'clocks', 'status', 'statusKnown', 'campaignId', 'arms', 'playersCrew', 'createdAt',
 ]
 const MAP_KEPT = ['id', 'name', 'imageId', 'width', 'height', 'locationId', 'drawing', 'scale', 'numbers', 'grid', 'hexes', 'createdAt']
-const PIN_KEPT = ['id', 'mapId', 'label', 'kind', 'position', 'points', 'line', 'width', 'color', 'entityId', 'childMapId', 'note', 'pieceId', 'category', 'number', 'since', 'until', 'sinceGm', 'untilGm', 'stages']
+const PIN_KEPT = ['id', 'mapId', 'label', 'kind', 'position', 'points', 'line', 'width', 'straight', 'color', 'entityId', 'childMapId', 'note', 'pieceId', 'category', 'number', 'since', 'until', 'sinceGm', 'untilGm', 'stages']
 const SCENE_KEPT = ['id', 'text', 'placeId', 'readAloud', 'presentIds', 'encounterId', 'pinId', 'revealIds', 'layoutId', 'art']
 
 /** Stories and chapters are writing about what happened: a kit leaves them out. */
@@ -86,7 +86,7 @@ export function cleanKitBackup(raw: unknown, made?: KitPart): KitBackup {
   const numbers = new Map<string, number>()
   const sessionIds = new Set(unplayed.map((s) => s.id as string))
 
-  // Maps and pins, GM only; no tokens and no party marker (they are table play).
+  // Maps and pins, GM only; no tokens and no party marker (they are table play), nor an earlier picture of the map (src/mapPictures.ts: a nameless pin without its list).
   const maps = list(b.maps)
     .filter((m) => typeof m.id === 'string' && typeof m.imageId === 'string')
     .map((m) => {
@@ -96,7 +96,7 @@ export function cleanKitBackup(raw: unknown, made?: KitPart): KitBackup {
     })
   const mapIds = new Set(maps.map((m) => m.id))
   const pins = list(b.pins)
-    .filter((p) => typeof p.id === 'string' && mapIds.has(p.mapId as string) && !p.token && !p.party && !(typeof p.entityId === 'string' && pcIds.has(p.entityId)))
+    .filter((p) => typeof p.id === 'string' && mapIds.has(p.mapId as string) && !p.token && !p.party && !p.picture && !(typeof p.entityId === 'string' && pcIds.has(p.entityId)))
     .map((p) => ({ ...pick(p, PIN_KEPT), worldId: '', label: str(p.label), note: str(p.note), color: str(p.color) || '#e0b354', visibility: 'gm' as const, entityId: keptPage(p.entityId), childMapId: typeof p.childMapId === 'string' && mapIds.has(p.childMapId) ? p.childMapId : undefined }) as unknown as Pin)
   const pinIds = new Set(pins.map((p) => p.id))
 
