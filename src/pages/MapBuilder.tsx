@@ -1997,6 +1997,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           ) : selected ? (
             <ShapeProps
               shape={selected}
+              bends={!!bendable}
               drawing={drawing}
               pin={piecePins.find((p) => p.pieceId === selected.id)}
               onLink={(entity) => {
@@ -2767,7 +2768,7 @@ function PieceThumb({ asset, look, biome, colours, variant = 0, seed = 7, px = 4
   return <canvas ref={ref} style={{ width: px, height: px, borderRadius: 4 }} aria-hidden />
 }
 
-function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete, onClose }: {
+function ShapeProps({ shape, bends, drawing, pin, onLink, onChange, onReveal, onDelete, onClose }: {
   shape: Shape
   drawing: Drawing
   /** The pin a linked piece works as, if it's linked to a page. */
@@ -2778,6 +2779,8 @@ function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete,
   onReveal?: () => void
   onDelete: () => void
   onClose: () => void
+  /** Whether the line in hand shows its dots (not with another tool picked, or on a locked layer). */
+  bends: boolean
 }) {
   const words = useWords()
   const title =
@@ -2834,9 +2837,9 @@ function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete,
       )}
       {shape.kind === 'line' && (
         <>
-          <p className="muted small">
+          {bends && <p className="muted small">
             {onTouch() ? 'Drag a dot to bend it, or tap a dot and use the arrows at the top. A small dot adds a bend.' : 'Drag a dot to bend it, or use the arrow keys on it. A small dot adds a bend.'} Zoom in for more dots. <Help topic="bendLines" />
-          </p>
+          </p>}
           <label>
             Style
             <select value={shape.style} onChange={(e) => onChange({ style: e.target.value as LineStyle, smooth: !STRAIGHT.includes(e.target.value as LineStyle) })}>

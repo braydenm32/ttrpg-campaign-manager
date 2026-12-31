@@ -9,7 +9,7 @@ import { drawTiles, groundsReady } from '../packs/tiles'
 import { buildGround, drawGround, freeGroundSheet, groundColour, type GroundMap } from './ground'
 import { buildRooms, doorGaps, drawRock, walledWith, type RoomMap } from './rooms'
 import { underlayPicture } from './underlay'
-import { drawUnit, forPlayers, fromAbove, gmOnly, hexColour, LAYERS, layerOf, mapColours, type Drawing, type GroundId, type LayerId, type LabelFont, type Look, type Shape, type StampKind, type Terrain } from '../mapDrawing'
+import { drawUnit, forPlayers, fromAbove, gmOnly, hexColour, LAYERS, layerOf, mapColours, pathFor, type Drawing, type GroundId, type LayerId, type LabelFont, type Look, type Shape, type StampKind, type Terrain } from '../mapDrawing'
 
 export const LOOKS: Record<Look, { label: string; mode: 'ink' | 'colour'; paper?: string; ink?: string }> = {
   parchment: { label: 'Ink on parchment', mode: 'ink', paper: '#ead9b0', ink: '#3a2814' },
@@ -1698,7 +1698,7 @@ export function classicHitSvg(d: Drawing): string {
     if (s.kind === 'area' || off.has(layerOf(s))) continue
     if (s.kind === 'line') {
       const w = s.style === 'wall' ? 20 : 16
-      out.push(`<path data-id="${esc(s.id)}" class="hit-line" d="M${s.points.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L')}" fill="none" stroke="transparent" stroke-width="${w}" vector-effect="non-scaling-stroke"/>`)
+      out.push(`<path data-id="${esc(s.id)}" class="hit-line" d="${pathFor(s.points, false, s.smooth)}" fill="none" stroke="transparent" stroke-width="${w}" vector-effect="non-scaling-stroke"/>`)
       continue
     }
     const p = pieceOf(s)
