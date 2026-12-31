@@ -1,4 +1,5 @@
 import { db, newId, type Asset, type FogShape, type MapFog, type Pin, type WorldMap } from './db'
+import { freshRow, withFresh } from './keptFiles'
 import { underlayOf } from './mapDrawing'
 import { doorsText } from './mapDoors'
 import { allLights, carriedLights, carriedOf, lightKey, lit, paintDark } from './mapLight'
@@ -465,12 +466,17 @@ export async function removeFog(map: WorldMap): Promise<(() => Promise<void>) | 
   // One write, on the map as it is now: Party's view's foes out of sight are shown again and their list
   // goes with the fog, so nothing worked out meanwhile can hide one again with no list left to show it.
   let was: { fog: NonNullable<WorldMap['fog']>; picture?: Asset; shown: string[] } | undefined
+  // The players' picture is read before it goes, for Undo to put back (src/keptFiles.ts).
+  const pictureId = (await db.maps.get(map.id))?.fog?.imageId
+  const kept = pictureId ? await db.assets.get(pictureId) : undefined
+  const fresh = kept && (await freshRow(kept))
   await db.transaction('rw', db.maps, db.pins, db.assets, async () => {
     const m = await db.maps.get(map.id)
     if (!m) return
     const listed = m.fog?.unseen?.length ? listedFoes(await db.pins.where({ mapId: m.id }).toArray(), m.fog.unseen) : []
     for (const id of listed) await db.pins.update(id, { visibility: 'players' })
-    const picture = m.fog?.imageId ? await db.assets.get(m.fog.imageId) : undefined
+    const there = m.fog?.imageId ? await db.assets.get(m.fog.imageId) : undefined
+    const picture = there && withFresh(there, fresh)
     if (m.fog?.imageId) await db.assets.delete(m.fog.imageId)
     if (m.fog) was = { fog: m.fog, picture, shown: listed }
     const { walls, portals, doors } = m.fog ?? {}

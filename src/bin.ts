@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect } from 'react'
 import type { Table } from 'dexie'
 import { toast } from './undo'
+import { freshRows } from './keptFiles'
 import { sightWrite } from './partySight'
 import { changeBrought } from './sessions'
 import { dayIsBack, dayIsOver } from './playDate'
@@ -23,9 +24,18 @@ const linkTable = (l: Relinks[number]) => db[l.table] as unknown as Table<Record
 
 export const BIN_TABLES = [db.bin, db.worlds, db.campaigns, db.sessions, db.assets, db.boards, db.sounds, db.maps, db.pins, db.entities, db.reputation]
 
+/** The rows with their files made afresh (src/keptFiles.ts): they are about to be saved again somewhere else. */
+async function withFreshFiles(rows: Rows): Promise<Rows> {
+  if (!rows.some((r) => r.table === 'assets' && r.rows.length)) return rows
+  const out: Rows = []
+  for (const r of rows) out.push(r.table === 'assets' ? { table: r.table, rows: await freshRows(r.rows as Asset[]) } : r)
+  return out
+}
+
 /** Moves the rows to the bin as one item, and returns its id (for an Undo note's restoreFromBin). */
 async function moveToBin(worldId: string, kind: BinItem['kind'], label: string, rows: Rows, relinks: Relinks = []) {
   const id = newId()
+  rows = await withFreshFiles(rows)
   await db.transaction('rw', BIN_TABLES, async () => {
     const links = relinks.filter((l) => l.ids.length)
     await db.bin.add({ id, worldId, at: Date.now(), kind, label, rows: rows.filter((r) => r.rows.length), ...(links.length ? { relinks: links } : {}) })
@@ -234,6 +244,7 @@ export async function restoreFromBin(id: string): Promise<'no map' | 'map gone' 
 /** Puts a bin item's rows (and links) back, in one write. */
 async function putBack(item: BinItem) {
   const id = item.id
+  const rows = item.fields ? item.rows : await withFreshFiles(item.rows)
   await db.transaction('rw', BIN_TABLES, async () => {
     // Another device's version kept after a clash: only the parts that clashed go back, on top of the row as it is now.
     if (item.fields)
@@ -246,7 +257,7 @@ async function putBack(item: BinItem) {
           if (r.table === 'sessions' && Array.isArray(back.recordings)) back.recordings = recordingsBack(now.recordings as Recording[], back.recordings as Recording[], item.transcript)
           await table.put({ ...now, ...back, updatedAt: Date.now() })
         }
-    else for (const r of item.rows) await (db[r.table] as unknown as { bulkPut: (rows: unknown[]) => Promise<unknown> }).bulkPut(r.rows)
+    else for (const r of rows) await (db[r.table] as unknown as { bulkPut: (rows: unknown[]) => Promise<unknown> }).bulkPut(r.rows)
     // Only links still missing go back: a pin that has since been pointed somewhere else stays as it is.
     for (const l of item.relinks ?? [])
       await linkTable(l)

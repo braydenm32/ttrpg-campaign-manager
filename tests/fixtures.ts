@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test as base, expect, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
+import { refuseKeptBlobs } from './lib/keptBlobs'
 import { PORT, type Device } from './lib/server'
 import { addCustomType, addOldBoard, addStory, readDatabase, World } from './lib/world'
 
@@ -65,6 +66,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
       const folder = browserName === 'webkit' ? await mkdtemp(join(tmpdir(), 'atlas-webkit-')) : undefined
       const context = folder ? await playwright.webkit.launchPersistentContext(folder, { ...launchOptions, ...settings }) : await browser.newContext(settings)
       await context.route(elsewhere, (route) => route.abort())
+      // As strict as Safari about a picture read from the device and saved again (WebKit is so by itself).
+      if (browserName === 'chromium') await refuseKeptBlobs(context)
       // The print screen opens the print dialog by itself; there's no one to close it here.
       await context.addInitScript(() => {
         window.print = () => {}

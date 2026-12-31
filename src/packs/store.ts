@@ -11,6 +11,7 @@ import { isFull, myStorage, refusedUpload } from '../cloud/storageSpace'
 import { BUILTIN_PACK, builtinFileUrl, packFetch } from './builtin'
 import { designsOf, pictureFor, type PackLook } from './looks'
 import { changeScreen } from '../changeScreen'
+import { packFileSent } from '../keptFiles'
 import { db, newId, type MapPack, type PackFile, type PackPiece, type PackScene, type PackVersion, type World } from '../db'
 
 const BUCKET = 'map-packs'
@@ -220,7 +221,7 @@ export function pushPacks(): Promise<void> {
               .from(BUCKET)
               .upload(pathOf(me, x.id, Number(rev), Number(version), kind as 'full' | 'thumb', ext), f.blob, { upsert: true, contentType: f.blob.type || `image/${ext}` })
             if (error) throw error
-            await db.packFiles.update(f.key, { unsent: false })
+            await packFileSent(f.key)
           })
         } catch (e) {
           // Refused because the space is full: this piece waits, the rest carry on. Anything else stops

@@ -13,7 +13,7 @@ import { toast, warnUntilClosed } from './undo'
 import { errorText } from './errorWords'
 import { BackupButton } from './BackupReminder'
 import { listPlayers, UNNAMED } from './cloud/players'
-import { oneShotOf, planReset, resetToStart, saveStartingPoint, setOneShot, startingPointFromBackup, startingPointSize, type ResetPlan } from './oneShot'
+import { oneShotOf, planReset, resetToStart, saveStartingPoint, setOneShot, startingPointFromBackup, startingPointKept, startingPointSize, type ResetPlan } from './oneShot'
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 
@@ -135,7 +135,7 @@ export function OneShotSettings({ world }: { world: World }) {
               disabled={busy}
               onClick={async () => {
                 // No question: Undo puts the starting point from before back.
-                const was = await db.startingPoints.get(world.id)
+                const was = await startingPointKept(world.id)
                 void save(
                   was ? `The world as it is now is the starting point. Resets come back to this instead of how it was ${when(was.savedAt)}.` : 'The world as it is now is the starting point.',
                   was && (() => db.startingPoints.put(was)),
@@ -150,7 +150,7 @@ export function OneShotSettings({ world }: { world: World }) {
               className="ghost"
               onClick={async () => {
                 // No question: Undo puts the one-shot and the starting point saved on this device back.
-                const was = await db.startingPoints.get(world.id)
+                const was = await startingPointKept(world.id)
                 await setOneShot(world.id, { ...os, on: false })
                 await db.startingPoints.delete(world.id)
                 toast('This world is no longer a one-shot, and its starting point is gone from this device. The Past runs page stays.', async () => {
