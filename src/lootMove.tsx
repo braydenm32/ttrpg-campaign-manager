@@ -3,13 +3,10 @@ import { DraftText } from './components'
 import { changeEntity, db, newId, type Entity } from './db'
 import { onePress } from './onePress'
 import { readAmount } from './purse'
+import { sameItem } from './sameItem'
 import { toast } from './undo'
 
 type Holder = { id: string; name: string }
-
-/** Two pages for the same thing: what one of a stack that was split becomes, and what it goes back into. */
-const alike = (a: Entity, b: Entity) =>
-  a.id !== b.id && a.type === 'item' && !a.template && a.name === b.name && a.summary === b.summary && a.body === b.body && a.gmNotes === b.gmNotes && a.visibility === b.visibility && JSON.stringify(a.revealedTo ?? []) === JSON.stringify(b.revealedTo ?? [])
 
 const withMany = (item: Entity, n: number): Entity => ({ ...item, quantity: n === 1 ? undefined : n, updatedAt: Date.now() })
 
@@ -25,26 +22,30 @@ async function giveSome(id: string, heldBy: string | undefined, n: number, to: s
     if (!item || item.heldBy === heldBy || n < 1) return
     if (n >= have) {
       await db.entities.put({ ...item, heldBy, updatedAt: Date.now() })
-      return { name: item.name, all: true, from: item.heldBy, into: item.id }
+      return { name: item.name, all: true, from: item.heldBy, into: item.id, joined: false }
     }
-    const same = heldBy ? await db.entities.where({ worldId: item.worldId }).filter((e) => e.heldBy === heldBy && alike(e, item)).first() : undefined
+    const same = heldBy ? await db.entities.where({ worldId: item.worldId }).filter((e) => e.heldBy === heldBy && sameItem(e, item)).first() : undefined
     const into: Entity = same ? withMany(same, (same.quantity ?? 1) + n) : { ...withMany(structuredClone(item), n), id: newId(), heldBy, createdAt: Date.now() }
     await db.entities.put(withMany(item, have - n))
     await db.entities.put(into)
-    return { name: item.name, all: false, from: item.heldBy, into: into.id }
+    return { name: item.name, all: false, from: item.heldBy, into: into.id, joined: !!same }
   })
   if (!done) return
-  toast(done.all ? `“${done.name}” is with ${to} now.` : `${n} of “${done.name}” ${n === 1 ? 'is' : 'are'} with ${to} now.`, () =>
-    db.transaction('rw', db.entities, async () => {
-      if (done.all) return void (await changeEntity(id, (e) => ({ ...e, heldBy: done.from })))
+  toast(done.all ? `“${done.name}” is with ${to} now.` : `${n} of “${done.name}” ${n === 1 ? 'is' : 'are'} with ${to} now.`, async () => {
+    if (done.all) return void (await changeEntity(id, (e) => ({ ...e, heldBy: done.from })))
+    const said = await db.transaction('rw', db.entities, async () => {
       const [item, into] = [await db.entities.get(id), await db.entities.get(done.into)]
-      if (!item || !into) return
-      const left = (into.quantity ?? 1) - n
+      // Whatever was deleted since, the ones that moved are never lost without a word: they go back on the page they
+      // came off, and when it is that one that has gone they stay where they are.
+      if (!item) return into ? `The page they came from was deleted since, so what was moved of “${done.name}” stays with ${to}.` : `“${done.name}” was deleted since. It may be in Recently deleted (World settings › Data and backups).`
       await db.entities.put(withMany(item, (item.quantity ?? 1) + n))
-      if (left > 0) await db.entities.put(withMany(into, left))
+      if (!into) return `${n} of “${done.name}” ${n === 1 ? 'is' : 'are'} back where ${n === 1 ? 'it' : 'they'} came from. The page ${n === 1 ? 'it' : 'they'} had gone onto was deleted since.`
+      const left = Math.max(0, (into.quantity ?? 1) - n)
+      if (left > 0 || done.joined) await db.entities.put(withMany(into, left))
       else await db.entities.delete(into.id)
-    }),
-  )
+    })
+    if (said) toast(said)
+  })
 }
 
 /** Who carries it. More than one of it, and it asks how many go. */

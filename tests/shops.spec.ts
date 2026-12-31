@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { strToU8, zipSync } from 'fflate'
+import type { Entity } from '../src/db'
+import { itemItself, NOT_THE_ITEM, sameItem } from '../src/sameItem'
 import { expect, open, test, type Page } from './fixtures'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
@@ -14,12 +17,14 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
  *  - a PDF in Files opens in a new tab;
  *  - "Update from Obsidian" refreshes pages whose note changed, leaves alone a page edited here unless
  *    ticked, and brings new notes in GM only; which note a page came from stays with the GM screen.
+ *  - Party loot: part of a stack joins only the very same thing, by the rule the server's piles have, and
+ *    its Undo never loses the ones that moved.
  * Each test puts back what it changed.
  */
 
 test.skip(({ device }) => device !== 'laptop', 'the same on a phone')
 
-type Stored = Row & { worldId?: string; name?: string; type?: string; heldBy?: string; createdAt?: number; fields?: { key: string; value: string }[]; quantity?: number; body?: string; visibility?: string }
+type Stored = Row & { template?: boolean;  worldId?: string; name?: string; type?: string; heldBy?: string; createdAt?: number; fields?: { key: string; value: string }[]; quantity?: number; body?: string; visibility?: string }
 
 /** Every row of a table (pictures left out). */
 function rows(page: Page, table: string) {
@@ -218,5 +223,83 @@ test('“Update from Obsidian” refreshes changed notes, asks about pages edite
   } finally {
     await forget(page, 'entities', (await madeSince(page, world.id, t0)).map((e) => e.id))
     await putBack(page, 'worlds', [[world.id, worldBefore]])
+  }
+})
+
+test('what makes two items the same thing: the whole page but where it is, how many and when, as the server has it, and the same readers', () => {
+  // The server's own list (item_itself), read from its file: one without the other would let a purchase and Party loot disagree.
+  const sql = readFileSync('supabase/migrations/20261230150001_shop_piles.sql', 'utf8')
+  const theirs = sql.match(/jsonb_strip_nulls\(item ([^)]*)\)/)![1].match(/'(\w+)'/g)!.map((k) => k.slice(1, -1))
+  expect([...theirs].sort()).toEqual([...NOT_THE_ITEM].sort())
+  const a = { id: 'a', worldId: 'w', type: 'item', name: 'Potion', summary: '', body: '', gmNotes: '', visibility: 'players', tags: ['x'], fields: [{ key: 'Price', value: '5 gp' }], createdAt: 1, updatedAt: 1, heldBy: 'party', quantity: 3 } as Entity
+  const b = (more: Partial<Entity> & Record<string, unknown>) => ({ ...a, id: 'b', heldBy: 'pc', quantity: 1, createdAt: 2, updatedAt: 9, ...more }) as Entity
+  expect(sameItem(a, b({}))).toBe(true)
+  // The order of a page's keys and a field with nothing in it say nothing.
+  expect(sameItem(a, b({ campaignId: undefined, fields: [{ value: '5 gp', key: 'Price', to: undefined }] }))).toBe(true)
+  for (const more of [
+    { name: 'Elixir' }, { summary: 'Red.' }, { body: 'x' }, { gmNotes: 'x' }, { tags: [] }, { gmTags: ['cursed'] }, { aliases: ['Brew'] }, { imageId: 'pic' }, { campaignId: 'c' }, { parentId: 'p' }, { relations: [{ to: 'z', kind: 'x' }] },
+    { fields: [{ key: 'Price', value: '6 gp' }] }, { fields: [{ key: 'Price', value: '5 gp', gm: true }] }, { fields: [] }, { aFieldOfTomorrow: 1 },
+    { visibility: 'gm' }, { revealedTo: ['sam'] }, { revealAt: 5 },
+  ] as Record<string, unknown>[])
+    expect(sameItem(a, b(more)), JSON.stringify(more)).toBe(false)
+  expect(sameItem(a, a)).toBe(false)
+  expect(sameItem({ ...a, template: true }, b({ template: true }))).toBe(false)
+  expect(itemItself(a)).toBe(itemItself(b({})))
+})
+
+test('Party loot: part of a stack joins the very same thing and no other, and Undo never loses the ones that moved', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  await open(page, `/w/${world.slug}/loot`)
+  const pc = (await rows(page, 'entities')).find((e) => e.type === 'pc' && e.worldId === world.id && !e.template)!
+  const S = 'SECRETMARK'
+  const potion = (id: string, more: Record<string, unknown>) => ({ id, worldId: world.id, type: 'item', name: 'ZZ Potion', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], aliases: [], relations: [], fields: [], createdAt: 1, updatedAt: 1, ...more }) as Row
+  const strong = { fields: [{ key: 'Heals', value: '8d4+8' }, { key: 'Cursed', value: S, gm: true }], tags: ['supreme'] }
+  const potions = async () => (await rows(page, 'entities')).filter((e) => e.name === 'ZZ Potion' && e.worldId === world.id)
+  const has = async () => (await potions()).map((e) => `${e.quantity ?? 1} ${e.heldBy === 'party' ? 'party' : 'theirs'} ${e.fields![0].value}${JSON.stringify(e).includes(S) ? ' cursed' : ''}`).sort()
+  const note = page.locator('.undo-toast')
+  const start = async (theirs: Row) => {
+    await forget(page, 'entities', (await potions()).map((e) => e.id))
+    await putBack(page, 'entities', [['zz-stack', potion('zz-stack', { quantity: 3, heldBy: 'party', ...strong })], [theirs.id, theirs]])
+    await open(page, `/w/${world.slug}/loot`)
+  }
+  const moveTwo = async () => {
+    await page.locator('select[aria-label="Who carries ZZ Potion"]').filter({ has: page.locator('option[value="party"]:checked') }).selectOption(pc.id)
+    await page.getByRole('textbox', { name: 'How many ZZ Potion to move' }).fill('2')
+    await page.getByRole('button', { name: 'Move', exact: true }).click()
+    await expect(note).toContainText('2 of “ZZ Potion” are with')
+  }
+  const undo = () => note.getByRole('button', { name: 'Undo' }).click()
+  try {
+    // A weaker one with the same name: the two stay a page of their own, details, secret and tag with them.
+    await start(potion('zz-theirs', { heldBy: pc.id, fields: [{ key: 'Heals', value: '2d4+2' }] }))
+    await moveTwo()
+    expect(await has()).toEqual(['1 party 8d4+8 cursed', '1 theirs 2d4+2', '2 theirs 8d4+8 cursed'])
+    await undo()
+    await expect.poll(has).toEqual(['1 theirs 2d4+2', '3 party 8d4+8 cursed'])
+
+    // The very same thing: one pile of three, and Undo takes two off it again.
+    await start(potion('zz-theirs', { heldBy: pc.id, ...strong }))
+    await moveTwo()
+    expect(await has()).toEqual(['1 party 8d4+8 cursed', '3 theirs 8d4+8 cursed'])
+    await undo()
+    await expect.poll(has).toEqual(['1 theirs 8d4+8 cursed', '3 party 8d4+8 cursed'])
+
+    // The page they joined is gone by the time Undo is pressed: the number goes back on the first one, and the note says so.
+    await start(potion('zz-theirs', { heldBy: pc.id, ...strong }))
+    await moveTwo()
+    await putBack(page, 'entities', [['zz-theirs', null]])
+    await undo()
+    await expect.poll(has).toEqual(['3 party 8d4+8 cursed'])
+    await expect(note).toContainText('2 of “ZZ Potion” are back where they came from.')
+
+    // The first page is gone: nothing is taken off the other, and the note says so.
+    await start(potion('zz-theirs', { heldBy: pc.id, ...strong }))
+    await moveTwo()
+    await putBack(page, 'entities', [['zz-stack', null]])
+    await undo()
+    await expect(note).toContainText('stays with')
+    expect(await has()).toEqual(['3 theirs 8d4+8 cursed'])
+  } finally {
+    await forget(page, 'entities', (await potions()).map((e) => e.id))
   }
 })

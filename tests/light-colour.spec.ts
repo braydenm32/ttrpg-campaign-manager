@@ -4,11 +4,11 @@ import { expect, open, test, mapTool } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { makePlayerCopy } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
-import { getRecord, patchRecord, type Row } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
 import type { World } from './lib/world'
 import type { MapFog, MapLight, Pin, WorldMap } from '../src/db'
-import { carriedLooksOf, colourOf, lightForSight, lightName, lookOf, withCarriedLook } from '../src/lightColour'
+import { carriedLooksOf, colourOf, LIGHT_COLOURS, lightForSight, lightName, lookOf, withCarriedLook } from '../src/lightColour'
 import { allLights, carriedTo, flameOver, lightKey, lightOf, litAt, wavering, type Segment } from '../src/mapLight'
 import { darkFeetOf, darkvisionOf, eyeAt, sightOf } from '../src/mapSight'
 import { inputsKey } from '../src/sightNow'
@@ -402,6 +402,82 @@ test('in the app: a light’s colour tints players’ picture, says so in words,
   } finally {
     await context?.close()
   }
+})
+
+test('in the app: the writing on a lit map stays readable, 4.5 to 1 or more, in every named colour, on a pale map and on a dark one', async ({ page, world }) => {
+  test.setTimeout(240_000)
+  // Where the example maps write a name inside a light's bright ring: [left, top, right, bottom] in picture pixels.
+  const MAPS = [
+    { name: 'Vael Ardith', names: { 'The Ashenreach': [905, 345, 1085, 368], 'to Qal Merrow': [178, 893, 258, 913], 'Bight of Cowl': [628, 917, 697, 933] } },
+    { name: 'The Lip of the Rent', names: { 'the Rent': [1218, 678, 1330, 715] } },
+  ] as const
+  await open(page, `/w/${world.slug}`)
+  const measured: string[] = []
+  for (const { name, names } of MAPS) {
+    const was = (await readAll<Row & { name: string; worldId: string; width: number; height: number; fog?: MapFog }>(page, 'maps')).find((m) => m.name === name && m.worldId === world.id)!
+    const [w, h] = [was.width / 4, was.height / 2]
+    let picture: string | undefined
+    let before = 0
+    try {
+      for (const colour of [undefined, ...Object.keys(LIGHT_COLOURS)]) {
+        const lights = [...Array(8)].map((_, i) => ({ id: `l${i}`, kind: 'torch', at: [was.height - h * (Math.floor(i / 4) + 0.5), w * ((i % 4) + 0.5)], bright: w * 0.3, dim: w * 0.24, ...(colour ? { colour } : {}) }))
+        const whole = [[0, 0], [0, was.width], [was.height, was.width], [was.height, 0]]
+        await patchRecord(page, 'maps', was.id, { fog: { on: true, imageId: picture, shapes: [{ id: 'light:all', mode: 'reveal', points: whole }], light: { level: 'dark', lights } } })
+        await open(page, `/w/${world.slug}/maps/${was.id}`)
+        const made = async () => {
+          const id = ((await getRecord(page, 'maps', was.id)) as { fog?: MapFog } | undefined)?.fog?.imageId
+          return id ? ((await getRecord(page, 'assets', id)) as (Row & { updatedAt?: number }) | undefined) : undefined
+        }
+        await expect.poll(async () => (await made())?.updatedAt ?? 0, { timeout: 30_000 }).toBeGreaterThan(before)
+        const a = (await made())!
+        picture = a.id
+        before = a.updatedAt!
+        // Each name: its ink (the darkest twenty-fifth of its box) on the ground round it, as WCAG counts contrast.
+        const contrast = await page.evaluate(
+          ({ id, names, W }) =>
+            new Promise<Record<string, number>>((resolve) => {
+              const req = indexedDB.open('ttrpg-campaign-manager')
+              req.onsuccess = () => {
+                const get = req.result.transaction('assets').objectStore('assets').get(id)
+                get.onsuccess = async () => {
+                  req.result.close()
+                  const bmp = await createImageBitmap((get.result as { blob: Blob }).blob)
+                  const k = bmp.width / W
+                  const c = document.createElement('canvas')
+                  c.width = bmp.width
+                  c.height = bmp.height
+                  const g = c.getContext('2d')!
+                  g.drawImage(bmp, 0, 0)
+                  const lin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+                  resolve(
+                    Object.fromEntries(
+                      Object.entries(names).map(([n, [x0, y0, x1, y1]]) => {
+                        const d = g.getImageData(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k).data
+                        const l: number[] = []
+                        for (let i = 0; i < d.length; i += 4) l.push(0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]))
+                        l.sort((a, b) => a - b)
+                        return [n, (l[l.length >> 1] + 0.05) / (l[Math.floor(l.length * 0.04)] + 0.05)]
+                      }),
+                    ),
+                  )
+                }
+              }
+            }),
+          { id: a.id, names: names as unknown as Record<string, number[]>, W: was.width },
+        )
+        for (const [n, c] of Object.entries(contrast)) {
+          measured.push(`${n}, ${colour ?? 'plain'}: ${c.toFixed(2)}`)
+          expect.soft(c, `“${n}” in ${colour ?? 'plain'} light`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    } finally {
+      await open(page, '/')
+      await putBack(page, 'maps', [[was.id, was]])
+      if (picture && picture !== was.fog?.imageId) await putBack(page, 'assets', [[picture, null]])
+    }
+  }
+  test.info().annotations.push({ type: 'measured', description: measured.join('; ') })
+  if (process.env.SHOTS_DIR) console.log(measured.join('\n'))
 })
 
 test('in the app: ground a character sees only in the dark is dim and has no colour, lit ground keeps its own; a foe’s number and its page stay with the GM, in every copy players get', async ({ browser }) => {

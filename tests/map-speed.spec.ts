@@ -294,4 +294,5 @@ test('a canvas is never larger than the device allows', () => {
 /** The limits, in ms. */
 const STROKE = 1000
 const PLACED = 1500
-const PLACE_FRAME = 600
+// (40 ms at rest, 2,350 before the mend. 600 was passed by 9 ms in one run of five with 20 jobs waiting for 4 cores, so it is half of the old time.)
+const PLACE_FRAME = 1200
