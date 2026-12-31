@@ -40,7 +40,7 @@ import { useSoftWords } from '../softWords'
 import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
-import { kindsFor, useNoCampaign, useWords } from '../building'
+import { kindsFor, useWords } from '../building'
 import { asPlayersRead } from '../sessions'
 import { lastSeenIn } from '../status'
 import { PrintButton } from '../printButton'
@@ -256,9 +256,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const mentions = allMentions ? backlinks : backlinks.slice(0, MENTIONS)
   // Back from a page you opened from here lands where you were.
   useKeepScroll(entities.length > 0)
-  // A reader of a world with no game reads Person, as on the People list (WORLDBUILDING-28).
-  const wiki = useNoCampaign() === true && !isGM
-  const kindName = wiki && e.type === 'npc' ? PERSON_LABEL : readerLabel(e, world, isGM)
+  // A player or a reader reads Person, as on the People list (WORLDBUILDING-28, PLAYERS-17).
+  const kindName = !isGM && e.type === 'npc' ? PERSON_LABEL : readerLabel(e, world, isGM)
 
   return (
     <div className="page entity-page" id="page-top">

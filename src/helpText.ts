@@ -1108,7 +1108,7 @@ export const PLAYER_HELP: Partial<Record<HelpTopic, string>> = {
   areas:
     'Your world has two areas, down the side on a computer and along the bottom on a phone. The Common Room is the table: when you play next, what happened last time, your character, the party, and dice while your GM runs the session. The World is everything your GM has shown you: maps, places, people, the story so far and the timeline.',
   everything: 'Every kind of page you can read in this world, with how many there are. Tap a tag on a page to see every page with it here.',
-  people: 'The people you know about: the characters you’ve met, and the party. The switch at the top goes between NPCs, player characters and factions, and Relationships under it shows who knows whom.',
+  people: 'The people you know about: the characters you’ve met, and the party. The switch at the top goes between people, player characters and factions, and Relationships under it shows who knows whom.',
   places: 'The places you know about, from regions down to single rooms. Shops (and taverns) are a second kind of place: the switch at the top goes between them.',
   lore: 'The history, legends and gods you’ve learned about. The switch at the top goes between legends and the gods.',
   codex: 'Every page of this kind you can read. Your GM adds pages here as you discover things.',
