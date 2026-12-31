@@ -1782,7 +1782,7 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 /* (a look can draw its own mark here instead of the leaf: docs/notes/looks.md) */
 .fleuron { text-align: center; color: var(--accent); opacity: max(.7, var(--least-seen)); margin: 1.32rem 0 .44rem; height: var(--ornament-end-h); background: var(--ornament-end); font-size: var(--ornament-end-letter); letter-spacing: .6em; }
 .fleuron::before, .fleuron::after { content: ''; display: inline-block; width: 3em; height: 1px; background: currentColor; vertical-align: middle; margin: 0 .8em; opacity: .6; }
-.write-description { width: 100%; max-width: 68ch; justify-content: center; padding: 1.2em; border-style: dashed; background: transparent; color: var(--muted); }
+.write-description { width: 100%; max-width: 68ch; justify-content: center; margin-bottom: 1em; padding: 1.2em; border-style: dashed; background: transparent; color: var(--muted); }
 .infobox { background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .infobox .portrait { border: none; border-radius: 0; display: block; }
 .portrait-placeholder { width: 100%; aspect-ratio: 4 / 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3em; border: none; border-radius: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--panel-2)), var(--panel-2)); color: var(--accent); }
@@ -3297,6 +3297,12 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .thread-lines > li > a, .campaign-quests > li > a, .page-table th > a, .board-card.page-card > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
   :is(.campaign-settings, .loot-else, .offer-dates) > summary { min-height: 44px; padding-block: .6em; box-sizing: border-box; }
   .campaign-head-acts > .button, .coin-steps > .chip { min-height: 44px; }
+  /* (a tablet's lists too, as a phone's are) */
+  .entity-list.mentioned li a, .entity-page .entity-list li > :is(a:first-child, button.link) { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; margin-block: -10px; }
+  .entity-page .entity-list li { padding-block: .6em; }
+  .gen-table-list li { padding: .6em 0; }
+  .gen-table-list li > a { display: flex; align-items: center; margin-block: -10px; padding-block: 10px; }
+  .tree .fold { min-height: 44px; margin-block: -.6em; }
   .session-title .session-num { min-width: 44px; }
 }
 
@@ -3611,7 +3617,7 @@ span.arms-coming { filter: none; }
   .rail-toggle:hover { color: var(--chrome-ink); }
   .sidebar[data-open] { width: 260px; z-index: 960; box-shadow: 6px 0 28px color-mix(in srgb, var(--cast) 40%, transparent); }
   .sidebar[data-open] .rail-toggle { justify-content: flex-start; }
-  .sidebar:not([data-open]) { padding-left: .4em; padding-right: .4em; }
+  .sidebar:not([data-open]) { padding-left: min(.4em, 6px); padding-right: min(.4em, 6px); }
   .sidebar:not([data-open]) .sidebar-scroll { margin: 0 -.4em; padding: 0 .4em; }
   .sidebar:not([data-open]) .side-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .sidebar:not([data-open]) :is(.area-subtabs, .area-fold, .sidebar-kept, .areas-help, .mode-switch, .sync-badge, .foot-subtabs) { display: none; }

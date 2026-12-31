@@ -126,3 +126,14 @@ test('a tick with a whole sentence keeps its words inside its note', async ({ pa
     return w.left >= n.left && w.right <= n.right + 1 && getComputedStyle(e).flexDirection === 'row'
   })).toBe(true)
 })
+
+test('“Something happened…” keeps its buttons in view', async ({ page, world, isMobile }) => {
+  await open(page, `/w/${world.slug}/p/tibbet-marlowe`)
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 })
+  await page.locator('.page-actions').getByRole('button', { name: /More/ }).click()
+  await page.getByRole('button', { name: 'Something happened…' }).click()
+  const go = page.locator('.modal .hap-go')
+  await expect(go.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 })
+  await expect(go).toHaveCSS('position', 'sticky')
+  if (isMobile) expect((await box(go.getByRole('button', { name: 'Cancel' }))).height).toBeGreaterThanOrEqual(44)
+})
