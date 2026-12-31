@@ -635,6 +635,23 @@ test.describe('what players get', () => {
     }
   })
 
+  test('a flickering light wavers over the pictures laid on the map and over the dark, not under them', async ({ page, world }) => {
+    test.setTimeout(120_000)
+    const { id, tidy, url } = await layered(page, world, 'Test layers flicker', { visible: true })
+    try {
+      await patchRecord(page, 'maps', id, { fog: { on: true, shapes: [{ id: 'all', mode: 'reveal', points: [[0, 0], [0, 1200], [900, 1200], [900, 0]] }], light: { level: 'dark', lights: [{ id: 'l1', kind: 'torch', at: [600, 450], bright: 120, dim: 240, colour: 'forge', flicker: true }] } } })
+      await open(page, url)
+      await expect(page.locator('.flame-edge').first()).toBeAttached()
+      await expect(page.locator('.picture-over')).toHaveCount(2)
+      const top = (css: string) => page.locator(css).evaluateAll((els) => els.map((e) => Number(getComputedStyle(e).zIndex)))
+      const [flames, under] = [await top('.flame-edge'), [...(await top('.picture-over')), ...(await top('.fog-layer')), ...(await top('.dark-layer'))]]
+      expect(under.length).toBeGreaterThan(3)
+      expect(Math.min(...flames)).toBeGreaterThan(Math.max(...under))
+    } finally {
+      await tidy()
+    }
+  })
+
   test('a layer that is GM only is in none of the lists of pictures to show players; the map with the roof is', async ({ page, world }) => {
     test.setTimeout(120_000)
     const { id, tidy } = await layered(page, world, 'Test layers offered', { visible: true })

@@ -22,6 +22,9 @@ import { carriedLooksOf, lookOf } from './lightColour'
 import { carriedLights, lightsOf, lit } from './mapLight'
 import './flames.css'
 
+/** Over the dark, which is over the GM's pictures laid on the map (src/mapLightBar.tsx, src/pages/MapView.tsx): under them it was hidden by a solid one. */
+const OVER_THE_DARK = 62
+
 /** Whether any light of a map is set to flicker (the one a token no longer carries counts for nothing later on). */
 const flickers = (map: WorldMap) => lit(map.fog) && (lightsOf(map.fog.light).some((l) => l.flicker === true) || !!lookOf(map.fog.light.party).flicker || [...carriedLooksOf(map.fog.light).values()].some((l) => l.flicker))
 
@@ -70,7 +73,7 @@ function Edges({ map, forTable }: { map: WorldMap; forTable: boolean }) {
   return (
     <>
       {urls.map((u, i) => (
-        <ImageOverlay key={i} url={u} bounds={bounds} interactive={false} className={`flame-edge flame-edge-${i}`} zIndex={3} />
+        <ImageOverlay key={i} url={u} bounds={bounds} interactive={false} className={`flame-edge flame-edge-${i}`} zIndex={OVER_THE_DARK} />
       ))}
     </>
   )
