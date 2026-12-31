@@ -260,7 +260,7 @@ test('“A reader” of a worldbuilding world is the plain wiki its public link 
     // The menus' lines, to compare with what the public link gives on the same device.
     const menus = async () => {
       await page.waitForTimeout(600)
-      const links = device === 'phone' ? page.locator('nav.bottom-bar a, nav.bottom-nav a') : page.locator('.sidebar nav a')
+      const links = device === 'phone' ? page.locator('.area-tabs a:visible, .bottom-bar a:visible') : page.locator('.sidebar nav a')
       // (the copy makePlayerCopy makes has no maps in it)
       return (await links.allTextContents()).map((t) => t.trim()).filter((t) => t !== 'Maps')
     }
