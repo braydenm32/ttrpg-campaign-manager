@@ -168,6 +168,7 @@ test('two kinds of page never get one name (FRAME-44)', async ({ page, world }) 
   await expect.poll(() => kinds(page, world)).toEqual([...had, 'Ship', 'Barge'])
   // Renaming one to another's name keeps the name it had.
   const last = page.locator('.custom-types li').last().getByRole('textbox', { name: 'Name for one' })
+  await expect(last).toHaveValue('Barge') // its row is drawn a moment after it is saved: before that, the last row is Ship's
   await last.fill('Ship')
   await last.blur()
   await expect(page.getByRole('alert').filter({ hasText: 'The kind keeps the name it had.' })).toBeVisible()
