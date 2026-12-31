@@ -134,10 +134,10 @@ function SlotInput({ x, detail, onChange, pages, calendar }: SlotProps) {
   }
   if (x.kind === 'check')
     return (
-      <span className="check-slot">
+      <label className="check-slot">
         <input type="checkbox" checked={isTicked(value)} aria-label={x.name} onChange={(e) => onChange(e.target.checked ? TICKED : '')} />
         <span className="muted small">{isTicked(value) ? 'Yes' : value.trim() ? value : 'No'}</span>
-      </span>
+      </label>
     )
   if (x.kind === 'long') return <textarea rows={2} value={value} aria-label={x.name} onChange={(e) => onChange(e.target.value)} />
   if (x.kind === 'number') return <input inputMode="numeric" value={value} aria-label={x.name} onKeyDown={noEnter} onChange={(e) => onChange(e.target.value)} />

@@ -571,7 +571,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .modal header { display: flex; justify-content: space-between; align-items: center; }
 .modal h2 { margin: 0; }
 /* A window taller than the screen scrolls under its last row, so its buttons are always in view (the words fade as they go under it). */
-.modal:not(:has(.new-world-foot)) > .row.end:last-child, .modal:not(:has(.new-world-foot)) > form > .row.end:last-child:not(.arms-foot) { position: sticky; bottom: -1.25em; z-index: 2; margin: .4em 0 -1.25em; padding: .6em 0 1.25em; background: var(--ornament-window-foot), linear-gradient(to top, var(--panel) calc(100% - .6em), transparent); }
+.modal:not(:has(.new-world-foot)) > .row.end:last-child, .modal:not(:has(.new-world-foot)) > form > .row.end:last-child:not(.arms-foot), .modal .hap-go { position: sticky; bottom: -1.25em; z-index: 2; margin: .4em 0 -1.25em; padding: .6em 0 1.25em; background: var(--ornament-window-foot), linear-gradient(to top, var(--panel) calc(100% - .6em), transparent); }
 
 /*
  * Phones: a slim top bar (Back or the logo, where you are, search), the area's tabs in a row you can
@@ -1152,6 +1152,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .help-actions { display: flex; align-items: baseline; gap: 1em; }
 .help-off { margin-left: auto; font-size: .8rem; }
 .help-more { align-self: flex-start; font-size: .8rem; }
+@media (pointer: coarse) { .help-actions > button { min-height: 44px; min-width: 44px; margin-bottom: -.6em; } }
 .help-toggle { gap: .5em; align-items: center; margin: 0 0 1em; }
 .help-toggle input { width: auto; }
 
@@ -1670,6 +1671,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .next-sessions .card { display: flex; flex-direction: column; gap: .3em; }
 .getting-started ol { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: .3em; }
 .recording-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5em 1em; padding: .4em 2em; background: color-mix(in srgb, var(--danger) 14%, var(--panel)); border-bottom: 1px solid var(--danger); font-size: .9em; }
+.recording-bar > button.danger { background: var(--panel); }
 /* The sound stopped or went quiet: loud, with a way to carry on. */
 .recording-trouble { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5em; font-weight: 600; }
 .recover-recording { flex-wrap: wrap; margin-bottom: .6em; border-radius: var(--radius); }
@@ -2414,7 +2416,7 @@ body:has(.lectern-page) .undo-toast { left: auto; right: 1em; transform: none; m
 .stage-wrap { display: inline-flex; align-items: center; gap: .2em; }
 .stage-chip { display: inline-flex; align-items: center; gap: .35em; padding: .3em .65em; border-radius: 6px; border: 0; background: var(--panel-2); color: var(--text); font: 600 .8rem/1 var(--font-body); white-space: nowrap; }
 .stage-chip.warn { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-on-tint); }
-.stage-chip.good { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good-on-tint); }
+.stage-chip.good { background: color-mix(in srgb, var(--good) 18%, var(--panel)); color: var(--good-on-tint); }
 .stage-chip.done { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
 
 /*
@@ -2654,7 +2656,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 @media (min-width: 801px) { .fighter-name, .fighter-name .combatant-name { min-width: min-content; } }
 .combatant > .row { flex-wrap: wrap; }
 .hp { flex-wrap: wrap; max-width: 100%; }
-.loot-coin .hp-input { width: 4.5em; }
+.loot-coin { flex-wrap: wrap; }
+.row.loot-coin > .hp-input { width: 4.5em; flex: none; }
 .loot-coin select { width: auto; flex: none; }
 /* The quick note and the find box sit above the columns on a laptop; on a phone see below. */
 .lectern-stick { display: contents; }
@@ -2844,7 +2847,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .review-step .secret-names { white-space: pre-line; }
 /* The actual words behind a line of “Players will see” (src/revealWords.tsx): a long text scrolls in its own box. */
 .goes > summary { cursor: pointer; }
-@media (pointer: coarse) { .goes > summary { padding: 1em 0; } }
+@media (pointer: coarse) { .goes > summary { padding: 1.2em 0; } }
 .goes-words { max-height: 30vh; overflow: auto; margin: .3em 0 .5em; padding: .5em .8em; border-left: 3px solid var(--border); background: var(--bg); border-radius: 4px; overflow-wrap: anywhere; }
 .goes-count { margin: 0 0 .6em; }
 .goes-words p { margin: .25em 0; white-space: pre-line; }
@@ -3286,8 +3289,8 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 
 /* Small links and buttons that stand by themselves keep their looks on a touch screen; an invisible area round each takes the finger. */
 @media (pointer: coarse) {
-  :is(.desk-strip-name, .next-title, .vis-control, .thread-name, .board-name > a, .map-back, .show-all, .runhead > a, .recently-opened > a, .desk-statline > a, .section-header > .row > a.small, .web-side h2 > a, .safety-reminder > summary, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a) { position: relative; }
-  :is(.desk-strip-name, .next-title, .vis-control, .thread-name, .board-name > a, .map-back, .show-all, .runhead > a, .recently-opened > a, .desk-statline > a, .section-header > .row > a.small, .web-side h2 > a, .safety-reminder > summary, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a)::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  :is(.hap-group > h4 > a, .hap-elsewhere a, .still-says > p a, .wrap-progress > button.link, .carry-list > p > button.link, .end-steps button.link, .stock-table td > a, .desk-strip-name, .next-title, .vis-control, .thread-name, .board-name > a, .map-back, .show-all, .runhead > a, .recently-opened > a, .desk-statline > a, .section-header > .row > a.small, .web-side h2 > a, .safety-reminder > summary, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a) { position: relative; }
+  :is(.hap-group > h4 > a, .hap-elsewhere a, .still-says > p a, .wrap-progress > button.link, .carry-list > p > button.link, .end-steps button.link, .stock-table td > a, .desk-strip-name, .next-title, .vis-control, .thread-name, .board-name > a, .map-back, .show-all, .runhead > a, .recently-opened > a, .desk-statline > a, .section-header > .row > a.small, .web-side h2 > a, .safety-reminder > summary, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a)::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
   .tag-input .tag button { padding-inline: .3em; }
   /* lists of links, and headings that open: a line each, a fingertip tall */
   .thread-lines, .entity-list.campaign-quests { gap: 0; }
@@ -3969,7 +3972,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
   .hap-fields { grid-template-columns: minmax(0, 1fr); }
   .hap-kinds { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; }
   .hap-kinds button { min-height: 44px; justify-content: center; }
-  .hap-choose button { flex: 1; min-height: 44px; justify-content: center; }
+  .hap-choose button { flex: 1 0 auto; min-height: 44px; justify-content: center; white-space: nowrap; }
   .hap-go button { flex: 1; min-height: 44px; justify-content: center; }
   .quick-note .hap-from-note { position: absolute; z-index: 30; box-shadow: 0 6px 20px color-mix(in srgb, var(--cast) 35%, transparent); white-space: normal; top: auto; bottom: calc(100% + 8px); left: .5em; right: .5em; justify-content: center; }
   .quick-note .hap-from-note button { min-height: 44px; }

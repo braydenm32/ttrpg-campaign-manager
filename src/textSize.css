@@ -58,6 +58,10 @@
     & :is(button, .button) { white-space: normal; }
     /* (not the bar's own name: a second line of it would stand above the screen) */
     & .topbar .world-tile { white-space: nowrap; }
+    /* a window's last buttons go under one another before their words break */
+    & .modal .row.end { flex-wrap: wrap; }
+    & .modal .row.end > button { flex: 0 0 auto; max-width: 100%; }
+    & .wrap-up-foot > button { white-space: nowrap; }
     & .page-actions { flex-wrap: wrap; }
     & .page-actions > :not(.page-more, .menu-wrap, .modal-backdrop) { white-space: normal; }
     & .plan-head { flex-wrap: wrap; }
