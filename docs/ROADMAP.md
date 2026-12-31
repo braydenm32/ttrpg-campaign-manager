@@ -60,11 +60,10 @@ Checked in the November review and still unbuilt. None of them should jump the q
 
 - **Layers on uploaded maps.** Medium.
 - **Faster drawing on huge maps.**
-- **Pathfinder 1e and Starfinder 1e rules built into Look it up.** The 2e core rulebooks are built in (`scripts/build-paizo.mjs`, ORC); the 1e core rules are open under the OGL and could follow the same way (Foundry's pf1 and sfrpg systems keep them as data), with the OGL's text and Section 15 shipped beside them.
 
 ## Game systems (later)
 
-The core stays system-agnostic: stats are free-form "Details" fields, and each game's sheet setup says which matter. Built (December 2026): each game's own way of doing initiative on the Lectern (`src/initiativeRules.ts`: D&D d20 + Initiative, Pathfinder and Starfinder 2e Perception with foes winning ties, Shadowdark d20 + Dex, Cyberpunk RED d10 + REF, Call of Cthulhu highest DEX with no roll, Daggerheart's spotlight, free order for Blades and Vampire), switchable per fight; "Add from the rules" puts monsters from the game's open rules into the fight as GM-only pages with their stat block a tap away (`src/statBlocks.tsx`); starter sheets for each game's creatures. Later: open rules for more games (Shadowdark, Cyberpunk RED and Call of Cthulhu have no open monster lists to build in).
+The core stays system-agnostic: stats are free-form "Details" fields, and each game's sheet setup says which matter. Built (December 2026): each game's own way of doing initiative on the Lectern (`src/initiativeRules.ts`: D&D d20 + Initiative, Pathfinder and Starfinder 2e Perception with foes winning ties, Shadowdark d20 + Dex, Cyberpunk RED d10 + REF, Call of Cthulhu highest DEX with no roll, Daggerheart's spotlight, free order for Blades and Vampire), switchable per fight; "Add from the rules" puts monsters from the game's open rules into the fight as GM-only pages with their stat block a tap away (`src/statBlocks.tsx`); starter sheets for each game's creatures; Pathfinder 1e's, Starfinder 1e's and Blades in the Dark's rules built into Look it up, and Blades in the Dark's own dice (`src/actionRoll.ts`) and crew sheet. Later: open rules for more games (Shadowdark, Cyberpunk RED and Call of Cthulhu have no open monster lists to build in).
 
 ## AI features
 

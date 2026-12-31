@@ -6,7 +6,7 @@ import { onePress } from './onePress'
 import { db, type Entity, type Session, type World } from './db'
 import { roll, rollName, statRoll, typedRoll, type Roll } from './dice'
 import { DiceRoller, RollResult, useDeviceRolls, type ShownRoll } from './diceRoller'
-import { callBonus, callExpr, goalWords, passes } from './rollCall'
+import { callAdds, callBonus, callExpr, goalWords, passes } from './rollCall'
 import {
   answerCall,
   answerSignal,
@@ -265,8 +265,11 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
   const [error, setError] = useState('')
   if (!call || !asked.length || closed === call.id) return null
   const done = answered[call.id]
+  const adds = callAdds(call)
+  // A number of dice is for this roll alone: the next one is of another action.
+  const slot = (id: string) => (adds === 'dice' ? `${call.id}:${id}` : id)
   const go = async (c: Entity, typed?: number) => {
-    const b = call.way ? '0' : (bonus[c.id] ?? String(callBonus(c, call)))
+    const b = !callAdds(call) ? '0' : (bonus[slot(c.id)] ?? String(callBonus(c, call)))
     try {
       const r = typed !== undefined ? typedRoll(typed) : roll(callExpr(call, Number(b) || 0))
       setError('')
@@ -306,22 +309,22 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
             >
               {asked.length > 1 && <span>{firstName(c.name)}</span>}
               <span>
-                {rollName(call.dice)}{!call.way && ' +'}
+                {rollName(call.dice)}{adds === 'bonus' ? ' +' : adds === 'dice' ? ', with' : ''}
               </span>
-              {!call.way && (
+              {adds && (
                 <input
                   className="hp-input"
                   type="number"
-                  value={bonus[c.id] ?? String(callBonus(c, call))}
-                  onChange={(e) => setBonus({ ...bonus, [c.id]: e.target.value })}
-                  aria-label="Your bonus"
-                  title="Your bonus for this roll"
+                  value={bonus[slot(c.id)] ?? String(callBonus(c, call))}
+                  onChange={(e) => setBonus({ ...bonus, [slot(c.id)]: e.target.value })}
+                  {...(adds === 'dice' ? { min: 0, max: 10, 'aria-label': 'How many dice', title: 'Your dots, and a die for each bit of help. 0 rolls two dice and keeps the worse' } : { 'aria-label': 'Your bonus', title: 'Your bonus for this roll' })}
                 />
               )}
+              {adds === 'dice' && <span>dice</span>}
               <button className="primary">
                 <Ico as={DiceFive} /> Roll
               </button>
-              <RealDice bonus={!call.way} onAdd={(n) => void go(c, n)} />
+              <RealDice bonus={adds === 'bonus'} onAdd={(n) => void go(c, n)} />
             </form>
           ))
         )}

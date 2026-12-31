@@ -899,6 +899,9 @@ button.social.facebook .social-icon { background: #1877f2; }
 .add-combatant input { padding-left: .5em; padding-right: .3em; }
 .add-combatant { display: grid; grid-template-columns: minmax(0, 3fr) minmax(3.2em, 1fr) minmax(3em, 1fr) minmax(2.6em, .8fr) auto; gap: .35em; margin-top: .3em; }
 .dice-buttons button { min-width: 3.2em; justify-content: center; }
+/* Blades in the Dark: the kind of roll, the position and the effect, a row each (src/actionRollPicker.tsx). */
+.pool-picker { display: flex; flex-direction: column; gap: .4em; margin-bottom: .5em; }
+.pool-choice { min-width: 4em; }
 .roll-result { display: flex; align-items: baseline; gap: .6em; padding: .4em .2em; }
 .roll-total { font-family: var(--font-display); font-size: calc(2.4rem * var(--heading-scale)); font-weight: 700; line-height: 1; }
 .roll-result.high .roll-total { color: var(--good-text); }

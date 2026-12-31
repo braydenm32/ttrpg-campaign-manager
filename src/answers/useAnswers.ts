@@ -27,18 +27,24 @@ const loadEngine = () =>
 /** The rules a game brings with the app (Look it up's 'bundled' sources), by the game's name. */
 const BUNDLED: [RegExp, string, string][] = [
   [/daggerheart/i, 'daggerheart', 'Daggerheart SRD'],
+  [/blades in the dark/i, 'blades', 'Blades in the Dark SRD'],
   [/pathfinder\s*2/i, 'pf2e', 'Pathfinder 2e'],
   [/starfinder\s*2/i, 'sf2e', 'Starfinder 2e'],
+  [/pathfinder\s*1/i, 'pf1e', 'Pathfinder 1e'],
+  [/starfinder\s*1/i, 'sf1e', 'Starfinder 1e'],
 ]
 
-/** Daggerheart's rules (under 1 MB) are asked for when search first opens in a Daggerheart world; the larger Pathfinder and Starfinder ones only once Look it up has them. */
+/** The rules small enough to ask for as soon as search opens. */
+const SMALL = new Set(['daggerheart', 'blades'])
+
+/** Daggerheart's and Blades in the Dark's rules (under 1 MB) are asked for when search first opens in a world of that game; the larger Pathfinder and Starfinder ones only once Look it up has them. */
 async function rulesFor(system: string): Promise<AnswerFacts['rules']> {
   const own = BUNDLED.find(([re]) => re.test(system))
   if (!own) return undefined
   const { SOURCES } = await import('../lookup/sources')
   const { rulesFor: load, rulesIfLoaded } = await import('../lookup/fetch')
   const source = SOURCES[own[1]]
-  const got = own[1] === 'daggerheart' ? load(source) : rulesIfLoaded(source)
+  const got = SMALL.has(own[1]) ? load(source) : rulesIfLoaded(source)
   if (!got) return undefined
   const r = await got
   return { name: own[2], source: own[1], entries: r.entries as RulesEntry[] }

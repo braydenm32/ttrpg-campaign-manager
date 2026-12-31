@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { DiceFive, HandPointing, X } from '@phosphor-icons/react'
+import { readPool, writePool } from './actionRoll'
+import { FIRST_POOL, PoolPicker } from './actionRollPicker'
 import { rollExample } from './gameWords'
 import { diceExample, naturalWord, quickDice, roll, rollName, typedRoll, type Roll } from './dice'
 import { Said } from './said'
@@ -9,7 +11,8 @@ import { removeWithUndo } from './undo'
 /**
  * The one dice roller: the same buttons, box and result for the GM at the Lectern and for players
  * on their phones. The quick buttons follow the game (Hope and Fear for Daggerheart, pools for
- * Vampire, d100 for Call of Cthulhu, Advantage for D&D). "My rolls" keeps rolls you make again and
+ * Vampire, d100 for Call of Cthulhu, Advantage for D&D, and Blades in the Dark's rolls with their
+ * position and effect). "My rolls" keeps rolls you make again and
  * again as buttons. "Rolled real dice?" lets anyone type in what their own dice showed: it's marked
  * as typed in wherever it shows, so it's never taken for a roll the app made.
  */
@@ -90,13 +93,17 @@ export function DiceRoller({
       setBusy(false)
     }
   }
-  const quick = quickDice(system)
+  // Blades in the Dark: the buttons are how many dice, rolled as the picker above them says.
+  const [pool, setPool] = useState(FIRST_POOL)
+  const quick = quickDice(system).map((d) => ({ ...d, pooled: !!readPool(d.expr) }))
+  const exprOf = (d: { expr: string; pooled: boolean }) => (d.pooled ? writePool({ ...pool, dice: readPool(d.expr)?.dice }) : d.expr)
   const [first, ...rest] = log
   return (
     <div className={`dice-roller ${className}`}>
+      {quick.some((d) => d.pooled) && <PoolPicker value={pool} onChange={setPool} />}
       <div className="row wrap dice-buttons">
         {quick.map((d) => (
-          <button key={d.expr} title={d.title} disabled={busy} onClick={() => go(() => roll(d.expr))}>
+          <button key={d.expr} title={d.title} disabled={busy} onClick={() => go(() => roll(exprOf(d)))}>
             {d.label}
           </button>
         ))}

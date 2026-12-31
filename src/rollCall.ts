@@ -1,4 +1,5 @@
 import type { Entity, RollCall } from './db'
+import { EFFECTS, ownDice, POSITIONS, readPool, withDots, dotsFor, writePool, type Pool } from './actionRoll'
 import { plainMinus } from './dice'
 import { gameOf } from './sheetSetup'
 import { firstName } from './firstName'
@@ -8,7 +9,8 @@ import { firstName } from './firstName'
  * DC 15") and gets everyone's results in one list. Typed as a line, it reads like
  * "@all roll perception 15", "@Wren @Silas stealth dc 12 secret" or "@all d20+2 strength". The die
  * and which way is good follow the campaign's game: "@all roll spot hidden 50" in Call of Cthulhu is
- * a d100 that passes on 50 or under.
+ * a d100 that passes on 50 or under. In Blades in the Dark it reads "@Wren skirmish risky great": each
+ * character rolls their own dots in Skirmish, from the position and with the effect named (src/actionRoll.ts).
  */
 
 export interface ParsedCall {
@@ -39,7 +41,8 @@ export function callDie(system?: string) {
   if (game === 'coc') return 'd100'
   if (game === 'daggerheart') return 'duality'
   if (game === 'vampire') return '4d10>=6'
-  if (game === 'blades') return 'd6'
+  // Everyone's own dots in whatever is called for.
+  if (game === 'blades') return 'action'
   if (game === 'cyberpunk') return 'd10'
   return 'd20'
 }
@@ -85,6 +88,8 @@ export function parseCall(line: string, party: Entity[], system?: string): Parse
   let dice = ''
   let dc: number | undefined
   let secret = false
+  // Blades in the Dark's position, effect and number of dice, wherever in the line they are.
+  const pool: Partial<Pool> | undefined = gameOf(system) === 'blades' ? {} : undefined
   const label: string[] = []
   for (let i = 0; i < words.length; i++) {
     const w = words[i]
@@ -95,6 +100,8 @@ export function parseCall(line: string, party: Entity[], system?: string): Parse
       const who = party.find((e) => e.name.toLowerCase() === name || e.name.toLowerCase().split(/\s+/)[0] === name || firstName(e.name).toLowerCase() === name)
       if (who) to.add(who.id)
       else unknown.push(w.slice(1))
+    } else if (pool && takePool(pool, lower)) {
+      continue
     } else if (lower === 'dc' && /^\d+$/.test(words[i + 1] ?? '')) {
       dc = Number(words[++i])
     } else if (/^dc\d+$/.test(lower)) {
@@ -111,8 +118,30 @@ export function parseCall(line: string, party: Entity[], system?: string): Parse
     }
   }
   const name = label.join(' ')
-  if (!name && !dice) return null
+  if (!name && !dice && !(pool && Object.keys(pool).length)) return null
+  if (pool && !dice) {
+    // An effect with no position said is a risky roll: the game's own way.
+    const position = pool.position ?? (pool.effect && (pool.kind ?? 'action') === 'action' ? 'risky' : undefined)
+    dice = writePool({ kind: 'action', ...pool, ...(position ? { position } : {}) })
+  }
   return { to: [...to], label: name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Roll', ...readCallDice(dice, dc, system), secret, unknown }
+}
+
+/** Takes a word of a Blades in the Dark call into its dice: a position, an effect, "resist", "fortune", or a number of dice ("2", "2d"). */
+function takePool(pool: Partial<Pool>, word: string) {
+  const position = POSITIONS.find((p) => p === word)
+  const effect = EFFECTS.find((e) => e === word)
+  const kind = /^resist(ance|s|ing)?$/.test(word) ? 'resist' : /^fortune$/.test(word) ? 'fortune' : undefined
+  const dice = word.match(/^(\d)d?$/)?.[1]
+  const whole = /\d/.test(word) && !dice ? readPool(word) : undefined
+  if (whole) Object.assign(pool, whole)
+  else if (position) pool.position = position
+  else if (effect) pool.effect = effect
+  else if (kind) pool.kind = kind
+  else if (dice) pool.dice = Number(dice)
+  // ("Skirmish action", "standard effect": the word adds nothing)
+  else return /^(action|effect|position|dice)$/.test(word)
+  return true
 }
 
 const ABILITY_NAMES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma']
@@ -150,11 +179,14 @@ export function withBonus(dice: string, bonus: number) {
   return bonus ? `${dice}${bonus > 0 ? '+' : ''}${bonus}` : dice
 }
 
-/** A character's bonus for a call: none where the game doesn't add one (see readCallDice). */
-export const callBonus = (e: Entity | undefined, call: Pick<RollCall, 'label' | 'way'>) => (call.way ? 0 : bonusFor(e, call.label))
+/** A character's bonus for a call: none where the game doesn't add one (see readCallDice). Where everyone rolls their own dots (Blades in the Dark), it is how many they have. */
+export const callBonus = (e: Entity | undefined, call: Pick<RollCall, 'label' | 'way'> & { dice?: string }) => (call.dice && ownDice(call.dice) ? dotsFor(e?.fields ?? [], call.label) : call.way ? 0 : bonusFor(e, call.label))
+
+/** What goes in the box beside the dice of a call: nothing, a bonus to add, or how many dice of one's own. */
+export const callAdds = (call: Pick<RollCall, 'dice' | 'way'>): 'dice' | 'bonus' | undefined => (ownDice(call.dice) ? 'dice' : call.way ? undefined : 'bonus')
 
 /** What to roll for a call. A d100 under a number we know is rolled as such, so it reads in the game's words ("Hard success"). */
-export const callExpr = (call: Pick<RollCall, 'dice' | 'dc' | 'way'>, bonus = 0) => (call.way === 'under' && call.dc !== undefined && /^1?d(100|%)$/.test(call.dice) ? `d100<=${call.dc}` : withBonus(call.dice, bonus))
+export const callExpr = (call: Pick<RollCall, 'dice' | 'dc' | 'way'>, bonus = 0) => (call.way === 'under' && call.dc !== undefined && /^1?d(100|%)$/.test(call.dice) ? `d100<=${call.dc}` : ownDice(call.dice) ? withDots(call.dice, bonus) : withBonus(call.dice, bonus))
 
 /** Whether a result passes the call's number (undefined when there is none): high enough, or low enough for a roll under. */
 export const passes = (call: Pick<RollCall, 'dc' | 'way'>, total: number) => (call.dc === undefined ? undefined : call.way === 'under' ? total <= call.dc : total >= call.dc)

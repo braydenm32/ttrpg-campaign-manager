@@ -643,7 +643,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         to: (f) => w(f, 'lookup'),
         paths: ['lookup'],
         who: own,
-        blurb: 'Search the rules and wikis for a game (D&D and Daggerheart SRDs, Forgotten Realms, PathfinderWiki…) or the real world (Wikipedia, bestiaries, dress, heraldry, cookery), and keep what you find as a page.',
+        blurb: 'Search the rules and wikis for a game (D&D, Daggerheart and Blades in the Dark SRDs, Pathfinder, Starfinder, Forgotten Realms, PathfinderWiki…) or the real world (Wikipedia, bestiaries, dress, heraldry, cookery), and keep what you find as a page.',
         keywords: 'lookup wiki srd rules compendium spell monster creature item search open5e d&d beyond forgotten realms pathfinder archives of nethys lore wikipedia references',
       },
       { id: 'assets', label: 'Files', icon: Folder, to: (f) => w(f, 'assets'), paths: ['assets'], who: own, blurb: 'Pictures, maps and sounds you’ve uploaded.', keywords: 'assets images uploads pictures' },

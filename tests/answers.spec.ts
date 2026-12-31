@@ -83,6 +83,10 @@ test.describe('the sums', () => {
     // An answer typed after “>” still shows.
     expect(keys(answersFor('>2d6+3', facts(), rolls()))).toContain('answer:roll')
     expect(one('not a roll d', 'answer:roll')).toBeUndefined()
+    // Blades in the Dark's own dice, with what they came to.
+    const pool = one('risky 2 great', 'answer:roll', facts({ game: 'Blades in the Dark' }))!
+    expect(Number(pool.title.match(/\d+/)![0])).toBeLessThanOrEqual(6)
+    expect(`${pool.title} ${pool.sub ?? ''}`).toMatch(/success|Bad outcome/)
 
     const today = one('today', 'answer:date')!
     expect(today.title).toContain('15')

@@ -25,8 +25,17 @@ import { OTHER_GAME } from '../gamePicker'
 import { gameOf } from '../sheetSetup'
 import '../more.css'
 
+/** What to look for in the rules that come with the app, by source. */
+const BUILT_IN_HINT: Record<string, string> = {
+  pf2e: 'A creature, spell, feat or condition: “goblin warrior”, “frightened”',
+  sf2e: 'A creature, spell, feat or condition: “akata”, “frightened”',
+  pf1e: 'A creature, spell, feat or condition: “owlbear”, “shaken”',
+  sf1e: 'A creature, spell, weapon or condition: “akata”, “off-target”',
+  blades: 'An action, ability or rule: “skirmish”, “trauma”, “devil’s bargain”',
+}
+
 /**
- * Look it up: search the open rules (the D&D SRDs, the Daggerheart SRD that comes with the app) and the
+ * Look it up: search the open rules (the D&D SRDs, and the games' rules that come with the app) and the
  * fan wikis for the world's game, read what comes back, and (the GM) keep it as a page with a line
  * saying where it came from. Players can search and read too, but nothing they find is saved. Games
  * whose rules aren't free to copy get links that open the right site instead.
@@ -49,7 +58,7 @@ export default function Lookup() {
   // picked here is kept for this tab only while that stays the same: a new campaign in hand starts on its own game.
   // A player gets the game of the campaign their own character plays in.
   const playing = useGameSystem(world, useMyCampaignId(world, entities))
-  // A game with no open rules of its own (Blades in the Dark, say) starts on the D&D ones.
+  // A game that isn’t in the list (one of the GM’s own naming) starts on the D&D ones.
   const hasOwn = LOOKUP_SYSTEMS.includes(playing)
   const startSystem = hasOwn ? playing : 'D&D 5e (2024)'
   // A game of your own naming with no rules here says so, rather than opening on D&D’s without a word (WORLDBUILDING-22).
@@ -136,11 +145,9 @@ export default function Lookup() {
           ? 'A beast, or what you need one for: “pelican”, “mirror”, “envy”'
           : source.kind === 'open5e'
             ? 'A spell, monster, item or rule: “fireball”, “goblin”'
-            : source.id === 'pf2e' || source.id === 'sf2e'
-              ? `A creature, spell, feat or condition: “${source.id === 'pf2e' ? 'goblin warrior' : 'akata'}”, “frightened”`
-              : source.kind === 'bundled'
-                ? 'An adversary, card, weapon or rule: “acid burrower”, “stress”'
-                : 'A place, person, god or anything else'
+            : source.kind === 'bundled'
+              ? (BUILT_IN_HINT[source.id] ?? 'An adversary, card, weapon or rule: “acid burrower”, “stress”')
+              : 'A place, person, god or anything else'
 
   return (
     <div className="page more-screen lookup">
