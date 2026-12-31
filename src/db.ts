@@ -406,6 +406,11 @@ export interface World {
      * turns reading everything; an older version keeps this as it is.
      */
     transcriptRows?: boolean
+    /**
+     * This device has sent the whole world at least once since sync was switched on. Until then its first sync may
+     * have been cut off, and lastPulledAt doesn't say so: the pull comes before the send (keepNews in src/cloud/sync.ts).
+     */
+    sentWhole?: boolean
     /** Set when the cloud copy turned out to be gone (deleted on another device, or this GM was removed): sync stops until the GM decides. */
     gone?: boolean
     /** The account (user id) that turned sync on here: the world only syncs while that account is signed in. */
