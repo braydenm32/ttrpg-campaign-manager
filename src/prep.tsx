@@ -1,5 +1,4 @@
-import { useState, type ReactNode } from 'react'
-import { AddFromRules, fighterFrom } from './statBlocks'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { copyFight, wasFought } from './sessions'
 import { Link, useNavigate } from 'react-router-dom'
@@ -19,6 +18,9 @@ import { removeWithUndo, saving, toast } from './undo'
 import { pagePath, worldPath } from './paths'
 import { prepCounts } from './counts'
 import { forDevice } from './onPhone'
+
+// Fetched when a fight is open: it brings the rules' own search with it, which isn't for the first page.
+const AddFromRules = lazy(() => import('./statBlocks').then((m) => ({ default: m.AddFromRules })))
 
 /** Changes a session's prep sheet atomically, starting from what's saved. */
 export const editPrep = (sessionId: string, fn: (p: SessionPrep) => void) =>
@@ -512,17 +514,19 @@ function FoeTable({ system, enc, entities, worldId, onChange }: { system?: strin
         }}
       />
       {/* As at the Lectern (SESSION-44): the game's own monsters, with their numbers. */}
-      <AddFromRules
-        worldId={worldId}
-        system={system}
-        onAdd={(page, count) =>
-          onChange((x) => {
-            const have = x.foes.find((f) => f.entityId === page.id && f.side === 'foe')
-            if (have) have.count = Math.min(30, have.count + count)
-            else x.foes.push({ ...foeFromEntity(page), ac: fighterFrom(page).ac, count, side: 'foe' })
-          })
-        }
-      />
+      <Suspense>
+        <AddFromRules
+          worldId={worldId}
+          system={system}
+          onAdd={(page, count, ac) =>
+            onChange((x) => {
+              const have = x.foes.find((f) => f.entityId === page.id && f.side === 'foe')
+              if (have) have.count = Math.min(30, have.count + count)
+              else x.foes.push({ ...foeFromEntity(page), ac, count, side: 'foe' })
+            })
+          }
+        />
+      </Suspense>
     </div>
   )
 }

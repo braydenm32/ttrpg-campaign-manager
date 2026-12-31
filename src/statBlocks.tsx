@@ -51,9 +51,11 @@ async function pageFor(worldId: string, hit: Hit): Promise<{ page: Entity; made:
   return { page, made: true }
 }
 
-/** "Add from the rules": search the game's monsters and put them into the fight. */
-/** At the Lectern `edit` puts them in the running fight; on Prepare `onAdd` puts them in the planned one. */
-export function AddFromRules({ worldId, system, edit, onAdd }: { worldId: string; system: string | undefined; edit?: (fn: (l: LecternState) => void) => unknown; onAdd?: (page: Entity, count: number) => unknown }) {
+/**
+ * "Add from the rules": search the game's monsters and put them into the fight. At the Lectern `edit`
+ * puts them in the running fight; on Prepare `onAdd` puts them in the planned one.
+ */
+export function AddFromRules({ worldId, system, edit, onAdd }: { worldId: string; system: string | undefined; edit?: (fn: (l: LecternState) => void) => unknown; onAdd?: (page: Entity, count: number, ac?: string) => unknown }) {
   const sources = monsterSources(system)
   const [open, setOpen] = useState(false)
   const [words, setWords] = useState('')
@@ -97,7 +99,7 @@ export function AddFromRules({ worldId, system, edit, onAdd }: { worldId: string
     try {
       const { page, made } = await pageFor(worldId, hit)
       const c = fighterFrom(page)
-      await onAdd?.(page, count)
+      await onAdd?.(page, count, c.ac)
       await edit?.((l) =>
         addCombatants(
           l,
