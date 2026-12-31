@@ -23,6 +23,26 @@ const shot = async (page: Page, name: string) => {
 
 /** A spot on the map picture (fractions from its top left) that has nothing but the map under it. */
 async function clearSpot(page: Page, from = 0.3) {
+  // Once the map stands still: closing a pin's card slides the map back to where it was (about a third of a
+  // second), and a spot picked on the way has a pin under it by the time it is clicked.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let last = ''
+        let since = performance.now()
+        const look = () => {
+          const r = document.querySelector('.leaflet-container .leaflet-image-layer')?.getBoundingClientRect()
+          const now = r ? `${r.left} ${r.top} ${r.width}` : ''
+          if (now !== last || !r) {
+            last = now
+            since = performance.now()
+          }
+          if (performance.now() - since > 300) done()
+          else requestAnimationFrame(look)
+        }
+        look()
+      }),
+  )
   const at = await page.evaluate((from) => {
     const img = document.querySelector<HTMLElement>('.leaflet-container .leaflet-image-layer')!
     const r = img.getBoundingClientRect()

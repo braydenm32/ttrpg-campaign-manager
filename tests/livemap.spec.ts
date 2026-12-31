@@ -201,6 +201,23 @@ async function makeJoinedCopy(page: Page, world: World, map: MapRow, showing: Ro
       const idb = await new Promise<IDBDatabase>((resolve, reject) => {
         const req = indexedDB.open('ttrpg-campaign-manager')
         req.onerror = () => reject(req.error)
+          const get = req.result.transaction('assets').objectStore('assets').get(from)
+          get.onerror = () => reject(get.error)
+          get.onsuccess = () => {
+            const row = get.result as { blob: Blob }
+            // (made afresh from its bytes, as the app does: one put back as it was read is refused, lib/keptBlobs.ts)
+            row.blob
+              .arrayBuffer()
+              .then((bytes) => {
+                const tx = req.result.transaction('assets', 'readwrite')
+                tx.objectStore('assets').put({ ...row, blob: new Blob([bytes], { type: row.blob.type }), id: to, worldId })
+                tx.oncomplete = () => {
+                  req.result.close()
+                  resolve()
+                }
+                tx.onerror = () => reject(tx.error)
+              })
+              .catch(reject)
         req.onsuccess = () => resolve(req.result)
       })
       const row = await new Promise<{ blob: Blob }>((resolve, reject) => {

@@ -7,6 +7,7 @@ import { darkPatches, listedFoes, partyView } from './mapSight'
 import { wallsOf } from './mapWalls'
 import { eyesNow } from './partyEyes'
 import { noteClaimHere } from './liveHost'
+import { saveFailed } from './undo'
 
 /**
  * Fog of war. The GM uncovers parts of a map as the party explores. Players never get the clean map
@@ -362,9 +363,15 @@ function oneAtATime<T>(mapId: string, fn: () => Promise<T>): Promise<T> {
   return next
 }
 
+/** Maps whose players' copy was refused and said so: said once, not again at every stroke, until one is kept. */
+const refused = new Set<string>()
+
 /**
  * Makes (or remakes) the players' copy of a fogged map: the map picture with the fog painted on.
- * Does nothing when the copy is already up to date.
+ * Does nothing when the copy is already up to date. When the device won't keep it (no room, or the browser
+ * refuses the picture) a note says so here, as every caller lets the failure go: the copy from before stays,
+ * so players would go on seeing the old fog without the GM knowing. It is made again when the fog next changes
+ * or the map is opened.
  */
 export const renderPlayerFog = (mapId: string) => oneAtATime(mapId, () => renderFogNow(mapId))
 
@@ -373,7 +380,7 @@ async function renderFogNow(mapId: string) {
   if (!map?.fog?.on) return
   const key = await fogKey(map)
   const had = map.fog.imageId ? await db.assets.get(map.fog.imageId) : undefined
-  if (map.fog.renderedFrom === key && had) return
+  if (map.fog.renderedFrom === key && had) return void refused.delete(mapId)
   const base = await db.assets.get(playersImageId(map))
   if (!base) return
   const img = await loadImage(base.blob)
@@ -402,7 +409,7 @@ async function renderFogNow(mapId: string) {
     // Only the picture and the two fields this owns are written, on the map as it is now: a fog change
     // made while the picture was being painted (a Cover, an Undo) stays, and its own render follows.
     let imageId: string | undefined
-    await db.transaction('rw', db.assets, db.maps, async () => {
+    const kept = db.transaction('rw', db.assets, db.maps, async () => {
       const latest = await db.maps.get(mapId)
       if (!latest?.fog?.on) return
       let id = latest.fog.imageId
@@ -435,6 +442,14 @@ async function renderFogNow(mapId: string) {
         })
       imageId = made
     })
+    try {
+      await kept
+      refused.delete(mapId)
+    } catch (err) {
+      if (!refused.has(mapId)) saveFailed(`the picture of “${map.name}” that others get, so they ${had ? 'still see the fog as it was' : 'don’t see this map yet'}`, err)
+      refused.add(mapId)
+      throw err
+    }
     if (!imageId) return
     const rendered: FogRendered = { mapId, imageId, version: now, prev: imageId === had?.id ? (had.updatedAt ?? 0) : 0, canvas, scale, shapes: [...map.fog.shapes, ...seenDark], base: key.slice(0, key.lastIndexOf(':')) }
     for (const fn of [...renderedListeners]) {
