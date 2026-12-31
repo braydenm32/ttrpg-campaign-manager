@@ -181,7 +181,8 @@ button.margin-quote:hover { color: var(--text); }
   .story-more, .chapter-full { display: inline-flex; min-width: 44px; justify-content: center; }
   .story-extra { display: none; }
   .story-extra.open { display: flex; flex-basis: 100%; }
-  .story-desk .text-editor:not(.full) .text-editor-full, .story-desk .text-editor:not(.full) .text-editor-full + .help { display: none; }
+  .story-desk .text-editor:not(.full) .text-editor-full, .story-desk .text-editor:not(.full) > .row > .help, .story-desk .text-editor:not(.full) .text-editor-full + .help { display: none; }
+  .story-chapters:has(> .story-chapters-fold:only-child) { padding-block: .15em; }
   .story-screen :is(button:not(.help-button), .button, select, input, .chapter-link, .story-chip, .story-back) { min-height: 44px; }
   .stories-page .page-header button:not(.help-button), .stories-empty button:not(.help-button) { min-height: 44px; }
   .story-screen :is(.story-chip, .story-back, .story-by) { display: inline-flex; align-items: center; }

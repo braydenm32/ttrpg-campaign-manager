@@ -308,6 +308,29 @@ test('several things are picked, moved, turned, copied, saved as a group and del
   }
 })
 
+test('drawing on a locked layer says so and puts nothing down; Unlock it opens the layer (MAPSBUILD-19)', async ({ page, world }) => {
+  const name = 'Test Hall (locked)'
+  try {
+    await newMap(page, world, name, /Battle map or dungeon/)
+    await dragMap(page, [140, 140], [1260, 910])
+    await page.getByLabel('Lock Objects').check()
+    await tool(page, 'Place').click()
+    await panel(page).getByLabel('Find a piece').fill('barrel')
+    await panel(page).locator('.stamp-grid button').first().click()
+    await clickMap(page, [350, 350])
+    const note = page.locator('.undo-toast', { hasText: 'The layer “Objects” is locked' })
+    await expect(note).toBeVisible()
+    await saved(page)
+    expect(await pieces(page, name)).toHaveLength(0)
+    await note.getByRole('button', { name: 'Unlock it' }).click()
+    await expect(page.locator('.builder-panel, .map-layers').getByLabel('Lock Objects').first()).not.toBeChecked()
+    await clickMap(page, [350, 350])
+    await expect.poll(async () => (await pieces(page, name)).length).toBe(1)
+  } finally {
+    await removeMap(page, name)
+  }
+})
+
 test('the builder folds the sidebar away, and one button brings it back (17d)', async ({ page, world }) => {
   const map = world.map('Cinderford')
   await open(page, `/w/${world.slug}/maps/${map.id}/draw`)

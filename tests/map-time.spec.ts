@@ -147,10 +147,10 @@ test('the bar: the days things change, the stretch it covers, where a drag lands
   expect(readWhen('14 Smarch 2981', CAL)).toBeUndefined()
   // a month taken out of the calendar: later months move up, a date inside it keeps its year
   // the third month taken out
-  const gone = (d: { year: number; month: number; day: number }) => (d.month === 2 ? undefined : d.month > 2 ? { ...d, month: d.month - 1 } : d)
-  expect(moveWhen({ year: 5, month: 4, day: 2 }, gone)).toEqual({ year: 5, month: 3, day: 2 })
-  expect(moveWhen({ year: 5, month: 2, day: 2 }, gone)).toEqual({ year: 5 })
-  expect(moveWhen({ year: 5, month: 1, day: 2 }, gone)).toEqual({ year: 5, month: 1, day: 2 })
+  const without = (d: { year: number; month: number; day: number }) => (d.month === 2 ? undefined : d.month > 2 ? { ...d, month: d.month - 1 } : d)
+  expect(moveWhen({ year: 5, month: 4, day: 2 }, without)).toEqual({ year: 5, month: 3, day: 2 })
+  expect(moveWhen({ year: 5, month: 2, day: 2 }, without)).toEqual({ year: 5 })
+  expect(moveWhen({ year: 5, month: 1, day: 2 }, without)).toEqual({ year: 5, month: 1, day: 2 })
   expect(moveWhen({ year: 5 }, gone)).toEqual({ year: 5 })
 })
 

@@ -208,7 +208,7 @@ test('what a ruler says is worked out from its points: squares, a scale, hexes, 
   // on squares a ruler counts them as a token's drag does (dragWords): every step to a next square once
   expect(rulerWords(squares, [[0, 0], [0, 420]])).toBe('30 ft · 6 squares')
   expect(rulerChip('Bram', rulerWords(squares, [[0, 0], [0, 420]]))).toBe('Bram · 30 ft · 6 squares')
-  expect(rulerWords({ ...squares, grid: { ...squares.grid, feet: 10 } }, [[0, 0], [0, 140], [140, 140]])).toBe('40 ft · 4 squares')
+  expect(rulerWords({ ...squares, grid: { ...squares.grid, feet: 10 } }, [[0, 0], [0, 140], [140, 140]])).toBe('40 ft · 4 squares · 28.3 ft straight')
   // three squares on the slant are three steps, as a drag counts them; the straight line is longer than that, so it isn't said (MAPSPLAY-26)
   expect(rulerWords(squares, [[665, 35], [455, 245]])).toBe('15 ft · 3 squares')
   // round a corner the straight way is the shorter, and is said
