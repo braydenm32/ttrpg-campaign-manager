@@ -9,7 +9,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { db, type Entity, type Pin, type TokenLoans, type WorldMap } from './db'
 import { Help } from './help'
-import { darkFeetOf, eyesOf, noWalls, SEES_MOST, seesOf, sightMeasure, uncoveringOf, type Uncovering } from './mapSight'
+import { darkFeetOf, eyesOf, eyeTokens, noWalls, SEES_MOST, seesOf, sightMeasure, uncoveringOf, type Uncovering } from './mapSight'
+import { lit } from './mapLight'
 import { wallsOf } from './mapWalls'
 import { sideOf } from './mapTokens.ts'
 import { onePress } from './onePress'
@@ -223,8 +224,11 @@ function TheySee({ map, unit }: { map: WorldMap; unit: string }) {
 
 // ---------- sees in the dark ----------
 
-/** "Sees in the dark: [ ] ft" on a player character's token card (gmScreen.tokenDark, else the page's Darkvision). */
-export function SeesInTheDark({ map, token, page }: { map: WorldMap; token: Pin; page?: Entity }) {
+/**
+ * The box "[ ] ft" for how far one token sees in the dark (gmScreen.tokenDark, else its page's
+ * Darkvision), written once it is typed, with Undo. `name`: what to call the token in the note.
+ */
+function DarkFeetBox({ map, token, page, name, label }: { map: WorldMap; token: Pin; page?: Entity; name: string; label: string }) {
   const mine = useLiveQuery(() => db.worlds.get(map.worldId).then((w) => w?.gmScreen?.tokenDark ?? null), [map.worldId])
   const feet = mine === undefined ? undefined : darkFeetOf(mine ?? undefined, token.id, page)
   const [draft, setDraft] = useState<string>()
@@ -236,11 +240,10 @@ export function SeesInTheDark({ map, token, page }: { map: WorldMap; token: Pin;
     if (!Number.isFinite(n) || n < 0 || n === (feet ?? 0)) return
     const was = feet
     await setTokenDark(map.worldId, token.id, Math.min(1000, n))
-    toast(n ? `“${token.label}” sees ${Math.min(1000, n)} ft in the dark.` : `“${token.label}” doesn’t see in the dark.`, () => setTokenDark(map.worldId, token.id, was))
+    toast(n ? `“${name}” sees ${Math.min(1000, n)} ft in the dark.` : `“${name}” doesn’t see in the dark.`, () => setTokenDark(map.worldId, token.id, was))
   }
   return (
-    <div className="token-dark">
-      <b>Sees in the dark</b> <Help topic="seesInTheDark" />
+    <span className="dark-feet">
       <input
         type="number"
         inputMode="numeric"
@@ -249,7 +252,7 @@ export function SeesInTheDark({ map, token, page }: { map: WorldMap; token: Pin;
         step={5}
         value={shown}
         disabled={feet === undefined}
-        aria-label="Sees in the dark, in feet (empty: not at all)"
+        aria-label={label}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => void save()}
         onKeyDown={(e) => {
@@ -258,6 +261,56 @@ export function SeesInTheDark({ map, token, page }: { map: WorldMap; token: Pin;
         }}
       />{' '}
       ft
+    </span>
+  )
+}
+
+/** Whether a map is dark (the one light in which seeing in the dark matters). */
+const isDark = (map: Pick<WorldMap, 'fog'>) => lit(map.fog) && map.fog.light.level === 'dark'
+
+/**
+ * "Sees in the dark: [ ] ft" on a token's card. `eye`: a player character's, or one lent to a player (what
+ * it sees counts in Party's view and Each their own). Any other token's (a foe's, an ally's) is for the
+ * GM alone: while its card is open on a dark map, a dashed line on the GM's map shows how far it sees
+ * (DarkReach in src/darkReach.tsx).
+ */
+export function SeesInTheDark({ map, token, page, eye = true }: { map: WorldMap; token: Pin; page?: Entity; eye?: boolean }) {
+  return (
+    <div className="token-dark">
+      <b>Sees in the dark</b> <Help topic="seesInTheDark" />
+      <DarkFeetBox map={map} token={token} page={page} name={token.label || 'This token'} label="Sees in the dark, in feet (empty: not at all)" />
+      {!eye && isDark(map) && <span className="muted small token-dark-note">Only you know this. The dashed line on your map is as far as it sees in the dark from there.</span>}
     </div>
+  )
+}
+
+/**
+ * Who sees in the dark, in What players see under Light, on a dark map: the characters on it (and tokens
+ * lent to a player) with how far each sees, in one place, the same numbers as on their cards. Folded to
+ * one line that says who.
+ */
+export function DarkSight({ map, tokens, loans, pages }: { map: WorldMap; tokens: Pin[]; loans?: TokenLoans; pages: Map<string, Entity> }) {
+  const mine = useLiveQuery(() => db.worlds.get(map.worldId).then((w) => w?.gmScreen?.tokenDark ?? null), [map.worldId])
+  const eyes = eyeTokens(tokens, loans)
+  if (!eyes.length || mine === undefined) return null
+  const page = (p: Pin) => (p.entityId ? pages.get(p.entityId) : undefined)
+  const name = (p: Pin) => page(p)?.name || p.label || 'A token'
+  const feet = eyes.map((p) => darkFeetOf(mine ?? undefined, p.id, page(p)))
+  const seers = eyes.flatMap((p, i) => (feet[i] ? [`${name(p)} ${feet[i]} ft`] : []))
+  return (
+    <details className="dark-sight small">
+      <summary>
+        <b>Sees in the dark</b> <Help topic="seesInTheDark" /> {seers.length ? seers.join(', ') : 'nobody'}
+      </summary>
+      {uncoveringOf(map) === 'hand' && <p className="muted small">It counts once How it lifts is on Party’s view or Each their own.</p>}
+      <ul>
+        {eyes.map((p) => (
+          <li key={p.id}>
+            <span>{name(p)}</span>
+            <DarkFeetBox map={map} token={p} page={page(p)} name={name(p)} label={`How far ${name(p)} sees in the dark, in feet (empty: not at all)`} />
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
