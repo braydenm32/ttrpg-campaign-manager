@@ -21,6 +21,9 @@
 @media print {
   .keepsake .no-print { display: none; }
   .keepsake-session { break-inside: avoid-page; }
+  /* A part of a few lines goes on under the one before, so no page is nearly empty. */
+  .print-book-chapter.keepsake-short { break-before: auto; break-inside: avoid; }
+  .keepsake-title:has(+ .keepsake-short) { break-after: auto; min-height: 0; }
 }
 
 /* On the campaign's page (src/keepsakePanel.tsx). */

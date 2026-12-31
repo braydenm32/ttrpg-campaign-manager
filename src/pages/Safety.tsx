@@ -10,7 +10,7 @@ import { useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { CloudFog, HandPalm, Prohibit, Shield, type Icon as PhosphorIcon } from '@phosphor-icons/react'
-import { worldPath } from '../paths'
+import { askGmPath } from '../paths'
 import { toast } from '../undo'
 import { channelName, XCardButton } from '../xcard'
 
@@ -133,7 +133,7 @@ export default function SafetyPage() {
       )}
       {memberOf && (
         <p className="muted small">
-          Something you’d rather say privately? <Link to={`${worldPath(world.id)}/questions`}>Send your GM a private question</Link>.
+          Something you’d rather say privately? <Link to={askGmPath(world.id)}>Send your GM a private question</Link>.
         </p>
       )}
     </div>

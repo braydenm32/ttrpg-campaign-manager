@@ -64,7 +64,8 @@ import {
   Television,
   UsersThree,
 } from '@phosphor-icons/react'
-import { pagePath, screenPath, worldPath } from '../paths'
+import { useNarrow } from '../narrow'
+import { askGmPath, pagePath, screenPath, worldPath } from '../paths'
 import { JumpRow, useKeepScroll } from '../jump'
 import { PlayerDowntime } from '../players/Downtime'
 import { SignedOutCard } from '../players/SignedOut'
@@ -587,7 +588,7 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
           {memberOf && world.safety?.xcard && <XCardButton cloudId={memberOf} />}
           {memberOf && world.safety?.xcard && <BringBackHand world={world} />}
           {memberOf && (
-            <Link className="room-more" to={`${worldPath(world.id)}/questions`}>
+            <Link className="room-more" to={askGmPath(world.id)}>
               Ask your GM something privately
             </Link>
           )}
@@ -612,9 +613,10 @@ function PlayerTables({ ctx }: { ctx: RoomContext }) {
   )
 }
 
-/** The table screen on this device, in a tab of its own (for a laptop or a TV). */
+/** The table screen on this device, in a tab of its own (for a laptop or a TV; not on a phone, the owner's question 29). */
 function TableScreenLink({ worldId }: { worldId: string }) {
   return (
+  if (useNarrow()) return null
     <span className="row table-screen-link">
       <Link className="button small" to={screenPath(worldId)} target="_blank" title={`Opens what your GM shows the table, full size, ${tableScreenOpens()}: for a laptop or TV of your own`}>
         <Ico as={ProjectorScreen} /> Table screen
@@ -739,7 +741,7 @@ function TellYourGm({ ctx }: { ctx: RoomContext }) {
   return (
     <Card title="Tell your GM" icon={ChatCircleDots}>
       <div className="row two-buttons">
-        <Link className="button" to={`${worldPath(ctx.worldId)}/questions`}>
+        <Link className="button" to={askGmPath(ctx.worldId)}>
           <Ico as={Question} /> Ask a question
         </Link>
         {ctx.mine.length > 0 && (

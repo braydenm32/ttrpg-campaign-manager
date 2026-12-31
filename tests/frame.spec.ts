@@ -183,11 +183,10 @@ test.describe('player view', () => {
     await expect(page.locator('#notes')).toBeInViewport()
   })
 
-  test('the More page offers no GM tools', async ({ page, world }) => {
+  test('a player has no More page: its old address opens the Common Room (question 29)', async ({ page, world }) => {
     await open(page, `/w/${world.slug}/more`)
-    await expect(page.getByText('Nothing else to open here.', { exact: false })).toBeVisible()
-    for (const gm of ['Soundboard', 'Generators', 'Old corkboards', 'Files', 'The Archivist', 'World settings', 'Templates', 'Recently deleted'])
-      await expect(page.getByRole('link', { name: new RegExp(`^${gm}`) })).toHaveCount(0)
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}`)
+    await expect(page.locator('.common-room')).toBeVisible()
   })
 })
 

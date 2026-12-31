@@ -170,7 +170,8 @@ export async function mapSide(page: Page, side: 'Build' | 'Play') {
 export async function mapTool(page: Page, name: string) {
   if (name !== 'Select' && name !== 'What players see') await mapSide(page, PLAY_TOOLS.includes(name) ? 'Play' : 'Build')
   else await page.locator('.map-tools').waitFor()
-  return page.locator('.map-tools').getByRole('button', { name, exact: true })
+  // (Map settings is in the row above, beside Names, Layers and Time)
+  return page.locator(name === 'Map settings' ? '.map-quick' : '.map-tools').getByRole('button', { name, exact: true })
 }
 
 /** Waits until the screen has finished loading: no "Loading…", the address settled. */

@@ -1,4 +1,5 @@
 import { foundryHtmlToMarkdown, gmOnly, htmlToMarkdown } from '../importers'
+import { importsNamed, readsBeyond } from '../appKind'
 import { splitSecrets } from '../secretText'
 
 /**
@@ -179,15 +180,16 @@ export function parseSheetJson(text: string): Sheet {
   if (!isObj(json)) throw new Error('That file doesn’t look like a character.')
   // D&D Beyond wraps the character in { success, data }; a saved copy may or may not keep that.
   const ddb = isObj(json.data) && ('classes' in json.data || 'stats' in json.data) ? json.data : 'stats' in json && 'classes' in json ? json : undefined
+  if (ddb && !readsBeyond()) throw new Error(NO_BEYOND)
   if (ddb) return fromDdb(ddb)
   if (isObj(json.build) && ('class' in json.build || 'ancestry' in json.build)) return fromPathbuilder(json.build)
-  if (json.success === false) throw new Error('That export is empty. In Pathbuilder or D&D Beyond, check the character is shared publicly, then try again.')
+  if (json.success === false) throw new Error('That export is empty. Check the character is shared publicly in the tool it comes from, then try again.')
   if (typeof json.name === 'string' && (isObj(json.system) || isObj(json.data)) && Array.isArray(json.items)) return fromFoundry(json)
   if (typeof json.name === 'string' && Array.isArray(json.fields)) return fromOurs(json)
   if (isObj(json.stats) && 'STR' in json.stats && ('ancestry' in json || 'class' in json)) return fromShadowdarklings(json)
   if (Array.isArray(json.creatures) && Array.isArray(json.creatureProperties)) return fromDicecloud(json)
   throw new Error(
-    'The app doesn’t recognise that file. It reads Foundry VTT, D&D Beyond, Pathbuilder, Shadowdarklings, DiceCloud, Hero Lab and Fantasy Grounds exports; for anything else paste its text under “Any other sheet”.',
+    importsNamed('The app doesn’t recognise that file. It reads Foundry VTT, D&D Beyond, Pathbuilder, Shadowdarklings, DiceCloud, Hero Lab and Fantasy Grounds exports; for anything else paste its text under “Any other sheet”.'),
   )
 }
 
@@ -508,6 +510,9 @@ const ALIGNMENTS = [
 /** Features every character gets that only clutter a list. */
 const DDB_BORING =
   /^(ability score (increase|improvement)s?|hit points|proficiencies|equipment|age|alignment|size|speed|languages|core .* traits|creature type)$/i
+
+/** What the iPhone and iPad app says to a character from D&D Beyond (`readsBeyond`). */
+export const NO_BEYOND = 'This app can’t read a character from D&D Beyond. Bring it in at wardedatlas.com in a browser, on this device or a computer.'
 
 /** The D&D Beyond address of a character, as the address its data is read from. */
 export function ddbDataUrl(link: string) {

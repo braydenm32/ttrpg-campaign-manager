@@ -5,6 +5,7 @@
  * "Find a setting" on World settings searches it; the app's Ctrl K search can list it too.
  * Plain data, no React, so anything can read it.
  */
+import { readsBeyond } from './appKind'
 import { folded, matches, rankOf, readQuery } from './finder'
 
 export type SettingsTab = 'features' | 'world' | 'sheets' | 'players' | 'account' | 'device' | 'data' | 'advanced' | 'about'
@@ -119,7 +120,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('start-here', 'Start reading here', 'start reading here first page wiki front page readers landing', 'data', 'start-here'),
   entry('one-file', 'Save the world as one web page', 'one web page html wiki file export offline publish', 'data', 'one-file'),
   entry('make-kit', 'Save as a starter world', 'starter world starter kit kit file make a kit share adventure template start from a kit', 'data', 'make-kit', true),
-  entry('import', 'Import pages and character sheets', 'import character sheet d&d beyond foundry kanka markdown world anvil', 'data', 'import'),
+  entry('import', 'Import pages and character sheets', `import character sheet ${readsBeyond() ? 'd&d beyond ' : ''}foundry kanka markdown world anvil`, 'data', 'import'),
   entry('update-notes', 'Update from Obsidian', 'obsidian vault markdown notes update re-import', 'data', 'update-notes'),
   entry('deleted', 'Recently deleted', 'recently deleted bin trash restore undelete', 'data', 'deleted'),
   { ...entry('example', 'Reset the example world', 'example world reset new', 'data', 'example'), example: true },

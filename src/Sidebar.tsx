@@ -153,7 +153,7 @@ export function useFrame(world: World | null | undefined): Frame {
     const s = sessions.find((x) => x.id === param)
     return s ? `#${s.number} ${s.title}`.trim() : undefined
   }
-  const ready = !!world && !stillReading(entities) && mapNames !== undefined
+  const ready = !!world && !stillReading(entities) && mapNames !== undefined && hasReputation !== undefined
   return { facts, help, spot: locate(pathname, search, help), inHandId: inHand?.id, inbox, nameOf, ready }
 }
 

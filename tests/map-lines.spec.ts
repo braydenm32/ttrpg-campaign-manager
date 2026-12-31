@@ -176,10 +176,10 @@ test('a printed map writes the names the map shows, for the copy picked, and Nam
     } finally {
       await putBack(page, 'maps', [[map.id, was]])
     }
-    // the Print box asks in the same words and order as Export
+    // Export or print asks for the copy in the same words and order as Export's own box
     await open(page, `${w}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Print', exact: true }).click()
-    const links = page.getByRole('dialog', { name: 'Print this map' }).getByRole('link')
+    await page.locator('.map-tools').getByRole('button', { name: /Export or print/ }).click()
+    const links = page.locator('.map-out-menu').getByRole('menuitem')
     await expect(links.nth(0)).toContainText('Players’ copy')
     await expect(links.nth(1)).toContainText('Your copy')
   } finally {

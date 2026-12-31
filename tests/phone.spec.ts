@@ -130,6 +130,7 @@ test('a map fits the screen, even with the Player view bar showing', async ({ pa
 })
 
 test('a map’s tools on a phone: five along the foot, All tools for the rest, and the picked tool in a sheet that leaves the map in view', async ({ page, world }) => {
+  test.setTimeout(120_000)
   const w = `/w/${world.slug}`
   const url = `${w}/maps/${world.map('Cinderford').id}`
   await open(page, url)
@@ -150,7 +151,7 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
     await dock.getByRole('button', { name: 'All tools' }).click()
     const all = page.getByRole('dialog', { name: 'All map tools' })
     await expect(all.locator('h3')).toHaveText(['At the table', 'Mark the map', 'This map'])
-    for (const name of ['Ruler', 'Tokens', 'Region', 'Line', 'What players see', 'Time', 'Print', 'Map settings']) await expect(all.getByRole('button', { name, exact: true })).toBeVisible()
+    for (const name of ['Ruler', 'Tokens', 'Region', 'Line', 'What players see', 'Time', 'Export or print', 'Map settings']) await expect(all.getByRole('button', { name, exact: true })).toBeVisible()
     // Fog and Light are one tool now (12b), listed once.
     await expect(all.getByRole('button', { name: 'What players see', exact: true })).toHaveCount(1)
     for (const name of ['Fog', 'Light']) await expect(all.getByRole('button', { name, exact: true })).toHaveCount(0)
@@ -201,6 +202,16 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
     await all.getByRole('button', { name: 'Put back the usual tools' }).click()
     await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Select', 'Tokens', 'Ruler', 'Pin', 'What players see', 'All tools'])
 
+    // Export and Print are one tile, and one box with the two copies and the file (question 29; All tools is still open).
+    await all.getByRole('button', { name: 'Export or print' }).click()
+    const out = page.getByRole('dialog', { name: 'Export or print' })
+    await expect(out.getByRole('link', { name: /Players’ copy/ })).toBeVisible()
+    await expect(out.getByRole('link', { name: /Your copy/ })).toBeVisible()
+    await out.getByRole('button', { name: /Export a file/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Export map' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
     // What players see: the fog, how it lifts and the light in one sheet.
     await dock.getByRole('button', { name: 'What players see' }).click()
     const see = page.getByRole('region', { name: 'What players see' })
@@ -224,8 +235,14 @@ test('a map’s tools on a phone: five along the foot, All tools for the rest, a
   // A player gets their own few tools along the foot.
   await setView(page, world, 'player')
   await open(page, url)
-  await expect(dock.locator('.map-tool .tool-word')).toContainText(['Ruler', 'Print', 'All tools'])
-  await expect(dock.getByRole('button', { name: 'What players see' })).toHaveCount(0)
+  // …all of them there, so there is no All tools (question 29); the map's own tip stands by its name instead.
+  await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Ruler', 'Print'])
+  await expect(page.locator('.map-title + .help')).toBeVisible()
+  // A bar the device once chose can't hide one of them.
+  await page.evaluate(() => localStorage.setItem('codex.mapBar.player', JSON.stringify(['measure'])))
+  await open(page, url)
+  await expect(dock.locator('.map-tool .tool-word')).toHaveText(['Ruler', 'Print'])
+  await page.evaluate(() => localStorage.removeItem('codex.mapBar.player'))
   await setView(page, world, 'gm')
 })
 

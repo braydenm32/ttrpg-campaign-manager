@@ -127,6 +127,10 @@ export function keepsakeNumbers(sessions: Session[], entities: Entity[], party: 
   }
 }
 
+/** How many of the numbers there is something to say about (a campaign not played yet has none). */
+export const howManyNumbers = (n: KeepsakeNumbers) =>
+  [n.sessions, n.people, n.places, n.questsDone.length, n.moments, n.quotes, n.awards, n.mostSeen, n.mostAwarded, n.fallen.length].filter(Boolean).length
+
 /** Every award, by who won it, most first. */
 export function awardsByWinner(sessions: Session[]) {
   const by = new Map<string, { text: string; session: number }[]>()

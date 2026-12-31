@@ -1088,6 +1088,13 @@ button.social.facebook .social-icon { background: #1877f2; }
 .book-copy > svg { flex: none; margin-top: .2em; color: var(--muted); }
 .book-copy.on > svg { color: var(--accent-text); }
 .book-copy.on { background: var(--panel-2); }
+/* A map's Export or print (src/mapOut.tsx): the copies on paper, then a file; the same lines as the phone's box. */
+.map-out-menu { width: 330px; max-width: calc(100vw - 24px); z-index: 1100; }
+.map-out-menu > :is(.button, button) { display: flex; align-items: flex-start; justify-content: flex-start; gap: .5em; white-space: normal; text-align: left; border: none; background: transparent; }
+.map-out-menu > .button:hover { background: var(--panel-2); }
+.map-out-menu > :is(.button, button) > .icon { margin-top: .2em; }
+.map-out-menu small { display: block; font-weight: 400; }
+.map-out-head { margin: 0; padding: .35em .6em 0; }
 .book-copy > span, .book-copy > span > span { display: block; }
 
 /* Random tables */

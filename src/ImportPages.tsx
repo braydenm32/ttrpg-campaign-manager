@@ -10,6 +10,7 @@ import { ImportSheetButton } from './sheets/ImportSheetButton'
 import { ImportNotesButton } from './notes/ImportNotes'
 import { outOfRoom, toast } from './undo'
 import { inApp } from './saveFile'
+import { importsNamed } from './appKind'
 import { ZipError } from './zipSafe'
 import { ownWords } from './errorWords'
 
@@ -192,7 +193,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       </h3>
       <div className="row wrap">
         <ImportSheetButton worldId={worldId} system={system} />
-        <span className="muted small">From D&D Beyond, Foundry VTT, Pathbuilder, a fillable PDF, or any sheet’s text.</span>
+        <span className="muted small">{importsNamed('From D&D Beyond, Foundry VTT, Pathbuilder, a fillable PDF, or any sheet’s text.')}</span>
       </div>
       <h3 className="data-heading">
         <Ico as={Export} /> Export as Markdown <Help topic="exportMarkdown" />
