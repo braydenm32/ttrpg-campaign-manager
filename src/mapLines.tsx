@@ -2,7 +2,7 @@ import { MarkLine } from './markLine'
 import { Lock } from '@phosphor-icons/react'
 import { Ico } from './icons'
 import L from 'leaflet'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Marker, Polygon, Polyline, Tooltip, useMap } from 'react-leaflet'
 import type { Pin, WorldMap } from './db'
 import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmPath, realmWeight, safeColour, smooth } from './mapLineKinds'
@@ -195,14 +195,9 @@ const ADD = dot('shape-bend add')
  * bend in focus, 10 px of the screen at a time or 50 with Shift, as they do a pin (`exact`: a bend nudged
  * off a pin isn't put back on it).
  */
-export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [number, number][], exact?: boolean) => void }) {
+export function Reshape({ pin, onChange, onNudge }: { pin: Pin; onChange: (points: [number, number][]) => void; onNudge: (bend: number, by: [number, number]) => void }) {
   const pts = pin.points ?? []
   const map = useMap()
-  // (the points as last changed here: two quick presses of an arrow both count)
-  const now = useRef(pts)
-  useLayoutEffect(() => {
-    now.current = pts
-  }, [pts])
   const closed = pin.kind === 'region'
   const flowing = closed ? isRealm(pin) && !pin.straight : !lineLook(pin.line).straight
   const least = closed ? 3 : 2
@@ -253,12 +248,12 @@ export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [numbe
             keydown: (e) => {
               const k = (e as L.LeafletKeyboardEvent).originalEvent
               const by = ARROWS[k.key]
-              if (!by || k.ctrlKey || k.metaKey || k.altKey || !now.current[i]) return
+              if (!by || k.ctrlKey || k.metaKey || k.altKey) return
               k.preventDefault()
               k.stopPropagation()
               const step = (k.shiftKey ? 50 : 10) / 2 ** map.getZoom()
-              now.current = now.current.map((q, n) => (n === i ? [q[0] + by[0] * step, q[1] + by[1] * step] : q))
-              onChange(now.current, true)
+              // (added to where the bend is saved, not to where it was drawn: quick presses all count)
+              onNudge(i, [by[0] * step, by[1] * step])
             },
             click: () => {
               if (pts.length > least) onChange(pts.filter((_, n) => n !== i))

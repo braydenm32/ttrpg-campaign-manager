@@ -99,6 +99,8 @@ export interface LivePin {
   number?: number
   /** A linked piece of a drawn map: only its outline is drawn. */
   piece?: boolean
+  /** Its name is on the players' picture already (writtenOn in src/paintedNames.ts), so no tag is written beside it. */
+  written?: boolean
   /** The party marker (Pin.party). */
   party?: boolean
   /**
@@ -176,6 +178,7 @@ export function readPin(p: Record<string, unknown>): LivePin | undefined {
     straight: p.straight === true || undefined,
     number: num(p.number),
     piece: p.piece === true || undefined,
+    written: p.written === true || undefined,
     party: (p.party === true && !!position) || undefined,
     ...(p.token && kind === 'point' && position ? { token: tokenOut(p.token, (p.token as Record<string, unknown>).movers), ...(text(p.entityId, 80) ? { entityId: text(p.entityId, 80) } : {}) } : {}),
   }
