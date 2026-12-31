@@ -5,7 +5,8 @@
 # publishes the desktop ones as one GitHub release, marked Latest, with the Android app bundle (.aab)
 # for Google Play beside them. Desktop apps already installed find it themselves (the updater in
 # src/appUpdate.tsx reads latest.json from the Latest release) and offer to restart into it. The
-# iPhone app goes to App Store Connect (TestFlight) by itself; phones update from their store.
+# iPhone app goes to App Store Connect (TestFlight) by itself, and the Android one to Google Play's
+# internal testers once the release is out; phones update from their store.
 #
 # A pull request that touches the apps builds them all too, to check they still build, but
 # publishes nothing.
@@ -21,7 +22,9 @@
 #     App Store Connect, and notarize the Mac app
 #   APPLE_CERTIFICATE (a Developer ID Application certificate as a .p12 file in base64),
 #     APPLE_CERTIFICATE_PASSWORD  sign the Mac app, so a Mac opens it without a warning
-# Each Apple part is skipped while its secrets are missing. Only "Run workflow" is given any of them:
+#   PLAY_SERVICE_ACCOUNT_JSON (the whole .json key file of a Google Cloud service account that the Play
+#     Console lets release this app to testers)  sends the Android app to Google Play
+# Each Apple part, and the Google Play one, is skipped while its secrets are missing. Only "Run workflow" is given any of them:
 # a pull request's builds run without any key.
 name: Desktop and phone apps
 
@@ -311,3 +314,34 @@ jobs:
         run: node scripts/latest-json.mjs "$VERSION"
       - name: Publish
         run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" -F draft=false -f make_latest=true --jq .html_url
+
+  # Google Play's internal testing track, once the release is out: the very bundle that is in it. Apart from
+  # the rest, so a problem at Google never holds back the desktop apps. Play refuses this until the app exists
+  # in the Play Console and its first bundle was uploaded there by hand (docs/APPS.md, Google Play).
+  play:
+    needs: publish
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: The bundle from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "v$VERSION" --pattern "The-Warded-Atlas-$VERSION-for-Google-Play.aab" --output app.aab
+      # The key only reaches this step.
+      - name: Send to Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::warning::Not sent to Google Play: there is no PLAY_SERVICE_ACCOUNT_JSON secret (docs/APPS.md). The bundle is in the release, to upload by hand in the Play Console."
+            exit 0
+          fi
+          node scripts/play-upload.mjs app.aab "$VERSION"

@@ -1,9 +1,13 @@
+import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test as base, devices, expect, type Page } from '@playwright/test'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { PORT } from './lib/server'
 import { APP_ID, configProblems, identityProblems } from '../scripts/app-identity.mjs'
+import { readKey, sendToPlay } from '../scripts/play-upload.mjs'
 
 /**
  * The desktop and phone apps (src-tauri, docs/APPS.md): the same pages inside the computer's or
@@ -441,4 +445,79 @@ test('the Android app lets Google copy nothing of its data, and doesn’t call i
   expect(rules).not.toContain('<include')
   // The program's own name, as Task Manager and Linux show it.
   expect(read('Cargo.toml')).toMatch(/^name = "warded-atlas"$/m)
+})
+
+/** A stand-in for Google: signs the robot in, then takes an edit as Google Play's publishing API does. */
+async function pretendGoogle(say: (call: string, body: string) => { status: number; text: string } | undefined) {
+  const calls: { call: string; body: string; auth?: string }[] = []
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString()
+      const call = `${req.method} ${req.url}`
+      calls.push({ call, body, auth: req.headers.authorization })
+      const answer = say(call, body) ?? { status: 200, text: JSON.stringify(call.includes('/token') ? { access_token: 'let-in' } : call.includes('/bundles') ? { versionCode: 1000057 } : { id: 'edit-1' }) }
+      res.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(answer.text)
+    })
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  return { calls, google: { token: `${at}/token`, play: at }, close: () => new Promise((done) => server.close(done)) }
+}
+
+test('a new version goes to Google Play’s internal testers, and to nobody else; what Google refuses is said in words', async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const key = readKey(JSON.stringify({ type: 'service_account', client_email: 'robot@atlas.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }))
+  const bundle = Buffer.from('the bundle')
+  const edits = `androidpublisher/v3/applications/${APP_ID}/edits`
+
+  let g = await pretendGoogle(() => undefined)
+  try {
+    expect(await sendToPlay({ key, bundle, version: '1.0.57', google: g.google })).toEqual({ versionCode: 1000057, draft: false })
+    expect(g.calls.map((c) => c.call)).toEqual(['POST /token', `POST /${edits}`, `POST /upload/${edits}/edit-1/bundles?uploadType=media`, `PUT /${edits}/edit-1/tracks/internal`, `POST /${edits}/edit-1:commit`])
+    expect(g.calls.slice(1).every((c) => c.auth === 'Bearer let-in')).toBe(true)
+    expect(g.calls[2].body).toBe('the bundle')
+    expect(JSON.parse(g.calls[3].body)).toEqual({ track: 'internal', releases: [{ name: '1.0.57', versionCodes: ['1000057'], status: 'completed' }] })
+    // The sign-in is signed with the robot's own key and asks for publishing and nothing more.
+    const [head, claim, signed] = new URLSearchParams(g.calls[0].body).get('assertion')!.split('.')
+    expect(createVerify('RSA-SHA256').update(`${head}.${claim}`).verify(publicKey, signed, 'base64url')).toBe(true)
+    expect(JSON.parse(Buffer.from(claim, 'base64url').toString())).toMatchObject({ iss: 'robot@atlas.iam.gserviceaccount.com', scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token' })
+  } finally {
+    await g.close()
+  }
+
+  // An app Google hasn't let through yet takes drafts only: it goes up as one.
+  let tries = 0
+  g = await pretendGoogle((call) => (call.endsWith(':commit') && !tries++ ? { status: 400, text: '{"error":{"message":"Only releases with status draft may be created on draft app."}}' } : undefined))
+  try {
+    expect(await sendToPlay({ key, bundle, version: '1.0.57', google: g.google })).toEqual({ versionCode: 1000057, draft: true })
+    expect(g.calls.filter((c) => c.call.startsWith('PUT')).map((c) => JSON.parse(c.body).releases[0].status)).toEqual(['completed', 'draft'])
+  } finally {
+    await g.close()
+  }
+
+  // No app in the Play Console yet, and an account that wasn't let in: nothing is committed, and the words say what to do.
+  for (const [status, words] of [[404, /upload the first bundle there by hand/], [403, /Users and permissions/]] as const) {
+    g = await pretendGoogle((call) => (call === `POST /${edits}` ? { status, text: '{"error":{"message":"no"}}' } : undefined))
+    try {
+      await expect(sendToPlay({ key, bundle, version: '1.0.57', google: g.google })).rejects.toThrow(words)
+      expect(g.calls.some((c) => c.call.endsWith(':commit'))).toBe(false)
+    } finally {
+      await g.close()
+    }
+  }
+  expect(() => readKey('{"type":')).toThrow(/paste all of its text/)
+  expect(() => readKey('{"installed":{}}')).toThrow(/service account/)
+})
+
+test('the workflow sends to Google Play only on “Run workflow”, after the release is out, and only the last step is given the key', () => {
+  const yml = readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', 'desktop.yml'), 'utf8')
+  const job = yml.slice(yml.indexOf('\n  play:\n'))
+  expect(job).toContain("needs: publish\n    if: github.event_name == 'workflow_dispatch'")
+  expect(yml.split('secrets.PLAY_SERVICE_ACCOUNT_JSON')).toHaveLength(2)
+  expect(job.slice(job.indexOf('- name: Send to Google Play'))).toContain('secrets.PLAY_SERVICE_ACCOUNT_JSON')
+  expect(job).toContain('::warning::Not sent to Google Play')
+  // The bundle asked for is the one the Android job puts in the release.
+  for (const name of ['name="The-Warded-Atlas-$VERSION-for-Google-Play.aab"', '--pattern "The-Warded-Atlas-$VERSION-for-Google-Play.aab"']) expect(yml).toContain(name)
 })
