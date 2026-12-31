@@ -134,7 +134,7 @@ test('Show this map (live) puts up the players’ copy: the fog stays on it, and
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
     await (await mapTool(page, 'Show this map (live)')).click()
-    await expect(page.locator('.undo-toast')).toContainText(`“${MAP}” is on the players’ screens. It stays live`)
+    await expect(page.locator('.undo-toast')).toContainText(`“${MAP}” is ready to show. Open the table screen to see it. It stays live`)
     await expect(page.locator('.map-live-chip')).toContainText('On players’ screens')
     await expect(page.getByText(`${MAP} (live map)`).first()).toBeVisible()
 

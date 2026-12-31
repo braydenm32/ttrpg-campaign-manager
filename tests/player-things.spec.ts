@@ -282,6 +282,11 @@ test('in a joined player’s copy: buy in an open shop, add your own want, send 
     await open(page, `/w/${copy.id}/p/${shopHere}`)
     await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()
     await stock.getByLabel('How many').fill('3')
+    // More than the purse can pay for says so before anything is bought (PLAYERS-15).
+    await expect(stock.locator('.buy-short')).toHaveText('The purse has 12 gp, enough for 2.')
+    await expect(stock.getByRole('button', { name: 'Buy 3 for 15 gp' })).toBeDisabled()
+    await patchRecord(page, 'worlds', copy.id, { partyCoin: [{ name: 'gp', amount: 20 }] })
+    await expect(stock.locator('.buy-short')).toHaveCount(0)
     await stock.getByRole('button', { name: 'Buy 3 for 15 gp' }).click()
     await expect(page.getByText('You bought 2 of “Test Lantern” for 10 gp.')).toBeVisible()
     await expect(stock).toContainText('Bought 2 of 3, then: The party’s purse is too light for that.')

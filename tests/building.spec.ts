@@ -330,16 +330,15 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
       await expect.poll(() => new URL(page.url()).search).toContain('tab=sheets')
     }
 
-    // Viewing as You | A reader: the reader keeps the Common Room, without the cards that are always empty with no game.
+    // Viewing as You | A reader: the plain wiki its readers get from the public link, no Common Room and no dice (question 23).
     await open(page, device === 'phone' ? `${w}/more` : w)
     const foot = page.locator('.mode-switch')
     await expect(foot.getByRole('button', { name: 'You', exact: true })).toBeVisible()
     await foot.getByRole('button', { name: 'A reader', exact: true }).click()
     await open(page, w)
-    await expect(page.locator('.room-head h1')).toContainText('Now')
-    await expect(page.locator('.room-head h1')).not.toContainText('Before next session')
-    // Dice work without a campaign, so they stay.
-    await expect(page.locator('.room-dice-foot')).toBeVisible()
+    await expect(page.locator('.wiki-home')).toBeVisible()
+    await expect(page.locator('.common-room')).toHaveCount(0)
+    await expect(page.locator('.room-dice-foot')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Back to your view' })).toBeVisible()
     await page.getByRole('button', { name: 'Back to your view' }).click()
     await expect(page.locator('.world-so-far')).toBeVisible()

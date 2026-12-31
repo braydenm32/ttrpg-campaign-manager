@@ -48,7 +48,7 @@ test('cards go face down on players’ screens, and only a card turned over carr
     await panel.getByRole('textbox', { name: 'Card 2: face' }).fill('ZZFACETWO A friend returns.\n:::gm\nZZGMLINE it is Vey\n:::')
     // The third is left empty, so two go down.
     await panel.getByRole('button', { name: 'Lay the 2 face down' }).click()
-    await expect(toast(page)).toContainText('“The crows gather” is on the players’ screens')
+    await expect(toast(page)).toContainText('“The crows gather” is ready to show. Open the table screen to see it.')
 
     // Players are sent the backs only: the faces wait in the GM's own settings.
     await expect.poll(async () => ((await getRecord(page, 'worlds', world.id)) as WorldRow).showing?.cards?.length).toBe(2)

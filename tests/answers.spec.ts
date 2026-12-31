@@ -345,7 +345,8 @@ test('“>show …” puts up a page players read at once with Undo, and asks fi
     await expect(row(page, 'Show Whitepost to players')).toContainText('Reaches players')
     await enter(page, device, 'Show Whitepost to players')
     await expect.poll(showing).toBe(whitepost.id)
-    await toast(page, 'on the players’ screens').getByRole('button', { name: 'Undo' }).click()
+    // (nobody has a screen of it open, so it waits: src/screenSeen.ts)
+    await toast(page, 'is ready to show').getByRole('button', { name: 'Undo' }).click()
     await expect.poll(showing).toBe((before.showing as { entityId?: string } | null)?.entityId ?? null)
 
     box = await openSearch(page, device)

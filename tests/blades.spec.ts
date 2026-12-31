@@ -207,6 +207,14 @@ test('the crew’s sheet on a faction page: what is locked never reaches a playe
     await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
     const slots = page.getByRole('group', { name: 'Sheet' })
     await expect(slots.getByRole('textbox', { name: 'Tier' })).toHaveValue('2')
+    // A rival like any other: only what is filled in of the crew's boxes, until it is marked as the players' crew.
+    await expect(slots.getByRole('textbox', { name: 'Lair' })).toHaveValue('ZZBLADESECRET')
+    await expect(slots.getByRole('button', { name: 'Rep 12' })).toHaveCount(0)
+    await page.getByRole('checkbox', { name: 'This is the players’ crew' }).check()
+    await expect(slots.getByRole('button', { name: 'Rep 12' })).toBeVisible()
+    await page.getByRole('button', { name: 'Save', exact: true }).first().click()
+    await expect.poll(async () => (await getRecord(page, 'entities', lanterns.id))?.playersCrew).toBe(true)
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
     await expect(slots.getByRole('button', { name: 'Rep 12' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel', exact: true }).first().click()
 
