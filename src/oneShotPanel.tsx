@@ -401,7 +401,8 @@ export function NewStartingPoint({ world, session }: { world: World; session: Se
           setBusy(true)
           try {
             // No question: Undo puts the starting point from before back.
-            const was = await db.startingPoints.get(world.id)
+            // (made afresh now, as the pictures in it can't be put back once another is saved over them: src/keptFiles.ts)
+            const was = await startingPointKept(world.id)
             await saveStartingPoint(world.id)
             toast('The world as it is now, with this plan, is the starting point.', was && (() => db.startingPoints.put(was)))
           } catch (e) {

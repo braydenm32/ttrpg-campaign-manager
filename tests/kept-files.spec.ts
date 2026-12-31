@@ -28,7 +28,7 @@ const KNOWN: Record<string, [number, string]> = {
   'hooks.ts': [1, 'uploaded or drawn'],
   'kit/renameKit.ts': [2, 'made afresh'],
   'oneShot.ts': [3, 'made afresh; read out of a backup; made afresh'],
-  'oneShotPanel.tsx': [2, 'made afresh (startingPointKept)'],
+  'oneShotPanel.tsx': [3, 'made afresh, all three Undos (startingPointKept)'],
   'packs/backup.ts': [1, 'read out of the backup file'],
   'packs/store.ts': [4, 'imported; imported; downloaded; downloaded'],
   'packs/swap.ts': [3, 'drawn'],

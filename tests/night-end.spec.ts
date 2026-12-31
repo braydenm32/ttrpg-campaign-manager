@@ -127,6 +127,16 @@ test('a one-shot finishes and resets in one go, and a plan newer than the starti
     await expect(page.locator('.new-start')).toHaveCount(0)
     await patchRecord(page, 'sessions', s1.id, { notes: 'ZZ second draft' })
     await open(page, `${w}/s/${s1.id}?tab=prep`)
+    // Undo puts the one from before back, its pictures and all (they were read before the new one took its place: src/keptFiles.ts).
+    const start = async () => (await getRecord(page, 'startingPoints', world.id)) as unknown as { savedAt: number; assets: unknown[] }
+    const first = await start()
+    expect(first.assets.length).toBeGreaterThan(0)
+    await page.locator('.new-start').getByRole('button', { name: 'Make this the new starting point' }).click()
+    await expect(toast(page)).toContainText('is the starting point')
+    expect((await start()).savedAt).toBeGreaterThan(first.savedAt)
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await start()).savedAt).toBe(first.savedAt)
+    expect((await start()).assets.length).toBe(first.assets.length)
     await page.locator('.new-start').getByRole('button', { name: 'Make this the new starting point' }).click()
     await expect(toast(page)).toContainText('is the starting point')
     await expect(page.locator('.new-start')).toHaveCount(0)
