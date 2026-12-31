@@ -18,7 +18,6 @@ import {
   GROUNDS,
   hasSecrets,
   isPackGround,
-  LAYERS,
   LINE_STYLES,
   pathFor,
   simplify,
@@ -54,7 +53,7 @@ import { PackTrouble } from '../packs/PackTrouble'
 import { worldPacks } from '../packs/store'
 import { canTurn, classicBlob, classicHitSvg, drawPiece, drawPiecesAlone, floorTest, FONTS, labelBox, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
 import { asGroup, copiesOf, GROUPS_MOST, groupOnto, groupsOf, isOn, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
-import { LabelInk, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
+import { LabelInk, layersFor, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
 import { BuilderMenuButton } from '../builderWide'
 import { groundColour } from '../mapArt/ground'
 import { useViewMode } from '../viewMode'
@@ -643,7 +642,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         if (s.kind === 'asset' || s.kind === 'stamp') return [{ at: s.at, r: s.size * 1.6 }]
         if (s.kind !== 'label') return []
         // (a curved label's lettering can run on past the ends of its curve)
-        const [x, y, w, h] = labelBox(ctx, s)
+        const [x, y, w, h] = labelBox(ctx, s, [W, H])
         const [, , long] = labelBox(ctx, { ...s, curve: undefined })
         const r = s.size + (s.curve ? long / 2 : 0)
         return [{ at: [x, y] as Point, r }, { at: [x + w, y + h] as Point, r }]
@@ -1036,7 +1035,19 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     return () => ro.disconnect()
   }, [fitView])
   const shapeAt = (target: EventTarget) => (target as Element).closest?.('[data-id]')?.getAttribute('data-id') ?? undefined
-  const locked = (layer: LayerId) => !!drawing.locked?.includes(layer) || !!drawing.hidden?.includes(layer)
+  /** Whether nothing new can go on a layer. Said when someone draws there, with a button that opens it (MAPSBUILD-19): the tool looked broken. */
+  const shut = (layer: LayerId) => {
+    const hid = !!drawing.hidden?.includes(layer)
+    const lock = !!drawing.locked?.includes(layer)
+    if (!hid && !lock) return false
+    const name = layersFor(drawing.scene).find((l) => l.id === layer)?.label ?? 'That'
+    const open = () => {
+      const now = latest.current
+      commit({ ...now, hidden: now.hidden?.filter((l) => l !== layer), locked: now.locked?.filter((l) => l !== layer) }, now)
+    }
+    toast(`The layer “${name}” is ${hid && lock ? 'hidden and locked' : hid ? 'hidden' : 'locked'}, so nothing new goes on it.`, open, hid && lock ? 'Show and unlock it' : hid ? 'Show it' : 'Unlock it')
+    return true
+  }
 
   /** The streets, rivers and town walls, as straight runs: what town buildings line up with and keep clear of. */
   const ways = useMemo(
@@ -1384,13 +1395,13 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     if (tool === 'hand' || e.button === 1 || spaceDown.current) {
       gesture.current = { kind: 'pan', client: [e.clientX, e.clientY], view }
     } else if (tool === 'line' || tool === 'land' || tool === 'coast' || tool === 'label') {
-      if ((tool === 'land' || tool === 'coast') && locked('land')) return
-      if (tool === 'line' && locked(lineStyle === 'river' ? 'rivers' : 'paths')) return
-      if (tool === 'label' && locked('labels')) return
+      if ((tool === 'land' || tool === 'coast') && shut('land')) return
+      if (tool === 'line' && shut(lineStyle === 'river' ? 'rivers' : 'paths')) return
+      if (tool === 'label' && shut('labels')) return
       gesture.current = { kind: 'draw', points: [p] }
       setDraft([p])
     } else if (tool === 'tiles') {
-      if (locked('paths') || !onMap(p)) return
+      if (!onMap(p) || shut('paths')) return
       const tiles = drawing.tiles ?? {}
       const c = Math.floor(p[0] / gs)
       const r = Math.floor(p[1] / gs)
@@ -1408,11 +1419,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       gesture.current = g
       paintTiles(g, [[c, r]])
     } else if (tool === 'room') {
-      if (locked('paths')) return
+      if (shut('paths')) return
       gesture.current = { kind: 'room', points: [p] }
       setRoomDraft(roomOf([p, p]))
     } else if (tool === 'stamp') {
-      if (locked('objects') || !Atlas.assets[piece.asset]) return
+      if (!Atlas.assets[piece.asset] || shut('objects')) return
       // a door, gatehouse or wall tower goes in one at a time, into its wall
       const snap = snapPlace(p)
       if (snap) {
@@ -1652,7 +1663,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const zoomBy = (k: number) => zoomAt(view.x + view.w / 2, view.y + view.h / 2, k)
 
   const fit = () => fitView(canvas.w, canvas.h)
-  const html = useMemo(() => classicHitSvg(drawing), [drawing])
+  const html = useMemo(() => classicHitSvg(drawing, [W, H]), [drawing, W, H])
   const selected = drawing.shapes.find((s) => s.id === selectedId)
   const selectedStroke: Stroke | undefined = selectedId
     ? (drawing.rooms?.find((r) => r.id === selectedId) ?? drawing.ground?.find((g) => g.id === selectedId) ?? drawing.land?.find((l) => l.id === selectedId))
@@ -1852,6 +1863,15 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 />
               ))}
           </svg>
+          {seePlayers && hasSecrets(drawing) && (
+            // (a secret room dug now would vanish at once, with nothing to say why: MAPSBUILD-31)
+            <p className="builder-copy">
+              {words.building ? 'The public copy: what is private isn’t drawn.' : 'The players’ copy: what is GM only isn’t drawn.'}{' '}
+              <button type="button" className="small" onClick={() => setSeePlayers(false)}>
+                Back to mine
+              </button>
+            </p>
+          )}
         </div>
         {askedPiece && (
           <PlacePrompt
@@ -1958,12 +1978,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 </tr>
               </thead>
               <tbody>
-                {(battle
-                  ? LAYERS.filter((l) => l.id !== 'rivers').map((l) => ({ ...l, label: l.id === 'land' ? 'Ground & water' : l.id === 'paths' ? 'Rooms, walls & fences' : l.label }))
-                  : city
-                    ? LAYERS.map((l) => ({ ...l, label: l.id === 'land' ? 'Ground, coast & water' : l.id === 'paths' ? 'Streets, walls & fences' : l.label }))
-                    : LAYERS
-                ).map((l) => (
+                {layersFor(drawing.scene).map((l) => (
                   <tr key={l.id}>
                     <td>{l.label}</td>
                     <td>
@@ -2004,9 +2019,13 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                       scene === 'world' && drawing.ground?.length ? 'painted ground' : '',
                       scene !== 'battle' && drawing.rooms?.length ? 'rooms and passages' : '',
                     ].filter(Boolean)
+                    // a town's walls, towers and gates are drawn by the kind of map: on another kind they come out at another size (MAPSBUILD-30)
+                    const walls = scene !== drawing.scene && drawing.shapes.some((s) => (s.kind === 'line' && s.style === 'townwall') || (s.kind === 'asset' && WALL_PIECES.includes(s.asset)))
                     const kind = scene === 'battle' ? 'battle map' : scene === 'city' ? 'town map' : 'world map'
                     // No question: the builder's Undo, or switching back, brings them back.
-                    if (lost.length) toast(`Your ${lost.join(' and ')} won’t show on a ${kind}. They stay in the drawing, so switching back (or the builder’s Undo) brings them back.`)
+                    const resized = walls ? `The town walls and towers are drawn at another size on a ${kind}.` : ''
+                    if (lost.length) toast(`Your ${lost.join(' and ')} won’t show on a ${kind}. They stay in the drawing, so switching back (or the builder’s Undo) brings them back. ${resized}`.trim())
+                    else if (walls) toast(`${resized} Switching back, or the builder’s Undo, puts them right.`)
                     // on an uploaded picture the squares are the picture's own (Map settings › Squares), and there's no border
                     const own = map.grid?.size && map.grid.size > 0 ? map.grid.size : 70
                     commit(
