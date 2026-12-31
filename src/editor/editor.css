@@ -8,11 +8,11 @@
 }
 .pm-toolbar { display: flex; flex-wrap: wrap; gap: .2em; align-items: center; padding: .25em .3em; border: var(--line-w) solid var(--border); border-radius: 8px; background: var(--panel); }
 .pm-top > .name-suggestions, .pm-top > .pm-bar { box-shadow: var(--shadow); }
-.pm-tool { min-width: 2.3em; min-height: 2.3em; justify-content: center; padding: .25em .45em; background: transparent; border-color: transparent; }
+.pm-tool { min-width: 2.3em; min-height: 2.3rem; justify-content: center; padding: .25em .45em; background: transparent; border-color: transparent; }
 .pm-tool.on { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-color: var(--accent); }
 .pm-tool.wide { border-color: var(--tool-edge); font-size: max(.8rem, .85em); }
 label.pm-tool.disabled { opacity: max(.5, var(--least-seen)); border-style: var(--off-edge); border-color: var(--off-quiet); pointer-events: none; }
-.pm-toolbar .pm-type { width: auto; min-height: 2.3em; padding: .25em .4em; font-size: .9em; }
+.pm-toolbar .pm-type { width: auto; min-height: 2.3rem; padding: .25em .4em; font-size: .9em; }
 .pm-bar { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; padding: .35em .5em; border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 .pm-top > .name-suggestions { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 .pm-bar input { flex: 1; width: auto; min-width: 9em; }

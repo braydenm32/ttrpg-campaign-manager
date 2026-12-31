@@ -302,7 +302,7 @@ a.world-date:hover { color: var(--chrome-ink); background: var(--chrome-on); }
 .world-menu button.on { font-weight: 600; box-shadow: var(--on-bar); }
 /* Where you are, in the laptop's top bar: the sidebar lists the tabs, so the row of tabs is the phone's alone. */
 .where-you-are { display: flex; align-items: center; gap: .4em; margin-right: auto; min-width: 0; font-size: .9rem; color: var(--chrome-muted); white-space: nowrap; overflow: hidden; }
-.where-you-are b { color: var(--chrome-ink); font-weight: 500; }
+.where-you-are b { color: var(--chrome-ink); font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (min-width: 801px) { .area-tabs, .tabs-more { display: none !important; } }
 @media (max-width: 800px) { .where-you-are { display: none; } }
 .sidebar a { text-decoration: none; }
@@ -389,6 +389,8 @@ a.world-date:hover { color: var(--chrome-ink); background: var(--chrome-on); }
 /* Cards and lists */
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1em; }
 .card { background: var(--card-sheen), var(--panel); border: var(--line-w) solid var(--border); box-shadow: var(--card-frame); border-radius: var(--radius); padding: 1em; color: var(--text); text-align: left; display: flex; flex-direction: column; gap: .4em; white-space: normal; }
+/* a heading that opens a card starts at its edge, not a heading's space below it */
+.card > :is(h2, h3):first-child, .card > .row:first-child > h2:first-child { margin-top: 0; }
 a.card:focus-visible, button.card:focus-visible { box-shadow: var(--focus-halo); }
 a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: none; }
 .card h3 { margin: 0; }
@@ -566,6 +568,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .modal .field-row input, .modal .field-row select, .modal .field-row textarea { min-width: 0; }
 .modal header { display: flex; justify-content: space-between; align-items: center; }
 .modal h2 { margin: 0; }
+/* A window taller than the screen scrolls under its last row, so its buttons are always in view (the words fade as they go under it). */
+.modal:not(:has(.new-world-foot)) > .row.end:last-child, .modal:not(:has(.new-world-foot)) > form > .row.end:last-child { position: sticky; bottom: 0; z-index: 2; padding-top: .6em; margin-top: .4em; background: linear-gradient(to top, var(--panel) calc(100% - .6em), transparent); }
 
 /*
  * Phones: a slim top bar (Back or the logo, where you are, search), the area's tabs in a row you can
@@ -630,7 +634,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 }
 /* Fingers need bigger targets than mouse pointers, and iPhones zoom into text boxes under 16px. */
 @media (pointer: coarse) {
-  input, select, textarea { font-size: 16px !important; }
+  /* (and as big as Text size makes them, so what is typed grows with the words round it) */
+  input, select, textarea { font-size: max(16px, 1rem) !important; }
   :where(button, .button):not(.help-button, .nav-caret, .swatch, .link, .ghost, .chip, .show-thumb) { min-height: 44px; }
   .nav-caret { width: 2em; min-height: 2em; }
   .help-button { position: relative; }
@@ -1069,6 +1074,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .join-card h2 { margin: 0; }
 .owner-box { display: flex; flex-direction: column; gap: .5em; }
 .owner-box p { margin: 0; }
+.owner-box > button { white-space: normal; }
 .player-notes { display: flex; flex-direction: column; gap: .3em; }
 .pre-wrap { white-space: pre-wrap; }
 .choose-character { background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); padding: .8em 1em; margin-bottom: 1em; display: flex; flex-direction: column; gap: .5em; }
@@ -1225,6 +1231,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 .planner-scroll { position: relative; overflow-x: auto; max-width: 100%; margin: .4em 0; }
 .planner { border-collapse: collapse; width: max-content; }
 .planner thead th:first-child { text-align: left; }
+/* A small button beside a box is as tall as the box. */
+:is(.planner-add, .quest-reword, .tag-manager-list form, .game-clock-controls form) > button:not(.link, .help-button) { align-self: stretch; }
 .planner-add input { flex: 0 1 20em; min-width: 0; }
 .planner th, .planner td { border-bottom: 1px solid var(--border); padding: .25em .5em; text-align: center; font-weight: normal; }
 .planner thead th { font-size: .85rem; color: var(--muted); vertical-align: bottom; white-space: nowrap; }
@@ -1449,6 +1457,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .showing-banner { justify-content: flex-start; flex-wrap: wrap; }
 /* On a phone the bar is one line: a long name ends in “…”. */
+/* (its ground is the warm one, so a button's edge takes the stronger line) */
+.showing-banner .button { border-color: var(--muted); }
 .showing-banner.one-line { flex-wrap: nowrap; gap: .6em; padding: .3em 1em; }
 .showing-banner.one-line > span:not(.ico) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .showing-banner.one-line > button { flex: none; }
@@ -1592,6 +1602,8 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .xcard.small { margin: 0 0 .5em; }
 .xcard-button { background: var(--danger); color: var(--danger-ink); border-color: var(--danger); font-weight: 700; }
 .xcard.small .xcard-button { width: 100%; justify-content: center; }
+/* (on Parchment's leather its own red was too close to the ground) */
+.sidebar .xcard-button { border-color: var(--chrome-danger); }
 .xcard-alert { position: fixed; top: 1em; left: 50%; transform: translateX(-50%); z-index: 2500; background: var(--danger); color: var(--danger-ink); padding: .9em 1.2em; border-radius: var(--radius); box-shadow: 0 8px 30px color-mix(in srgb, var(--cast) 45%, transparent); display: flex; gap: 1em; align-items: center; max-width: calc(100vw - 2em); flex-wrap: wrap; }
 
 /* Import */
@@ -1618,7 +1630,8 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 /* The importers' longer ones wrap instead of widening a phone's page (FIRSTRUN-8). */
 .inline-check:is(.import-skip, .same-people), .notes-ask .inline-check { white-space: normal; }
 :is(.import-skip, .same-people, .notes-ask .inline-check) input[type='checkbox'] { flex: none; }
-.add-extra { margin: 1em .5em 0 0; }
+/* (in one line with its neighbour whether or not either has an icon) */
+.add-extra { margin: 1em .5em 0 0; vertical-align: top; }
 /* The TV screen is for looking at: links there go nowhere, so nobody at the table wanders into the GM's view. */
 .players-screen .markdown a { pointer-events: none; color: inherit; text-decoration: none; border: none; }
 .players-screen .showing-view .markdown { font-size: 1.35rem; line-height: 1.6; }
@@ -1719,7 +1732,8 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .world-cover .world-today button { background: rgb(0 0 0 / .3); color: var(--cover-ink); border-color: rgb(255 255 255 / .18); }
 .world-cover .help-button { color: var(--cover-ink); }
 .world-cover .holiday { color: #f0b65c; } /* (on the dark cover in every look, PLAYERS-13) */
-.new-page-menu .menu { max-height: 60vh; overflow: auto; }
+/* (it opens over the world's picture, whose words are pale in every look: the menu's own are not) */
+.new-page-menu .menu { max-height: 60vh; overflow: auto; color: var(--text); }
 .new-page-menu .menu button { display: flex; gap: .5em; align-items: center; }
 .home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1em; align-items: start; }
 .home-page .card { gap: .5em; }
@@ -2724,8 +2738,9 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .coin-line { display: grid; grid-template-columns: minmax(3.5em, 1fr) 44px minmax(4.5em, 6em) 44px 44px; align-items: center; gap: .35em; max-width: 26em; }
 .coin-line .coin-name { font-weight: 600; overflow-wrap: anywhere; }
 .coin-line .coin-step { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.coin-line > :is(.coin-step, .coin-amount) { align-self: stretch; }
 .coin-line .coin-remove { min-width: 44px; min-height: 44px; justify-content: center; color: var(--muted); }
-.coin-line input.coin-amount { width: 100%; text-align: center; font-weight: 700; font-size: 1.05rem; }
+.coin-line input.coin-amount { width: 100%; min-height: 44px; text-align: center; font-weight: 700; font-size: 1.05rem; }
 .coin-line b.coin-amount { grid-column: 2 / span 3; }
 .coin-steps { gap: .3em; }
 .coin-steps .chip { min-width: 44px; min-height: 36px; justify-content: center; }
@@ -2952,7 +2967,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .page-facts .tag { min-height: 32px; }
   .page-facts a.strip-chip { min-height: 44px; }
   /* (the room is around the name, not in its line, so a name keeps to the words beside and under it: LOOK-19) */
-  .entity-list.mentioned li a, .entity-page .entity-list li > a:first-child { display: inline-flex; align-items: center; min-height: 44px; margin-block: -10px; }
+  .entity-list.mentioned li a, .entity-page .entity-list li > a:first-child { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; margin-block: -10px; }
   .entity-page .entity-list li { padding-block: .6em; }
   .show-all, .secrets-explained summary { min-height: 44px; }
   .editor-bar { margin-inline: -1em; padding-inline: 1em; }
@@ -3011,7 +3026,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .map-panel.sheet::before { content: ''; display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--border); margin: 0 auto .5em; }
   .map-panel header button { min-width: 44px; min-height: 44px; }
   .map-panel .button, .map-panel button { min-height: 44px; }
-  .map-panel .entity-list li > a { display: inline-flex; align-items: center; min-height: 44px; }
+  .map-panel .entity-list li > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
   .leaflet-touch .leaflet-control-zoom a, .leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 22px !important; }
 }
 /* A tablet's too (MAPSPLAY-20). */
@@ -3055,7 +3070,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 @media (max-width: 800px) {
   .thread-actions button, .thread-switch, .clock-row .row button, .clock-row label.inline-check { min-height: 44px; min-width: 44px; justify-content: center; }
   .thread-switch, .clock-row label.inline-check { display: inline-flex; align-items: center; }
-  .thread-card .thread-name { display: inline-flex; align-items: center; min-height: 44px; }
+  .thread-card .thread-name { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
   .relation-tools button, .relation-tools label { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .objective-list button, .objective-list label { min-height: 44px; min-width: 44px; }
   .quest-reword > input { flex-basis: 100%; }
@@ -3228,7 +3243,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 :is(.stock, .held-pictures) + .entity-layout { margin-top: 1.5em; }
 .add-stock, .stock .table-scroll + button { margin-top: .6em; }
 .stock-table th, .stock-table td { text-align: left; padding: .35em .5em; border-bottom: 1px solid var(--border); vertical-align: top; }
-.stock-table td input { width: 7em; }
+.stock-table td input { width: 9em; }
 .stock-table :is(th, button) { overflow-wrap: normal; } /* never a word down the page letter by letter */
 /* On a phone “Sold to the party” takes a line of its own, so big letters never push the page sideways. */
 @media (max-width: 800px) {
@@ -3260,7 +3275,20 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 /* Phones: the find-a-page box, the old Chronicle's session list and old corkboards' names are a fingertip tall. */
 @media (max-width: 800px) {
   .page-picker input { min-height: 44px; }
-  .session-picks li > a, .board-name > a { display: inline-flex; align-items: center; min-height: 44px; }
+  .session-picks li > a, .board-name > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
+}
+
+/* Small links and buttons that stand by themselves keep their looks on a touch screen; an invisible area round each takes the finger. */
+@media (pointer: coarse) {
+  :is(.desk-strip-name, .next-title, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a) { position: relative; }
+  :is(.desk-strip-name, .next-title, .table-roller > .row > a.small, .party-glance-who > a, .party-glance > .row > button.link, .tag-input .tag button, .page-header > div > a, .clock-info > .muted > a, .legal-links a, .card-head > a.small, .plan-head > a.small, .sheet-setup-link > a, section > h2 > a)::after { content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  .tag-input .tag button { padding-inline: .3em; }
+  /* lists of links, and headings that open: a line each, a fingertip tall */
+  .thread-lines, .entity-list.campaign-quests { gap: 0; }
+  .thread-lines > li > a, .campaign-quests > li > a, .page-table th > a, .board-card.page-card > a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
+  :is(.campaign-settings, .loot-else, .offer-dates) > summary { min-height: 44px; padding-block: .6em; box-sizing: border-box; }
+  .campaign-head-acts > .button { min-height: 44px; }
+  .session-title .session-num { min-width: 44px; }
 }
 
 /* Import hand-written notes */

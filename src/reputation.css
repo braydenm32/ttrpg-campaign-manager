@@ -16,7 +16,7 @@
 .rep-dot.on.mixed { background: var(--accent); border-color: var(--accent); }
 .rep-lean-word.fame { color: var(--good-text); }
 .rep-lean-word.infamy { color: var(--danger); }
-.rep-moves { gap: .4em; }
+.rep-moves.row { gap: .4em; align-items: stretch; }
 .rep-moves button[aria-pressed='true'] { border-color: var(--accent); }
 .rep-change { gap: .6em; max-width: 40em; }
 .rep-change .rep-preview { color: var(--text); font-weight: 600; font-size: 1em; }
@@ -47,7 +47,7 @@
   .rep-moves button, .rep-char button, .rep-history button, .rep-notes button, .rep-levels button, .rep-levels-fold button.link,
   .rep-change button, .rep-add-note button, .rep-page .add-extra { min-height: 44px; min-width: 44px; justify-content: center; }
   .rep-page label.inline-check, .rep-char label.inline-check { min-height: 44px; }
-  .rep-history-meta a, .rep-notes .rep-note-place a, .rep-characters a, .rep-room .rep-notes a { display: inline-flex; align-items: center; min-height: 44px; }
+  .rep-history-meta a, .rep-notes .rep-note-place a, .rep-characters a, .rep-room .rep-notes a { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
   .rep-moves button { flex: 1 1 40%; }
   /* The help tips keep their small look but take a fingertip. */
   .rep-page .help-button, .rep-char .help-button { width: 44px; height: 44px; margin: -12px -10px; border-color: transparent; background: transparent; }
