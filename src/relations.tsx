@@ -53,7 +53,7 @@ export const inverseOf = (kind: string): string | undefined => byKind.get(norm(k
 /** The family tree's reading of a relationship, in everyday words too (“mother of”, “Wife of”). */
 export const familyOf = (kind: string) => {
   const tie = familyTie(kind)
-  return tie === 'child' ? 'parent' : tie
+  return tie === 'child' ? 'parent' : tie === 'descendant' ? 'ancestor' : tie
 }
 /** Friendly, hostile or neither, for colouring lines. */
 export function toneOf(kind: string) {

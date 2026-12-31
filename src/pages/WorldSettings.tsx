@@ -5,16 +5,17 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
 import { DeviceLook, WorldsLookSetting } from '../lookPicker'
+import { LecternKeysTick, NotesStayTick, TextSizePicker } from '../easierToUse'
 import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { aiHidden } from '../ai/hidden'
 import { useBuilding } from '../building'
-import { gamesInOrder } from '../firstRun'
+import { GamePicker } from '../gamePicker'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
 import { backupStore, recordingsSize } from '../backup'
 import { saveFailed, toast, warnUntilClosed } from '../undo'
-import { db, GAME_SYSTEMS, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
+import { db, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
 import { beastKind } from '../beasts'
 import { BeastKindButton } from '../beastKind'
 import { familyKind } from '../families'
@@ -217,19 +218,19 @@ export default function WorldSettings() {
         <>
           <div className="form" id="settings-name">
             <WorldName world={world} update={update} />
-            <label id="settings-game-system">
-              <span>
-                Default game system <Help topic="gameSystem" />
-              </span>
-              <select value={world.system} onChange={(e) => update({ system: e.target.value })}>
-                {/* A system in its own words (an imported or example world) shows as it is, and stays until another is picked (FRAME-22). */}
-                {!!world.system && !GAME_SYSTEMS.includes(world.system) && <option>{world.system}</option>}
-                {gamesInOrder(GAME_SYSTEMS).map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-              <small className="muted">{building ? 'It sets the starter sheet for people and where Look it up’s rules open. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>
-            </label>
+            {/* A system in its own words (an imported or example world) shows as it is, and stays until another is picked (FRAME-22). */}
+            <GamePicker
+              id="settings-game-system"
+              title={
+                <span>
+                  Default game system <Help topic="gameSystem" />
+                </span>
+              }
+              value={world.system}
+              onChange={(system) => update({ system })}
+              note={<small className="muted">{building ? 'It sets the starter sheet for people and where Look it up’s rules open. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>}
+              whenLeft
+            />
             <label>
               Description
               <DraftText multiline rows={4} value={world.description} onCommit={(description) => update({ description })} />
@@ -310,10 +311,17 @@ export default function WorldSettings() {
           </div>
           <section id="settings-theme">
             <h2>
-              Look and help tips <Help topic="theme" />
+              Look, text size and help tips <Help topic="theme" />
             </h2>
             <DeviceLook world={world} />
+            <TextSizePicker />
             <HelpTipsToggle />
+          </section>
+          <section id="settings-notes-keys">
+            <h2>{building ? 'Notes' : 'Notes and keys'}</h2>
+            <NotesStayTick />
+            {/* (the Lectern is for a game) */}
+            {!building && <LecternKeysTick />}
           </section>
           <DiscordSettings worldId={worldId} />
           <AiSettingsSection />

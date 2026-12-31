@@ -328,7 +328,7 @@ export default defineConfig({
           },
         ],
         // Cloudflare sends /licences.html on to /licences, so the short addresses are left alone too.
-        navigateFallbackDenylist: [/\.html$/, /^\/(?:privacy|terms|data-deletion|support|licences)$/],
+        navigateFallbackDenylist: [/\.html$/, /^\/(?:privacy|terms|data-deletion|support|accessibility|licences)$/],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
     }),

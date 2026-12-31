@@ -54,6 +54,13 @@
     /* Storage refused (some private windows): the look found so far, the dark one to start, as the app decides too. */
   }
   document.documentElement.setAttribute('data-theme', look)
+  // The text size picked on this device (src/deviceChoices.ts), or the words would jump as the app opens.
+  try {
+    var size = localStorage.getItem('text.size')
+    if (size === 'large' || size === 'larger') document.documentElement.setAttribute('data-text', size)
+  } catch (e) {
+    /* Storage refused: the usual size. */
+  }
   // The browser tab's icon in the look's inks; it is fetched after this, so it never changes under your eyes. Candlelit's is the one in the page.
   var icon = document.querySelector('link[rel="icon"]')
   if (icon && look !== 'candlelit') icon.setAttribute('href', '/tab-' + look + '.svg')

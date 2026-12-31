@@ -3,6 +3,7 @@
  * Everything is system-agnostic; prices are in generic "gp" so they read naturally for most fantasy games.
  */
 import { blankEntity, type Entity } from './db'
+import { saidFor, TALE_PEOPLES, type Telling } from './generatorWords'
 import { capital, personWithLook, personWords, withA } from './saying'
 import { lodging, MENU_CHOICES, MENU_COINS, menuMarkdown, rollMenu, type House, type Menu, type MenuCoins } from './menu/menu'
 
@@ -50,17 +51,21 @@ export interface GeneratedNpc {
   manner: string
   wants: string
   secret: string
+  /** What the detail saying their people is called, when it isn't “Ancestry” (the world's own word, `Peoples.detail`). */
+  detail?: string
 }
 
-export function generateNpc(role = pick(['merchant', 'guard', 'farmer', 'priest', 'noble', 'scholar', 'sailor', 'thief', 'hunter', 'bard'])): GeneratedNpc {
+/** A person. `o`: how this world is spoken of, and whose peoples they are of (src/generatorWords.ts). */
+export function generateNpc(role = pick(['merchant', 'guard', 'farmer', 'priest', 'noble', 'scholar', 'sailor', 'thief', 'hunter', 'bard']), o?: Telling): GeneratedNpc {
   return {
     name: `${pick(FIRST)} ${pick(LAST)}`,
-    ancestry: pick(ANCESTRIES),
+    ancestry: pick(o?.peoples?.names ?? (o?.building ? TALE_PEOPLES : ANCESTRIES)),
+    ...(o?.peoples ? { detail: o.peoples.detail } : {}),
     role,
     look: pick(LOOKS),
     manner: pick(MANNER),
-    wants: pick(WANTS),
-    secret: pick(SECRETS),
+    wants: saidFor(pick(WANTS), o),
+    secret: saidFor(pick(SECRETS), o),
   }
 }
 
@@ -102,13 +107,13 @@ const houseOf = (vibe: string): House => (/shabby|dockhands/.test(vibe) ? 0 : /u
  * A tavern: a keeper, two patrons, rumours and today's menu (src/menu/menu.ts), priced beside what a
  * mug of ale costs in this world. `menu`: one rolled already (the menu maker's), to open the house with.
  */
-export function generateTavern(coins: MenuCoins = MENU_COINS, menu?: Menu): GeneratedPlace {
-  const keeper = generateNpc('innkeeper')
+export function generateTavern(coins: MenuCoins = MENU_COINS, menu?: Menu, o?: Telling): GeneratedPlace {
+  const keeper = generateNpc('innkeeper', o)
   const name = `The ${pick(TAVERN_A)} ${pick(TAVERN_B)}`
   const vibe = menu ? pick(TAVERN_VIBE.filter((v) => houseOf(v) === menu.choices.house)) : pick(TAVERN_VIBE)
-  const patrons = [generateNpc(), generateNpc()]
+  const patrons = [generateNpc(undefined, o), generateNpc(undefined, o)]
   const today = menu ?? rollMenu({ ...MENU_CHOICES, house: houseOf(vibe) })
-  const rumours = pickN(RUMOURS, 3)
+  const rumours = pickN(RUMOURS, 3).map((r) => saidFor(r, o))
   const beds = lodging(today, coins)
   const room = beds.length ? `${beds[beds.length > 2 ? 1 : 0].price} a night` : 'no beds'
   const body = [
@@ -213,12 +218,12 @@ const gpOf = (price: string) => {
  * dearer; a village has fewer and cheaper things and one of each, a city more of each; stock is how
  * much is on the shelves. `tables`: the world's tables, for a `table:<id>` kind.
  */
-export function generateShop(choice: ShopKind | Partial<ShopPick>, tables: Pick<Entity, 'id' | 'name' | 'type' | 'entries'>[] = []): GeneratedPlace {
+export function generateShop(choice: ShopKind | Partial<ShopPick>, tables: Pick<Entity, 'id' | 'name' | 'type' | 'entries'>[] = [], telling?: Telling): GeneratedPlace {
   const o: ShopPick = { ...SHOP_PICK, ...(typeof choice === 'string' ? { kind: choice } : choice) }
   const own = o.kind.startsWith('table:') ? tables.find((t) => t.id === o.kind.slice(6)) : undefined
   const builtIn = SHOP_KINDS[o.kind] ?? SHOP_KINDS.blacksmith
   const kind = own ? own.name.replace(/^stock\s*:\s*/i, '').trim() || 'shop' : SHOP_KINDS[o.kind] ? o.kind : 'blacksmith'
-  const keeper = generateNpc(kind === 'blacksmith' ? 'smith' : kind === 'alchemist' ? 'alchemist' : 'shopkeeper')
+  const keeper = generateNpc(kind === 'blacksmith' ? 'smith' : kind === 'alchemist' ? 'alchemist' : 'shopkeeper', telling)
   const name = own ? `${keeper.name.split(' ').pop()}’s ${kind[0].toUpperCase()}${kind.slice(1)}` : pick(builtIn.names)
   // The same thing twice on a table only makes it likelier; it's still sold once.
   const all = [...new Map((own ? stockLines(own) : builtIn.stock).map((x) => [x[0].toLowerCase(), x])).values()]
@@ -254,15 +259,22 @@ export function townOf(place: Pick<Entity, 'name' | 'summary' | 'tags'> | undefi
 }
 
 /** Lines an NPC might open with, for improvising conversations. */
-export function npcGreeting(n: GeneratedNpc) {
-  return pick([
+export function npcGreeting(n: GeneratedNpc, o?: Telling) {
+  const line = pick([
     `“Well met, travellers. Name’s ${n.name.split(' ')[0]}. What’ll it be?”`,
     `“Don’t touch that. …Sorry. Long day. What do you need?”`,
     `“Adventurers, eh? Last lot didn’t pay their tab.”`,
     `“If you’re here about the noise last night, I didn’t see anything.”`,
     `“Ah! Customers! Come in, come in, mind the cat.”`,
   ])
+  return saidFor(line, o)
 }
+
+/** What a made person's page says of them: their people, under the world's own word for it, and their role. */
+export const npcFields = (n: GeneratedNpc) => [
+  { key: n.detail ?? 'Ancestry', value: n.ancestry },
+  { key: 'Role', value: n.role },
+]
 
 /** A generated NPC as a codex page (GM only to start with). “generated” is a tag of the GM's own: players would read how the page was made (FIRSTRUN-26). */
 export function npcToEntity(worldId: string, n: GeneratedNpc, parentId?: string): Entity {
@@ -271,10 +283,7 @@ export function npcToEntity(worldId: string, n: GeneratedNpc, parentId?: string)
   e.body = npcMarkdown(n)
   e.parentId = parentId
   e.gmTags = ['generated']
-  e.fields = [
-    { key: 'Ancestry', value: n.ancestry },
-    { key: 'Role', value: n.role },
-  ]
+  e.fields = npcFields(n)
   return e
 }
 

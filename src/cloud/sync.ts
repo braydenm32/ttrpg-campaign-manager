@@ -7,7 +7,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
 import { sendOnce } from './live'
 import { binRemovedElsewhere } from '../bin'
-import { dropWarning, onToastChange, undoShowing, warnUntilClosed } from '../undo'
+import { dropWarning, onToastChange, undoHolds, warnUntilClosed } from '../undo'
 import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
@@ -1067,12 +1067,12 @@ function newlyRevealed(before: Record<string, unknown> | undefined, after: Recor
   return ((after.revealedTo as string[] | undefined) ?? []).some((id) => !had.has(id))
 }
 
-/** Set while a reveal is held back: syncs again as soon as no Undo note is on screen. */
+/** Set while a reveal is held back: syncs again as soon as no Undo note holds it (undoHolds). */
 let stopWaitingForUndo: (() => void) | undefined
 function syncWhenUndoGone() {
   if (stopWaitingForUndo) return
   stopWaitingForUndo = onToastChange(() => {
-    if (undoShowing()) return
+    if (undoHolds()) return
     stopWaitingForUndo?.()
     stopWaitingForUndo = undefined
     schedule(200)
@@ -1125,7 +1125,7 @@ async function planPush(worldId: string, look?: Changes) {
   let held: Set<string> | undefined
   // A page just revealed waits while an Undo note is up, so Undo takes it back before any player
   // gets it; it goes once the note has gone. A page put on players' screens goes at once: the table is waiting.
-  const holding = undoShowing()
+  const holding = undoHolds()
   const onScreen = holding ? pagesOnScreen(await db.worlds.get(worldId)) : undefined
   /** The sessions read, as they go up (without transcripts), by id. */
   const sessionsHere = new Map(rows.filter((r) => r.table === 'sessions').map((r) => [r.id, r.data]))

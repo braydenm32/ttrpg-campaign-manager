@@ -52,6 +52,8 @@ import { forDevice, onPhone } from '../onPhone'
 import { changePlace, clearSceneToast, goToScene, plannedScenes } from '../sceneCards'
 import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
+import { useLecternKeys, useNotesStay } from '../deviceChoices'
+import { LecternKeysTick } from '../easierToUse'
 import { markSaved, readFor, removeWithUndo, SavedMark, toast } from '../undo'
 import { fightForPlayers, unseenWords } from '../mapTokens.ts'
 import { changeCoin } from '../purse'
@@ -1710,6 +1712,8 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
   const [sheet, setSheet] = useState(false)
   const [toast, setToast] = useState<{ text: string; crit?: string; at: number }>()
   const latest = useRef({ lectern, edit, shareTo, system })
+  const stay = useNotesStay()
+  const keys = useLecternKeys()
   useEffect(() => {
     latest.current = { lectern, edit, shareTo, system }
   })
@@ -1718,14 +1722,17 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return
       const el = e.target as HTMLElement | null
+      // (from the list's own tick too, and with the letters switched off)
+      if (e.key === 'Escape' && el?.closest?.('.lectern-keys')) return setSheet(false)
       if (el?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
+      if (e.key === 'Escape') return setSheet(false)
+      if (!keys) return
       const { lectern: l, edit: change, shareTo: to, system: game } = latest.current
       const key = e.key
       if (key === '?') {
         e.preventDefault()
         return setSheet((x) => !x)
       }
-      if (key === 'Escape') return setSheet(false)
       if (e.shiftKey) return
       const next = key === 'n' || key === 'N' || key === 'ArrowRight'
       if (next || key === 'b' || key === 'B' || key === 'ArrowLeft') {
@@ -1739,36 +1746,43 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
       }
     }
     const open = () => setSheet(true)
+    // (switched off on this device: the button beside Initiative still opens the list, where they are switched on again)
     window.addEventListener('keydown', onKey)
     window.addEventListener(SHOW_KEYS, open)
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener(SHOW_KEYS, open)
     }
-  }, [])
+  }, [keys])
   useEffect(() => {
     if (!toast) return
+    if (stay) return
     const t = setTimeout(() => setToast(undefined), readFor(toast.text))
     return () => clearTimeout(t)
-  }, [toast])
+  }, [toast, stay])
   return (
     <>
       {toast && (
         <div key={toast.at} className={`lectern-toast ${toast.crit ?? ''}`} role="status">
           {toast.text}
+          {stay && (
+            <button className="ghost" aria-label="Close" onClick={() => setToast(undefined)}>
+              ✕
+            </button>
+          )}
         </div>
       )}
       {sheet && (
         <div className="lectern-keys card" role="dialog" aria-label="Keyboard shortcuts">
           <div className="row spread">
             <h3>
-              <Ico as={Keyboard} /> Keyboard shortcuts <Help topic="lecternKeys" />
+              <Ico as={Keyboard} /> Keyboard shortcuts
             </h3>
             <button className="ghost small" onClick={() => setSheet(false)} aria-label="Close">
               ✕
             </button>
           </div>
-          <dl>
+          <dl className={keys ? undefined : 'off'}>
             {KEYS.map(([k, what]) => (
               <div key={k}>
                 <dt>
@@ -1779,6 +1793,7 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
             ))}
           </dl>
           <p className="muted small">Not while you’re typing in a box. Next and Back work once combat has started.</p>
+          <LecternKeysTick />
         </div>
       )}
     </>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowCounterClockwise, Check } from '@phosphor-icons/react'
 import { Ico } from './icons'
+import { useNotesStay } from './deviceChoices'
 import { keepFocus } from './keepFocus'
 import { pressesUndone } from './onePress'
 
@@ -28,6 +29,8 @@ export interface Toast {
   onGone?: () => unknown
   /** One more thing to press beside Undo (“Copy a link”, src/groupPost.tsx). It answers with what to add to the note's words; Undo stays. */
   also?: NoteExtra
+  /** Kept up by “Keep notes until I close them” past the time it holds things back: what waited for it has happened. */
+  over?: boolean
 }
 
 /** A second button on a note: `run` answers with words to add to the note, and perhaps another button in its place. */
@@ -88,11 +91,14 @@ export function alsoOnNextNote(also: NoteExtra, text: string) {
   waitingExtra = { also, timer: setTimeout(() => toast(text), 2000) }
 }
 
-/**
- * Whether a note with Undo is on screen now. Sync holds back a page's reveal while one is (see
- * holdReveals in cloud/sync.ts), so Undo really takes the reveal back before players get it.
- */
+/** Whether a note with Undo is on screen now. */
 export const undoShowing = () => !!current?.undo
+/**
+ * Whether what the note on screen can undo is still held back. Sync holds a page's reveal while it is
+ * (see planPush in cloud/sync.ts), so Undo really takes the reveal back before players get it. A note
+ * that stays until it is closed holds things for half a minute only: players must not wait on it.
+ */
+export const undoHolds = () => !!current?.undo && !current.over
 /** Whether the note toast() gave this id to is still the one on screen. */
 export const toastShowing = (id: number) => !!id && current?.id === id
 /** Hears every change of note (one shown, replaced or gone). Returns the way to stop listening. */
@@ -135,6 +141,17 @@ export async function removeWithUndo(text: string, remove: () => unknown, restor
 
 /** How long a note with Undo stays: long enough to read and reach for Undo at the table. */
 const SHOW_FOR = 7000
+/** How long a note that stays until it is closed holds back what can't be taken back (an answer to a player). */
+const HOLD_FOR = 30_000
+
+/** The note stays up, but what waited for it happens now; where that can't be taken back, its Undo goes. */
+function stopHolding(id: number) {
+  const t = current
+  if (!t || t.id !== id || t.over) return
+  current = { ...t, over: true, onGone: undefined, ...(t.onGone ? { undo: undefined } : {}) }
+  letGo(t)
+  emit()
+}
 
 /**
  * How long a plain note stays (POLISH-13): long enough to read it, longer the more it says, at
@@ -195,6 +212,9 @@ export function ToastHost() {
   const [busy, setBusy] = useState(false)
   // Hovering or focusing it keeps it up, so Undo doesn't vanish under your finger.
   const [held, setHeld] = useState(false)
+  // “Keep notes until I close them”, picked on this device.
+  const stay = useNotesStay()
+  const note = useRef<HTMLDivElement>(null)
   // Where the focus was before it came to the note: it goes back there when the note goes (A11Y-13).
   const from = useRef<HTMLElement | null>(null)
   const back = () =>
@@ -213,9 +233,28 @@ export function ToastHost() {
   )
   useEffect(() => {
     if (!t || held) return
+    if (stay) {
+      if (!t.undo || t.over) return
+      const timer = setTimeout(() => stopHolding(t.id), HOLD_FOR)
+      return () => clearTimeout(timer)
+    }
     const timer = setTimeout(() => dismissToast(t.id), t.also ? Math.max(SHOW_FOR, readFor(t.text)) : t.undo ? SHOW_FOR : readFor(t.text))
     return () => clearTimeout(timer)
-  }, [t, held])
+  }, [t, held, stay])
+  // Alt+U goes to the note from anywhere but a box being typed in (on a Mac those keys write an accent): it stands at the foot of the page, a hundred presses of Tab away (A11Y-4).
+  useEffect(() => {
+    if (!t) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyU' || e.defaultPrevented) return
+      if ((e.target as HTMLElement | null)?.closest?.('input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])')) return
+      const to = note.current?.querySelector<HTMLElement>('button')
+      if (!to) return
+      e.preventDefault()
+      to.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [t])
   // The live region is always on the page, empty, so a screen reader hears the note when its text arrives.
   return (
     <>
@@ -224,6 +263,7 @@ export function ToastHost() {
       {t && (
       <div
         key={t.id}
+        ref={note}
         // On a phone the buttons go under the words, so those keep the width, when there are two of them, when
         // the way back is long ("Not started after all") or the words would run past two lines beside it (LOOK-23).
         className={`undo-toast${t.also || (t.undo && ((t.undoLabel?.length ?? 0) > 10 || t.text.length > 48)) ? ' long-action' : ''}`}
@@ -262,6 +302,8 @@ export function ToastHost() {
           <button
             className="undo-button"
             disabled={busy}
+            aria-keyshortcuts="Alt+U"
+            title="Alt+U goes to this note"
             onClick={async () => {
               back()
               setBusy(true)

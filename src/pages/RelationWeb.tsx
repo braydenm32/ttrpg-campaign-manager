@@ -139,7 +139,7 @@ export default function RelationWeb() {
       ) : nodeIds.length === 0 ? (
         <Empty>
           {mode === 'family'
-            ? 'No family links yet. On a character’s page, use Relationships to add “mother of”, “son of”, “married to”, “sister of” or the like.'
+            ? 'No family links yet. On a character’s page, use Relationships to add “mother of”, “son of”, “married to”, “sister of”, “ancestor of” or the like.'
             : isGM
               ? 'No links yet. Open any page and use the Relationships box to say who knows, serves, loves or hates whom.'
               : noGame
@@ -678,10 +678,12 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  const { pos, parentLinks, partnerLinks, siblingLinks } = useMemo(() => {
+  const { pos, parentLinks, partnerLinks, siblingLinks, farLinks } = useMemo(() => {
     const parentsOf = new Map<string, Set<string>>()
     const partners: [string, string][] = []
     const siblings: [string, string][] = []
+    // [ancestor, descendant], some number of generations apart (HISTORY-31).
+    const far: [string, string][] = []
     const same = new Map<string, string[]>()
     const addSame = (a: string, b: string) => {
       same.set(a, [...(same.get(a) ?? []), b])
@@ -698,6 +700,8 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
       } else if (fam === 'sibling') {
         siblings.push([e.from, e.to])
         addSame(e.from, e.to)
+      } else if (fam === 'ancestor') {
+        far.push(familyTie(e.kind) === 'descendant' ? [e.to, e.from] : [e.from, e.to])
       }
     }
     const childrenOf = new Map<string, string[]>()
@@ -712,7 +716,18 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
         if (gen.has(root)) continue
         gen.set(root, 0)
         const queue = [root]
-        while (queue.length) {
+        // Everyone near first; only then across a gap in the line, to a row past all of those already
+        // placed, so an ancestor never lands beside the children of the one they are far above.
+        for (;;) {
+          if (!queue.length) {
+            const gap = far.find(([a, b]) => gen.has(a) !== gen.has(b))
+            if (!gap) break
+            const [above, below] = gap
+            const rows = [...gen.values()]
+            const next = gen.has(above) ? below : above
+            gen.set(next, next === below ? Math.max(...rows) + 1 : Math.min(...rows) - 1)
+            queue.push(next)
+          }
           const id = queue.shift()!
           const g = gen.get(id)!
           const visit = (other: string, at: number) => {
@@ -838,7 +853,11 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
       row.forEach((l, i) => (l.mid = (lanes[i] - (ends.length - 1) / 2) * step))
     }
     const lineOf = (parents: string[]) => runs.get([...parents].sort().join(':'))?.mid ?? 0
-    return { pos, parentLinks: parentLinks.map((l) => ({ ...l, shift: lineOf(l.parents) })), partnerLinks, siblingLinks }
+    // Someone the line is drawn to already, parent by parent, needs no second line.
+    const comesFrom = (id: string, from: string, met = new Set<string>()): boolean =>
+      [...(parentsOf.get(id) ?? [])].some((p) => p === from || (!met.has(p) && (met.add(p), comesFrom(p, from, met))))
+    const farLinks = far.filter(([above, below]) => pos[above] && pos[below] && !comesFrom(below, above))
+    return { pos, parentLinks: parentLinks.map((l) => ({ ...l, shift: lineOf(l.parents) })), partnerLinks, siblingLinks, farLinks }
   }, [nodeIds, edges, frameW])
 
   const box = useMemo((): Box => {
@@ -862,6 +881,15 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
         {siblingLinks.map(([a, b]) => {
           const top = pos[a].y - NODE_H / 2
           return <path key={`s-${a}-${b}`} className="family-sibling" d={`M${pos[a].x},${top} V${top - 14} H${pos[b].x} V${top}`} />
+        })}
+        {farLinks.map(([above, below]) => {
+          const [a, c] = [pos[above], pos[below]]
+          const [from, to] = [a.y + NODE_H / 2, c.y - NODE_H / 2]
+          return (
+            <path key={`f-${above}-${below}`} className="family-line family-far" d={to > from ? `M${a.x},${from} V${to - 16} H${c.x} V${to}` : `M${a.x},${a.y} L${c.x},${c.y}`}>
+              <title>{`${byId.get(above)?.name}, ancestor of ${byId.get(below)?.name}`}</title>
+            </path>
+          )
         })}
         {partnerLinks.map(([a, b]) => (
           <line key={`${a}-${b}`} className="family-partner" x1={pos[a].x} y1={pos[a].y} x2={pos[b].x} y2={pos[b].y} />

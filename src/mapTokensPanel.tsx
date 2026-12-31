@@ -296,6 +296,7 @@ export function TokensPanel({
   armed,
   setArmed,
   selected,
+  moveIt,
   select,
   showList,
   hitBox,
@@ -329,6 +330,8 @@ export function TokensPanel({
   setArmed: (a: Armed | undefined) => void
   /** The token picked, whose card shows. */
   selected?: Pin
+  /** Move, for its card (src/mapMove.tsx). */
+  moveIt?: ReactNode
   select: (id?: string) => void
   /** The lists and Add a token (the Tokens tool is on); otherwise the card alone. */
   showList: boolean
@@ -383,6 +386,7 @@ export function TokensPanel({
           health={liveHealth(selected, seenFight, false).health}
           seen={seenFight?.length ? fighterOf(selected, seenFight) : undefined}
           movers={movers}
+          moveIt={moveIt}
           onClose={() => select()}
         />
       )}
@@ -611,6 +615,7 @@ function TokenCard({
   health,
   seen,
   movers,
+  moveIt,
   onClose,
 }: {
   token: Pin
@@ -624,6 +629,7 @@ function TokenCard({
   /** This token's combatant in that fight: its hit points, for the GM alone. */
   seen?: Combatant
   movers?: TokenMovers
+  moveIt?: ReactNode
   onClose: () => void
 }) {
   const side = token.token?.side ?? 'foe'
@@ -715,6 +721,7 @@ function TokenCard({
       {fighter && !fighter.defeated && hitBox?.(fighter)}
       {movers && <TokenLending token={token} name={name} movers={movers} />}
       <div className="row wrap">
+        {moveIt}
         {page && (
           <Link className="button" to={pagePath(page.worldId, page.id)}>
             Open its page

@@ -919,7 +919,7 @@ test('in the app M1: on a daylight map in Party’s view the GM drags a foe carr
   }
 })
 
-test('in the app S1: on a dark map a foe carrying a torch dragged from out of sight into a character’s clear line is shown, and dragged behind a wall is put out of sight, each in the one write of the drag; two looks with nothing changed write nothing', async ({ browser }) => {
+test('in the app S1: on a dark map a foe carrying a torch dragged from out of sight into a character’s clear line is shown, and dragged behind a wall is put out of sight, each in the one write of the drag, and the same with the arrow keys and Move; two looks with nothing changed write nothing', async ({ browser }) => {
   test.setTimeout(180_000)
   let context: BrowserContext | undefined
   try {
@@ -958,6 +958,37 @@ test('in the app S1: on a dark map a foe carrying a torch dragged from out of si
     // Dragged behind the wall again: out of sight in the drag's own write, never written shown there.
     from = await pinWrites(host)
     await gmDrag(host, SEEN, HIDE)
+    await expect.poll(async () => (await pin()).position).toEqual(pt(HIDE))
+    await host.waitForTimeout(2500)
+    rows = await writesOf(host, 'test-t-gob', from)
+    expect(new Set(rows.map((r) => r.tx)).size).toBe(1)
+    expect(rows.at(-1)!.visibility).toBe('gm')
+    expect((await fog())!.unseen).toEqual(['test-t-gob'])
+    await expect.poll(() => it.sent()?.map((x) => x.id), { timeout: 20_000 }).toEqual(['test-t-wren'])
+    // Without a drag it is the same road (question 25, A11Y-3): the arrow keys bring it into the clear line, and Move and a
+    // press put it back behind the wall, each decided in the one write. Carried over the clear line on the way, it is never written there.
+    const token = host.locator('[data-moves="test-t-gob"]')
+    from = await pinWrites(host)
+    await token.focus()
+    for (let i = 0; i < 4; i++) await host.keyboard.press('ArrowLeft')
+    for (let i = 0; i < 3; i++) await host.keyboard.press('ArrowDown')
+    await expect(host.locator('.carry-bar')).toContainText('Moving')
+    await host.waitForTimeout(800)
+    expect(await writesOf(host, 'test-t-gob', from)).toEqual([])
+    await host.keyboard.press('Enter')
+    await expect.poll(async () => (await pin()).position).toEqual(pt(SEEN))
+    await host.waitForTimeout(2500)
+    rows = await writesOf(host, 'test-t-gob', from)
+    expect(new Set(rows.map((r) => r.tx)).size).toBe(1)
+    expect(rows.at(-1)!.visibility).toBe('players')
+    from = await pinWrites(host)
+    await closeNote(host)
+    await host.locator('.tokens-panel').getByRole('button', { name: 'Move', exact: true }).or(host.locator('.tokens-panel .token-row').filter({ hasText: 'Enemy 1' }).getByRole('button')).first().click()
+    const move = host.locator('.tokens-panel').getByRole('button', { name: 'Move', exact: true })
+    if (!(await host.locator('.carry-bar').isVisible())) await move.click()
+    await expect(host.locator('.carry-bar')).toBeVisible()
+    const spot = await onGmScreen(host, HIDE)
+    await host.mouse.click(spot.x, spot.y)
     await expect.poll(async () => (await pin()).position).toEqual(pt(HIDE))
     await host.waitForTimeout(2500)
     rows = await writesOf(host, 'test-t-gob', from)

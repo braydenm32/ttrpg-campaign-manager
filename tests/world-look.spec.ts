@@ -109,7 +109,7 @@ test('the GM’s own device: the choice in World settings says what this world w
     await open(page, `/w/${world.slug}/settings?tab=device&at=theme`)
     await wears(page, 'illuminated')
     const part = page.locator('#settings-theme')
-    await expect(part.getByRole('radio')).toHaveCount(LOOKS.length + 1)
+    await expect(part.locator('.look-cards').getByRole('radio')).toHaveCount(LOOKS.length + 1)
     await expect(part.locator('.look-now')).toHaveText('This world wears Illuminated. Untick this to wear your own look here too.')
     await shot(page, `device-look-${device}`)
     // A look picked here is for everywhere else.
@@ -188,7 +188,7 @@ test('a joined player wears the world’s look, is told once, keeps their own fr
     await mine.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await shot(page, `player-me-${device}`)
     await mine.getByRole('button', { name: 'Change your own look…' }).click()
-    await expect(mine.getByRole('radio')).toHaveCount(LOOKS.length + 1)
+    await expect(mine.locator('.look-cards').getByRole('radio')).toHaveCount(LOOKS.length + 1)
     await mine.getByRole('radio', { name: /^Parchment/ }).click()
     await wears(page, 'moonlit')
     await mine.getByRole('checkbox', { name: 'Use each world’s own look' }).uncheck()

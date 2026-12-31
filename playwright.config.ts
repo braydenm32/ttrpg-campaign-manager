@@ -40,8 +40,8 @@ export default defineConfig<{ device: Device }>({
     },
     {
       name: 'phone',
-      // The phone runs the screens, search, frame, session, Last time, Common Room, Desk, Atlas, More, small-screens, reputation, phone, in-game time, first-run, page editor, legal-page, world-look and front-page tests; the rest don't depend on the screen size.
-      testMatch: /(screens|search|frame|session|lasttime|room|desk|atlas|more|small|reputation|phone|clock|firstrun|editor|playing-bar|lectern-layouts|answers|happened|kit|tonight|game-night|night-end|date-planner|reports|legal|world-look|front-page)\.spec\.ts/,
+      // The phone runs the screens, search, frame, session, Last time, Common Room, Desk, Atlas, More, small-screens, reputation, phone, in-game time, first-run, page editor, legal-page, world-look, front-page, moving-without-a-drag, easier-to-use and text-size tests; the rest don't depend on the screen size.
+      testMatch: /(screens|search|frame|session|lasttime|room|desk|atlas|more|small|reputation|phone|clock|firstrun|editor|playing-bar|lectern-layouts|answers|happened|kit|tonight|game-night|night-end|date-planner|reports|legal|world-look|front-page|easier-map|easier|text-size)\.spec\.ts/,
       use: {
         device: 'phone',
         viewport: { width: 390, height: 844 },
@@ -52,9 +52,9 @@ export default defineConfig<{ device: Device }>({
       },
     },
     {
-      // An iPad held upright (801-1000 px wide still has the sidebar): the screens test only checks that nothing scrolls sideways.
+      // An iPad held upright (801-1000 px wide still has the sidebar): the screens test only checks that nothing scrolls sideways, and text-size that bigger words fit.
       name: 'tablet',
-      testMatch: /screens\.spec\.ts/,
+      testMatch: /(screens|text-size)\.spec\.ts/,
       use: { device: 'tablet', viewport: { width: 820, height: 1180 } },
     },
   ],

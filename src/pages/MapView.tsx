@@ -24,7 +24,7 @@ import { goToScene } from '../sceneCards'
 import { useFrameContext } from '../Sidebar'
 import { mapKey, numberPins, type KeyEntry } from '../mapKey'
 import { toast } from '../undo'
-import { db, ENTITY_LABELS, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PinWhen, type World, type WorldMap } from '../db'
+import { db, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PinWhen, type World, type WorldMap } from '../db'
 import { useAssetUrl, useFromAddress, usePicture, useVisibleEntities, useWorld } from '../hooks'
 import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { Markdown } from '../Markdown'
@@ -109,6 +109,8 @@ import { uncoveringOf } from '../mapSight'
 import { doorsOf, fileWallsOf } from '../mapDoors'
 import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
 import { usePinKeys } from '../mapPinKeys'
+import { pinGlyph } from '../pinGlyph'
+import { CarryBar, CarryKeys, focusOn, MoveButton, useCarry, type Movable } from '../mapMove'
 import { carriedLights, carriedOf, lit, type LightKind } from '../mapLight'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
@@ -719,6 +721,69 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       void sendRuler(marks, asGM, 'off')
     }
   }, [sharingRuler, sayRuler, marks, asGM])
+  // A token of the GM's put down at a spot, by a drag, by Move or by the arrow keys: one road for all three.
+  const moveTokenHere = (id: string, at: [number, number], via: [number, number][]) => {
+      const p = tokenPins.find((x) => x.id === id)
+      const move = newId()
+      // In its own turn in the fight, the move counts toward its speed for the rest of the turn (the chip adds it up).
+      if (p?.position && fightTurn && fight && fighterOf(p, fight.combatants)?.id === fight.activeId) {
+        const feet = feetOf(ground, [p.position, ...via, at], p.token?.size)
+        setTally((t) => tallyMove(t, fightTurn, { id: move, pin: id, feet }))
+      }
+      // (on a Party's view map a foe no character sees there goes out of sight in the same write)
+      const from = p?.position
+      void sightWrite(map.id, () => db.pins.update(id, tokenPatch(p ?? {}, { position: at }))).then(() => {
+        if (!from || sameSpot(from, at, 1e-6)) return
+        toast(`“${realName(p, byId, fightOrder)}” moved.`, async () => {
+          setTally((t) => untallyMove(t, move))
+          // Back by the same kind of write; one moved again since (by its player, or from another screen) stays where it is now.
+          const now = await db.pins.get(id)
+          if (now?.token && now.mapId === map.id && now.position && sameSpot(now.position, at, 1e-6)) await moveToken(map.id, now, from)
+        })
+      })
+    }
+  // A pin put down elsewhere. (With the time bar on a date, it moves in the stage showing then: its other spots stay;
+  // the pin is read again first, so a move added a moment ago, or on another device, is the one that moves.)
+  const movePinHere = (p: Pin, at: [number, number]) =>
+    db.transaction('rw', db.pins, async () => {
+      const now = (await db.pins.get(p.id)) ?? p
+      await db.pins.update(p.id, movePatch(now, calendar, t, { position: at }))
+    })
+  // Moving without a drag (src/mapMove.tsx): Move on a card, or the arrow keys with a pin or token picked.
+  const carry = useCarry({
+    ground,
+    size: [map.height, map.width],
+    put: (thing, at, via) => {
+      if (thing.token) return moveTokenHere(thing.id, at, via)
+      const p = allPins.find((x) => x.id === thing.id)
+      if (!p) return
+      if (p.party) return void putParty(map, at).then((undo) => toast('The party marker moved.', undo))
+      void movePinHere(p, at).then(() =>
+        toast(`“${thing.name}” moved.`, async () => {
+          const now = await db.pins.get(p.id)
+          if (now && now.mapId === map.id) await movePinHere(now, thing.from)
+        }),
+      )
+    },
+  })
+  const canCarry = isGM && (tool === 'select' || tool === 'tokens') && !reshaping
+  const movable = (id: string | undefined | null): Movable | undefined => {
+    if (!canCarry || !id) return undefined
+    const token = tokens.find((x) => x.id === id)
+    if (token) return { id, name: token.name, at: token.at, token: { size: token.size, speed: token.speed, before: token.before, whose: 'its' } }
+    const p = pins.find((x) => x.id === id)
+    if (!p?.position || p.points || tool !== 'select') return undefined
+    return { id, name: p.party ? PARTY_LABEL : p.label || (p.entityId ? byId.get(p.entityId)?.name : undefined) || 'Pin', at: p.position }
+  }
+  const pickedToMove = movable(selectedId)
+  const moveIt = pickedToMove && <MoveButton onClick={() => carry.begin(pickedToMove)} />
+  // Another tool taken up, or the thing itself gone (another device, the bin): nothing is being carried any more.
+  const carriedId = carry.carried?.id
+  const carryGone = !!carriedId && (!canCarry || !everyPin.some((p) => p.id === carriedId))
+  const letGoOf = carry.cancel
+  useEffect(() => {
+    if (carryGone) letGoOf()
+  }, [carryGone, letGoOf])
   const bounds = useMemo(() => L.latLngBounds([0, 0], [map.height, map.width]), [map.height, map.width])
   // Where each realm's name is written: its middle, or the nearest clear spot when a pin and its name are there.
   // (17h: clear of the picture's own names and of “The party is here” too, and not at all when the picture writes the realm's name itself)
@@ -1452,6 +1517,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           armed={armed}
           setArmed={setArmed}
           selected={selectedToken}
+          moveIt={moveIt}
           select={select}
           showList={tokensOn}
           hitBox={(c) =>
@@ -1505,7 +1571,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           }}
         />
       ) : selected?.party ? (
-        <PartyPanel pin={selectedRaw ?? selected} map={map} onClose={() => select()} />
+        <PartyPanel pin={selectedRaw ?? selected} map={map} moveIt={moveIt} onClose={() => select()} />
       ) : selected ? (
         isGM && editingPin === selected.id ? (
           <PinEditor
@@ -1550,6 +1616,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             maps={allMaps.filter((m) => m.id !== map.id)}
             onClose={() => select()}
             onEdit={isGM ? () => setEditingPin(selected.id) : undefined}
+            moveIt={moveIt}
             fog={isGM && selected.kind === 'region' && selected.points && map.fog?.on ? <RegionFog map={map} pin={selected} /> : undefined}
             scenes={
               isGM && inHand && world
@@ -1867,7 +1934,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {isGM && seeOpen && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
           <ClickHandler
             onClick={(pos) => {
-              if (tool.startsWith('fog')) fogClick(pos)
+              if (carry.carried) carry.drop(pos)
+              else if (tool.startsWith('fog')) fogClick(pos)
               else if (tool === 'light') void addLight(map, lightKind, pos).then(setPickedLight)
               else if (tool === 'measure') setMeasure((m) => [...m, pos])
               else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
@@ -1907,6 +1975,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             const label = `${isHere ? (isGM ? 'The party is here · ' : 'You are here · ') : ''}${statusIcon(entity)} ${p.label || entity?.name || 'Pin'}`.trim()
             const handlers = {
               click: (ev: L.LeafletMouseEvent) => {
+                // Something is being moved: a press on a pin puts it there.
+                if (carry.carried) {
+                  L.DomEvent.stopPropagation(ev)
+                  return carry.drop([ev.latlng.lat, ev.latlng.lng])
+                }
                 // Planning a trip: a pin is a stop, by name (and a place's page, so arriving moves the party there).
                 if (tool === 'trip') {
                   // a road or a realm isn't a stop: the click goes on to the map, and the stop lands where it was clicked
@@ -2014,7 +2087,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               return (
                 <Marker
                   key={p.id}
-                  position={p.position}
+                  position={carriedId === p.id ? carry.carried!.at : p.position}
                   icon={partyIcon({ active: p.id === selectedId, gm: isGM && p.visibility === 'gm' })}
                   title={isGM ? PARTY_LABEL : 'You are here'}
                   alt={isGM ? PARTY_LABEL : 'You are here'}
@@ -2035,7 +2108,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             return (
               <Marker
                 key={p.id}
-                position={p.position}
+                position={carriedId === p.id ? carry.carried!.at : p.position}
                 icon={pinIcon(p, entity, p.id === selectedId, isHere, numbered ? p.number : undefined, away && p.id === selectedId)}
                 title={label}
                 alt={label}
@@ -2044,12 +2117,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   ...handlers,
                   dragend: (ev) => {
                     const ll = (ev.target as L.Marker).getLatLng()
-                    // (with the time bar on a date, it moves in the stage showing then: its other spots stay;
-                    // the pin is read again first, so a move added a moment ago, or on another device, is the one that moves)
-                    void db.transaction('rw', db.pins, async () => {
-                      const now = (await db.pins.get(p.id)) ?? p
-                      await db.pins.update(p.id, movePatch(now, calendar, t, { position: [ll.lat, ll.lng] }))
-                    })
+                    void movePinHere(p, [ll.lat, ll.lng])
                   },
                 }}
               >
@@ -2096,34 +2164,19 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               picked={isGM ? selectedToken?.id : undefined}
               // The GM picks and drags tokens with Select or Tokens; with any other tool a click goes through to the map.
               interactive={isGM && (tool === 'select' || tool === 'tokens')}
-              onPick={isGM ? (id) => select(id) : undefined}
+              onPick={isGM ? (id) => (carry.carried ? carry.drop(tokens.find((x) => x.id === id && id !== carriedId)?.at) : select(id)) : undefined}
+              carried={carry.carried?.token ? carry.carried : undefined}
+              canMove={() => !carriedId}
+              keys={isGM && (tool === 'select' || tool === 'tokens') ? (x) => pinKeys.keys(x.id, x.name, { open: () => select(x.id), press: () => {}, about: x.hidden ? words.hidden : undefined }) : undefined}
               // The GM's own drag goes anywhere: walls and the fog stop only players' moves (src/tokenMoves.ts).
               onMove={
                 isGM
-                  ? (id, at, via) => {
-                      const p = tokenPins.find((x) => x.id === id)
-                      const move = newId()
-                      // In its own turn in the fight, the move counts toward its speed for the rest of the turn (the chip adds it up).
-                      if (p?.position && fightTurn && fight && fighterOf(p, fight.combatants)?.id === fight.activeId) {
-                        const feet = feetOf(ground, [p.position, ...via, at], p.token?.size)
-                        setTally((t) => tallyMove(t, fightTurn, { id: move, pin: id, feet }))
-                      }
-                      // (on a Party's view map a foe no character sees there goes out of sight in the same write)
-                      const from = p?.position
-                      void sightWrite(map.id, () => db.pins.update(id, tokenPatch(p ?? {}, { position: at }))).then(() => {
-                        if (!from || sameSpot(from, at, 1e-6)) return
-                        toast(`“${realName(p, byId, fightOrder)}” moved.`, async () => {
-                          setTally((t) => untallyMove(t, move))
-                          // Back by the same kind of write; one moved again since (by its player, or from another screen) stays where it is now.
-                          const now = await db.pins.get(id)
-                          if (now?.token && now.mapId === map.id && now.position && sameSpot(now.position, at, 1e-6)) await moveToken(map.id, now, from)
-                        })
-                      })
-                    }
+                  ? moveTokenHere
                   : undefined
               }
             />
           )}
+          {isGM && <CarryKeys carry={carry} picked={(focus) => focusOn(focus, pickedToMove, movable)} />}
           {doorsOn && <DoorBadges map={map} doors={doorList} />}
           {tool === 'shape' && <Aim onAim={setAim} />}
           {shapeStart && tool === 'shape' && <Marker position={shapeStart} icon={cornerIcon} interactive={false} />}
@@ -2132,8 +2185,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {gridCorner && <Marker position={gridCorner} icon={cornerIcon} interactive={false} />}
         </MapContainer>
         {seeShown && asPlayers && ownWorld && !building && <AsPlayersView map={map} onClose={() => setAsPlayers(false)} />}
+        {isGM && <CarryBar carry={carry} ground={ground} />}
         {!phone && panel}
-        {phone && sheet}
+        {/* (put away while something is moved: it would lie over the very spots it may go to) */}
+        {phone && !carriedId && sheet}
         {phone && allOpen && allTools}
         {sceneDialog}
         {isGM && asked && (
@@ -2612,7 +2667,7 @@ function FogBar({
  */
 const PIN_ICONS = new Map<string, L.DivIcon>()
 function pinIcon(p: Pin, entity: Entity | undefined, active: boolean, here = false, n?: number, away = false) {
-  const glyph = n ? `<b class="pin-no">${Math.round(n)}</b>` : entity ? (ENTITY_LABELS[entity.type]?.icon ?? '📄') : p.childMapId ? '🗺️' : '📍'
+  const glyph = n ? `<b class="pin-no">${Math.round(n)}</b>` : entity ? pinGlyph(entity) : p.childMapId ? '🗺️' : '📍'
   // The colour goes into HTML, so only a plain colour code is used (a synced or imported pin could hold anything).
   const c = /^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : COLORS[0]
   const html = `<div class="map-pin${active ? ' active' : ''}${here ? ' here' : ''}${p.visibility === 'gm' ? ' hidden-pin' : ''}${away ? ' away' : ''}" style="--c:${c}"><span>${glyph}</span></div>`
@@ -2846,6 +2901,7 @@ function PinDetails({
   maps,
   onClose,
   onEdit,
+  moveIt,
   scenes = [],
   sessionName,
   fog,
@@ -2865,6 +2921,8 @@ function PinDetails({
   onClose: () => void
   /** The GM's way to the pin's own settings. */
   onEdit?: () => void
+  /** The GM's Move: then a press where it goes. */
+  moveIt?: ReactNode
   /** Scenes of the session in hand that happen here (GM only). */
   scenes?: { id: string; text: string; start: () => void }[]
   sessionName?: string
@@ -2926,6 +2984,7 @@ function PinDetails({
             <Ico as={PencilSimple} /> Edit {pin.pieceId ? 'this place' : thingWord(pin)}
           </button>
         )}
+        {moveIt}
       </div>
       {groups.map(([t, xs]) => (
         <section key={t}>
@@ -3012,7 +3071,7 @@ function PinRevealBadge({ pin, entities }: { pin: Pin; entities: Entity[] }) {
 }
 
 /** The party marker's own panel: what it is, who sees it, and taking it off the map. */
-function PartyPanel({ pin, map, onClose }: { pin: Pin; map: WorldMap; onClose: () => void }) {
+function PartyPanel({ pin, map, moveIt, onClose }: { pin: Pin; map: WorldMap; moveIt?: ReactNode; onClose: () => void }) {
   const { isGM } = useViewMode()
   const players = pin.visibility === 'players'
   return (
@@ -3057,6 +3116,7 @@ function PartyPanel({ pin, map, onClose }: { pin: Pin; map: WorldMap; onClose: (
             >
               Take it off the map
             </button>
+            {moveIt}
             <button className="primary" onClick={onClose}>
               Done
             </button>

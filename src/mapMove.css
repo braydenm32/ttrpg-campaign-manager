@@ -1,0 +1,23 @@
+/* The strip over a map while a pin or a token is moved without dragging (src/mapMove.tsx). */
+.carry-bar {
+  position: absolute; z-index: 1100; top: .6em; left: 50%; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3em .9em; width: max-content; max-width: calc(100% - 1.2em);
+  padding: .5em .7em .5em 1em; border-radius: var(--radius); border: var(--line-w) solid var(--accent); background: var(--panel); color: var(--text); box-shadow: var(--shadow);
+}
+.carry-bar:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
+.carry-words { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.carry-words small { color: var(--muted); }
+.carry-far:empty { display: none; }
+.carry-far { font-weight: 700; }
+.carry-far.over { color: var(--warn); }
+.carry-bar .row { flex-wrap: nowrap; gap: .5em; }
+/* What is being carried stands out from what is not. */
+[data-moves]:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; border-radius: 50%; }
+/* Beside a card or the Tokens panel, never over it; on a phone, beside the zoom buttons. */
+@media (min-width: 801px) {
+  .map-body:has(> .map-panel) > .carry-bar { left: calc((100% - 341px) / 2); max-width: calc(100% - 341px - 7em); }
+}
+@media (max-width: 800px) {
+  .carry-bar { left: 64px; right: .5em; width: auto; max-width: none; transform: none; justify-content: space-between; padding: .5em .7em; }
+  .carry-bar button { min-height: 44px; }
+}

@@ -4,7 +4,10 @@
 :root {
   --topbar-h: 56px;
   font-family: var(--font-body);
-  font-size: 15px;
+  /* 15 px where the browser's own text size is left alone, and as much bigger as the reader made that or picked
+     under Text size (src/deviceChoices.ts). Together they stop at 21 px, which is as far as the screens are
+     checked (tests/text-size.spec.ts), unless the browser alone asks for more. Every size of words is in rem or em. */
+  font-size: min(93.75% * var(--text-size, 1), max(93.75%, 21px));
   line-height: 1.5;
   color: var(--text);
   background: var(--bg);
@@ -12,6 +15,10 @@
   accent-color: var(--accent);
   scrollbar-color: var(--control-line) transparent;
 }
+:root[data-text='large'] { --text-size: 1.2; }
+:root[data-text='larger'] { --text-size: 1.4; }
+/* Paper keeps its own size: a printed sheet is laid out for it. */
+@media print { :root { --text-size: 1 !important; } }
 @media (prefers-reduced-motion: reduce) {
   body:has(.app-shell) *, body:has(.app-shell) *::before, body:has(.app-shell) *::after { transition: none !important; animation-duration: 0s !important; scroll-behavior: auto !important; }
 }
@@ -932,8 +939,11 @@ button.social.facebook .social-icon { background: #1877f2; }
 .lectern-keys dl > div { display: flex; gap: .8em; align-items: baseline; }
 .lectern-keys dt { width: 5.5em; flex: none; }
 .lectern-keys dd { margin: 0; }
+.lectern-keys dl.off { opacity: max(.6, var(--least-seen)); text-decoration: line-through; }
+.lectern-keys .help-toggle { margin: .7em 0 0; }
 .lectern-keys kbd { font: inherit; font-size: max(.8rem, .85em); border: var(--line-w) solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 .4em; background: var(--panel-2); }
 .lectern-toast { position: fixed; z-index: 2350; left: 50%; bottom: 1.5em; transform: translateX(-50%); padding: .5em 1.1em; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--accent); box-shadow: var(--shadow); font: 700 calc(1.3rem * var(--heading-scale)) var(--font-display); }
+.lectern-toast button { margin: -.4em -.7em -.4em .4em; font-size: 1rem; }
 .lectern-toast.high { border-color: var(--good); color: var(--good); }
 .lectern-toast.low { border-color: var(--danger); color: var(--danger); }
 @media (hover: none) { .lectern-keys-button { display: none; } }
@@ -1466,6 +1476,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .web-arrow { fill: var(--muted); }
 .family-line, .family-partner { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .family-partner { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 3; }
+.family-far { stroke-dasharray: 2 5; }
 
 /* Clocks */
 .clock-list { display: flex; flex-wrap: wrap; gap: .75em 1.5em; }
@@ -3268,6 +3279,8 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .typed-answer { gap: .25em; }
 .typed-answer input { padding: .15em .35em; }
 .gen-kinds { flex-wrap: wrap; }
+.gen-peoples { margin: .6em 0; }
+.gen-peoples > .label { display: inline-flex; flex-direction: row; align-items: center; gap: .3em; white-space: nowrap; }
 .result-card { gap: .35em; margin-top: .4em; }
 .result-card.quiet button { font-size: max(.8rem, .85em); }
 .table-older { margin-top: .4em; }

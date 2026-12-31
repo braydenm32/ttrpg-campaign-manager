@@ -1,0 +1,55 @@
+/*
+ * Room for bigger words (Text size, src/deviceChoices.ts). Every size of words is in rem or em, so
+ * Large and Larger grow with the root; what is here is only the places drawn for one line of
+ * ordinary words, which give them another line, or a wider column, instead of cutting them short.
+ * tests/text-size.spec.ts opens the screens at Larger and says what is cut, spilt or over something else.
+ */
+/* (how it is picked) */
+.text-size > .label { display: block; }
+.text-size > .segmented { width: fit-content; max-width: 100%; }
+
+:root[data-text] {
+  /* the sidebar's column, beside which everything else stands */
+  & .layout-body { --side-w: 264px; }
+  & :is(.playing-dock, .topbar) { --side-w: 264px; }
+  & .topbar .search-button { padding-block: .3em; max-height: calc(var(--topbar-h) - 10px); }
+  /* one-line names that may take two */
+  & :is(.coming-name, .asset-tile-name, .recent-list li > a) { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  /* a sentence that is a button takes as many lines as it needs, in a narrow panel too */
+  & button.link { white-space: normal; text-align: start; overflow-wrap: anywhere; }
+  & .name-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17em), 1fr)); }
+  & .name-list li > span { min-width: 0; overflow-wrap: anywhere; }
+  /* a line of Needs you keeps nine letters' width for its words, and its button goes under them when there isn't the room */
+  & .need { flex-wrap: wrap; }
+  & .need-text { flex: 1 1 9em; }
+  & .desk-clock { flex-wrap: wrap; }
+  & .desk-clock-name { flex: 1 1 8em; }
+  /* a page's panel has gutters of its own; the words inside never push past them */
+  & .entity-main { overflow-wrap: anywhere; }
+}
+:root[data-text='larger'] {
+  & .layout-body { --side-w: 292px; }
+  & :is(.playing-dock, .topbar) { --side-w: 292px; }
+}
+
+@media (max-width: 800px) {
+  :root[data-text] {
+    /* long words on a button take two lines rather than push the screen sideways */
+    & :is(button, .button) { white-space: normal; }
+    & .page-actions { flex-wrap: wrap; }
+    & .page-actions > :not(.page-more, .menu-wrap, .modal-backdrop) { white-space: normal; }
+    & .plan-head { flex-wrap: wrap; }
+    & .toolbox-top-row { flex-wrap: wrap; }
+    & .menu-card .menu-price { white-space: normal; flex: 0 1 auto; }
+    & .timeline li { gap: .6em; }
+    & .timeline .when { width: 5.5em; overflow-wrap: anywhere; }
+    & .timeline .what { min-width: 0; overflow-wrap: anywhere; }
+    /* the bars along the foot of the screen keep their height, so their words grow a little less */
+    & :is(.bottom-bar a, .map-tool, .map-tool-cell.own > :is(button, .map-live-chip), .builder .builder-tools button) { font-size: min(.8rem, 14px); }
+    & .player-banner.preview-bar > *, & .player-banner.preview-bar select { font-size: min(.9rem, 15px); white-space: nowrap; }
+    & .bottom-bar a { white-space: nowrap; min-width: 0; }
+  }
+}
+@media (min-width: 801px) and (max-width: 1100px) {
+  :root[data-text] :is(.layout-body, .playing-dock) { --side-w: 60px; }
+}
