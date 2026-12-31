@@ -364,7 +364,7 @@ a.world-date:hover { color: var(--chrome-ink); background: var(--chrome-on); }
 .ages-list { min-width: 0; }
 .ages-list .card > .row:first-child { flex-wrap: wrap; }
 .ages-list .card > .row:first-child input { flex: 1 1 12em; min-width: 0; width: auto; }
-.ages-list .card textarea { min-width: 0; max-width: 100%; }
+.ages-list .card textarea { min-width: 0; max-width: 100%; field-sizing: content; min-height: 4.4em; max-height: 14em; }
 .two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2em; }
 .player-banner { background: color-mix(in srgb, var(--accent) 15%, var(--panel)); border-bottom: 1px solid var(--accent); padding: .6em 2em; display: flex; justify-content: space-between; align-items: center; gap: 1em; font-size: .9em; }
 .loading { padding: 3em; text-align: center; color: var(--muted); }
@@ -1433,6 +1433,7 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 /* (the year and its ending, “3011 AW”, go to that line together, never the ending alone) */
 .cal-year { display: inline-flex; align-items: center; gap: .5em; flex: 1 1 auto; min-width: 0; max-width: 100%; }
 .cal-input .cal-year > input.year-input { flex: 1 1 auto; width: 5.2em; min-width: 5.2em; max-width: 6.5em; }
+.calendar-editor .month-order { display: inline-flex; }
 .year-input, .calendar-editor input.year-input { width: 6.5em; flex: none; }
 .calendar-editor details { margin: .25em 0; }
 .calendar-editor details > .inline-check { flex-wrap: wrap; margin: .5em 1em .5em 0; }
@@ -1449,6 +1450,12 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 /* The day and month of today's date are as wide as what they hold, not the whole form. */
 .calendar-editor .cal-input select { width: auto; flex: none; }
 .month-grid-wrap { margin: 1em 0; }
+.month-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4em; min-width: 0; }
+.month-pick select { width: auto; max-width: 100%; font-weight: 600; }
+/* “+” on a day: for a mouse as it goes over the day, for the keyboard as it gets there; a finger has it in the list of the day tapped. */
+.month-add { position: absolute; z-index: 2; top: .1em; right: .1em; min-width: 24px; min-height: 24px; padding: 0; justify-content: center; opacity: 0; }
+.month-day:hover > .month-add, .month-add:focus-visible { opacity: 1; }
+@media (hover: none), (max-width: 800px) { .month-add { display: none; } }
 .month-grid { display: grid; gap: 4px; margin-top: .5em; }
 .month-head { text-align: center; font-size: max(.8rem, .75em); color: var(--muted); }
 .month-day { min-height: 4.5em; background: var(--panel); border: var(--line-w) solid var(--border); border-radius: 6px; padding: .2em .35em; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
@@ -3560,6 +3567,7 @@ button.month-num::after { content: ''; position: absolute; inset: 0; }
 .month-day-list { margin-top: .75em; }
 .month-day-list ul { margin: .4em 0 0; padding-left: 1.2em; }
 .month-day-list li { margin: .2em 0; }
+.month-day-list > button { margin-top: .6em; align-self: flex-start; }
 @media (max-width: 600px) {
   /* A phone cuts the names short: a tap anywhere on a day lists it in full below. */
   .month-day .month-item { pointer-events: none; }

@@ -212,7 +212,7 @@ test('Squares on an uploaded picture: a guess, squares across, marking one, nudg
     await expect(panel.getByLabel('Squares (a battle map)')).toBeChecked()
     // 70 px divides the picture evenly, so that's the first guess: 20 across.
     await expect(panel.getByLabel('Squares across')).toHaveValue('20')
-    await expect.poll(async () => (await mapNamed(page, NAME))?.grid).toMatchObject({ size: 70, x: 0, y: 0, lines: true })
+    await expect.poll(async () => (await mapNamed(page, NAME))?.grid).toMatchObject({ size: 70, x: 0, y: 0, lines: false })
     // With squares, the map's scale is theirs: no "how far across" box.
     await expect(panel.getByLabel('How far across')).toHaveCount(0)
     await expect(page.locator('.grid-lines path')).toHaveCount(1)

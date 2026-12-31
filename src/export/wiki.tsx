@@ -24,7 +24,7 @@ import { spanWords, STATUS_WORD, summaryFacts } from '../campaignSummary'
 import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../sheetSetup'
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
 import { nameOrder } from '../text'
-import { ageOfDate, buildLine, inTimeOrder, ticks, uOf, whenOf, type Era } from '../timelineScale'
+import { ageOfDate, buildLine, historyParts, inTimeOrder, ticks, uOf, whenOf, type Era } from '../timelineScale'
 import { startPage } from '../startHere'
 import type { WorldRows } from './publicCopy'
 
@@ -606,14 +606,10 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
   const inCampaign = (e: Entity) => e.eventEra === 'campaign' && !dateAge.get(e.id)
   const ageId = (e: Entity) => dateAge.get(e.id)?.id ?? e.eventAge
   const history = events.filter((e) => !inCampaign(e))
-  const noAge = history.filter((e) => !ages.some((a) => a.id === ageId(e)))
   const during = events.filter(inCampaign)
   const eras: { key: string; title: string; span?: string; summary?: string; items: Entity[] }[] = [
     ...(ages.length
-      ? [
-          ...ages.map((a) => ({ key: a.id, title: a.name, span: a.span, summary: a.summary, items: history.filter((e) => ageId(e) === a.id) })),
-          ...(noAge.length ? [{ key: 'pre', title: 'Other history', items: noAge }] : []),
-        ]
+      ? historyParts(ages, history, ageId, world.calendar).map((p) => ({ key: p.key, title: p.title, span: p.age?.span, summary: p.age?.summary, items: p.items }))
       : history.length
         ? [{ key: 'pre', title: during.length ? 'History' : '', items: history }]
         : []),

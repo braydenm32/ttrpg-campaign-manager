@@ -109,10 +109,47 @@ export function ageOfDate(e: Pick<Entity, 'eventWhen' | 'eventDate' | 'eventEra'
  * campaign's in a world with a game, else the age today falls in). Nothing without a today.
  */
 export function eventToday(world: Pick<World, 'calendar' | 'ages'>, building: boolean): Pick<Entity, 'eventWhen' | 'eventEra' | 'eventAge' | 'eventOrder'> | undefined {
+  return world.calendar?.today ? eventOn(world, building, world.calendar.today) : undefined
+}
+
+/** Where an event on `when` sits on the timeline: its date, part, age and order, as the timeline files today. */
+export function eventOn(world: Pick<World, 'calendar' | 'ages'>, building: boolean, when: CalDate): Pick<Entity, 'eventWhen' | 'eventEra' | 'eventAge' | 'eventOrder'> {
   const c = world.calendar
-  if (!c?.today) return undefined
-  const age = ageOfDate({ eventWhen: c.today, eventEra: building ? 'pre' : 'campaign' }, world.ages, c)
-  return { eventWhen: { ...c.today }, eventEra: age || building ? 'pre' : 'campaign', eventAge: age?.id, eventOrder: toDays(c, c.today) }
+  const age = ageOfDate({ eventWhen: when, eventEra: building ? 'pre' : 'campaign' }, world.ages, c)
+  return { eventWhen: { ...when }, eventEra: age || building ? 'pre' : 'campaign', eventAge: age?.id, eventOrder: c ? toDays(c, when) : Date.now() }
+}
+
+/**
+ * History that falls in none of the ages, in the places its years belong (HISTORY-15): an age taken out,
+ * or years no age was ever given, leave a gap, and what happened in it stands between the ages either
+ * side of it, never after today. One part is “Other history”; where there are more, those between ages
+ * say which they follow. Events with no year at all (and any that come after every age) stand last. The
+ * List, the Line and the world's one web page all build their parts from this.
+ */
+export function historyParts(ages: TimelineAge[], history: Entity[], ageId: (e: Entity) => string | undefined, c: WorldCalendar | undefined): Era[] {
+  const starts = ages.map((a) => {
+    const y = yearsIn(a.span, c)
+    return y.from ?? y.to
+  })
+  const loose = new Map<number, Entity[]>()
+  for (const e of history) {
+    if (ages.some((a) => a.id === ageId(e))) continue
+    const written = e.eventWhen ? undefined : yearsIn(e.eventDate, c)
+    const year = e.eventWhen?.year ?? written?.from ?? written?.to
+    // Before the first age that begins after it; past them all, or with no year to go by, at the end.
+    const next = year === undefined ? -1 : starts.findIndex((s) => s !== undefined && s > year)
+    const at = next < 0 ? ages.length : next
+    loose.set(at, [...(loose.get(at) ?? []), e])
+  }
+  const other = (at: number): Era[] => {
+    const items = loose.get(at)
+    if (!items) return []
+    // (an age with nothing in it that the viewer can read isn't named to them: it may be the GM's own yet)
+    const by = ages[at ? at - 1 : 0]
+    const title = loose.size === 1 || at === ages.length || !history.some((e) => ageId(e) === by.id) ? 'Other history' : `${at ? 'After' : 'Before'} ${by.name}`
+    return [{ key: at === ages.length ? 'pre' : `pre-${at}`, era: 'pre', title, items }]
+  }
+  return [...ages.flatMap((a, i): Era[] => [...other(i), { key: a.id, era: 'pre', age: a, title: a.name, items: history.filter((e) => ageId(e) === a.id) }]), ...other(ages.length)]
 }
 
 /** Words that give only a year ("2720 AW", "Leafrot 3011", "About 31 AW"), which a date picked on the calendar replaces. */
