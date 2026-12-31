@@ -53,7 +53,7 @@ export function NotesStayTick() {
         <input type="checkbox" checked={on} onChange={(e) => setNotesStay(e.target.checked)} />
         <span>Keep notes until I close them</span>
       </label>
-      <Help topic="notesStay" />
+      <Help topic="notesStay" keep />
     </div>
   )
 }
@@ -67,7 +67,7 @@ export function LecternKeysTick() {
         <input type="checkbox" checked={on} onChange={(e) => setLecternKeys(e.target.checked)} />
         <span>Single-letter keys at the Lectern</span>
       </label>
-      <Help topic="lecternKeys" />
+      <Help topic="lecternKeys" keep />
     </div>
   )
 }

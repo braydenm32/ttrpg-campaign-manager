@@ -77,7 +77,8 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 .kit-hp-bar span.low { background: var(--danger); }
 @media (pointer: coarse) { .kit-fighter, .kit-hit :is(input, button) { min-height: 44px; } }
 .kit-hit { padding: 6px 2px 2px; }
-.kit-hit .map-hit { gap: 6px; }
+.kit-hit .map-hit { gap: 6px; flex-wrap: wrap; }
+.kit-hit .hp-input { flex: 1 1 3.4em; min-width: 3.4em; }
 .kit-hp { flex: none; min-width: 2.8em; text-align: right; font-size: max(.8rem, .87em); font-weight: 400; }
 .kit-roller .dice-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .kit-roller .dice-buttons button { flex: 1 0 auto; width: auto; max-width: none; min-width: 3.2em; margin: 0; padding: 0 8px; min-height: 32px; justify-content: center; white-space: nowrap; }

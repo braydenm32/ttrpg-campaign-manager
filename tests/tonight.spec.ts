@@ -415,7 +415,8 @@ test('the two-minute box: Finish the night marks it played with one Undo, and th
     const back = (await getRecord(page, 'sessions', s1)) as Sess
     expect(back.happened).not.toContain('In short')
     expect((back.highlights ?? []).map((h) => h.text)).not.toContain('ZZ Bravest Fool')
-    expect(((await getRecord(page, 'sessions', s2)) as Sess).prep).toEqual(asItWas.prep)
+    // (The next session goes back just after this one.)
+    await expect.poll(async () => ((await getRecord(page, 'sessions', s2)) as Sess).prep).toEqual(asItWas.prep)
 
     // The whole checklist, one tap behind.
     await wrap.click()

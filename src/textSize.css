@@ -26,6 +26,13 @@
   & .desk-clock-name { flex: 1 1 8em; }
   /* a page's panel has gutters of its own; the words inside never push past them */
   & .entity-main { overflow-wrap: anywhere; }
+  /* a panel's button goes under its heading when both don't fit */
+  & .lectern-panel-head { flex-wrap: wrap; }
+  & .lectern-panel-head h2 { flex: 1 1 5em; }
+  & .lectern-panel-head > .row { margin-left: auto; }
+  & :is(.tonight-where, .tonight-where select) { min-width: 0; max-width: 100%; }
+  /* a fighter opened in the Table kit: how many are left on a line of its own, so the box shows the whole number */
+  & .kit-hit .map-hit > span { flex: 1 0 100%; }
 }
 :root[data-text='larger'] {
   & .layout-body { --side-w: 292px; }
@@ -39,6 +46,10 @@
     & .page-actions { flex-wrap: wrap; }
     & .page-actions > :not(.page-more, .menu-wrap, .modal-backdrop) { white-space: normal; }
     & .plan-head { flex-wrap: wrap; }
+    /* a fighter's name has the first line, its hit points the next */
+    & .fighter-line { flex-wrap: wrap; }
+    & .fighter-line:has(.hp-quick) .fighter-name { flex: 1 0 75%; }
+    & .fighter-line .hp-compact { flex: 1; }
     & .toolbox-top-row { flex-wrap: wrap; }
     & .menu-card .menu-price { white-space: normal; flex: 0 1 auto; }
     & .timeline li { gap: .6em; }
@@ -48,8 +59,18 @@
     & :is(.bottom-bar a, .map-tool, .map-tool-cell.own > :is(button, .map-live-chip), .builder .builder-tools button) { font-size: min(.8rem, 14px); }
     & .player-banner.preview-bar > *, & .player-banner.preview-bar select { font-size: min(.9rem, 15px); white-space: nowrap; }
     & .bottom-bar a { white-space: nowrap; min-width: 0; }
+    /* books stand two to a row here: a little less leather beside the name, and the name grows a little less, so one long word fits */
+    & .home .book { padding-inline: 1.1em .5em; }
+    & .home .book b { font-size: calc(.9rem * var(--heading-scale)); }
   }
 }
+/* a book on the front page is wide enough for one long word of its name */
+@media (min-width: 801px) {
+  :root[data-text] .home .shelf .book { --book-w: 196px; }
+  :root[data-text] .home .shelf.examples .book { --book-w: 180px; }
+}
 @media (min-width: 801px) and (max-width: 1100px) {
+  /* the account's button stands over the name of the app, not on it */
+  :root[data-text] .account-button { position: static; margin-bottom: 1em; }
   :root[data-text] :is(.layout-body, .playing-dock) { --side-w: 60px; }
 }
