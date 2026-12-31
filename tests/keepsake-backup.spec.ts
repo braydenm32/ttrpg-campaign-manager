@@ -92,7 +92,8 @@ test('a keepsake’s draft and a shown earlier picture come back from a backup o
       await expect(eye).toContainText('Players can see this')
       await eye.click()
       await expect(eye).toContainText('GM only')
-      expect((await read('pins')).filter((p) => p.picture)).toEqual([])
+      // (hidden, not deleted: src/mapPictures.ts)
+      expect((await read('pins')).filter((p) => p.picture).map((p) => p.visibility)).toEqual(['gm'])
 
       // A backup from before keepsakes (no gmScreen at all) still opens.
       const id = crypto.randomUUID()

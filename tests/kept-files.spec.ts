@@ -27,6 +27,7 @@ const KNOWN: Record<string, [number, string]> = {
   'fog.ts': [3, 'painted; painted; made afresh (Remove fog’s Undo)'],
   'hooks.ts': [1, 'uploaded or drawn'],
   'kit/renameKit.ts': [2, 'made afresh'],
+  'mapPictures.ts': [1, 'a copy of a map’s picture for an earlier one, through freshBlob'],
   'oneShot.ts': [3, 'made afresh; read out of a backup; made afresh'],
   'oneShotPanel.tsx': [3, 'made afresh, all three Undos (startingPointKept)'],
   'packs/backup.ts': [1, 'read out of the backup file'],

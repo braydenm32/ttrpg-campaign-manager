@@ -361,6 +361,8 @@ export function privateIds(all: WorldRows, open: WorldRows): Set<string> {
   // A map's earlier picture readers don't get, unless something else they get shows the same picture.
   const elsewhere = JSON.stringify([open.world, open.entities, open.stories, open.maps, open.sessions, open.pins])
   for (const list of Object.values(all.world.gmScreen?.mapAges ?? {})) for (const a of list ?? []) if (a?.imageId && !elsewhere.includes(a.imageId)) out.add(a.imageId)
+  // (and one shown once and hidden since, which its pin still names: src/mapPictures.ts)
+  for (const p of all.pins) if (p.picture) for (const m of (p.note ?? '').matchAll(/asset:([0-9a-fA-F-]{36})/g)) if (!elsewhere.includes(m[1])) out.add(m[1])
   // The pictures the GM lays over a map: readers get one picture with the shown ones painted in, never a layer's own file or its id.
   for (const mapId of Object.keys(all.world.gmScreen?.pictureLayers ?? {})) for (const l of picturesOver(all.world, mapId)) for (const id of [l.id, l.imageId]) if (!elsewhere.includes(id)) out.add(id)
   out.delete('')

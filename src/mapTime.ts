@@ -357,7 +357,7 @@ export function agesOf(list: unknown, c: Cal): { age: MapAge; last: number }[] {
   for (const a of list as MapAge[]) {
     const until = cleanWhen(a?.until)
     if (!until || typeof a.imageId !== 'string' || !a.imageId || typeof a.id !== 'string') continue
-    out.push({ age: { id: a.id, until, imageId: a.imageId }, last: endOf(c, until) })
+    out.push({ age: { id: a.id, until, imageId: a.imageId, ...(typeof a.from === 'string' && a.from ? { from: a.from } : {}) }, last: endOf(c, until) })
   }
   return out.sort((a, b) => a.last - b.last)
 }

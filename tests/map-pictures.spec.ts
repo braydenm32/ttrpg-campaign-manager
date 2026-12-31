@@ -66,16 +66,20 @@ test('the public copy holds the shown earlier pictures alone', () => {
     shown(age('fogged', 1200, 3), 'm3'),
     shown(age('ahead', 1500, 4), 'm1'),
     shown(age('gm-copy', 1200, 5), 'm1'),
+    // (shown once and hidden since)
+    shown(age('hidden-again', 1100, 7), 'm1', { visibility: 'gm' }),
+    // (and taken off the map since: only its pin still names it)
+    shown(age('taken-off', 1050, 8), 'm1', { visibility: 'gm' }),
   ]
   const world = { id: 'w', name: 'World', description: '', calendar: CAL, createdAt: 1, updatedAt: 1, gmScreen: { pages: [], rolls: [], mapAges: { m1: [age('shown', 1200, 1), age('unshown', 1000, 6, { note: `${S} note`, until: { year: 1000, note: `${S} date note` } })] } } }
   const all = { world, campaigns: [], entities: [], maps, pins, sessions: [], stories: [] } as unknown as WorldRows
   const { rows, left } = publicCopy(all)
   expect(rows.pins).toEqual([picturePin({ id: 'm1', worldId: 'w' }, age('shown', 1200, 1), CAL)])
   expect(JSON.stringify(rows)).not.toContain(S)
-  for (const n of [2, 3, 4, 5, 6]) expect(JSON.stringify(rows), img(n)).not.toContain(img(n))
+  for (const n of [2, 3, 4, 5, 6, 7, 8]) expect(JSON.stringify(rows), img(n)).not.toContain(img(n))
   // They aren't pins to whoever counts them, and an unshown one is on the list the finished file is searched for.
   expect(left.pins).toBe(0)
-  expect(privateIds(all, rows).has(img(6))).toBe(true)
+  for (const n of [6, 7, 8]) expect(privateIds(all, rows).has(img(n)), img(n)).toBe(true)
   expect(privateIds(all, rows).has(img(1))).toBe(false)
 })
 
@@ -223,21 +227,23 @@ test('the GM shows one earlier picture through its review; players get that one 
     await expect(when.locator('option', { hasText: 'The map’s picture changes' })).toHaveCount(1)
     await reader.close()
 
-    // Hidden again: today's picture at every date, and the pin is gone. Undo shows it again.
+    // Hidden again: today's picture at every date, for a player and in the readers' file. Undo shows it again.
     await open(page, url)
     await page.getByRole('button', { name: 'Map settings' }).click()
     await showButton(page, today - 200).click()
     await expect(showButton(page, today - 200)).toContainText('GM only')
-    expect(await getRecord(page, 'pins', 'earlier-1')).toBeFalsy()
+    // (its pin stays, GM only: a deleted one could come back from another device, tests/map-pictures-devices.spec.ts)
+    expect(await getRecord(page, 'pins', 'earlier-1')).toEqual({ ...pin, visibility: 'gm' })
     await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
     await expect(showButton(page, today - 200)).toContainText('Players can see this')
     // Taken off the map, players lose it with it; Undo puts both back.
     await page.getByRole('button', { name: new RegExp(`^Remove the picture up to.*${today - 200}`) }).click()
     await expect(page.locator('.map-age')).toHaveCount(1)
-    expect(await getRecord(page, 'pins', 'earlier-1')).toBeFalsy()
+    // (its pin stays, GM only: a deleted one could come back from another device, tests/map-pictures-devices.spec.ts)
+    expect(await getRecord(page, 'pins', 'earlier-1')).toEqual({ ...pin, visibility: 'gm' })
     await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
     await expect(showButton(page, today - 200)).toContainText('Players can see this')
-    expect(await getRecord(page, 'pins', 'earlier-1')).toBeTruthy()
+    expect(await getRecord(page, 'pins', 'earlier-1')).toEqual(pin)
   } finally {
     await tidy()
   }
@@ -304,5 +310,138 @@ test('a map with fog keeps its earlier pictures back; a joined player’s own co
   } finally {
     await putBack(page, 'maps', [[m.id, mapBefore]])
     await tidy()
+  }
+})
+
+/** A picture as a small sum of its dots. */
+const look = (page: Page) =>
+  page
+    .locator('.leaflet-map img.leaflet-image-layer')
+    .first()
+    .evaluate(async (img: HTMLImageElement) => {
+      if (!img.complete || !img.naturalWidth) await new Promise((r) => img.addEventListener('load', r, { once: true }))
+      const c = document.createElement('canvas')
+      c.width = c.height = 40
+      const g = c.getContext('2d')!
+      g.drawImage(img, 0, 0, 40, 40)
+      return [...g.getImageData(0, 0, 40, 40).data].map((v) => v >> 5).join('')
+    })
+
+test('another map’s own picture, and this map’s own, are copied: what players have stays what was looked over while that map is drawn on', async ({ page, world }) => {
+  test.setTimeout(240_000)
+  const w = `/w/${world.slug}`
+  const m = world.map('The Ashenreach')
+  await open(page, `${w}/maps`)
+  const before = (await getRecord(page, 'worlds', world.id))!
+  const mapBefore = (await getRecord(page, 'maps', m.id))!
+  const today = (before.calendar as { today: { year: number } }).today.year
+  await page.getByRole('button', { name: /Draw a new map/ }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name').fill('ZZ Draft')
+  await dialog.getByRole('button', { name: 'Small', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Start drawing' }).click()
+  await page.waitForURL(/\/draw$/)
+  const drawUrl = page.url()
+  await expect(page.locator('svg.builder-canvas')).toBeVisible()
+  await page.waitForTimeout(1500)
+  const draft = await page.evaluate(
+    () =>
+      new Promise<{ id: string; imageId: string }>((ok) => {
+        const r = indexedDB.open('ttrpg-campaign-manager')
+        r.onsuccess = () => {
+          const a = r.result.transaction('maps').objectStore('maps').getAll()
+          a.onsuccess = () => {
+            r.result.close()
+            ok(a.result.find((x: { name: string }) => x.name === 'ZZ Draft'))
+          }
+        }
+      }),
+  )
+  const url = `${w}/maps/${m.id}`
+  const ages = async () => ((await getRecord(page, 'worlds', world.id))!.gmScreen as { mapAges?: Record<string, MapAge[]> }).mapAges?.[m.id] ?? []
+  const pick = async (year: number, find: string, at = 0) => {
+    const box = page.getByLabel('A new earlier picture lasts up to: year')
+    await box.fill(String(year))
+    await box.blur()
+    await page.getByRole('button', { name: 'Use an existing image…' }).click()
+    await page.getByLabel('Find a picture').fill(find)
+    await page.locator('.image-picker-grid button').nth(at).click()
+  }
+  let made: string[] = []
+  try {
+    await open(page, url)
+    await page.getByRole('button', { name: 'Map settings' }).click()
+    await pick(today - 200, 'ZZ Draft')
+    await expect(page.locator('.map-age')).toHaveCount(1)
+    await expect.poll(async () => (await ages()).length).toBe(1)
+    const [kept] = await ages()
+    made = [kept.imageId]
+    expect(kept.imageId).not.toBe(draft.imageId)
+    expect(kept.from).toBe(draft.imageId)
+    expect((await getRecord(page, 'assets', kept.imageId))!.visibility).toBe('gm')
+    await page.locator('.map-age .vis-control').click()
+    await page.getByRole('dialog', { name: /Reveal the map’s picture/ }).getByRole('button', { name: 'Reveal to players' }).click()
+    await expect(page.locator('.map-age .vis-control')).toContainText('Players can see this')
+    // Where the picture came from is the GM's: never on what travels.
+    expect(JSON.stringify(await getRecord(page, 'pins', kept.id))).not.toContain(draft.imageId)
+
+    await setView(page, world, 'player')
+    await open(page, `${url}?at=${today - 250}`)
+    await page.waitForTimeout(800)
+    const looked = await look(page)
+    await setView(page, world, 'gm')
+    await page.goto(drawUrl)
+    await expect(page.locator('svg.builder-canvas')).toBeVisible()
+    await page.locator('.builder-tools button', { hasText: 'Land' }).first().click()
+    const b = (await page.locator('svg.builder-canvas').boundingBox())!
+    await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.4)
+    await page.mouse.down()
+    for (let i = 1; i < 12; i++) await page.mouse.move(b.x + b.width * (0.3 + i * 0.03), b.y + b.height * (0.4 + (i % 3) * 0.05), { steps: 3 })
+    await page.mouse.up()
+    await page.waitForTimeout(1500)
+    await expect(page.locator('.builder-bar')).toContainText('Saved', { timeout: 20_000 })
+    await setView(page, world, 'player')
+    await open(page, url.replace(m.id, draft.id))
+    await open(page, `${url}?at=${today - 250}`)
+    await page.waitForTimeout(800)
+    expect(await look(page), 'what players have is what was looked over').toBe(looked)
+    await setView(page, world, 'gm')
+
+    // Copied from a map that has since come to hide things (fog): not one to show, whatever its new id.
+    await putBack(page, 'pins', [[kept.id, null]])
+    await putBack(page, 'maps', [[draft.id, { ...(await getRecord(page, 'maps', draft.id))!, fog: { on: true, shapes: [] } } as Row]])
+    await open(page, url)
+    await page.getByRole('button', { name: 'Map settings' }).click()
+    await expect(page.locator('.map-ages')).toContainText('This one stays yours')
+    await expect(page.locator('.map-age .vis-control')).toHaveCount(0)
+
+    // This map's own picture, “it looked like this until now”: a copy as well.
+    await putBack(page, 'worlds', [[world.id, before]])
+    await open(page, url)
+    await page.getByRole('button', { name: 'Map settings' }).click()
+    await pick(today - 10, (await getRecord(page, 'assets', mapBefore.imageId as string))!.name as string)
+    await expect.poll(async () => (await ages()).length).toBe(1)
+    const [own] = await ages()
+    made.push(own.imageId)
+    expect([own.imageId === mapBefore.imageId, own.from]).toEqual([false, mapBefore.imageId])
+
+    // One kept before copies were made, still on a map's own file, gets its copy as it is shown.
+    await putBack(page, 'worlds', [[world.id, { ...before, gmScreen: { ...(before.gmScreen as object), mapAges: { [m.id]: [{ id: 'old-one', until: { year: today - 10 }, imageId: mapBefore.imageId }] } } } as Row]])
+    await open(page, url)
+    await page.getByRole('button', { name: 'Map settings' }).click()
+    await page.locator('.map-age .vis-control').click()
+    await page.getByRole('dialog', { name: /Reveal the map’s picture/ }).getByRole('button', { name: 'Reveal to players' }).click()
+    await expect(page.locator('.map-age .vis-control')).toContainText('Players can see this')
+    const [old] = await ages()
+    made.push(old.imageId)
+    expect(old).toMatchObject({ id: 'old-one', from: mapBefore.imageId })
+    expect((await getRecord(page, 'pins', 'old-one'))!.note).toBe(`![](asset:${old.imageId})`)
+    expect(old.imageId).not.toBe(mapBefore.imageId)
+    await putBack(page, 'pins', [['old-one', null]])
+  } finally {
+    await setView(page, world, 'gm')
+    await putBack(page, 'worlds', [[world.id, before]])
+    await putBack(page, 'maps', [[draft.id, null]])
+    await putBack(page, 'assets', [draft.imageId, ...made].map((id) => [id, null]))
   }
 })
