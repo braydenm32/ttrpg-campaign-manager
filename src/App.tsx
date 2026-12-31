@@ -28,6 +28,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { RecordingBar } from './RecordingBar'
 import { PlayingBar } from './playingBar'
 import { SearchButton } from './search'
+import { ShortcutsHost } from './shortcutsHost'
 import SharedWorld from './pages/SharedWorld'
 import JoinWorld from './pages/JoinWorld'
 import { ChooseCharacterBanner } from './players/Characters'
@@ -445,6 +446,7 @@ function WorldShell() {
         <Part>
           <SearchButton worldId={worldId} world={world} />
         </Part>
+        <ShortcutsHost />
         {ownWorld && world.cloud?.enabled && (
           <Part>
             <LiveBadge world={world} />

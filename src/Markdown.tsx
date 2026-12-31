@@ -2,7 +2,7 @@ import DOMPurify, { type Config } from 'dompurify'
 import { Marked } from 'marked'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { db, kindLabel, LEAD_LABEL, type Entity } from './db'
+import { kindLabel, LEAD_LABEL, type Entity } from './db'
 import { useAssetUrl } from './hooks'
 import { StatusBadge } from './status'
 import { plainLinks, typedTags } from './text'
@@ -15,6 +15,7 @@ import { clickInlineRoll, inlineRolls } from './inlineRolls'
 import { splitSecrets } from './secretText'
 import { withoutEmptyHeadings } from './emptyHeadings'
 import { withInitial } from './initial'
+import { showTextPicture } from './textPictures'
 
 export { CLOSER, forNames, readOpener, splitSecrets } from './secretText'
 
@@ -272,21 +273,9 @@ export function Markdown({
     [html],
   )
   useEffect(() => {
-    const urls: string[] = []
-    let live = true
-    for (const img of box.current?.querySelectorAll<HTMLImageElement>('img[data-asset]') ?? [])
-      db.assets.get(img.dataset.asset!).then((a) => {
-        if (!live) return
-        if (!a) return void (img.alt = img.alt ? `${img.alt} (picture not on this device yet)` : 'Picture not on this device yet')
-        const u = URL.createObjectURL(a.blob)
-        urls.push(u)
-        img.src = u
-      })
-    return () => {
-      live = false
-      urls.forEach((u) => URL.revokeObjectURL(u))
-    }
-  }, [html])
+    const stops = [...(box.current?.querySelectorAll<HTMLImageElement>('img[data-asset]') ?? [])].map((img) => showTextPicture(img, img.dataset.asset!, worldId))
+    return () => stops.forEach((stop) => stop())
+  }, [html, worldId])
   const linkAt = (t: EventTarget) => (t as HTMLElement).closest?.('a.wikilink[data-id]') as HTMLAnchorElement | null
 
   return (

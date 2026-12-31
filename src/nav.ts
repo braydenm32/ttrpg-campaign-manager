@@ -58,6 +58,7 @@ import {
   IdentificationCard,
   Image,
   ImageSquare,
+  Keyboard,
   Lamp,
   Lightning,
   LineSegments,
@@ -112,6 +113,7 @@ import {
 import type { EntityType } from './db'
 import { canPrint, importsNamed, PRINT_ELSEWHERE, readsBeyond, tableScreenOpens } from './appKind'
 import { onPhone } from './onPhone'
+import { inApp } from './saveFile'
 import { masterPath, screenPath, sectionType, worldPath } from './paths'
 
 /**
@@ -228,6 +230,8 @@ export interface NavTab {
   blurb?: string
   /** Opens in a new tab, or the desktop app's second window (the table screen for a TV). */
   external?: boolean
+  /** Opens the list of keyboard shortcuts over the screen you're on, in place of going anywhere (search only: src/shortcuts.ts). */
+  shortcuts?: boolean
   /**
    * Left off the More page (true, or while this holds) but still a "Go to" place in search: things
    * that live inside another screen (Import is in Data and backups) or a note rather than a place.
@@ -567,6 +571,21 @@ export interface MoreGroup {
 /** A More group's line as this world says it. */
 export const blurbFor = (g: Pick<MoreGroup, 'blurb' | 'buildBlurb'>, f: NavFacts) => (f.building && g.buildBlurb) || g.blurb
 
+/** The list of keyboard shortcuts, for everyone (FRAME-34). */
+const keyboardList: NavTab = {
+  id: 'shortcuts',
+  label: 'Keyboard shortcuts',
+  icon: Keyboard,
+  to: (f) => w(f),
+  who: ['gm', 'player', 'wiki'],
+  shortcuts: true,
+  searchOnly: true,
+  searchNames: ['Shortcuts', 'Hotkeys', 'Keys'],
+  searchNote: 'Every key the app answers to, in one list. Press ? to open it.',
+  searchNotePhone: 'Every key the app answers to, for a keyboard plugged into this device.',
+  keywords: 'keyboard shortcuts keys hotkeys ctrl command key bindings',
+}
+
 /** The GM's More page: everything used now and then, by theme. Each item lights its own name when open. */
 export const MORE_GROUPS: MoreGroup[] = [
   {
@@ -737,6 +756,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         searchNotePhone: 'Bookmark a page from its More menu and it is kept in the Lectern’s Bookmarks.',
         keywords: 'bookmark bookmarks kept pages sidebar',
       },
+      keyboardList,
       // The party, from search (the owner's 16e): the list of player characters, before the NPCs.
       {
         id: 'characters',
@@ -810,6 +830,20 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
     blurb: 'What the party knows.',
     items: [
       { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), who: readers, searchOnly: true, blurb: 'Every kind of page, with how many there are.' },
+      keyboardList,
+      {
+        id: 'install',
+        label: 'Keep the app on this phone',
+        icon: DeviceMobile,
+        to: (f) => w(f),
+        who: players,
+        when: () => !inApp(),
+        searchOnly: true,
+        searchNames: ['Install', 'Install the app', 'Add to home screen', 'Get the app'],
+        // (the steps themselves: the card in the Common Room may have been put away)
+        searchNote: 'On an iPhone or iPad, open this site in Safari, tap Share, then Add to Home Screen. On Android, open it in Chrome, tap the ⋮ menu, then Add to home screen.',
+        keywords: 'install app download home screen phone icon',
+      },
       // On the People list (“Also: Relationships”); here for search.
       { id: 'web', label: 'Relationships', icon: Graph, to: (f) => w(f, 'web'), who: readers, when: (f) => !!f.links, searchOnly: true, blurb: 'Who knows whom.', keywords: 'web family tree who knows' },
       { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), who: readers, when: (f) => f.has?.timeline !== false, searchOnly: true, blurb: 'Dates, history and past sessions.' },
@@ -1170,19 +1204,19 @@ export const TOOLS: NavTool[] = [
   { id: 'realobject', label: 'Find a real object', icon: Bank, to: (f) => w(f, 'lookup?in=refs&from=objects'), who: own, where: 'Look it up (Worldbuilding references › Real objects), and under Image when you edit a page', keywords: 'real object museum met metropolitan smithsonian 3d picture prop sword crown cup chalice key skull bone artefact artifact relic treasure public domain cc0 image source' },
   { id: 'fashionsearch', label: 'Search what people wore', icon: Dress, to: (f) => w(f, 'lookup?in=refs&from=fashion'), who: own, where: 'Look it up (Worldbuilding references › Fashion History Timeline)', keywords: 'fashion history timeline dress clothes clothing garment costume doublet gown hat what people wore decade fit' },
   { id: 'beastkind', label: 'Beasts as a kind of page', icon: PawPrint, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), New › More kinds of page…, or World settings › Sheets and pages (Kinds of page)', wherePhone: 'Look it up (Beast lore), or World settings › Sheets and pages (Kinds of page)', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
-  { id: 'dress', label: 'Dress that links to its period', icon: CoatHanger, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', kit: true, keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
-  { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (More › Coat of arms…, or tap its shield › Change the coat of arms)', kit: true, keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
+  { id: 'dress', label: 'Dress that links to its period', icon: CoatHanger, to: (f) => w(f, 'npcs?for=dress'), who: own, where: 'a person, faction or place page (Edit › + Dress)', kit: true, keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
+  { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions?for=arms'), who: own, where: 'the page of a faction, person, place or family (More › Coat of arms…, or tap its shield › Change the coat of arms)', kit: true, keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
   { id: 'familykind', label: 'Families as a kind of page', icon: TreeStructure, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'New › More kinds of page…, or World settings › Sheets and pages (Kinds of page)', wherePhone: 'World settings › Sheets and pages (Kinds of page)', kit: true, keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
   { id: 'pagetable', label: 'Table of pages', icon: GridNine, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
-  { id: 'tags', label: 'Tags', icon: Tag, to: (f) => w(f, 'everything'), who: own, where: 'any list (Manage tags)', keywords: 'tags tag manager rename merge labels' },
-  { id: 'copyworld', label: 'Copy pages to another world', icon: Copy, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Table, tick pages, Copy to another world…)', keywords: 'copy pages another world move transfer duplicate' },
-  { id: 'pagehistory', label: 'Page history', icon: ClockCounterClockwise, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › History)', keywords: 'history versions undo earlier version changes restore' },
-  { id: 'mergepages', label: 'Merge two pages', icon: ArrowsMerge, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › Merge into another page…)', keywords: 'merge combine join fold duplicate pages same person twice' },
-  { id: 'happened', label: 'Something happened…', icon: Lightning, to: (f) => w(f, 'npcs'), who: own, where: 'any page (More › Something happened…)', searchNames: ['Died', 'Record a death', 'Still says'], keywords: 'something happened died dead death killed captured destroyed renamed moved changed hands sold stolen timeline event still says lines update' },
-  { id: 'printpage', label: 'Print a page', icon: Printer, to: (f) => w(f, 'everything'), who: own, when: canPrint, where: 'any page or session (More › Print)', keywords: 'print pdf paper player copy gm copy players’ copy your copy' },
-  { id: 'pinpage', label: 'Put a page on a map', icon: MapPin, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › Pin on a map)', keywords: 'pin on a map put on map place marker' },
-  { id: 'wants', label: 'Wants and hooks', icon: Target, to: (f) => w(f, 'npcs'), who: own, game: true, where: 'a player character’s page', keywords: 'wants hooks goals desires motivations player character backstory' },
-  { id: 'margin', label: 'Margin comments', icon: ChatText, to: (f) => w(f, 'stories'), who: own, where: 'Stories (open a chapter)', keywords: 'margin comments notes on a chapter writing feedback' },
+  { id: 'tags', label: 'Tags', icon: Tag, to: (f) => w(f, 'everything?for=tags'), who: own, where: 'any list (Manage tags)', keywords: 'tags tag manager rename merge labels' },
+  { id: 'copyworld', label: 'Copy pages to another world', icon: Copy, to: (f) => w(f, 'npcs?view=table&for=copyworld'), who: own, where: 'any list (Table, tick pages, Copy to another world…)', keywords: 'copy pages another world move transfer duplicate' },
+  { id: 'pagehistory', label: 'Page history', icon: ClockCounterClockwise, to: (f) => w(f, 'everything?for=pagehistory'), who: own, where: 'any page (More › History)', keywords: 'history versions undo earlier version changes restore' },
+  { id: 'mergepages', label: 'Merge two pages', icon: ArrowsMerge, to: (f) => w(f, 'everything?for=mergepages'), who: own, where: 'any page (More › Merge into another page…)', keywords: 'merge combine join fold duplicate pages same person twice' },
+  { id: 'happened', label: 'Something happened…', icon: Lightning, to: (f) => w(f, 'npcs?for=happened'), who: own, where: 'any page (More › Something happened…)', searchNames: ['Died', 'Record a death', 'Still says'], keywords: 'something happened died dead death killed captured destroyed renamed moved changed hands sold stolen timeline event still says lines update' },
+  { id: 'printpage', label: 'Print a page', icon: Printer, to: (f) => w(f, 'everything?for=printpage'), who: own, when: canPrint, where: 'any page or session (More › Print)', keywords: 'print pdf paper player copy gm copy players’ copy your copy' },
+  { id: 'pinpage', label: 'Put a page on a map', icon: MapPin, to: (f) => w(f, 'everything?for=pinpage'), who: own, where: 'any page (More › Pin on a map)', keywords: 'pin on a map put on map place marker' },
+  { id: 'wants', label: 'Wants and hooks', icon: Target, to: (f) => w(f, 'characters?for=wants'), who: own, game: true, where: 'a player character’s page', keywords: 'wants hooks goals desires motivations player character backstory' },
+  { id: 'margin', label: 'Margin comments', icon: ChatText, to: (f) => w(f, 'stories?for=margin'), who: own, where: 'Stories (open a chapter)', keywords: 'margin comments notes on a chapter writing feedback' },
   // ——— Players, on their Now tab (the GM's turn order shows there while they run the game live) ———
   { id: 'dice', label: 'Dice', icon: DiceFive, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'dice roll roller d20' },
   { id: 'turns', label: 'Turn order', icon: Sword, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'turn order initiative whose turn combat fight' },
@@ -1203,6 +1237,7 @@ export interface NavPlace {
   /** A tool that needs a session, in a world with none yet: it goes to where one is planned. */
   planFirst?: boolean
   external?: boolean
+  shortcuts?: boolean
   /** What search says under it, in place of “Open” (`searchNote`), and on a phone. */
   note?: string
   notePhone?: string
@@ -1230,7 +1265,7 @@ export function navPlaces(f: NavFacts): NavPlace[] {
     if (area.tabs.some((t) => showsTab(t, f))) add(labelOf(area, f), areaHome(area, f), area.keywords)
   }
   for (const g of f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS)
-    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f), ...(t.searchNames ?? [])], external: t.external, note: t.searchNote, notePhone: t.searchNotePhone })
+    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f), ...(t.searchNames ?? [])], external: t.external, shortcuts: t.shortcuts, note: t.searchNote, notePhone: t.searchNotePhone })
   // Campaigns by their own name (a name, like a page's, so never folded into another row). The one the
   // campaign tab goes to is that tab's row already, under the same name.
   for (const c of f.campaigns ?? []) if (!out.some((p) => p.to === w(f, `c/${c.id}`))) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })

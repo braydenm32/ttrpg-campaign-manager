@@ -14,7 +14,7 @@ import { onePress } from './onePress'
 import { PagePicker } from './PagePicker'
 import { askToReveal, useReview } from './reveal'
 import { stopShowing } from './showing'
-import { cleanTag, tagChanges, tagCounts, withoutTag, withTag } from './tags'
+import { cleanTag, cutTag, tagChanges, tagCounts, withoutTag, withTag } from './tags'
 import { toast } from './undo'
 
 const count = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`
@@ -118,7 +118,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
       const changes = tagChanges(await fresh(), 'tags', (t) => withTag(t, tag))
       if (!changes.length) return void toast(`${n === 1 ? 'It already has' : 'They all already have'} that tag.`)
       const undo = await change(changes.map((c) => c.page), (now) => ({ tags: withTag(now.tags, tag) }))
-      toast(`Tagged ${count(changes.length)} “${changes[0].after.at(-1)}”.`, undo(['tags']))
+      toast(`Tagged ${count(changes.length)} “${changes[0].after.at(-1)}”.${cutTag(tag)}`, undo(['tags']))
       setTag('')
     })
   const removeTag = (t: string) =>

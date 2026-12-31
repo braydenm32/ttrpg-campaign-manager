@@ -15,7 +15,7 @@ import { pagePath } from '../paths'
 import { textWidth } from '../textWidth'
 import { useCharacterOwners } from '../players/owners'
 import { useNoCampaign, useWordsHere } from '../building'
-import { forDevice } from '../onPhone'
+import { forDevice, onPhone } from '../onPhone'
 
 interface Edge {
   id: string
@@ -920,6 +920,8 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
   const [zoom, setZoom] = useState(1)
   const sized = (k: number) => Math.min(MOST_ZOOM, Math.max(whole, k))
   const scale = sized(readable * zoom)
+  // (a phone's names are never smaller than drawn, 13 px: it slides sideways sooner instead, PAGES-22)
+  const scale = Math.min(1, Math.max(onPhone() ? 1 : TREE_LEAST, frameW / box.w))
   const wide = frameW > 0 && Math.ceil(box.w * scale) > frameW
   // It opens on whoever is in the middle; after that, zooming keeps what is in the middle of the frame there.
   const was = useRef<{ box?: Box; focus?: string; scale: number }>({ scale: 1 })

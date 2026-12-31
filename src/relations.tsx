@@ -156,7 +156,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
       </button>
     )
   return (
-    <section className="relations" ref={box}>
+    <section className="relations" id="page-relations" ref={box}>
       <div className="section-header">
         <h2>
           <Ico as={Graph} /> Relationships <Help topic="relations" />
@@ -169,7 +169,7 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
         </div>
       </div>
       {links.length > 0 && (
-        <ul className="entity-list relation-list">
+        <ul className="entity-list relation-list relation-rows">
           {links.map((l) => {
             const { rel, owner, other, label } = l
             const said = linkWords(l, entity)
@@ -180,17 +180,21 @@ export function RelationsBox({ entity, entities, isGM, worldId }: { entity: Enti
             )
             return (
               <li key={rel.id} className={`tone-${toneOf(rel.kind)}`}>
-                {l.back ? (
-                  <>
-                    {to} <span className="muted">{label} {entity.name}</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="muted">{label}</span> {to}
-                  </>
-                )}
-                {rel.note && <span className="muted small relation-said"> · {rel.note}</span>}
-                {isGM && l.alsoOn && <span className="muted small"> · written on both pages</span>}
+                {/* Two columns (PAGES-27): the words, with the note on a line of its own under them, and the tools at the right. */}
+                <div className="relation-words">
+                  {l.back ? (
+                    <>
+                      {to} <span className="muted">{label} {entity.name}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="muted">{label}</span> {to}
+                    </>
+                  )}
+                  {(rel.note || (isGM && l.alsoOn)) && (
+                    <span className="muted small relation-said">{[rel.note, isGM && l.alsoOn && 'written on both pages'].filter(Boolean).join(' · ')}</span>
+                  )}
+                </div>
                 {isGM && (
                   <span className="row relation-tools">
                     <label className="small inline-check" title={`${words.building ? 'Readers' : 'Players'} can see this link and its note (when they can see both pages)`}>

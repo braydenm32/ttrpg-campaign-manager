@@ -442,16 +442,30 @@ test('the GM’s doors to a page’s arms (10a): More offers them on a page with
   const before = await getRecord(page, 'entities', house.id)
   const at = () => new URL(page.url()).searchParams.get('at')
   try {
-    // None yet: More › “Coat of arms…” opens the editor at its coat of arms.
+    // None yet: More › “Coat of arms…” opens the maker over the page itself, with no editor (PAGES-26).
     await patchRecord(page, 'entities', house.id, { arms: undefined })
     await open(page, `${w}/p/${house.id}`)
     await page.locator('.page-more-toggle').click()
-    await page.getByRole('button', { name: 'Coat of arms…' }).click()
-    await expect.poll(at).toBe('edit-arms')
-    await expect(page.locator('#edit-arms')).toBeInViewport()
-    await expect(page.locator('#edit-arms').getByRole('button', { name: 'Make a coat of arms' })).toBeVisible()
+    await page.getByRole('button', { name: 'Coat of arms…', exact: true }).click()
+    const maker = page.getByRole('dialog', { name: 'Coat of arms' })
+    await expect(maker.locator('.arms-stage')).toBeVisible()
+    expect(new URL(page.url()).searchParams.get('edit')).toBeNull()
+    // Escape on a design just started asks; Escape again goes on with it, and so does nothing lost by a slip.
+    await maker.getByRole('button', { name: 'Surprise me' }).click()
+    await page.keyboard.press('Escape')
+    await expect(maker.getByText('These arms aren’t on the page yet.')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(maker.getByText('These arms aren’t on the page yet.')).toHaveCount(0)
+    await expect(maker).toBeVisible()
+    await maker.getByRole('button', { name: 'Use these arms' }).click()
+    await expect(maker).toHaveCount(0)
+    await expect.poll(async () => !!(await getRecord(page, 'entities', house.id))?.arms).toBe(true)
+    // …with an Undo.
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => !!(await getRecord(page, 'entities', house.id))?.arms).toBe(false)
 
     // The editor's jump row: each part, in the address, and Cancel still steps back to the page it came from.
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
     const row = page.getByRole('navigation', { name: 'Parts of the editor' })
     await expect(row.getByRole('button')).toHaveText(['Text', 'Details', 'Picture and arms', 'Tags', '?'])
     for (const [label, id] of [['Tags', 'edit-tags'], ['Details', 'edit-details'], ['Picture and arms', 'edit-image'], ['Text', 'edit-text']]) {
@@ -466,19 +480,19 @@ test('the GM’s doors to a page’s arms (10a): More offers them on a page with
     await page.goBack()
     await expect.poll(() => new URL(page.url()).pathname).toBe(w)
 
-    // With arms: no “Coat of arms…” in More, and the shield's large view has “Change the coat of arms”.
+    // With arms: More says Change, and so does the shield's large view. Both open the maker.
     await patchRecord(page, 'entities', house.id, { arms: { v: 1, shield: 'heater', field: { kind: 'plain', t: 'gules' }, main: { what: 'tower', n: 3, t: 'or' } } })
     await open(page, `${w}/p/${house.id}`)
     await page.locator('.page-more-toggle').click()
-    await expect(page.getByRole('button', { name: 'Coat of arms…' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Change the coat of arms…' })).toBeVisible()
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'The arms of The Concord Houses: show them large' }).click()
     const large = page.getByRole('dialog', { name: 'The arms of The Concord Houses' })
     await large.getByRole('button', { name: 'Change the coat of arms' }).click()
     await expect(large).toHaveCount(0)
-    await expect.poll(at).toBe('edit-arms')
-    await expect(page.locator('#edit-arms')).toBeInViewport()
-    await expect(page.locator('#edit-arms').getByRole('button', { name: 'Change the coat of arms' })).toBeVisible()
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(maker.locator('.arms-stage')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(maker).toHaveCount(0)
 
     // Players see the shield large and nothing to change it with.
     await setView(page, world, 'player')
@@ -490,7 +504,7 @@ test('the GM’s doors to a page’s arms (10a): More offers them on a page with
     await patchRecord(page, 'entities', house.id, { arms: undefined })
     await open(page, `${w}/p/${house.id}`)
     await page.locator('.page-more-toggle').click()
-    await expect(page.getByRole('button', { name: 'Coat of arms…' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /oat of arms…/ })).toHaveCount(0)
   } finally {
     await setView(page, world, 'gm')
     await open(page, w)

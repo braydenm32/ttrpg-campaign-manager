@@ -112,6 +112,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('text-size', 'Text size', 'text size font size bigger larger large letters words small print zoom read eyes accessibility accessible', 'device', 'theme'),
   entry('notes-stay', 'Keep notes until I close them', 'notes stay keep undo note time longer slow close dismiss accessibility accessible', 'device', 'notes-keys'),
   entry('lectern-keys', 'Single-letter keys at the Lectern', 'keyboard shortcuts keys single letter next turn n d voice typing switch off lectern accessibility accessible', 'device', 'notes-keys', true),
+  entry('install', 'Keep the app on this device', 'install the app add to home screen download get the app phone computer icon desktop dock offline', 'device', 'install'),
   entry('help-tips', 'Help tips', 'help tips ? question marks hints', 'device', 'theme'),
   entry('space-here', 'Room on this device', 'storage space device room persistent', 'device', 'device-space'),
   entry('discord', 'Discord posts', 'discord webhook channel post recaps session dates', 'device', 'discord', true),
@@ -137,7 +138,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { id: 'token-rules', label: 'Hold still, own turn only and Players can draw', words: 'table rules token rules hold still freeze own turn their turn can draw drawing players move tokens', to: 'maps?for=tokens', where: 'a map › Tokens', game: true },
   { id: 'fog', label: 'Fog of war on a map', words: 'fog fog of war cover uncover hide reveal', to: 'maps?for=fog', where: 'a map › What players see', game: true },
   { id: 'place-prompt', label: 'Ask “What is here?” each time', words: 'ask this each time what is here pin place prompt new pin', to: 'maps', where: 'a map, as you put a pin down' },
-  { id: 'tags', label: 'Tags', words: 'tags tag manage rename merge labels', to: 'everything', where: 'any list of pages › Manage tags' },
+  { id: 'tags', label: 'Tags', words: 'tags tag manage rename merge labels', to: 'everything?for=tags', where: 'any list of pages › Manage tags' },
   { id: 'date-time', label: 'The world’s date, time of day and weather', words: 'date time time of day weather today clock hour season', to: 'date', where: 'History › Date and time' },
   // About
   entry('about', 'About, privacy, terms and licences', 'about support help accessibility accessible screen reader keyboard disability privacy policy terms licences licenses open source credits srd orc version guide', 'about'),

@@ -2,6 +2,7 @@ import { SquaresFour } from '@phosphor-icons/react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { BUILDING_TYPES, ENTITY_LABELS, kindLabel, ENTITY_TYPES, LEAD_LABEL, PERSON_LABEL, readerLabel, type EntityType } from '../db'
+import { ToolAsked } from '../toolAsked'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { Ico, TypeIcon } from '../icons'
@@ -76,6 +77,7 @@ export default function Everything() {
           <CampaignFilter worldId={worldId} />
         </div>
       </header>
+      <ToolAsked />
       {fresh && (stillReading(every) ? <Skeleton /> : <NewPages worldId={worldId} world={world} all={every} />)}
       {!fresh && <input
         className="search everything-search"

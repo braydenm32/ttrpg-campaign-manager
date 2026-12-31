@@ -3,6 +3,7 @@ import { expect, here, open, test, type Device, type Page } from './fixtures'
 import { PORT } from './lib/server'
 import { leaveFirstGame } from './lib/firstGame'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { putBack, type Row } from './lib/records'
 
 /**
  * Worldbuilding worlds, on a laptop and a phone: a world with no campaign shows no game tools
@@ -330,16 +331,37 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
       await expect.poll(() => new URL(page.url()).search).toContain('tab=sheets')
     }
 
-    // Viewing as You | A reader: the reader keeps the Common Room, without the cards that are always empty with no game.
+    // Viewing as You | A reader: what a person with the link gets (FRAME-36), the wiki's front page and tabs, not a
+    // Common Room. Nothing private is in it: a private page, a private passage, private notes and tags, a private map.
+    const id = await page.evaluate(async (name) => {
+      const req = indexedDB.open('ttrpg-campaign-manager')
+      const db: IDBDatabase = await new Promise((ok) => (req.onsuccess = () => ok(req.result)))
+      const all: { id: string; name: string }[] = await new Promise((ok) => {
+        const r = db.transaction('worlds').objectStore('worlds').getAll()
+        r.onsuccess = () => ok(r.result)
+      })
+      db.close()
+      return all.find((x) => x.name === name)!.id
+    }, 'Swept World')
+    const base = { worldId: id, summary: '', body: '', gmNotes: '', tags: [], fields: [], createdAt: Date.now(), updatedAt: Date.now() }
+    await putBack(page, 'entities', [
+      ['open-page', { ...base, id: 'open-page', type: 'location', name: 'Weirstead', visibility: 'players', summary: 'A mill town.', body: 'The wheel turns.\n\n:::gm\nQUILLSECRET runs the mill.\n:::', gmNotes: 'QUILLSECRET again', gmTags: ['quillsecret'], fields: [{ key: 'Owner', value: 'QUILLSECRET', gm: true }] } as Row],
+      ['shut-page', { ...base, id: 'shut-page', type: 'npc', name: 'QUILLSECRET', visibility: 'gm', summary: 'QUILLSECRET' } as Row],
+      ['shut-event', { ...base, id: 'shut-event', type: 'event', name: 'QUILLSECRET falls', visibility: 'gm' } as Row],
+    ])
     await open(page, device === 'phone' ? `${w}/more` : w)
     const foot = page.locator('.mode-switch')
     await expect(foot.getByRole('button', { name: 'You', exact: true })).toBeVisible()
     await foot.getByRole('button', { name: 'A reader', exact: true }).click()
     await open(page, w)
-    await expect(page.locator('.room-head h1')).toContainText('Now')
-    await expect(page.locator('.room-head h1')).not.toContainText('Before next session')
-    // Dice work without a campaign, so they stay.
-    await expect(page.locator('.room-dice-foot')).toBeVisible()
+    await expect(page.locator('.wiki-home')).toBeVisible()
+    await expect(page.locator('.room-head')).toHaveCount(0)
+    await expect(page.locator('.wiki-home')).toContainText('Weirstead')
+    for (const at of ['', '/p/open-page', '/p/shut-page', '/timeline', '/everything', '/npcs', '/loot', '/questions', '/quests', '/safety', '/clocks', '/more']) {
+      await open(page, `${w}${at}`)
+      expect((await page.content()).toLowerCase(), at).not.toContain('quillsecret')
+    }
+    await open(page, w)
     await expect(page.getByRole('button', { name: 'Back to your view' })).toBeVisible()
     await page.getByRole('button', { name: 'Back to your view' }).click()
     await expect(page.locator('.world-so-far')).toBeVisible()

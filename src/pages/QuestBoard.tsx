@@ -15,7 +15,7 @@ import { useViewMode } from '../viewMode'
 import { Ico, URGENCY_ICONS } from '../icons'
 import { Graph, Spiral } from '@phosphor-icons/react'
 import { useCampaignFilter } from '../campaignPages'
-import { useWords } from '../building'
+import { useReadsAsWiki, useWords } from '../building'
 import { FoldedCards } from '../questColumn'
 import { fold } from '../text'
 import { onePress } from '../onePress'
@@ -36,9 +36,10 @@ export default function OldThreads() {
 
 function PlayerLeads() {
   const { worldId, world } = useWorld()
+  const wiki = useReadsAsWiki(world)
   const entities = useVisibleEntities(worldId)
   // What the party is chasing is the table's business, not a public wiki link's.
-  if (world?.shared?.token) return <Empty>Leads are for the players at the table.</Empty>
+  if (wiki) return <Empty>Leads are for the players at the table.</Empty>
   return (
     <div className="page">
       <header className="page-header">

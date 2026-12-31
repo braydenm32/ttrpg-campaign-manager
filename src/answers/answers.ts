@@ -160,6 +160,13 @@ const POOL_DICE = new RegExp(`^(?:roll\\s+)?(${POOL_WORDS})$`, 'i')
 const DATE_WORDS = /^(today|date|the date|what day( is it)?|day|moons?|the moons?|what('?s| is) the date)\??$/
 const PURSE_WORDS = /^(purse|the purse|party purse|the party'?s purse|coins?|money|gold|how much (money|coin|gold)( do (we|they) have)?)\??$/
 const STEP = /^([+-])\s*(\d{1,4})\s*(d|days?|w|weeks?|h|hrs?|hours?)?$/i
+/** The same steps in everyday words (“next day”, “tomorrow”, “the next week”): read as “+1 day”, “+1 week” (FRAME-34). */
+const STEP_WORDS: [RegExp, string][] = [
+  [/^(the )?(next day|day after|tomorrow|a day later|one day later)$/i, '+1 day'],
+  [/^(the )?(next week|week after|a week later|one week later)$/i, '+1 week'],
+  [/^(the )?(previous day|day before|yesterday)$/i, '-1 day'],
+]
+const stepIn = (q: string) => STEP.exec(STEP_WORDS.find(([words]) => words.test(q))?.[1] ?? q)
 const ASKS_WHAT = /^(what can (search|it|this) do|search help|commands?|actions?|what can i type)\??$/
 const PHASE_WORD = (p: string) => p.replace(/^[^A-Za-z]+/, '')
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -526,7 +533,7 @@ function ruleAnswer(q: string, f: AnswerFacts): Answer | undefined {
 /** Words that name an act, typed without “>”: one line that offers to put the “>” in front. */
 function actHint(q: string, f: AnswerFacts): Answer | undefined {
   const game = !f.building
-  const what = STEP.test(q) ? 'move the date' : game && /^give\s+\S+\s+\S/i.test(q) ? 'give it' : game && /^show\s+\S/i.test(q) ? 'show it to players' : ''
+  const what = stepIn(q) ? 'move the date' : game && /^give\s+\S+\s+\S/i.test(q) ? 'give it' : game && /^show\s+\S/i.test(q) ? 'show it to players' : ''
   if (!what) return undefined
   return {
     key: 'answer:act-hint',
@@ -547,7 +554,7 @@ function acts(q: string, f: AnswerFacts): Answer[] {
   const { world } = f
   const out: Answer[] = []
   const w = worldPath(world.id)
-  const step = STEP.exec(q)
+  const step = stepIn(q)
   const cal = cleanCalendar(world.calendar)
   if (step) {
     const n = Number(step[2]) * (step[1] === '-' ? -1 : 1)

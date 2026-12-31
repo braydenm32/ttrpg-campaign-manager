@@ -9,6 +9,7 @@ import { nameIndex } from './links'
 import { PagePicker } from './PagePicker'
 import { detailsUnderHeadings, sheetDetails, sheetGroups, sheetKindOf, sheetMatches, ticksOf, ticksText, trackOf, trackText, withHeadings } from './sheetSetup'
 import { forDevice } from './onPhone'
+import { ValueBox } from './growBox'
 import './sheetSetup.css'
 
 export { detailsUnderHeadings, sheetMatches }
@@ -139,7 +140,8 @@ function SlotInput({ x, detail, onChange, pages, calendar }: SlotProps) {
       </span>
     )
   if (x.kind === 'long') return <textarea rows={2} value={value} aria-label={x.name} onChange={(e) => onChange(e.target.value)} />
-  return <input inputMode={x.kind === 'number' ? 'numeric' : undefined} value={value} aria-label={x.name} list={isDressKey(x.name) ? 'dress-ideas' : undefined} onKeyDown={noEnter} onChange={(e) => onChange(e.target.value)} />
+  if (x.kind === 'number') return <input inputMode="numeric" value={value} aria-label={x.name} onKeyDown={noEnter} onChange={(e) => onChange(e.target.value)} />
+  return <ValueBox value={value} aria-label={x.name} dress={isDressKey(x.name)} onText={onChange} />
 }
 
 /** A link to a page: find it by typing. The sheet's kind of page comes first in the list; typing finds any page. */

@@ -6,6 +6,7 @@ import { useWorld } from './hooks'
 import { useParams } from 'react-router-dom'
 import { resolveWorld, worldPath } from './paths'
 import { useWalk } from './firstGame/walk'
+import { useViewMode } from './viewMode'
 
 /**
  * Worldbuilding worlds. A world with no campaign yet is one by itself, and "Hide game tools" (World
@@ -64,6 +65,17 @@ export function useNoCampaign() {
   const worldId = useWorld().world?.id
   const n = useLiveQuery(async () => (worldId ? await db.campaigns.where({ worldId }).count() : undefined), [worldId])
   return n === undefined ? undefined : n === 0
+}
+
+/**
+ * Whether this world is read here as its public wiki: a copy opened from a wiki link, and the owner's own
+ * “A reader” in a world with no game (FRAME-36), whose readers get the wiki and never a Common Room.
+ */
+export function useReadsAsWiki(world: World | null | undefined) {
+  const { isGM, previewAs } = useViewMode()
+  const building = useBuilding(world)
+  // (one player picked, in a world whose game tools are hidden: they do have a Common Room)
+  return !!world && (world.shared ? !!world.shared.token : !isGM && building && !previewAs)
 }
 
 /** The words that differ between a worldbuilding world and one with a game in it. */

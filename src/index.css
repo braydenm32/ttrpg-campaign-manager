@@ -191,7 +191,7 @@ input:focus, select:focus, textarea:focus { outline: var(--focus-w) solid var(--
 @media (max-width: 800px) { .title-with-icon { font-size: calc(1.4rem * var(--heading-scale)); } }
 .title-input:hover { border-color: var(--border); }
 .editor .title-input { border-color: var(--control-line); padding-left: .45em; }
-.editor .title-block > .aliases { margin-top: 6px; }
+.editor .title-block > .aliases { margin-top: .8em; }
 .num-input { width: 4.5em !important; flex: none !important; }
 .session-number { font-family: var(--font-display); font-size: calc(1.6rem * var(--heading-scale)); color: var(--muted); }
 
@@ -338,7 +338,7 @@ a.world-date:hover { color: var(--chrome-ink); background: var(--chrome-on); }
 .sidebar .segmented button.on { background: var(--chrome-pick); color: var(--chrome-pick-ink); font-weight: 600; }
 .sidebar .sync-badge, .sidebar .leave-world { color: var(--chrome-muted); }
 .gm-switch { font-size: max(.8rem, .85em); }
-.gm-switch button { padding: .35em .8em; }
+.gm-switch button { padding: .35em .8em; white-space: nowrap; }
 .bottom-bar, .phone-only { display: none; }
 .content { min-width: 0; }
 .content:focus, .content h1:focus { outline: none; }
@@ -407,12 +407,13 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .generated { margin: 1em 0; }
 .entity-list { list-style: none; padding: 0; margin: 0 0 1em; }
 .entity-list li { padding: .4em 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-.tree, .tree ul { list-style: none; padding-left: 1.2em; margin: 0; }
-.tree { padding-left: 0; }
-.tree li { padding: .25em 0; }
-.tree ul { border-left: 1px solid var(--border); margin-left: .3em; }
+/* The arrow has its room on every row, with one or without, so a name's place says what it is inside (PAGES-25):
+   one step a level, words that wrap hang under the name, and the guide line falls from the arrow. */
+.tree, .tree ul { --step: 1.6em; list-style: none; padding: 0; margin: 0; }
+.tree li { padding: .25em 0 .25em var(--step); overflow-wrap: anywhere; }
+.tree ul { border-left: 1px solid var(--border); margin-left: calc(var(--step) * -.5); padding-left: calc(var(--step) * .5); }
 /* The fold arrow before a page with pages under it (src/nestingUi.tsx). */
-.tree .fold { padding: .1em .3em; margin: 0 .15em 0 -.3em; min-height: 0; line-height: 1; vertical-align: middle; }
+.tree .fold { width: var(--step); padding: .1em 0; margin: 0 0 0 calc(var(--step) * -1); min-height: 0; line-height: 1; vertical-align: middle; justify-content: center; }
 .part-of { margin: -.2em 0 .3em; }
 .under-it > button.ghost { margin-top: .4em; }
 .tags { display: flex; flex-wrap: wrap; gap: .35em; margin: .4em 0; }
@@ -475,6 +476,18 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .make-page-buttons { display: flex; flex-wrap: wrap; gap: .2em; }
 .wanted-pages li { margin-bottom: .2em; }
 .editor textarea { font-family: var(--mono); font-size: .92rem; }
+/* A box for one line of words that grows with them (src/growBox.tsx): the Summary, a detail's value. */
+textarea.grow-box, .editor textarea.grow-box { width: 100%; min-height: 0; max-height: none; resize: none; overflow: hidden; field-sizing: content; font-family: var(--font-body); font-size: inherit; line-height: 1.45; overflow-wrap: anywhere; }
+.detail-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto auto; align-items: start; gap: .4em; }
+.detail-row > input, .detail-row > textarea { width: 100%; min-width: 0; }
+@media (max-width: 800px) {
+  .detail-row { grid-template-columns: minmax(0, 1fr) auto auto; margin-bottom: .9em; }
+  .detail-row > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+}
+@media (pointer: coarse) {
+  textarea.grow-box, .editor textarea.grow-box { min-height: 44px; padding-block: calc((42px - 1.45em) / 2); }
+  .tree .fold { width: 44px; margin-left: -44px; }
+}
 details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 
 /* Timeline */
@@ -545,6 +558,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .modal-backdrop { position: fixed; inset: 0; background: var(--shade); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; z-index: 2000; padding: 1em; }
 /* Fits the screen: never wider than it, and a tall one scrolls inside itself, so Save can always be reached. */
 .modal { background: var(--ornament-window), var(--ornament-corner-1), var(--ornament-corner-2), var(--card-sheen), var(--panel); color: var(--text); border: var(--window-edge); box-shadow: var(--window-frame); border-radius: var(--window-radius); padding: 1.25em 1.5em; width: min(480px, 100%); max-width: 100%; box-sizing: border-box; max-height: calc(100vh - 2em); max-height: calc(100dvh - 2em); overflow-y: auto; overscroll-behavior: contain; }
+/* A note at the foot of the window (src/undo.tsx measures it) never covers a tall dialog's buttons. */
+:root[style*='--note-room'] :is(.modal, .modal.showing-modal) { max-height: calc(100dvh - 1.2em - 2 * var(--note-room)); }
 .modal .field-row input, .modal .field-row select, .modal .field-row textarea { min-width: 0; }
 .modal header { display: flex; justify-content: space-between; align-items: center; }
 .modal h2 { margin: 0; }
@@ -949,7 +964,17 @@ button.social.facebook .social-icon { background: #1877f2; }
 .lectern-keys dd { margin: 0; }
 .lectern-keys dl.off { opacity: max(.6, var(--least-seen)); text-decoration: line-through; }
 .lectern-keys .help-toggle { margin: .7em 0 0; }
-.lectern-keys kbd { font: inherit; font-size: max(.8rem, .85em); border: var(--line-w) solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 .4em; background: var(--panel-2); }
+:is(.lectern-keys, .shortcuts-sheet) kbd { font: inherit; font-size: max(.8rem, .85em); border: var(--line-w) solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 .4em; background: var(--panel-2); }
+/* Every shortcut of the app, in two columns where there's room (src/shortcutsSheet.tsx). */
+.shortcuts-sheet { width: min(52rem, 100%); }
+.shortcuts-groups { columns: 2 20rem; column-gap: 2em; margin-top: .8em; }
+.shortcuts-groups section { break-inside: avoid; padding-bottom: 1em; }
+.shortcuts-groups h3 { margin: 0 0 .4em; font-size: 1rem; }
+.shortcuts-groups dl { margin: 0; display: grid; gap: .4em; }
+.shortcuts-groups dl > div { display: flex; gap: .8em; align-items: baseline; }
+.shortcuts-groups dt { width: 8.5em; flex: none; line-height: 1.7; }
+.shortcuts-groups dd { margin: 0; min-width: 0; }
+@media (max-width: 800px) { .shortcuts-groups dl { gap: .8em; } .shortcuts-groups dl > div { flex-wrap: wrap; gap: 0 .8em; } .shortcuts-groups dt { width: auto; min-width: 6em; } .shortcuts-groups dd { flex: 1 1 12em; } }
 .lectern-toast { position: fixed; z-index: 2350; left: 50%; bottom: 1.5em; transform: translateX(-50%); padding: .5em 1.1em; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--accent); box-shadow: var(--shadow); font: 700 calc(1.3rem * var(--heading-scale)) var(--font-display); }
 .lectern-toast button { margin: -.4em -.7em -.4em .4em; font-size: 1rem; }
 .lectern-toast.high { border-color: var(--good); color: var(--good); }
@@ -1089,6 +1114,14 @@ button.social.facebook .social-icon { background: #1877f2; }
 .name-suggestions { display: flex; flex-wrap: wrap; gap: .35em; align-items: center; padding: .4em .5em; border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
 .name-suggestions .chip { font-size: max(.8rem, .85em); padding: .2em .6em; border-radius: 999px; }
 .name-suggestions .chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+/* The pages to link to stand by the word being typed (src/linkSuggestions.tsx places them). */
+.secret-textarea, .pm-editor { position: relative; }
+.name-suggestions.page-suggestions { order: 0; position: absolute; left: 0; top: 100%; z-index: 20; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; width: max-content; min-width: min(14em, 100%); max-width: min(24em, 100%); padding: .25em; border: var(--line-w) solid var(--border); background: var(--panel); box-shadow: var(--shadow); font-size: .95rem; }
+.page-suggestions button { display: flex; align-items: center; gap: .4em; width: 100%; padding: .3em .5em; border: 0; border-radius: 6px; background: transparent; text-align: left; }
+.page-suggestions button.on { background: var(--panel-2); box-shadow: var(--on-bar); }
+.page-suggestion-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-suggestions-keys { padding: .3em .5em .15em; }
+@media (pointer: coarse) { .page-suggestions button { min-height: 44px; } .page-suggestions-keys { display: none; } }
 
 /* Help tips: a small "?" with a bubble on hover, focus or tap */
 .help { position: relative; display: inline-flex; vertical-align: middle; font-family: var(--font-body); font-weight: normal; letter-spacing: normal; text-transform: none; }
@@ -1477,6 +1510,12 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .relation-list li > * { min-width: 0; overflow-wrap: anywhere; }
 .relation-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .35em; }
 .relation-tools { margin-left: auto; }
+/* A page's own Relationships: words left, tick and × right on every row, however long the words are. */
+.relation-rows li { display: flex; flex-wrap: wrap; column-gap: 1em; align-items: flex-start; }
+.relation-rows .relation-words { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.relation-rows .relation-said { display: block; }
+.relation-rows .relation-tools { flex-wrap: nowrap; gap: .4em; white-space: nowrap; }
+.relations .section-header h2 { white-space: nowrap; }
 .tone-hostile > .muted:first-child { color: var(--danger); }
 .web-layout { display: flex; gap: 1em; align-items: flex-start; }
 .web-graph { flex: 1; min-width: 0; width: 100%; height: min(72vh, 900px); background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); touch-action: none; user-select: none; }
@@ -1704,6 +1743,9 @@ a.card, .tile, .book, .wiki-card, .my-character, .home-clock, .search-results a 
 .entity-prose .markdown > p:first-child::first-letter { font: 600 3.1em/.8 var(--font-display); float: left; padding: .08em .1em 0 0; color: var(--first-letter-ink); }
 .entity-prose .markdown h2, .entity-prose .markdown h3 { font-family: var(--font-title); }
 .entity-prose .markdown .secret { font-family: var(--font-book); }
+/* The GM notes read as a GM-only passage does: the page's own typeface and width (PAGES-45). */
+#page-gm-notes { font-family: var(--font-book); font-size: calc(1.14rem * var(--book-scale)); line-height: var(--book-leading); max-width: 68ch; }
+#page-gm-notes > strong { font-family: var(--font-body); font-size: 1rem; }
 /* (a look can draw its own mark here instead of the leaf: docs/notes/looks.md) */
 .fleuron { text-align: center; color: var(--accent); opacity: max(.7, var(--least-seen)); margin: 1.32rem 0 .44rem; height: var(--ornament-end-h); background: var(--ornament-end); font-size: var(--ornament-end-letter); letter-spacing: .6em; }
 .fleuron::before, .fleuron::after { content: ''; display: inline-block; width: 3em; height: 1px; background: currentColor; vertical-align: middle; margin: 0 .8em; opacity: .6; }
@@ -2799,7 +2841,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .page-more-head { display: none; }
 .page-more-toggle { display: inline-flex; }
 .page-jumps { margin-top: -.6em; }
-:is(#page-top, #page-details, #page-gm-notes, #page-mentioned, #edit-text, #edit-details, #edit-image, #edit-arms, #edit-tags) { scroll-margin-top: calc(var(--topbar-h) + 4em); }
+:is(#page-top, #page-details, #page-relations, #page-gm-notes, #page-stock, #page-mentioned, #edit-text, #edit-details, #edit-image, #edit-tags) { scroll-margin-top: calc(var(--topbar-h) + 4em); }
 .pc-glance { margin: 0 0 1em; max-width: 34em; }
 .pc-glance.you { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); border-radius: var(--radius); padding: .6em .8em .8em; }
 .pc-you { margin: 0 0 .5em; display: flex; align-items: center; gap: .4em; font-weight: 600; color: var(--accent-text); }
@@ -2858,6 +2900,9 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   /* Links in a page's side box and its Relationships list: a whole fingertip tall (their rows grow a little, nothing else moves). */
   .facts dd a { display: inline-flex; align-items: center; min-height: 44px; }
   .relation-list li > a, .relations .section-header a { display: inline-flex; align-items: center; min-height: 44px; }
+  .relation-words a { display: inline-block; padding: .55em 0; }
+  .relations .section-header { flex-wrap: wrap; row-gap: 0; }
+  .relations .section-header > .row { flex: 1 0 100%; justify-content: space-between; }
   .page-strip { flex-direction: column; align-items: stretch; }
   /* A player's page has only More there: it stands beside the facts, not alone on a row of its own. */
   .page-strip:has(> .page-actions > .page-more-toggle:first-child) { flex-direction: row; align-items: center; }
@@ -2899,8 +2944,9 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 @media (max-width: 800px) {
   .everything-found li > a { min-height: 44px; display: inline-flex; align-items: center; gap: .35em; }
   /* A fingertip-sized link that still sits in the line of text: the padding grows the tap area, not the row. */
-  .tree li > a { display: inline; padding: .88em .55em; margin: 0 -.55em; }
-  .tree .fold { min-width: 44px; min-height: 44px; margin: -.6em 0 -.6em -.6em; }
+  .tree, .tree ul { --step: 32px; }
+  .tree li > a { display: inline; padding: .88em .55em .88em 0; margin-right: -.55em; }
+  .tree .fold { width: 44px; min-height: 44px; margin: -.6em 0 -.6em -44px; }
   .list-seen .help-button { min-width: 44px; min-height: 44px; }
 }
 
@@ -2999,7 +3045,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 @media (max-width: 800px) {
   /* The web opens on one person, so their card (a list of links) is on screen: fingertip-sized on a phone. */
   .web-side .relation-list li { display: flex; flex-wrap: wrap; align-items: center; column-gap: .35em; }
-  .web-side .relation-list button.link, .web-side > button.small, .web-side h2 a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
+  .web-side .relation-list button.link, .web-side > button.small, .web-side h2 a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .3em; }
 }
 @media (max-width: 800px) {
   .everything-search { min-height: 44px; }
@@ -3155,8 +3201,17 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 /* Stock on a shop's page */
 .stock-table { width: 100%; border-collapse: collapse; }
 :is(.stock, .held-pictures) + .entity-layout { margin-top: 1.5em; }
+.add-stock, .stock .table-scroll + button { margin-top: .6em; }
 .stock-table th, .stock-table td { text-align: left; padding: .35em .5em; border-bottom: 1px solid var(--border); vertical-align: top; }
 .stock-table td input { width: 7em; }
+.stock-table :is(th, button) { overflow-wrap: normal; } /* never a word down the page letter by letter */
+/* On a phone “Sold to the party” takes a line of its own, so big letters never push the page sideways. */
+@media (max-width: 800px) {
+  .stock-table.sells tr { display: grid; grid-template-columns: minmax(0, 1fr) 3.6em 6.4em; border-bottom: 1px solid var(--border); }
+  .stock-table.sells :is(th, td) { border: 0; }
+  .stock-table.sells :is(th, td):nth-child(4) { grid-column: 1 / -1; }
+  .stock-table.sells th:nth-child(4) { display: none; }
+}
 @media (max-width: 800px) { .stock-table td input { width: 5.6em; padding-inline: .45em; } .stock-table td > button { white-space: normal; } .stock-table :is(th, td) { padding-inline: .3em; } }
 
 /* Timeline: the place filter keeps its whole name on a phone ("Everywhere", not "Every") */

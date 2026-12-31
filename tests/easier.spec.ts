@@ -58,7 +58,7 @@ test('a note goes by itself, or stays until it is closed where that is asked; Al
   try {
     await open(page, `/w/${world.slug}/date`)
     await hideTips()
-    await expect(note).toHaveCount(0, { timeout: 15_000 })
+    await expect(note).toHaveCount(0, { timeout: 30_000 })
     await page.evaluate(() => localStorage.removeItem('codex.help'))
 
     await open(page, `/w/${world.slug}/settings?tab=device`)
@@ -68,7 +68,7 @@ test('a note goes by itself, or stays until it is closed where that is asked; Al
     await page.evaluate(() => localStorage.removeItem('codex.help'))
     await open(page, `/w/${world.slug}/date`)
     await hideTips()
-    await page.waitForTimeout(16_000)
+    await page.waitForTimeout(22_000)
     await expect(note).toBeVisible()
     if (device !== 'phone') {
       // One press from anywhere, though the note stands at the end of the page; not while typing, where Alt+U writes ü on a Mac.

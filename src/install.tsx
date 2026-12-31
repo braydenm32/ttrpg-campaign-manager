@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Help } from './help'
 import { Ico } from './icons'
 import { DeviceMobile, X } from '@phosphor-icons/react'
+import { inApp } from './saveFile'
 
 /**
  * "Keep this on your phone": players open the Common Room between sessions, so it's worth a place on
@@ -34,6 +35,15 @@ if (typeof window !== 'undefined') {
     deferred = null
     changed()
   })
+}
+
+/** Asks the browser to install the app; true once the person says yes. */
+async function askToInstall(prompt: InstallPrompt) {
+  await prompt.prompt()
+  const { outcome } = await prompt.userChoice
+  deferred = null
+  changed()
+  return outcome === 'accepted'
 }
 
 /** Running as the installed app (home-screen icon), or inside the desktop app. */
@@ -113,11 +123,7 @@ export function InstallCard({ place = 'room' }: { place?: 'room' | 'joined' }) {
           <button
             className="primary"
             onClick={async () => {
-              await prompt.prompt()
-              const { outcome } = await prompt.userChoice
-              deferred = null
-              changed()
-              if (outcome === 'accepted') setInstalled(true)
+              if (await askToInstall(prompt)) setInstalled(true)
             }}
           >
             Add to home screen
@@ -133,6 +139,43 @@ export function InstallCard({ place = 'room' }: { place?: 'room' | 'joined' }) {
             <b>Android:</b> in Chrome, tap the ⋮ menu, then <b>Add to home screen</b> (or <b>Install app</b>).
           </li>
         </ul>
+      )}
+    </section>
+  )
+}
+
+/** World settings › This device: how to keep the app on this phone or computer, for a GM too (search and Find a setting know it as “install”: FRAME-34). */
+export function InstallHere() {
+  const prompt = useSyncExternalStore(subscribe, () => deferred)
+  // The computer and phone apps are the app already.
+  if (inApp()) return null
+  return (
+    <section id="settings-install">
+      <h2>
+        Keep the app on this device <Help topic="installApp" />
+      </h2>
+      {isInstalled() ? (
+        <p className="muted">It’s on this device already: you are using it.</p>
+      ) : prompt ? (
+        <>
+          <p className="muted">It then opens like an app, in a window of its own.</p>
+          <button onClick={() => void askToInstall(prompt)}>Add it to this device</button>
+        </>
+      ) : (
+        <>
+          <p className="muted">It then opens like an app, in a window of its own. Your browser does it:</p>
+          <ul className="install-steps small">
+            <li>
+              <b>iPhone or iPad:</b> in Safari, tap Share (the square with an arrow), then <b>Add to Home Screen</b>.
+            </li>
+            <li>
+              <b>Android:</b> in Chrome, tap the ⋮ menu, then <b>Add to home screen</b> (or <b>Install app</b>).
+            </li>
+            <li>
+              <b>A computer:</b> in Chrome or Edge, press the small install picture at the end of the address bar. In Safari on a Mac, choose File, then <b>Add to Dock</b>.
+            </li>
+          </ul>
+        </>
       )}
     </section>
   )

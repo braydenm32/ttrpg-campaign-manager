@@ -113,7 +113,7 @@ export function KeepItSafe({ world }: { world: World }) {
         Keep it safe with a backup file now and then, or sign in and turn on cloud sync. <Help topic="keepSafe" />
       </p>
       <span className="row wrap">
-        <BackupButton worldId={world.id} className="small" label="Download a backup" onDone={() => setBackedUp(true)} />
+        <BackupButton worldId={world.id} className="primary small" label="Download a backup" onDone={() => setBackedUp(true)} />
         <Link className="button small" to={`${worldPath(world.id)}/settings?tab=players`}>
           Cloud sync
         </Link>

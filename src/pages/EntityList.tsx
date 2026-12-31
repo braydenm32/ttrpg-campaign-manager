@@ -3,6 +3,7 @@ import { DrawnInParts } from '../drawMore'
 import { armsBearers, type Borne } from '../arms/bearer'
 import { useNoCampaign, useWords } from '../building'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
+import { ToolAsked } from '../toolAsked'
 import { Help } from '../help'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton } from '../components'
@@ -146,6 +147,7 @@ export default function EntityList() {
           </span>
         )}
       </header>
+      <ToolAsked />
       {isGM && ofType.length > 0 && (
         <p className="muted small list-seen">
           {ofType.length} {ofType.length === 1 ? 'page' : 'pages'} · <SeenMark entity={{ visibility: 'players' }} /> {words.building ? 'public' : 'players can see'} {ofType.filter((e) => e.visibility === 'players').length}

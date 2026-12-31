@@ -5,6 +5,7 @@ import { DraftText, Empty, VisibilityBadge } from '../components'
 import { changeEntity, db, type Entity, type World } from '../db'
 import { Help } from '../help'
 import { useVisibleEntities, useWorld } from '../hooks'
+import { useReadsAsWiki } from '../building'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { ArrowLeft, Backpack, Coins, Minus, Plus, Shield, X, type Icon as PhosphorIcon } from '@phosphor-icons/react'
@@ -25,6 +26,7 @@ import { onPhone } from '../onPhone'
 export default function PartyLoot() {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
+  const wiki = useReadsAsWiki(world)
   const entities = useVisibleEntities(worldId)
   // Opened from the Lectern's "Party loot" panel: a way straight back to the table.
   const from = useSearchParams()[0].get('from')
@@ -35,7 +37,7 @@ export default function PartyLoot() {
   const [elseOpen, setElseOpen] = useState(false)
   if (!world) return null
   // The party's purse and who carries what are the table's business, not a public wiki link's.
-  if (world.shared?.token) return <Empty>Party loot is for the players at the table.</Empty>
+  if (wiki) return <Empty>Party loot is for the players at the table.</Empty>
 
   const loot = partyLoot(entities, world)
   // Player characters always get a section, even with empty pockets.

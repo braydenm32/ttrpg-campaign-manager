@@ -9,7 +9,7 @@ import { isStory } from './story'
 import { Ico } from './icons'
 import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
-import { useBuilding } from './building'
+import { useBuilding, useReadsAsWiki } from './building'
 import { useTableTouch } from './tableTouch'
 import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, PHONE_JOINED, phoneTopTabs, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
 import { hasSafety, isOpenQuest, openLeads, partyLoot, tickingClocks, useVisibleHandouts, canSeeMap } from './counts'
@@ -58,7 +58,8 @@ export function useFrame(world: World | null | undefined): Frame {
   const { isGM } = useViewMode()
   const { pathname, search } = useLocation()
   const shared = world?.shared
-  const viewer: Viewer = shared?.token ? 'wiki' : isGM && !shared ? 'gm' : 'player'
+  const wiki = useReadsAsWiki(world)
+  const viewer: Viewer = wiki ? 'wiki' : isGM && !shared ? 'gm' : 'player'
   const entities = useVisibleEntities(worldId)
   const stories = (useStoryPages(worldId) ?? []).filter(isStory).length
   const sessions = useWorldSessions(worldId)
@@ -619,10 +620,11 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
  * a reader of a public wiki link just sees the date.
  */
 export function WorldDate({ world }: { world: World }) {
+  const wiki = useReadsAsWiki(world)
   const cal = cleanCalendar(world.calendar)
   const date = cal?.today && formatDate(cal, cal.today)
   if (!date) return null
-  if (world.shared?.token) return <span className="world-date">{date}</span>
+  if (wiki) return <span className="world-date">{date}</span>
   return (
     <Link className="world-date" to={`${worldPath(world.id)}/date`} title="Date and time: the world’s date, weather and time of day" aria-label={`Date and time: ${date}`}>
       <Ico as={CalendarBlank} /> <span className="world-date-text">{date}</span>
