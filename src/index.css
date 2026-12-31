@@ -143,9 +143,9 @@ input:focus, select:focus, textarea:focus { outline: var(--focus-w) solid var(--
 .segmented button.on { background: var(--accent); color: var(--accent-ink); text-decoration: var(--on-line); }
 /* On a phone a switch that wraps fills each of its rows, so no hole is left in the box (LOOK-14). */
 @media (max-width: 800px) { .segmented button { flex: 1 1 auto; justify-content: center; } }
-/* The row cuts off what sticks out of it, so a button in it draws its ring inside (A11Y-15). */
-.segmented button:focus-visible { outline-offset: -3px; }
-.segmented button.on:focus-visible { outline-color: var(--accent-ink); outline-offset: var(--pick-ring-in); }
+/* The row cuts off what sticks out of it, so a button or a link in it draws its ring inside (A11Y-15). */
+.segmented :is(button, a):focus-visible { outline-offset: -3px; }
+.segmented :is(button, a).on:focus-visible { outline-color: var(--accent-ink); outline-offset: var(--pick-ring-in); }
 /* A computer's high-contrast mode takes the app's colours away: the chosen one of a set keeps the computer's own (A11Y-11). */
 @media (forced-colors: active) {
   :is(button, .button, a, [role='radio'], [role='option'], [role='switch']):is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true'], [aria-current]:not([aria-current='false'])) { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important; }

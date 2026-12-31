@@ -94,3 +94,15 @@ test('with bigger words the bar’s name stays inside the bar', async ({ page, w
     expect(b.y + b.height).toBeLessThanOrEqual(bar.y + bar.height)
   }
 })
+
+test('the ring round a link in a switch is drawn inside it, whole', async ({ page, world, isMobile }) => {
+  test.skip(isMobile, 'a phone has no Tab key')
+  await open(page, `/w/${world.slug}/npcs?view=table`)
+  const table = page.locator('.list-tools .segmented a').last()
+  await page.keyboard.press('Tab')
+  await table.focus()
+  for (const look of LOOKS) {
+    await wear(page, look)
+    expect(await table.evaluate((e) => parseFloat(getComputedStyle(e).outlineOffset)), look).toBeLessThanOrEqual(-2)
+  }
+})
