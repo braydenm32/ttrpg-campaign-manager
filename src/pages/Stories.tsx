@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Lock, PenNib, UsersThree } from '@phosphor-icons/react'
 import { useWords } from '../building'
 import { Empty, Skeleton } from '../components'
+import { ToolAsked } from '../toolAsked'
 import { Help } from '../help'
 import { useStoryPages, useWorld } from '../hooks'
 import { Ico } from '../icons'
@@ -55,6 +56,7 @@ export default function Stories() {
           </div>
         )}
       </header>
+      <ToolAsked />
       {stories.length === 0 ? (
         writer ? (
           <div className="calm-note card stories-empty">

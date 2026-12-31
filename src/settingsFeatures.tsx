@@ -38,9 +38,14 @@ export function FeaturesSettings({ world, update }: { world: World; update: (pat
   return (
     <>
       <p className="muted">The big tools of the app, each with what it is for. {noCampaign ? 'AI tools can be switched off here: off, they leave the menus, and nothing in them is deleted.' : 'Game tools and AI tools can be switched off here: off, they leave the menus, and nothing in them is deleted.'} The rest open where they are set up.</p>
+      {/* The two real switches first, apart from the tools that are only opened from here (FRAME-32). */}
+      <h2 className="feature-heading">Switched on and off here</h2>
       <ul className="feature-list">
         <GameToolsSettings world={world} update={update} />
         <HideAiSettings world={world} update={update} setUp={`${w}/settings?tab=device&at=ai-keys`} />
+      </ul>
+      <h2 className="feature-heading">Set up where they are used</h2>
+      <ul className="feature-list">
         {ai && (
           <FeatureRow
             id="archivist"

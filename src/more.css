@@ -58,7 +58,7 @@
 .toolbox-top-settings .icon { color: var(--accent); }
 .toolbox-top .mode-switch { gap: .2em; font-size: .8rem; color: var(--muted); }
 .toolbox-top .mode-switch .segmented { flex-wrap: nowrap; }
-.toolbox-top .mode-switch .segmented button { min-height: 44px; padding: 0 .8em; font-size: .9rem; }
+.toolbox-top .mode-switch .segmented button { flex: 1 0 auto; min-height: 44px; padding: 0 .8em; font-size: .9rem; }
 .toolbox-top .tips-switch { display: inline-flex; align-items: center; gap: .45em; min-height: 44px; padding: 0 .3em 0 .5em; color: var(--muted); font-size: .9rem; }
 .toolbox-top .tips-knob { background: var(--border); }
 .toolbox-top .tips-switch[aria-checked='true'] .tips-knob { background: var(--accent); }
@@ -210,11 +210,17 @@
 .settings-find input:focus { outline: none; }
 .settings-find:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; }
 .settings-found { border-top: 1px solid var(--border); padding-top: .6em; }
+/* The same box over a phone's cards (FRAME-39). */
+.settings-home .settings-find { margin: 0 0 1em; }
+.settings-home .settings-found { margin-bottom: 1em; border-top: 0; padding-top: 0; }
+.settings-home .settings-found ul { list-style: none; margin: 0; padding: 0; }
+.settings-home .settings-nav-item.found { min-height: 44px; justify-content: center; }
 @media (max-width: 1000px) {
   .settings-split { grid-template-columns: minmax(10em, 12.5em) minmax(0, 1fr); gap: 1.2em; }
 }
 
 /* ——— World settings › Features: one line for each big tool ——— */
+.feature-heading { margin: 1.2em 0 0; font-size: 1.1rem; }
 .feature-list { list-style: none; margin: .8em 0 0; padding: 0; display: flex; flex-direction: column; gap: .5em; max-width: 52rem; }
 .feature-row { border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); padding: .75em 1em; }
 .feature-line { display: flex; align-items: center; gap: .8em; flex-wrap: wrap; }

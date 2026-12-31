@@ -54,6 +54,7 @@ import { SceneFaces, SpeakingBox, SpeakingFace } from '../speaking'
 import { useReview } from '../reveal'
 import { useLecternKeys, useNotesStay } from '../deviceChoices'
 import { LecternKeysTick } from '../easierToUse'
+import { showShortcuts, useKeepsQuestionMark } from '../shortcuts'
 import { markSaved, readFor, removeWithUndo, SavedMark, toast } from '../undo'
 import { fightForPlayers, unseenWords } from '../mapTokens.ts'
 import { changeCoin } from '../purse'
@@ -1715,6 +1716,8 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
   const latest = useRef({ lectern, edit, shareTo, system })
   const stay = useNotesStay()
   const keys = useLecternKeys()
+  // (“?” opens this list here, not the whole app's: that one is a press away at its foot)
+  useKeepsQuestionMark()
   useEffect(() => {
     latest.current = { lectern, edit, shareTo, system }
   })
@@ -1795,6 +1798,15 @@ function LecternKeys({ lectern, edit, shareTo, system }: PanelProps & { shareTo?
           </dl>
           <p className="muted small">Not while you’re typing in a box. Next and Back work once combat has started.</p>
           <LecternKeysTick />
+          <button
+            className="link small"
+            onClick={() => {
+              setSheet(false)
+              showShortcuts()
+            }}
+          >
+            All the app’s shortcuts
+          </button>
         </div>
       )}
     </>

@@ -4,8 +4,8 @@
  * page…”. What is typed is read with `sameLetters` (accents, capitals, either apostrophe, a hyphen
  * is a space), each word typed has to begin a word of the text (“layers” never finds Players), the
  * words may come in any order, and a word of five letters or more forgives one slip: a letter wrong,
- * missing, extra or two swapped, never the first (“initative”, “calender”); a word of four, only a
- * letter too many (“fogg”).
+ * missing, extra or two swapped, never the first (“initative”, “calender”); a word of four, only two
+ * letters swapped (“sbae”) or a letter too many (“fogg”).
  *
  * The thing asked for comes first: its exact name, then a name that starts with it, then a name with
  * a word that starts with it, then names with every word, then the rest of its words, and only then
@@ -62,12 +62,12 @@ export function oneSlip(a: string, b: string) {
 /**
  * Whether a typed word is a word of the text with one slip, or the start of one (typing on:
  * “initat” is on its way to “initiative”). The first letter must always be right (“layers” is never
- * “players”), a word of four letters may only have one letter too many (“fogg” is “fog”, but “date”
- * is never “data”), and shorter words are taken as they are.
+ * “players”), a word of four letters may only have two letters swapped or one too many (“sbae” is
+ * “sabe” and “fogg” is “fog”, but “date” is never “data”), and shorter words are taken as they are.
  */
 export function nearWord(words: string[], w: string) {
   if (w.length < 4) return false
-  if (w.length === 4) return words.some((t) => t.length === 3 && t[0] === w[0] && oneSlip(w, t))
+  if (w.length === 4) return words.some((t) => t[0] === w[0] && (t.length === 3 ? oneSlip(w, t) : t.length === 4 && [...w].sort().join('') === [...t].sort().join('') && oneSlip(w, t)))
   return words.some((t) => {
     if (t[0] !== w[0]) return false
     if (oneSlip(w, t)) return true
