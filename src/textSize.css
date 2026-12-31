@@ -98,4 +98,6 @@
   /* the account's button stands over the name of the app, not on it */
   :root[data-text] .account-button { position: static; margin-bottom: 1em; }
   :root[data-text] :is(.layout-body, .playing-dock) { --side-w: 60px; }
+  /* On, Off and Set up go under one another before they stand on each other */
+  :root[data-text] .feature-line > .feature-tools { display: flex; flex-wrap: wrap; }
 }

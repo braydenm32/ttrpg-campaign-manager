@@ -137,3 +137,18 @@ test('“Something happened…” keeps its buttons in view', async ({ page, wor
   await expect(go).toHaveCSS('position', 'sticky')
   if (isMobile) expect((await box(go.getByRole('button', { name: 'Cancel' }))).height).toBeGreaterThanOrEqual(44)
 })
+
+test('on a narrow window with bigger words, Off and the link beside it never stand on each other', async ({ page, world, isMobile }) => {
+  test.skip(isMobile, 'a phone has its own rows')
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await open(page, `/w/${world.slug}/settings?tab=features`)
+  await larger(page)
+  await expect(page.locator('.feature-tools').first()).toBeVisible()
+  const crossed = await page.locator('.feature-tools').evaluateAll((rows) =>
+    rows.filter((r) => {
+      const b = [...r.children].map((c) => c.getBoundingClientRect())
+      return b.some((x, i) => b.some((y, k) => k > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1))
+    }).length,
+  )
+  expect(crossed).toBe(0)
+})
