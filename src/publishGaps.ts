@@ -10,7 +10,7 @@ import { isChapter, isStory } from './story'
  */
 
 /** The pins a reader could get: not a token, the party marker or a hexcrawl's key note (always Private). */
-export const publishable = (p: Pin) => !p.token && !p.party && p.category !== 'Hex key'
+export const publishable = (p: Pin) => !p.token && !p.party && !p.picture && p.category !== 'Hex key'
 
 export const tieId = (from: string, r: Relation) => `tie:${from}:${r.id}`
 

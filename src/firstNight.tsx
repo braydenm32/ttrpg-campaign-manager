@@ -15,7 +15,7 @@ import type { Review } from './review'
 export async function askMapFirst(ask: (r: Review) => Promise<string | null>, map: WorldMap) {
   const more = await pinsWithMap(map.id)
   const pins = await db.pins.where({ mapId: map.id }).toArray()
-  const shown = pins.filter((p) => p.visibility === 'players' && !p.token).length
+  const shown = pins.filter((p) => p.visibility === 'players' && !p.token && !p.picture).length
   const tokens = pins.filter((p) => p.visibility === 'players' && p.token).length
   const how = await ask({
     title: `“${map.name}” is GM only`,

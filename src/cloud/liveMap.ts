@@ -116,7 +116,8 @@ export async function pinsForPlayers(
   const shown = all
     // (a pin shown to one player alone never goes on a screen the whole table sees: not the GM's GM-only
     // one with its list, nor the copy on that player's own device, which the server marks secretForYou)
-    .filter((p) => p.visibility === 'players' && !p.secretForYou && pinRevealed(fog, p))
+    // (nor an earlier picture of the map, which travels as a pin: a shown map is today's, src/mapPictures.ts)
+    .filter((p) => p.visibility === 'players' && !p.secretForYou && !p.picture && pinRevealed(fog, p))
     .flatMap((p) => {
       // As players have it: nothing still to come, nothing the GM marked Private (so one gone on a Private day is still there for them).
       const theirs = playersPin(p, calendar)

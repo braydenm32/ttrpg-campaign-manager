@@ -346,6 +346,9 @@ export function readWhen(text: string | undefined, c: Cal): PinWhen | undefined 
   return m[1] === undefined ? { year, month } : { year, month, day: Number(m[1]) }
 }
 
+/** The first day after a date is over: 1 Frostcall after “Leafrot 2981”, the new year after “2981”. */
+export const dayAfter = (c: Cal, w: PinWhen): PinWhen => (c ? whenOfDay(c, endOf(c, w) + 1) : { year: w.year + 1 })
+
 /** A map's earlier pictures as they should be kept (a synced or imported list could hold anything), oldest first. */
 export function agesOf(list: unknown, c: Cal): { age: MapAge; last: number }[] {
   if (!Array.isArray(list)) return []

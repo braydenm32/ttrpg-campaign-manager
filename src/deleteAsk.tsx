@@ -114,8 +114,9 @@ export function DeleteMapButton({ map, onDeleted }: { map: WorldMap; onDeleted: 
   const go = async () => {
     const all = await db.pins.where({ mapId: map.id }).toArray()
     // Tokens (src/mapTokens.ts) are counted apart: they're who stands on the map, not its pins.
-    const pins = all.filter((p) => !p.token)
-    const tokens = all.length - pins.length
+    // (an earlier picture players have travels as a pin, and isn't one: src/mapPictures.ts)
+    const pins = all.filter((p) => !p.token && !p.picture)
+    const tokens = all.filter((p) => p.token).length
     const linked = new Set(pins.map((p) => p.entityId).filter(Boolean)).size
     // As binMap works it out: the picture stays when another map or a page uses it too.
     const shared =

@@ -98,6 +98,7 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .map-frame{overflow:auto;max-height:82vh;border:1px solid var(--border);border-radius:10px;background:var(--map-bg)}
 .map-canvas{position:relative;width:100%}
 .map-canvas img{display:block;width:100%;height:auto}
+.map-canvas .map-then{position:absolute;inset:0;height:100%}
 .map-blank{display:grid;place-items:start center;width:100%;color:var(--muted);padding:.6rem;text-align:center;font-size:.85rem}
 .map-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-decoration:none;line-height:1.1}
