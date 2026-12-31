@@ -451,7 +451,7 @@ export function HexBar({
   if (!hx)
     return (
       <div className="map-toolbar measure-bar hex-bar">
-        <span className="small">This map has no hexes yet: put them on in Map settings › Hexes.</span> <Help topic="hexcrawl" keep />
+        <span className="small">This map has no hexes yet: put them on in Map settings › Hexes.</span><Help topic="hexcrawl" keep />
       </div>
     )
   const hex = picked ? hx.byId.get(picked) : undefined

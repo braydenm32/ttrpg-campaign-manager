@@ -80,10 +80,12 @@ export function TripBar({
 
   return (
     <div className="map-toolbar measure-bar trip-bar">
-      <strong>
-        <Ico as={Path} /> Trip
-      </strong>{' '}
-      <Help topic="trip" />
+      <span className="bar-name">
+        <strong>
+          <Ico as={Path} /> Trip
+        </strong>{' '}
+        <Help topic="trip" />
+      </span>
       {!overland ? (
         <span className="muted small">
           {scale ? 'This map is measured in feet or metres, too small for days on the road.' : 'Set this map’s scale first (Map settings › Scale, the Ruler, or a scale bar in the map builder), so the trip knows how far it is.'}

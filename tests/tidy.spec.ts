@@ -152,3 +152,59 @@ test('on a narrow window with bigger words, Off and the link beside it never sta
   )
   expect(crossed).toBe(0)
 })
+
+test('on a phone the timeline’s list has the date over the name, a reveal’s buttons stand full width with the main one last, and the page’s switch keeps one line', async ({ page, world, isMobile }) => {
+  test.skip(!isMobile, 'a laptop has room beside')
+  await open(page, `/w/${world.slug}/timeline`)
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  const event = page.locator('.timeline li').first()
+  const [when, what] = [await box(event.locator('.when')), await box(event.locator('.what'))]
+  expect(when.y + when.height).toBeLessThanOrEqual(what.y + 1)
+  expect(what.width).toBeGreaterThan(220)
+
+  await go(page, `/w/${world.slug}/p/why-is-dannics-wanted-poster-dated-after-his-death`)
+  await page.locator('.vis-control').first().click()
+  await expect(page.locator('.review-step-buttons')).toBeVisible()
+  const buttons = await page.locator('.review-step-buttons > button').evaluateAll((all) => all.map((b) => ({ words: b.textContent!.trim(), ...b.getBoundingClientRect().toJSON() })))
+  expect(buttons.map((b) => b.words)).toEqual(['Cancel', 'Reveal and show on their screens', 'Reveal to players'])
+  expect(new Set(buttons.map((b) => Math.round(b.width))).size).toBe(1)
+  expect(buttons[2].y).toBeGreaterThan(buttons[1].y)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  await go(page, `/w/${world.slug}/p/ada-pennock`)
+  await page.locator('.page-actions').getByRole('button', { name: /Edit/ }).click()
+  expect((await box(page.locator('.vis-choice').getByRole('button', { name: 'Players see it' }))).height).toBeLessThanOrEqual(48)
+})
+
+test('on a phone a map tool’s “?” stands beside its name in the sheet’s head', async ({ page, world, isMobile }) => {
+  test.skip(!isMobile, 'a laptop has the bar over the map')
+  await open(page, `/w/${world.slug}/maps/${world.map('Cinderford').id}`)
+  await page.locator('.map-dock').getByText('Ruler', { exact: true }).click()
+  const sheet = page.locator('.map-tool-sheet')
+  const help = sheet.locator('.map-sheet-head .help-button')
+  const [name, tip] = [await box(sheet.locator('.map-sheet-head strong')), await box(help)]
+  expect(Math.abs(name.y + name.height / 2 - tip.y - tip.height / 2)).toBeLessThan(6)
+  await expect(sheet.locator('.map-sheet-body .bar-name')).toBeHidden()
+  // opening the tip doesn't fold the sheet
+  await help.click()
+  await expect(page.locator('.help-bubble')).toBeVisible()
+  await expect(sheet).not.toHaveClass(/folded/)
+})
+
+test('the ages on the Line are written one way, and Peek is one word, lit while the copy is open', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/timeline`)
+  await page.getByRole('button', { name: 'Line', exact: true }).click()
+  await expect(page.locator('.tl-band-name').first()).toBeVisible()
+  const ways = await page.locator('.tl-band-name').evaluateAll((all) => [...new Set(all.map((e) => { const s = getComputedStyle(e); return `${s.fontFamily} ${s.fontWeight} ${s.textTransform}` }))])
+  expect(ways).toHaveLength(1)
+  expect(ways[0]).toContain('none')
+  await go(page, `/w/${world.slug}/handouts`)
+  const peek = page.locator('.tv-buttons').getByRole('button', { name: 'Peek', exact: true })
+  const was = await peek.getAttribute('aria-pressed')
+  await peek.click()
+  await expect(peek).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
+  if (was === 'true') await peek.click()
+  await expect(peek).toHaveClass(/on/)
+  // (the device remembers it, and the next test shares the device: left as it was)
+  if (was !== 'true') await peek.click()
+})

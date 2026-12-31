@@ -20,12 +20,12 @@
 .tl-band.campaign { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .tl-band-name {
   position: absolute; top: 8px; left: 9px;
-  font: 600 12px/1.3 var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--heading);
+  font: 500 12px/1.3 var(--font-body); color: var(--heading);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto;
 }
-/* A part too narrow for its name in capitals writes it small, on up to three lines (bandName keeps the rows under it clear). */
+/* A part too narrow for its name on one line writes it a little closer, on up to three lines (bandName keeps the rows under it clear). */
 .tl-band-name.small {
-  top: 6px; left: 4px; font: 500 12px/15px var(--font-body); letter-spacing: -.02em; text-transform: none; white-space: normal;
+  top: 6px; left: 4px; line-height: 15px; letter-spacing: -.02em; white-space: normal;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
 }
 .tl-long-word { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }

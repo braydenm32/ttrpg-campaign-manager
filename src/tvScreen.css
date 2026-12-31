@@ -89,6 +89,7 @@
 .tv-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; }
 .tv-buttons > button { justify-content: center; min-width: 0; padding-inline: .5em; white-space: normal; }
 .tv-buttons > .tv-curtain-button { grid-column: 1 / -1; }
+.tv-buttons > button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); }
 .tv-curtain-note { margin: 0; padding: .4em .7em; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .tv-layouts { gap: .35em; align-items: center; }
 .tv-layout { gap: 0; align-items: center; }
