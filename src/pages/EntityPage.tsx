@@ -79,6 +79,7 @@ import { handMarked } from '../revealWords'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
+import { hasInspiration } from '../gameWords'
 import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf, withHeadings } from '../sheetSetup'
 import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
@@ -1458,7 +1459,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               )}
             </label>
           )}
-          {d.type === 'pc' && (
+          {d.type === 'pc' && (hasInspiration(system) || !!d.inspiration) && (
             <label>
               <span>
                 Inspiration <Help topic="inspiration" />

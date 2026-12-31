@@ -7,7 +7,7 @@ import { pagesAnswering } from '../src/tonight/panels'
  * The game night and how it ends (the owner's questions 19 and 20, December 2026), on a laptop and a phone:
  * conditions whose number is a level stay while turns left count down; the button to the next scene stands in the
  * scene’s heading; the bar finds people by what they are; music has a Stop wherever the GM is, and the Table kit
- * changes hit points. Each test puts back what it changed.
+ * changes hit points; a Call of Cthulhu table reads its own words. Each test puts back what it changed.
  */
 
 /** The sums, on the laptop only (the same on a phone). */
@@ -275,5 +275,52 @@ test('music has a Stop on Tonight, on the playing bar and in the Table kit, unde
     })
     await noLoop(page)
     await putBack(page, 'sessions', [[s1.id, was]])
+  }
+})
+
+test('a Call of Cthulhu table reads its own words: no inspiration, no goblins; what somebody already has can still be taken back (JOURNEYS-34)', async ({ page, world, device, pageErrors }) => {
+  const s1 = world.session(1)
+  const varra = world.page('Varra Nine-Knuckles').id
+  await open(page, `/w/${world.slug}`)
+  const was = await sess(page, s1.id)
+  const wasWorld = (await getRecord(page, 'worlds', world.id))!
+  const campaign = (await getRecord(page, 'campaigns', (was as Row & { campaignId: string }).campaignId))!
+  const wasVarra = (await getRecord(page, 'entities', varra))!
+  const lectern = { ...(was.lectern as object), combat: { round: 0, combatants: [] } }
+  await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, startedAt: Date.now(), lectern })
+  const look = async (view: string) => {
+    await page.evaluate((v) => localStorage.setItem('lectern.view', v), view)
+    await open(page, `/w/${world.slug}/s/${s1.id}/lectern`)
+  }
+  const wrap = async () => {
+    await page.locator(device === 'phone' ? '.wrap-up-foot' : '.tonight-head').getByRole('button', { name: 'Wrap up' }).click()
+    return page.getByRole('dialog', { name: 'Wrap up the night' })
+  }
+  try {
+    // D&D first: it all stands.
+    await look('tonight')
+    await expect((await wrap()).getByRole('button', { name: /^Give .* inspiration$/ }).first()).toBeVisible()
+
+    await patchRecord(page, 'campaigns', campaign.id, { system: 'Call of Cthulhu 7e' })
+    await look('tonight')
+    let box = await wrap()
+    await expect(box.getByRole('textbox', { name: 'An award' })).toHaveAttribute('placeholder', /Luck/)
+    await expect(box).not.toContainText(/inspiration/i)
+    await look('panels')
+    await expect(page.locator('#lectern-initiative').getByRole('textbox', { name: /^Add combatants/ })).toHaveAttribute('placeholder', /4 cultists/)
+    await expect(page.locator('.inspiration-control')).toHaveCount(0)
+
+    // One given while it was another game: that one, and only that one, is still there.
+    await patchRecord(page, 'entities', varra, { inspiration: 1, campaignId: campaign.id })
+    await look('tonight')
+    box = await wrap()
+    await expect(box.getByRole('button', { name: /^Take inspiration from/ })).toHaveCount(1)
+    expect(pageErrors).toEqual([])
+  } finally {
+    await page.evaluate(() => localStorage.setItem('lectern.view', 'panels'))
+    await putBack(page, 'sessions', [[s1.id, was]])
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+    await putBack(page, 'campaigns', [[campaign.id, campaign]])
+    await putBack(page, 'entities', [[varra, wasVarra]])
   }
 })

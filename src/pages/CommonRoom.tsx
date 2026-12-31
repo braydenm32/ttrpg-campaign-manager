@@ -34,6 +34,7 @@ import { JourneyLine, RollableFacts, SharedTableRoller, SignalButtons, TableDice
 import { gmIdOf, localIdOf, sendSignal, useTable, type TableState } from '../cloud/table'
 import { characterNames, useViewMode } from '../viewMode'
 import { systemOf } from '../gameSystem'
+import { hasInspiration } from '../gameWords'
 import { AskArchivistCard } from '../ai/playersAsk'
 import { Ico } from '../icons'
 import {
@@ -866,6 +867,7 @@ function CharacterHead({ ctx, c, big }: { ctx: RoomContext; c: Entity; big?: boo
   const { worldId, memberOf, cloudId } = ctx
   const { isGM } = useViewMode()
   const [asked, setAsked] = useState('')
+  const system = systemOf(ctx.world, ctx.campaign)
   return (
     <div className="room-character">
       <div className="row">
@@ -879,7 +881,7 @@ function CharacterHead({ ctx, c, big }: { ctx: RoomContext; c: Entity; big?: boo
           </div>
         </div>
       </div>
-      {(!!c.inspiration || big) && (
+      {(!!c.inspiration || (big && hasInspiration(system))) && (
         <div className="row wrap inspiration-row">
           <span className={c.inspiration ? 'inspired' : 'muted'} title="Inspiration from your GM">
             <Ico as={Sparkle} /> {c.inspiration ? `Inspiration: ${c.inspiration}` : 'No inspiration'}
