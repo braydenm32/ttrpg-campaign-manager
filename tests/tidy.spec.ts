@@ -1,0 +1,96 @@
+import { expect, go, open, test, type Page } from './fixtures'
+
+/**
+ * Small things a last look at every screen put right (m-screens), so they stay right, on a laptop and a phone:
+ * a menu over the world's picture is readable in every look, a tall window's buttons are always in view, a button is
+ * as tall as the box beside it, an icon never touches its words, and with bigger words the bar's name stays in the bar.
+ */
+const LOOKS = ['candlelit', 'parchment', 'moonlit', 'greenwood', 'illuminated', 'contrast', 'contrast-light']
+const wear = (page: Page, look: string) => page.evaluate((l) => void (document.documentElement.dataset.theme = l), look)
+const larger = (page: Page) => page.evaluate(() => void (document.documentElement.dataset.text = 'larger'))
+const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!
+
+/** How far the words stand out from the ground, 1 to 21 (both must be plain colours). */
+const contrast = (page: Page, words: string, ground: string) =>
+  page.evaluate(
+    ([w, g]) => {
+      const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      const light = (colour: string) => {
+        c.fillStyle = colour
+        c.fillRect(0, 0, 1, 1)
+        const [r, gr, b] = [...c.getImageData(0, 0, 1, 1).data].map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+        return 0.2126 * r + 0.7152 * gr + 0.0722 * b
+      }
+      const a = light(getComputedStyle(document.querySelector(w)!).color)
+      const b = light(getComputedStyle(document.querySelector(g)!).backgroundColor)
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    },
+    [words, ground],
+  )
+
+test('the Desk’s New page menu can be read in every look', async ({ page, world, isMobile }) => {
+  test.skip(isMobile, 'the phone has the + New button')
+  await open(page, `/w/${world.slug}`)
+  await page.getByRole('button', { name: 'New page', exact: true }).click()
+  await expect(page.locator('.new-page-menu .menu button').first()).toBeVisible()
+  for (const look of LOOKS) {
+    await wear(page, look)
+    await expect.poll(() => contrast(page, '.new-page-menu .menu button', '.new-page-menu .menu'), { message: look }).toBeGreaterThan(4.5)
+  }
+})
+
+test('a window taller than the screen keeps its buttons in view', async ({ page }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 560 })
+  await open(page, '/')
+  await page.getByRole('button', { name: 'Report a problem' }).click()
+  await page.getByText('Everything that is sent').click()
+  const window = page.locator('.modal')
+  expect(await window.evaluate((e) => e.scrollHeight - e.clientHeight), 'the window is taller than the screen').toBeGreaterThan(20)
+  await window.evaluate((e) => e.scrollTo(0, 0))
+  await expect(window.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 })
+  // and the last words can still be scrolled clear of them
+  await window.evaluate((e) => e.scrollTo(0, e.scrollHeight))
+  const row = await box(window.locator('.row.end').last())
+  const before = await window.locator('.row.end').last().evaluate((e) => e.previousElementSibling!.getBoundingClientRect().bottom)
+  expect(before).toBeLessThanOrEqual(row.y + 1)
+})
+
+test('an icon keeps a little room from its words', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/loose-threads`)
+  const name = page.locator('.thread-name:has(svg)').first()
+  await expect(name).toBeVisible()
+  const gap = await name.evaluate((e) => {
+    const icon = e.querySelector('svg')!
+    const words = [...e.childNodes].find((n) => n.nodeType === 3 && n.nodeValue!.trim())!
+    const r = document.createRange()
+    r.setStart(words, words.nodeValue!.search(/\S/))
+    r.setEnd(words, words.nodeValue!.search(/\S/) + 1)
+    return r.getBoundingClientRect().left - icon.getBoundingClientRect().right
+  })
+  expect(gap).toBeGreaterThan(2)
+})
+
+test('with bigger words: boxes and buttons in a row are one height, and what is typed grows too', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/loot`)
+  await larger(page)
+  const heights = await page.locator('.coin-line').first().locator('.coin-step, .coin-amount').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().height)))
+  expect(Math.max(...heights) - Math.min(...heights), `the purse's row: ${heights}`).toBeLessThanOrEqual(1)
+  expect(await page.getByPlaceholder(/An item/).evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThan(17)
+  await go(page, `/w/${world.slug}/generators`)
+  await larger(page)
+  const select = await box(page.locator('.name-generator select').first())
+  const more = await box(page.locator('.name-generator .row > button').first())
+  expect(Math.abs(select.height - more.height), `the list ${select.height}, its button ${more.height}`).toBeLessThanOrEqual(1)
+})
+
+test('with bigger words the bar’s name stays inside the bar', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/generators`)
+  await larger(page)
+  const bar = await box(page.locator('.topbar'))
+  for (const line of await page.locator('.topbar .world-tile :is(b, small)').all()) {
+    if (!(await line.isVisible())) continue
+    const b = await box(line)
+    expect(b.y).toBeGreaterThanOrEqual(bar.y)
+    expect(b.y + b.height).toBeLessThanOrEqual(bar.y + bar.height)
+  }
+})
