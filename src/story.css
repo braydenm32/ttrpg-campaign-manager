@@ -33,7 +33,7 @@
 .story-chapters > * { flex: none; }
 .story-chapters { padding: .8em; gap: .3em; position: sticky; top: calc(var(--topbar-h) + .75em); max-height: calc(100vh - var(--topbar-h) - 1.5em); overflow: auto; }
 .story-chapters-fold { display: flex; justify-content: space-between; align-items: baseline; gap: .5em; padding: .2em .3em; border: none; width: 100%; text-align: left; }
-.story-chapters-fold { flex-wrap: wrap; white-space: normal; }
+.story-chapters-fold { flex-wrap: wrap; align-content: center; white-space: normal; }
 /* (small enough for “12 · 941 words” to stand beside it) */
 .story-chapters-fold h2 { margin: 0; font-size: 1.05rem; letter-spacing: .03em; text-transform: uppercase; color: var(--heading); }
 .chapter-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
