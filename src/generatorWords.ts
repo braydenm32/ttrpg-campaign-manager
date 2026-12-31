@@ -65,7 +65,7 @@ const DETAIL = /^(people|peoples|ancestry|species|race|folk|kindred|kin)$/i
  * whatever its people's pages say there. Pages a generator made are not asked: they would hand the
  * usual list back as the world's own.
  */
-export function peoplesOf(world: Pick<World, 'gmScreen'> | null | undefined, entities: Pick<Entity, 'type' | 'template' | 'tags' | 'fields'>[]): Peoples | undefined {
+export function peoplesOf(world: Pick<World, 'gmScreen'> | null | undefined, entities: Pick<Entity, 'type' | 'template' | 'tags' | 'gmTags' | 'fields'>[]): Peoples | undefined {
   const sheet = world?.gmScreen?.sheets?.npc?.find((f) => DETAIL.test(f.name.trim()))
   let detail = sheet?.name
   const names = new Map<string, string>()
@@ -75,7 +75,7 @@ export function peoplesOf(world: Pick<World, 'gmScreen'> | null | undefined, ent
   }
   for (const o of sheet?.options ?? []) add(o)
   for (const e of entities) {
-    if ((e.type !== 'npc' && e.type !== 'pc') || e.template || e.tags?.includes('generated')) continue
+    if ((e.type !== 'npc' && e.type !== 'pc') || e.template || [...(e.tags ?? []), ...(e.gmTags ?? [])].includes('generated')) continue
     const f = e.fields?.find((x) => DETAIL.test(x.key.trim()) && x.value.trim())
     if (!f) continue
     detail ??= f.key.trim()
