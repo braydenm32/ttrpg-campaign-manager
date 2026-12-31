@@ -6,7 +6,7 @@ import { useGameSystem } from '../gameSystem'
 import { binPin, deletedNote } from '../bin'
 import { DeleteMapButton } from '../deleteAsk'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Help } from '../help'
+import { Help, type HelpTopic } from '../help'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -1242,7 +1242,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'shape' && (
         <div className="map-toolbar measure-bar shapes-bar">
-          <strong>Shapes</strong> <Help topic="mapShapes" />
+          <span className="bar-name"><strong>Shapes</strong> <Help topic="mapShapes" /></span>
           {!shapeSize ? (
             <span className="muted small">{isGM ? 'Shapes need a map measured in feet: give it Squares in Map settings, or a scale in feet.' : 'Your GM hasn’t given this map squares yet.'}</span>
           ) : (
@@ -1337,7 +1337,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'grid-mark' && (
         <div className="map-toolbar measure-bar">
-          <span className="small">{forDevice(gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.')}</span> <Help topic="mapSquares" keep />
+          <span className="small">{forDevice(gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.')}</span><Help topic="mapSquares" keep />
           <button
             className="small"
             onClick={() => {
@@ -1351,7 +1351,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'draw' && ownWorld && (
         <div className="map-toolbar measure-bar draw-bar">
-          <strong>Draw</strong> <Help topic="mapDrawing" />
+          <span className="bar-name"><strong>Draw</strong> <Help topic="mapDrawing" /></span>
           {!shownNow ? (
             <span className="muted small">Drawings are for a map you’re showing players: use Show this map (live) first.</span>
           ) : (
@@ -1379,7 +1379,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'ping' && (
         <div className="map-toolbar measure-bar">
-          <span className="small">{forDevice('Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.')}</span> <Help topic="ping" keep />
+          <span className="small">{forDevice('Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.')}</span><Help topic="ping" keep />
         </div>
       )}
       {tool === 'hex' && ownWorld && (
@@ -1693,6 +1693,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // open beside the map (the Tokens list) under them; a pin or the key alone keep their own sheet.
   const SHEET_NAMES: Partial<Record<Tool, string>> = { measure: 'Ruler', trip: 'Trip', ping: 'Ping', draw: 'Draw', tokens: 'Tokens', shape: 'Shapes', pin: 'Pin', region: 'Region', line: 'Line', party: 'Party', hex: 'Hexes', 'grid-mark': 'Squares' }
   const sheetName = placing ? 'Place it' : seeShown ? seeWord : SHEET_NAMES[tool]
+  const SHEET_HELP: Partial<Record<Tool, HelpTopic>> = { measure: 'ruler', trip: 'trip', ping: 'ping', draw: 'mapDrawing', tokens: 'mapTokens', shape: 'mapShapes', line: 'mapLines', party: 'partyMarker', hex: 'hexcrawl', 'grid-mark': 'mapSquares' }
+  const sheetHelp = placing ? undefined : seeShown ? 'playersSee' : SHEET_HELP[tool]
   const sheetIcon = phoneTools.find((x) => (seeShown ? x.id === 'see' : x.id === tool))?.icon
   const closeSheet = () => {
     setSeeOpen(false)
@@ -1707,7 +1709,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       })
   }
   const sheet = sheetName ? (
-    <ToolSheet title={sheetName} icon={sheetIcon} onClose={closeSheet} toolKey={sheetName}>
+    <ToolSheet title={sheetName} icon={sheetIcon} help={sheetHelp && <Help key={sheetHelp} topic={sheetHelp} keep />} onClose={closeSheet} toolKey={sheetName}>
       {toolBars}
       {(tool === 'party' || tool === 'line' || tool === 'region') && <div className="map-toolbar measure-bar mark-bar">{markControls}</div>}
       {tool === 'pin' && (

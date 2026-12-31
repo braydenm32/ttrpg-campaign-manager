@@ -70,7 +70,7 @@ export type Armed =
 export function TokensBar({ hint, fight }: { hint?: string; fight?: ReactNode }) {
   return (
     <div className="map-toolbar measure-bar tokens-bar">
-      <strong>Tokens</strong> <Help topic="mapTokens" />
+      <span className="bar-name"><strong>Tokens</strong> <Help topic="mapTokens" /></span>
       {hint && <span className="muted small tokens-bar-hint">{hint}</span>}
       {fight}
     </div>

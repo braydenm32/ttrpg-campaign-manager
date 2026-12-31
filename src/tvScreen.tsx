@@ -17,6 +17,7 @@ import { SpeakerCard } from './speaking'
 import { partyOf } from './sessions'
 import { HP_KEY } from './players/sheetGlance'
 import { Help } from './help'
+import { forDevice } from './onPhone'
 import { useBuilding } from './building'
 import { Ico } from './icons'
 import { Logo } from './logo'
@@ -457,8 +458,8 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
           </button>
         )}
         {!arranging && (
-          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-            <Ico as={Monitor} /> {open ? 'Close the peek' : 'Peek at the table screen'}
+          <button type="button" className={open ? 'on' : ''} onClick={() => setOpen(!open)} aria-pressed={open} title={forDevice(open ? 'Click to put away the small copy of the table screen' : 'Click for a small copy of the table screen, as it looks right now')}>
+            <Ico as={Monitor} /> Peek
           </button>
         )}
         {arranging ? (

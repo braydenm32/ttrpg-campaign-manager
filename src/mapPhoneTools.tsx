@@ -327,7 +327,7 @@ const STOPS: Record<Exclude<Stop, 'folded'>, number> = { half: 0.46, tall: 0.86 
  * A tool's options over the foot of the map: its name, a handle to drag (or tap to fold), and ×.
  * It opens half way whenever another tool is picked.
  */
-export function ToolSheet({ title, icon, onClose, toolKey, children }: { title: string; icon?: ReactNode; onClose: () => void; toolKey: string; children: ReactNode }) {
+export function ToolSheet({ title, icon, help, onClose, toolKey, children }: { title: string; icon?: ReactNode; /** The tool's “?”, beside its name. */ help?: ReactNode; onClose: () => void; toolKey: string; children: ReactNode }) {
   const [stop, setStop] = useState<Stop>('half')
   const [dragH, setDragH] = useState<number>()
   const [lastKey, setLastKey] = useState(toolKey)
@@ -377,6 +377,12 @@ export function ToolSheet({ title, icon, onClose, toolKey, children }: { title: 
         >
           {icon} <strong>{title}</strong>
         </button>
+        {/* (its own taps: they don't take hold of the sheet) */}
+        {help && (
+          <span className="help-keep map-sheet-help" onPointerDown={(e) => e.stopPropagation()}>
+            {help}
+          </span>
+        )}
         <button type="button" className="ghost map-sheet-x" onClick={onClose} aria-label={`Put ${title} away`}>
           ×
         </button>

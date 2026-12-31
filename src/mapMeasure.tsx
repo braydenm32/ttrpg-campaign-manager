@@ -66,7 +66,7 @@ export function MeasureBar({
   const overland = !!scale && OVERLAND.includes(scale.unit)
   return (
     <div className="map-toolbar measure-bar">
-      <strong>Ruler</strong> <Help topic="ruler" />
+      <span className="bar-name"><strong>Ruler</strong> <Help topic="ruler" /></span>
       {points.length < 2 ? (
         <span className="muted small">{forDevice('Click points along the route. Double-click or press Clear to start again.')}</span>
       ) : scale ? (

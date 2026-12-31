@@ -503,6 +503,12 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .timeline li::before { content: ''; position: absolute; left: -7px; top: 1em; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
 .timeline .when { width: 9em; flex: none; color: var(--muted); font-size: .9em; }
 .timeline .what { flex: 1; }
+/* On a phone the date stands over the name, which has the whole width (beside the arrows). */
+@media (max-width: 800px) {
+  .timeline li { flex-wrap: wrap; row-gap: .1em; }
+  .timeline .when { width: auto; flex: 1 0 100%; }
+  .timeline .what { min-width: 0; overflow-wrap: anywhere; }
+}
 .reorder { display: flex; flex-direction: column; }
 
 /* Sessions */
@@ -520,6 +526,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .map-page { display: flex; flex-direction: column; height: calc(100vh - var(--topbar-h)); }
 .player-mode .map-page { height: calc(100vh - var(--topbar-h) - 42px); }
 .map-toolbar { display: flex; gap: 1em; align-items: center; padding: .6em 1em; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; }
+/* (a tool's name and its “?”: in the bar as they are, left out together in a phone's sheet, whose head has both) */
+.bar-name { display: contents; }
 /* The map's name is its screen's title (POLISH-9): a real heading, kept modest in the toolbar. */
 .map-title { margin: 0; font-family: var(--font-display); font-size: calc(1.2rem * var(--heading-scale)); font-weight: 600; line-height: 1.3; color: var(--heading); }
 .map-toolbar > .row { margin-left: auto; flex-wrap: wrap; }
@@ -2839,6 +2847,11 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .review-scroll :is(p, h3):first-child { margin-top: 0; }
 .review-asks > :is(.review-step-buttons, form) { margin-top: 0; padding-top: 1em; }
 .review-asks .review-step-buttons { margin-top: 0; }
+/* On a phone the buttons under what players will see are full width, one under another, the main one last (they stood like a staircase). */
+@media (max-width: 480px) {
+  .review-wide > .review-step-buttons { flex-direction: column; align-items: stretch; }
+  .review-wide > .review-step-buttons > button { justify-content: center; }
+}
 .review-step-buttons > [aria-disabled='true'] { opacity: max(.5, var(--least-seen)); border-style: var(--off-edge); cursor: not-allowed; }
 .review-hold { margin: .8em 0 0; text-align: right; }
 /* More under the edge: the foot of what scrolls fades out. */
@@ -2929,6 +2942,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .editor-top { display: flex; flex-wrap: wrap; align-items: center; gap: .5em; }
 .editor-bar { position: sticky; bottom: var(--bottombar-h, 0px); z-index: 700; display: flex; justify-content: flex-end; align-items: center; gap: .5em; margin: 0 -.5em; padding: .6em .5em; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--border); }
 .vis-choice button { display: inline-flex; align-items: center; gap: .35em; }
+.words-short { display: none; }
 .vis-choice button:first-child.on { background: var(--secret-pick); color: var(--secret-pick-ink); }
 .vis-choice button:last-child.on { background: var(--shown-pick); color: var(--shown-pick-ink); }
 /* (the ring in the ink of the half it is on) */
@@ -2981,8 +2995,10 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .show-all, .secrets-explained summary { min-height: 44px; }
   .editor-bar { margin-inline: -1em; padding-inline: 1em; }
   .editor-bar > button { min-height: 44px; flex: 1; justify-content: center; }
-  .editor-top .vis-choice { flex: 1; }
+  .editor-top .vis-choice { flex: 1; container-type: inline-size; }
+  @container (max-width: 23.5em) { .vis-choice .words-long { display: none; } .vis-choice .words-short { display: inline; } }
   .editor-top .vis-choice button { flex: 1; justify-content: center; }
+  @container (max-width: 17em) { .editor-top .vis-choice button { flex: 1 1 auto; padding-inline: .5em; } }
   .vis-choice button { min-height: 44px; }
   .field-row > button { min-width: 44px; min-height: 44px; justify-content: center; }
 }

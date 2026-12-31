@@ -1280,7 +1280,9 @@ function EntityEditor({ entity, fresh, held = false, onDone, onMade }: { entity:
                 <Ico as={Lock} /> {words.hidden}
               </button>
               <button type="button" className={d.visibility === 'players' ? 'on' : ''} aria-pressed={d.visibility === 'players'} onClick={() => set('visibility', 'players')}>
-                <Ico as={Eye} /> {words.shown}
+                <Ico as={Eye} />
+                {/* (a phone takes the short words where the long ones would break over two lines: .vis-choice in src/index.css) */}
+                {words.shownShort === words.shown ? words.shown : <><span className="words-long">{words.shown}</span><span className="words-short">{words.shownShort}</span></>}
               </button>
             </div>
           )}

@@ -78,8 +78,6 @@
     & .toolbox-top-row { flex-wrap: wrap; }
     & .menu-card .menu-price { white-space: normal; flex: 0 1 auto; }
     & .timeline li { gap: .6em; }
-    & .timeline .when { width: 5.5em; overflow-wrap: anywhere; }
-    & .timeline .what { min-width: 0; overflow-wrap: anywhere; }
     /* the bars along the foot of the screen keep their height, so their words grow a little less */
     & :is(.bottom-bar a, .map-tool, .map-tool-cell.own > :is(button, .map-live-chip), .builder .builder-tools button) { font-size: min(.8rem, 14px); }
     & .player-banner.preview-bar > *, & .player-banner.preview-bar select { font-size: min(.9rem, 15px); white-space: nowrap; }

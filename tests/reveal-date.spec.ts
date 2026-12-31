@@ -220,7 +220,7 @@ test('a page that is revealed has no reveal date left to wait for, whichever doo
     await open(page, `${at}?edit=1`)
     await expect(page.locator('.reveal-on')).toContainText('Reveal to players when the world reaches')
     await page.locator('.reveal-on').getByRole('button', { name: 'No reveal date' }).click()
-    await who.getByRole('button', { name: 'Players can see this' }).click()
+    await who.getByRole('button', { name: /Players (can see this|see it)/ }).click()
     await save(page)
     await reveal.getByRole('button', { name: 'Save and reveal to players' }).click()
     await expect.poll(visibility).toBe('players')
@@ -234,7 +234,7 @@ test('a page that is revealed has no reveal date left to wait for, whichever doo
     // The editor again, the day left alone: revealed, the day has done its job; Undo puts page and day back.
     await waiting()
     await open(page, `${at}?edit=1`)
-    await who.getByRole('button', { name: 'Players can see this' }).click()
+    await who.getByRole('button', { name: /Players (can see this|see it)/ }).click()
     await save(page)
     await reveal.getByRole('button', { name: 'Save and reveal to players' }).click()
     await expect.poll(visibility).toBe('players')

@@ -65,7 +65,10 @@
   .map-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 10px; }
   .map-tool-sheet.folded .map-sheet-body { display: none; }
   .map-tool-sheet .map-sheet-body > .map-toolbar { flex-wrap: wrap; overflow: visible; mask-image: none; border: none; background: none; padding: .15em 14px .55em; gap: .4em .5em; }
-  .map-tool-sheet .map-sheet-body > .map-toolbar > strong:first-child { display: none; }
+  .map-tool-sheet .map-sheet-body > .map-toolbar > :is(strong:first-child, .bar-name), .map-sheet-body > .map-toolbar:has(> .bar-name:only-child) { display: none; }
+  /* (the tool's “?” stands beside its name in the sheet's head, not on a line of its own in the bar) */
+  .map-tool-sheet:has(.map-sheet-help) .map-sheet-grip { flex: 0 1 auto; }
+  .map-tool-sheet:has(.map-sheet-help) .map-sheet-body > .map-toolbar :is(.map-toolbar > .help, .map-toolbar > .small:first-child > .help) { display: none; }
   .map-tool-sheet .map-sheet-body > .map-toolbar + .map-toolbar { border-top: 1px solid var(--border); padding-top: .55em; }
   .map-tool-sheet aside.map-panel { position: static; width: auto; max-height: none; overflow: visible; border: none; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; padding: .4em 14px 0; z-index: auto; }
   .map-tool-sheet aside.map-panel::before { display: none; }

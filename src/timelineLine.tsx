@@ -85,12 +85,11 @@ const nameWidth = (name: string) => Math.min(LABEL_MAX, Math.ceil(textWidth(name
 /** How wide the word Today is, with a little room. */
 const TODAY = 44
 
-/** A part's name: in capitals on one line where it fits, else in plain letters on as many lines as it takes (three at most), a word too long for the part cut short with “…”; not written at all in a sliver. */
+/** A part's name: on one line where it fits, else on as many lines as it takes (three at most), in the same plain letters everywhere, a word too long for the part cut short with “…”; not written at all in a sliver. */
 const BAND_NAME = 15
 const smallWidth = (word: string) => textWidth(word, '500 12px') - word.length * 0.24
 function bandName(name: string, room: number): { lines: number; small: boolean; none?: boolean } {
-  // Capitals in the display face, spaced out a little (.tl-band-name).
-  if (textWidth(name.toUpperCase(), '600 12px', 'display') + name.length * 0.75 <= room - 9) return { lines: 1, small: false }
+  if (textWidth(name, '500 12px') + 1 <= room - 9) return { lines: 1, small: false }
   if (room < 26) return { lines: 1, small: true, none: true }
   let lines = 1
   let at = 0

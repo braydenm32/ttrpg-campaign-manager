@@ -89,6 +89,8 @@ export interface Words {
   hidden: string
   /** A page others see: "Players can see this" or "Public". */
   shown: string
+  /** The same where a phone has no room for it on one line: "Players see it" or "Public". */
+  shownShort: string
   /** The notes box: "GM notes" or "Private notes". */
   notes: string
   /** Who never gets the hidden things, in a sentence: "players" or "readers of your wiki". */
@@ -96,8 +98,8 @@ export interface Words {
 }
 export const wordsFor = (building: boolean): Words =>
   building
-    ? { building, hidden: 'Private', shown: 'Public', notes: 'Private notes', them: 'readers of your wiki' }
-    : { building, hidden: 'GM only', shown: 'Players can see this', notes: 'GM notes', them: 'players' }
+    ? { building, hidden: 'Private', shown: 'Public', shownShort: 'Public', notes: 'Private notes', them: 'readers of your wiki' }
+    : { building, hidden: 'GM only', shown: 'Players can see this', shownShort: 'Players see it', notes: 'GM notes', them: 'players' }
 
 /** The words for the world on screen. */
 export const useWords = () => wordsFor(useBuilding())

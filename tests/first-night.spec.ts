@@ -75,7 +75,7 @@ test('a new game world: the campaign and the player characters start visible, th
     // New › Player character starts visible too, and the editor says so.
     await open(page, `${w}/characters`)
     await page.getByRole('button', { name: /\+ New player character/ }).first().click()
-    await expect(page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: 'Players can see this' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players (can see this|see it)/ })).toHaveAttribute('aria-pressed', 'true')
     const name = page.locator('.title-block input').first()
     await name.fill('Wren of the Ford')
     await page.getByRole('button', { name: 'Save', exact: true }).first().click()
