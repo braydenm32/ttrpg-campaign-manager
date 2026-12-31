@@ -512,6 +512,60 @@ test.describe('what players get', () => {
     }
   })
 
+  test('Export a file: the GM’s copy has every layer the map shows, the players’ only the shown ones, and neither what a roof covers; drawn on or not', async ({ page, world }) => {
+    test.setTimeout(240_000)
+    const { id, tidy, url } = await layered(page, world, 'Test layers export', { visible: true })
+    let n = 0
+    const png = async (copy: 'Players’ copy' | 'Your copy') => {
+      await mapSide(page, 'Build')
+      await page.getByRole('button', { name: /^Export/ }).first().click()
+      await page.getByRole('button', { name: 'Export a file…' }).or(page.getByRole('menuitem', { name: 'Export a file…' })).click()
+      const box = page.getByRole('dialog', { name: 'Export map' })
+      // (their copy is the one picked when the box opens)
+      await expect(box.getByRole('button', { name: 'Players’ copy' })).toHaveAttribute('aria-pressed', 'true')
+      await box.getByRole('button', { name: copy }).click()
+      if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/export-box-${copy === 'Your copy' ? 'gm' : 'players'}.png` })
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), box.getByRole('button', { name: 'Download' }).click()])
+      await expect(box).toHaveCount(0)
+      const path = test.info().outputPath(`${copy === 'Your copy' ? 'gm' : 'players'}-${Date.now()}.png`)
+      await file.saveAs(path)
+      if (process.env.SHOTS_DIR) await file.saveAs(`${process.env.SHOTS_DIR}/exported-${copy === 'Your copy' ? 'gm' : 'players'}${n++}.png`)
+      const bytes = readFileSync(path)
+      return { name: file.suggestedFilename(), bytes: bytes.toString('latin1'), seen: (await colours(page, { url: `data:image/png;base64,${bytes.toString('base64')}` }))! }
+    }
+    try {
+      // Nothing shown yet: theirs is the map as it was, room and all; the GM's has the roof and the key.
+      expect((await png('Players’ copy')).seen).toMatchObject({ blue: 0.04, red: 0, pink: 0 })
+      const mine = await png('Your copy')
+      expect(mine.name).toContain('GM')
+      expect(mine.seen).toMatchObject({ blue: 0, red: 0.1, pink: 0.04 })
+
+      await openLayers(page)
+      await showRoof(page)
+      const theirs = await png('Players’ copy')
+      expect(theirs.name).toBe('Test_layers_export.png')
+      expect(theirs.seen).toEqual(FOR_PLAYERS)
+      for (const no of [S, 'Roof', ...(await layersNow(page, world, id)).flatMap((l) => [l.id, l.imageId])]) expect(theirs.bytes, no).not.toContain(no)
+      expect((await png('Your copy')).seen).toMatchObject({ blue: 0, red: 0.1, pink: 0.04 })
+
+      // A layer hidden on the GM's own map is off the GM's copy; the roof stays on theirs, hidden for the GM or not.
+      await openLayers(page)
+      for (const name of [`${S} key`, 'Roof']) await row(page, name).getByRole('checkbox', { name: /on my map/ }).click()
+      expect((await png('Your copy')).seen).toMatchObject({ blue: 0.04, red: 0, pink: 0 })
+      expect((await png('Players’ copy')).seen).toEqual(FOR_PLAYERS)
+
+      // The same once the map has been drawn on.
+      const { width, height, imageId } = (await mapNow(page, id)) as MapRow & { width: number; height: number }
+      const mark = { id: 'mark', kind: 'label', text: 'Gate', at: [width * 0.2, height * 0.2], size: 40 }
+      await patchRecord(page, 'maps', id, { drawing: { background: 'parchment', grid: 'none', gridSize: 70, scene: 'world', underlay: { imageId, opacity: 1 }, shapes: [mark] } })
+      await open(page, url)
+      expect((await png('Players’ copy')).seen).toMatchObject({ blue: 0, red: 0.1, pink: 0 })
+      expect((await png('Your copy')).seen).toMatchObject({ blue: 0, red: 0.1, pink: 0.04 })
+    } finally {
+      await tidy()
+    }
+  })
+
   test('fog is painted on the picture with the roof on it, and drawing on the map keeps the roof over the room', async ({ page, world }) => {
     test.setTimeout(240_000)
     const { id, tidy, url } = await layered(page, world, 'Test layers fog', { visible: true })
