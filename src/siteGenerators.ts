@@ -261,7 +261,7 @@ export function generateDungeon(size: SiteSize, foes: Foe[], seed = Math.floor(M
   const trapRoom = rooms[between(1, Math.max(1, rooms.length - 1))]
   const treasureRooms = new Set(rooms.filter((x) => x.kind.treasure).map((x) => x.n))
   const pages: SitePage[] = []
-  const foeLine = (f: Foe, n: number) => `${n > 1 ? `${n} × ` : ''}**${f.name}**${f.ac || f.difficulty || f.hp ? ` (${[f.ac ? `AC ${f.ac}` : f.difficulty && `Difficulty ${f.difficulty}`, f.hp && `HP ${f.hp}`].filter(Boolean).join(', ')})` : ''}${f.from ? `, ${f.from}` : ''}`
+  const foeLine = (f: Foe, n: number) => `${n > 1 ? `${n} × ` : ''}**${f.name}**${f.ac || f.difficulty || f.hp ? ` (${[f.ac ? (/^EAC/.test(f.ac) ? f.ac : `AC ${f.ac}`) : f.difficulty && `Difficulty ${f.difficulty}`, f.hp && `HP ${f.hp}`].filter(Boolean).join(', ')})` : ''}${f.from ? `, ${f.from}` : ''}`
   for (const room of rooms) {
     const [cx, cy] = [(room.x + room.w / 2) * G, (room.y + room.h / 2) * G]
     // The room's pin sits in the middle with its number (the picture has none of its own: it was said twice, WORLDBUILDING-16), so nothing else goes there.

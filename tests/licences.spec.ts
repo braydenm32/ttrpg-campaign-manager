@@ -39,6 +39,12 @@ test('the Licences page names every package in the app with its notice, the game
   await expect(text).toContainText('This work includes material from the System Reference Document 5.2.1')
   await expect(text).toContainText('This product is licensed under the ORC License')
   await expect(text).toContainText('Darrington Press Community Gaming')
+  // Blades in the Dark's credit, word for word, and the whole Open Game License with the notice it must carry.
+  await expect(text).toContainText('product of One Seven Design, developed and authored by John Harper, and licensed for our use under the Creative Commons Attribution 3.0 Unported license')
+  const ogl = page.locator('details').filter({ has: page.locator('summary', { hasText: 'The Open Game License 1.0a' }) }).locator('pre')
+  expect((await ogl.textContent())!.trim()).toBe(readFileSync('public/rules/OGL.txt', 'utf8').trim())
+  for (const words of ['15. COPYRIGHT NOTICE', 'System Reference Document. Copyright 2000, Wizards of the Coast', 'Pathfinder Roleplaying Game Bestiary 4', 'Starfinder Alien Archive 4', 'Tome of Horrors', 'WHAT IS PRODUCT IDENTITY']) await expect(ogl).toContainText(words)
+  expect((await page.request.get('/rules/OGL.txt')).ok()).toBe(true)
   expect((await page.request.get('/fonts/OFL-Inter.txt')).ok()).toBe(true)
 })
 
