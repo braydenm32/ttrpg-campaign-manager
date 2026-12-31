@@ -312,7 +312,7 @@ export function ToastHost() {
         ref={note}
         // On a phone the buttons go under the words, so those keep the width, when there are two of them, when
         // the way back is long ("Not started after all") or the words would run past two lines beside it (LOOK-23).
-        className={`undo-toast${t.also || (t.undo && ((t.undoLabel?.length ?? 0) > 10 || t.text.length > 48)) ? ' long-action' : ''}`}
+        className={`undo-toast${t.also || (t.undo && ((t.undoLabel?.length ?? 0) > 10 || t.text.length > 48 || t.went)) ? ' long-action' : ''}`}
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
         onFocus={(e) => {
