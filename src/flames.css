@@ -1,0 +1,38 @@
+/* Lights that flicker (src/flames.tsx): three soft rims of dark, each fading at its own uneven pace, so the edge of the light wavers.
+   Only how faint a picture is ever changes, which the browser does by itself with no work for the page. It changes eight times
+   a second, all three at the same moment (step-end, one length for all), not at every frame: a flame needs no more, and
+   between two changes the screen has nothing to draw again. (The numbers are three slow waves added up.) */
+.leaflet-image-layer.flame-edge { pointer-events: none; opacity: 0; animation: flame-0 5s step-end infinite; }
+.leaflet-image-layer.flame-edge-1 { animation-name: flame-1; }
+.leaflet-image-layer.flame-edge-2 { animation-name: flame-2; }
+@keyframes flame-0 {
+  0% { opacity: .72; } 2.5% { opacity: .73; } 5% { opacity: .68; } 7.5% { opacity: .66; } 10% { opacity: .66; }
+  12.5% { opacity: .66; } 15% { opacity: .69; } 17.5% { opacity: .80; } 20% { opacity: .89; } 22.5% { opacity: .79; }
+  25% { opacity: .52; } 27.5% { opacity: .27; } 30% { opacity: .16; } 32.5% { opacity: .15; } 35% { opacity: .17; }
+  37.5% { opacity: .24; } 40% { opacity: .37; } 42.5% { opacity: .46; } 45% { opacity: .41; } 47.5% { opacity: .29; }
+  50% { opacity: .28; } 52.5% { opacity: .45; } 55% { opacity: .68; } 57.5% { opacity: .83; } 60% { opacity: .91; }
+  62.5% { opacity: .94; } 65% { opacity: .88; } 67.5% { opacity: .68; } 70% { opacity: .47; } 72.5% { opacity: .40; }
+  75% { opacity: .48; } 77.5% { opacity: .54; } 80% { opacity: .49; } 82.5% { opacity: .36; } 85% { opacity: .26; }
+  87.5% { opacity: .16; } 90% { opacity: .06; } 92.5% { opacity: .06; } 95% { opacity: .24; } 97.5% { opacity: .53; }
+}
+@keyframes flame-1 {
+  0% { opacity: .83; } 2.5% { opacity: .81; } 5% { opacity: .66; } 7.5% { opacity: .48; } 10% { opacity: .39; }
+  12.5% { opacity: .42; } 15% { opacity: .45; } 17.5% { opacity: .42; } 20% { opacity: .37; } 22.5% { opacity: .37; }
+  25% { opacity: .43; } 27.5% { opacity: .46; } 30% { opacity: .43; } 32.5% { opacity: .42; } 35% { opacity: .52; }
+  37.5% { opacity: .70; } 40% { opacity: .82; } 42.5% { opacity: .81; } 45% { opacity: .68; } 47.5% { opacity: .55; }
+  50% { opacity: .43; } 52.5% { opacity: .27; } 55% { opacity: .11; } 57.5% { opacity: .03; } 60% { opacity: .15; }
+  62.5% { opacity: .42; } 65% { opacity: .71; } 67.5% { opacity: .87; } 70% { opacity: .92; } 72.5% { opacity: .90; }
+  75% { opacity: .82; } 77.5% { opacity: .63; } 80% { opacity: .33; } 82.5% { opacity: .09; } 85% { opacity: .02; }
+  87.5% { opacity: .14; } 90% { opacity: .33; } 92.5% { opacity: .48; } 95% { opacity: .60; } 97.5% { opacity: .73; }
+}
+@keyframes flame-2 {
+  0% { opacity: .78; } 2.5% { opacity: .85; } 5% { opacity: .75; } 7.5% { opacity: .58; } 10% { opacity: .43; }
+  12.5% { opacity: .35; } 15% { opacity: .39; } 17.5% { opacity: .55; } 20% { opacity: .68; } 22.5% { opacity: .59; }
+  25% { opacity: .31; } 27.5% { opacity: .10; } 30% { opacity: .15; } 32.5% { opacity: .37; } 35% { opacity: .51; }
+  37.5% { opacity: .47; } 40% { opacity: .33; } 42.5% { opacity: .20; } 45% { opacity: .14; } 47.5% { opacity: .18; }
+  50% { opacity: .35; } 52.5% { opacity: .57; } 55% { opacity: .61; } 57.5% { opacity: .43; } 60% { opacity: .22; }
+  62.5% { opacity: .23; } 65% { opacity: .46; } 67.5% { opacity: .70; } 70% { opacity: .76; } 72.5% { opacity: .67; }
+  75% { opacity: .56; } 77.5% { opacity: .48; } 80% { opacity: .49; } 82.5% { opacity: .63; } 85% { opacity: .84; }
+  87.5% { opacity: .95; } 90% { opacity: .81; } 92.5% { opacity: .54; } 95% { opacity: .43; } 97.5% { opacity: .56; }
+}
+@media (prefers-reduced-motion: reduce) { .leaflet-image-layer.flame-edge { animation: none; display: none; } }

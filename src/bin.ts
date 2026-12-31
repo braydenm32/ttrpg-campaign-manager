@@ -157,7 +157,8 @@ export async function binPin(id: string) {
   // (MapLight.carried): brought back, it starts from nothing.
   const listed = p.visibility === 'gm' && !!map?.fog?.unseen?.includes(p.id)
   const sawOwn = !!map?.fog?.own?.eyes && Object.hasOwn(map.fog.own.eyes, p.id)
-  const carried = !!map?.fog?.light?.carried && typeof map.fog.light.carried === 'object' && Object.hasOwn(map.fog.light.carried, p.id)
+  const held = (x: unknown) => !!x && typeof x === 'object' && Object.hasOwn(x, p.id)
+  const carried = held(map?.fog?.light?.carried) || held(map?.fog?.light?.carriedLook)
   let bin = ''
   await db.transaction('rw', BIN_TABLES, async () => {
     bin = await moveToBin(p.worldId, 'pin', `“${name}” on the map “${map?.name ?? 'a map'}”`, [{ table: 'pins', rows: [listed ? { ...p, visibility: 'players' } : p] }])
@@ -181,6 +182,11 @@ export async function binPin(id: string) {
             const { [p.id]: _gone, ...left } = light.carried
             if (Object.keys(left).length) light.carried = left
             else delete light.carried
+          }
+          if (light?.carriedLook && held(light.carriedLook)) {
+            const { [p.id]: _gone, ...left } = light.carriedLook
+            if (Object.keys(left).length) light.carriedLook = left
+            else delete light.carriedLook
           }
         })
   })

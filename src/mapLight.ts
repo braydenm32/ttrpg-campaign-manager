@@ -10,6 +10,7 @@
  */
 import type { LightSource, MapFog, MapLight, Pin, WorldMap } from './db'
 import { tokenForPlayers } from './fogReveal'
+import { carriedLooksOf, lookOf, type LightLook } from './lightColour'
 
 export type { LightSource, MapLight }
 type XY = [number, number]
@@ -30,6 +31,9 @@ export const isLightKind = (k: unknown): k is LightKind => typeof k === 'string'
 
 /** How dark the map is outside the lights, as how much of the picture is hidden (0 = none). */
 export const DARKNESS = { dim: 0.5, dark: 1 } as const
+/** The dark's own colour. */
+const DARK_RGB = [4, 5, 10] as const
+const DARK = DARK_RGB.join(', ')
 /** How much a dim ring hides, in the dark. */
 const DIM_RING = 0.5
 
@@ -72,16 +76,16 @@ export function lightsOf(light: MapLight | undefined): LightSource[] {
  */
 export function allLights(map: Pick<WorldMap, 'height'>, light: MapLight, party: XY | undefined, pieces: { at: XY; range: number }[] = [], carried: Lit[] = []) {
   const out: Lit[] = []
-  for (const l of lightsOf(light)) out.push({ x: l.at[1], y: map.height - l.at[0], bright: l.bright, dim: l.dim })
+  for (const l of lightsOf(light)) out.push({ x: l.at[1], y: map.height - l.at[0], bright: l.bright, dim: l.dim, ...lookOf(l) })
   const p = light.party
-  if (party && p && isLightKind(p.kind)) out.push({ x: party[1], y: map.height - party[0], bright: num(p.bright), dim: num(p.dim) })
+  if (party && p && isLightKind(p.kind)) out.push({ x: party[1], y: map.height - party[0], bright: num(p.bright), dim: num(p.dim), ...lookOf(p) })
   for (const s of pieces) out.push({ x: s.at[0], y: s.at[1], bright: s.range / 2, dim: s.range / 2 })
-  for (const c of carried) out.push({ x: c.x, y: c.y, bright: c.bright, dim: c.dim })
+  for (const c of carried) out.push({ x: c.x, y: c.y, bright: c.bright, dim: c.dim, ...lookOf(c) })
   return out.filter((l) => l.bright + l.dim > 0)
 }
 
-/** A light in picture pixels: where it is, and how far its bright light and then its dim light reach. */
-export type Lit = { x: number; y: number; bright: number; dim: number }
+/** A light in picture pixels: where it is, how far its bright light and then its dim light reach, and its look when it isn't plain and steady (src/lightColour.ts). */
+export type Lit = { x: number; y: number; bright: number; dim: number } & LightLook
 
 // ---------- lights tokens carry ----------
 
@@ -117,11 +121,16 @@ export function withCarried(light: Pick<MapLight, 'carried'> | undefined, pinId:
   return Object.keys(out).length ? out : undefined
 }
 
-/** The light with what each token carries kept under new pin ids (`id`: old id → new, a backup coming back), read with care; none: no `carried`. */
+/** The light with what each token carries (and how that light looks) kept under new pin ids (`id`: old id → new, a backup coming back), read with care; none: no `carried`. */
 export function carriedTo(light: MapLight, id: (old: string) => string): MapLight {
-  const { carried: _c, ...rest } = light
+  const { carried: _c, carriedLook: _l, ...rest } = light
   const kinds = carriedOf(light)
-  return kinds.size ? { ...rest, carried: Object.fromEntries([...kinds].map(([k, v]) => [id(k), v])) } : rest
+  const looks = carriedLooksOf(light)
+  return {
+    ...rest,
+    ...(kinds.size ? { carried: Object.fromEntries([...kinds].map(([k, v]) => [id(k), v])) } : {}),
+    ...(looks.size ? { carriedLook: Object.fromEntries([...looks].map(([k, v]) => [id(k), v])) } : {}),
+  }
 }
 
 /**
@@ -143,18 +152,19 @@ export const carriesForPlayers = (p: Pick<Pin, 'token' | 'kind' | 'position' | '
  */
 export function carriedLights(
   map: Parameters<typeof pixelsPerFoot>[0] & Pick<WorldMap, 'fog'>,
-  light: Pick<MapLight, 'carried'> | undefined,
+  light: Pick<MapLight, 'carried' | 'carriedLook'> | undefined,
   pins: Pick<Pin, 'id' | 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>[],
   counts?: (p: Pick<Pin, 'id' | 'token' | 'kind' | 'position' | 'visibility' | 'secretForYou'>) => boolean,
 ): (Lit & { id: string })[] {
   const kinds = carriedOf(light)
   if (!kinds.size) return []
+  const looks = carriedLooksOf(light)
   return pins
     .filter((p) => kinds.has(p.id) && !!p.token && p.kind === 'point' && !!p.position && (counts ? counts(p) : carriesForPlayers(p, map.fog)))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((p) => {
       const l = lightOf(kinds.get(p.id)!, p.position!, map, p.id)
-      return { id: p.id, x: p.position![1], y: map.height - p.position![0], bright: l.bright, dim: l.dim }
+      return { id: p.id, x: p.position![1], y: map.height - p.position![0], bright: l.bright, dim: l.dim, ...looks.get(p.id) }
     })
 }
 
@@ -332,7 +342,7 @@ export function litAt(lights: { x: number; y: number; bright: number; dim: numbe
 export function paintDark(
   ctx: CanvasRenderingContext2D,
   level: 'dim' | 'dark',
-  lights: { x: number; y: number; bright: number; dim: number }[],
+  lights: { x: number; y: number; bright: number; dim: number; waver?: Waver }[],
   walls: Segment[],
   scale: number,
   strength = 1,
@@ -362,7 +372,7 @@ export function paintDark(
 function paintLevel(
   ctx: CanvasRenderingContext2D,
   level: 'dim' | 'dark',
-  lights: { x: number; y: number; bright: number; dim: number }[],
+  lights: { x: number; y: number; bright: number; dim: number; waver?: Waver }[],
   walls: Segment[],
   scale: number,
   strength: number,
@@ -370,7 +380,7 @@ function paintLevel(
   const { width: w, height: h } = ctx.canvas
   const dark = DARKNESS[level] * strength
   ctx.save()
-  ctx.fillStyle = `rgba(4, 5, 10, ${dark})`
+  ctx.fillStyle = `rgba(${DARK}, ${dark})`
   ctx.fillRect(0, 0, w, h)
   ctx.globalCompositeOperation = 'destination-out'
   // in the dark a dim ring keeps a little of the dark; in dim light it's as dim as everywhere else
@@ -384,7 +394,8 @@ function paintLevel(
     shape.forEach(([x, y], i) => (i ? ctx.lineTo(x * scale, y * scale) : ctx.moveTo(x * scale, y * scale)))
     ctx.closePath()
     ctx.clip()
-    const g = ctx.createRadialGradient(l.x * scale, l.y * scale, 0, l.x * scale, l.y * scale, r * scale)
+    const { dx, dy, k } = l.waver ?? { dx: 0, dy: 0, k: 1 }
+    const g = ctx.createRadialGradient((l.x + dx) * scale, (l.y + dy) * scale, 0, (l.x + dx) * scale, (l.y + dy) * scale, r * k * scale)
     const b = r ? l.bright / r : 1
     g.addColorStop(0, 'rgba(0,0,0,1)')
     g.addColorStop(Math.max(0, b - 0.04), 'rgba(0,0,0,1)')
@@ -400,6 +411,133 @@ function paintLevel(
   ctx.restore()
 }
 
+/** Lays out a shape on a canvas (picture pixels, scaled), to fill or to clip by. */
+function trace(ctx: CanvasRenderingContext2D, pts: XY[], scale: number) {
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * scale, y * scale) : ctx.moveTo(x * scale, y * scale)))
+  ctx.closePath()
+}
+
+/** How strongly a light's colour lies on the ground: where it is bright, and in its dim ring. */
+const TINT = { bright: 0.62, ring: 0.5 } as const
+/** How much of the tint also deepens the ground (the second time it is laid: see paintTint). */
+export const TINT_DEEPENS = 0.2
+
+/** Fills what a light reaches (walls stopping it) with a ring of paint: `stops` lays its colours, from the light (0) to as far as it reaches (1). */
+function fillLight(ctx: CanvasRenderingContext2D, l: Lit, walls: Segment[], scale: number, stops: (g: CanvasGradient, bright: number) => void) {
+  const r = l.bright + l.dim
+  const shape = r > 0 ? lightShape(l.x, l.y, r, walls) : []
+  if (shape.length < 3) return
+  ctx.save()
+  ctx.beginPath()
+  trace(ctx, shape, scale)
+  ctx.clip()
+  const g = ctx.createRadialGradient(l.x * scale, l.y * scale, 0, l.x * scale, l.y * scale, r * scale)
+  stops(g, l.bright / r)
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(l.x * scale, l.y * scale, r * scale, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
+/**
+ * The tint coloured lights give a picture, on an empty canvas the picture's size (scaled): each one's
+ * colour where its light reaches. It is laid over the picture twice, before the dark: with the "color"
+ * blend, which takes the hue from here and keeps the picture's own brightness, then faintly
+ * (TINT_DEEPENS) with "multiply", which only darkens, so a colour shows on white ground too. So a tint
+ * never makes ground readable that the light alone would not, and takes little of what it shows
+ * (tests/light-colour.spec.ts measures the writing on a map). Gives back whether it drew anything: with no
+ * coloured light there is nothing to lay, and the picture is the very one it was. `colour`: a colour's id
+ * or #rrggbb as the canvas takes it (#rrggbb), asked once for each.
+ */
+export function paintTint(ctx: CanvasRenderingContext2D, lights: Lit[], walls: Segment[], scale: number, colour: (c: string) => string): boolean {
+  const asked = new Map<string, string>()
+  let drew = false
+  for (const l of lights) {
+    if (!l.colour) continue
+    let c = asked.get(l.colour)
+    if (c === undefined) asked.set(l.colour, (c = colour(l.colour)))
+    const rgb = c.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i)?.slice(1).map((n) => parseInt(n, 16)).join(', ')
+    if (!rgb) continue
+    drew = true
+    fillLight(ctx, l, walls, scale, (g, b) => {
+      g.addColorStop(0, `rgba(${rgb}, ${TINT.bright})`)
+      g.addColorStop(Math.max(0, b - 0.04), `rgba(${rgb}, ${TINT.bright})`)
+      g.addColorStop(Math.min(1, b + 0.04), `rgba(${rgb}, ${TINT.ring})`)
+      g.addColorStop(0.94, `rgba(${rgb}, ${TINT.ring})`)
+      g.addColorStop(1, `rgba(${rgb}, 0)`)
+    })
+  }
+  return drew
+}
+
+/**
+ * Grey where someone sees only in the dark (`dim`, on a dark map in Party's view), and nothing where any
+ * light reaches: laid over the picture with the "color" blend, it takes the colours out there and keeps
+ * the brightness, as the rules have it (seen in the dark, no colour can be told). Gives back whether it
+ * drew anything.
+ */
+export function paintGrey(ctx: CanvasRenderingContext2D, level: 'dim' | 'dark', lights: Lit[], walls: Segment[], scale: number, dim: XY[][]): boolean {
+  const patches = level === 'dark' ? dim.filter((p) => p.length >= 3) : []
+  if (!patches.length) return false
+  ctx.save()
+  ctx.fillStyle = 'rgb(128, 128, 128)'
+  ctx.beginPath()
+  for (const p of patches) trace(ctx, p, scale)
+  ctx.fill()
+  ctx.globalCompositeOperation = 'destination-out'
+  for (const l of lights)
+    fillLight(ctx, l, walls, scale, (g) => {
+      g.addColorStop(0, 'rgba(0,0,0,1)')
+      g.addColorStop(0.9, 'rgba(0,0,0,1)')
+      g.addColorStop(1, 'rgba(0,0,0,0)')
+    })
+  ctx.restore()
+  return true
+}
+
+/** How many pictures of the wavering edge there are (each leans its own way and fades at its own pace: src/flames.css). */
+export const FLAME_EDGES = 3
+
+/**
+ * The lights at one moment of a flicker (`lean`, 0 to FLAME_EDGES - 1), to paint the dark with: each one
+ * that flickers with its rings drawn in by a seventh and leaning a little to one side, inside the very same
+ * shape (its reach and the walls are never worked out again); the others as they are. Only for the
+ * wavering edge (flameEdges in src/fog.ts), never for what is seen.
+ */
+export const wavering = (lights: Lit[], lean: number): (Lit & { waver?: Waver })[] =>
+  lights.map((l, i) => {
+    if (!l.flicker) return l
+    // (each light leans another way from its neighbour's, so a row of torches doesn't sway as one)
+    const a = ((lean + (i % 5) / 5) / FLAME_EDGES) * Math.PI * 2
+    const off = (l.bright + l.dim) * 0.07
+    return { ...l, waver: { dx: Math.cos(a) * off, dy: Math.sin(a) * off, k: 0.86 } }
+  })
+
+/** How a light's rings are drawn at one moment of its flicker: moved by dx, dy (picture pixels), their radius times k. */
+interface Waver {
+  dx: number
+  dy: number
+  k: number
+}
+
+/**
+ * Turns the dark painted at one moment of a flicker (`moment`, a picture's bytes) into what to lay over the
+ * steady dark (`steady`, the same size) to come to it: nothing where they are the same (no light flickers
+ * there, or another light lights it), and never lighter than the steady dark, so it can show nothing the
+ * painted picture doesn't. Each is only a FLAME_EDGES-th of the way (as they multiply), so all of them
+ * together come to that moment and never darker than the dark round the light. `strength`: how strongly the dark itself is laid (the GM's is see-through).
+ */
+export function flameOver(steady: Uint8ClampedArray, moment: Uint8ClampedArray, strength: number) {
+  for (let i = 3; i < moment.length; i += 4) {
+    const was = 1 - (steady[i] / 255) * strength
+    const now = 1 - (moment[i] / 255) * strength
+    moment[i] = was > 0.004 && now < was ? Math.round((1 - (now / was) ** (1 / FLAME_EDGES)) * 255) : 0
+    // (the dark's own colour, where the canvas kept none: a clear spot has none of its own)
+    if (moment[i]) [moment[i - 3], moment[i - 2], moment[i - 1]] = DARK_RGB
+  }
+}
+
 /**
  * What the lit picture depends on besides the fog shapes, as a short text (kept in fogKey): with the
  * lights tokens carry (`carried`, carriedLights: where each carrier stands and how far its light
@@ -408,7 +546,10 @@ function paintLevel(
 export function lightKey(light: MapLight | undefined, party: XY | undefined, walls: string, carried: Lit[] = []) {
   if (!light || (light.level !== 'dim' && light.level !== 'dark')) return ''
   // (nothing carried: the text the version before made, so a map with no carried light keeps its key)
-  const tokens = carried.length ? [carried.map((c) => [c.x, c.y, c.bright, c.dim])] : []
+  const tokens: unknown[] = carried.length ? [carried.map((c) => [c.x, c.y, c.bright, c.dim])] : []
+  // (every light's colour, only when one has a colour: a map with none keeps its key too. Never the flicker, which is no part of the picture)
+  const colours = [...lightsOf(light), light.party, ...carried].map((l) => lookOf(l).colour ?? 0)
+  if (colours.some((c) => c)) tokens.push([colours])
   const s = JSON.stringify([light.level, lightsOf(light).map((l) => [l.at, l.bright, l.dim]), light.party ? [light.party.bright, light.party.dim, party] : 0, walls, ...tokens])
   let h = 0
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0

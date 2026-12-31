@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 /**
  * What makes the app easier to read and use, chosen for this device and kept only here (question 25;
  * docs/notes/keyboard-and-labels.md): how big the words are, notes that stay until they are closed, and
- * the Lectern's single-letter keys. They aren't synced or put in backups, like the look (src/theme.tsx).
+ * the Lectern's single-letter keys, and whether flames on maps flicker. They aren't synced or put in backups, like the look (src/theme.tsx).
  * Where they are picked: src/easierToUse.tsx.
  */
 export type TextSize = 'normal' | 'large' | 'larger'
@@ -17,6 +17,7 @@ export const TEXT_SIZES: { id: TextSize; name: string }[] = [
 const TEXT = 'text.size'
 const STAY = 'notes.stay'
 const KEYS = 'lectern.keys'
+const FLAMES = 'maps.flicker'
 
 const listeners = new Set<() => void>()
 /** Choices a private window refused to store: they last until the page is closed. */
@@ -70,8 +71,23 @@ export const readLecternKeys = () => stored(KEYS) !== 'off'
 export const setLecternKeys = (on: boolean) => store(KEYS, on ? 'on' : 'off')
 export const useLecternKeys = () => useSyncExternalStore(subscribe, readLecternKeys)
 
+/** Whether lights that flicker do so on this device (src/flames.tsx): on unless switched off. Its switch is beside the tick, in What players see. */
+export const readFlames = () => stored(FLAMES) !== 'off'
+export const setFlames = (on: boolean) => store(FLAMES, on ? 'on' : 'off')
+export const useFlames = () => useSyncExternalStore(subscribe, readFlames)
+
+const STILL = '(prefers-reduced-motion: reduce)'
+const asksStill = () => window.matchMedia(STILL).matches
+/** Whether the device asks for less motion, as it stands now. (The query listened to is never the one read: see src/theme.tsx.) */
+export const useStill = () =>
+  useSyncExternalStore((l) => {
+    const heard = window.matchMedia(STILL)
+    heard.addEventListener('change', l)
+    return () => heard.removeEventListener('change', l)
+  }, asksStill)
+
 /** Called once as the app starts: a size picked in another tab is worn in this one too. */
 export function watchDeviceChoices() {
   applyTextSize()
-  window.addEventListener('storage', (e) => (e.key === null || e.key === TEXT || e.key === STAY || e.key === KEYS) && changed())
+  window.addEventListener('storage', (e) => (e.key === null || e.key === TEXT || e.key === STAY || e.key === KEYS || e.key === FLAMES) && changed())
 }

@@ -108,14 +108,17 @@ export function groundOf(map: Pick<WorldMap, 'width' | 'height' | 'grid' | 'draw
 /** A number of feet that may be used: whole, from 0 to 1000. */
 const feetIn = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1000, Math.round(v))) : undefined)
 
-/** How far a page says its character sees in the dark: the first number in its "Darkvision" detail (any case), in feet; else none. */
+/**
+ * How far a page says its character sees in the dark, in feet; else none: the first number in its
+ * "Darkvision" detail (any case); with no such detail, the number after the word darkvision in its
+ * "Senses" detail, which is where a sheet brought in and a creature from the rules keep it ("darkvision
+ * 60 ft., passive Perception 14"). Senses that name darkvision with no number say nothing: the GM types it.
+ */
 export function darkvisionOf(page: Pick<Entity, 'fields'> | undefined): number | undefined {
-  for (const f of page?.fields ?? []) {
-    if (f.key.trim().toLowerCase() !== 'darkvision') continue
-    const n = f.value.match(/\d+(?:\.\d+)?/)
-    return n ? feetIn(Number(n[0])) : undefined
-  }
-  return undefined
+  const named = (key: string) => (page?.fields ?? []).find((f) => f.key.trim().toLowerCase() === key)?.value
+  const own = named('darkvision')
+  const n = own !== undefined ? own.match(/\d+(?:\.\d+)?/)?.[0] : named('senses')?.match(/darkvision[\s:(]*(?:out\s+to|up\s+to|of|to)?\s*(\d+(?:\.\d+)?)/i)?.[1]
+  return n ? feetIn(Number(n)) : undefined
 }
 
 /** How far a token sees in the dark, in feet: the GM's own number (gmScreen.tokenDark) if there is one, else its page's Darkvision, else 0. */

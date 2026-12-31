@@ -11,6 +11,8 @@ import { Help } from './help'
 import { useAssetUrl, useWorld } from './hooks'
 import { Ico } from './icons'
 import { gridOf } from './mapSquares'
+import { carriedLooksOf } from './lightColour'
+import { changeLook, LightLookRow } from './lightLook'
 import { carriedOf, isLightKind, LIGHT_KINDS, type LightKind } from './mapLight'
 import {
   cleanToken,
@@ -590,13 +592,15 @@ export function TokensPanel({
  */
 function TokenCarries({ map, token, name }: { map: WorldMap; token: Pin; name: string }) {
   const kind = carriedOf(map.fog?.light).get(token.id) ?? ''
+  const look = carriedLooksOf(map.fog?.light).get(token.id) ?? {}
   const set = async (to: LightKind | undefined) => {
     const was = await setCarried(map.id, token.id, to)
     // (one pattern for every kind, its name as the pick-list shows it)
     const says = to ? `“${name}” now carries: ${LIGHT_KINDS[to].label}.` : `“${name}” now carries nothing.`
-    toast(says, () => setCarried(map.id, token.id, was))
+    toast(says, () => setCarried(map.id, token.id, was.kind, was.look))
   }
   return (
+    <>
     <label className="token-carries">
       Carries <Help topic="tokenCarries" />
       <select value={kind} onChange={(e) => void set(isLightKind(e.target.value) ? e.target.value : undefined)} aria-label="The light this token carries">
@@ -610,6 +614,8 @@ function TokenCarries({ map, token, name }: { map: WorldMap; token: Pin; name: s
         ))}
       </select>
     </label>
+    {kind && <LightLookRow look={look} label="Its colour" whose="the light this token carries" set={(c) => changeLook(map.id, { token: token.id }, c, `The light “${name}” carries`)} />}
+    </>
   )
 }
 
@@ -724,8 +730,8 @@ function TokenCard({
         </select>
       </label>
       <TokenCarries map={map} token={token} name={name} />
-      {/* (a player character's token, or one lent to a player: both are the party's eyes in Party's view) */}
-      {(sideOf(side) === 'pc' || lentTo(movers?.loans, token.id).length > 0) && <SeesInTheDark map={map} token={token} page={page} />}
+      {/* (a player character's token, or one lent to a player, is one of the party's eyes in Party's view; any other token's is for the GM alone) */}
+      <SeesInTheDark map={map} token={token} page={page} eye={sideOf(side) === 'pc' || lentTo(movers?.loans, token.id).length > 0} />
       {health && !hidden && (
         <p className="muted small token-health-note">
           {/* (the numbers are the GM's own: only on this screen, never on the live link) */}

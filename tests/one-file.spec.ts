@@ -90,7 +90,9 @@ function madeWorld(): WorldRows {
       // A keepsake still being written: nobody's but the GM's until it is given.
       keepsakes: { 'c-open': { epilogues: { open: `${S} epilogue draft` }, closing: `${S} closing draft` } },
       // Who the GM lent a token to (it is one of the party's eyes in Party's view): the GM's own.
-      tokenLoans: { [`${S}-lent-token`]: [`${S}-borrower`] } },
+      tokenLoans: { [`${S}-lent-token`]: [`${S}-borrower`] },
+      // How far a foe sees in the dark.
+      tokenDark: { [`${S}-foe-token`]: 60 } },
     partyFields: [`${S} party field`],
     handouts: [{ id: 'h', kind: 'text', text: `${S} handout`, at: 1 }],
     showing: { id: 's', kind: 'text', text: `${S} showing`, at: 1 },
@@ -205,7 +207,14 @@ function madeWorld(): WorldRows {
         imageId: 'asset-fog-players',
         walls: [[[1, 1]]],
         // What each token carries (31a) and how far the characters see on a map with no walls (33a): inside the fog.
-        light: { level: 'dark', lights: [], carried: { [`${S}-carrier`]: 'torch' } },
+        light: {
+          level: 'dark',
+          // A light's own name and how it looks (its colour is only ever paint in the picture), and how a carried one looks.
+          lights: [{ id: `${S}-lamp`, name: `${S} lamp`, kind: 'torch', at: [20, 20], bright: 5, dim: 5, colour: '#8844cc', flicker: true }],
+          party: { kind: 'lantern', bright: 5, dim: 5, colour: 'forge', flicker: true },
+          carried: { [`${S}-carrier`]: 'torch' },
+          carriedLook: { [`${S}-carrier`]: { colour: 'moon', flicker: true } },
+        },
         sees: 30,
         shapes: [
           {
@@ -327,7 +336,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(rows.entities.filter((e) => e.startHere)).toHaveLength(1)
   expect(text).not.toContain('Bare heading')
   // The world's own GM things, and a field this copy has never heard of.
-  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'mapAges', 'keepsakes', 'carried', 'sees', 'light'])
+  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'mapAges', 'keepsakes', 'carried', 'carriedLook', 'sees', 'light', 'flicker', 'tokenDark'])
     expect(text, `the field “${key}”`).not.toContain(`"${key}"`)
   // Nothing dated after today (the year 1000): not the day a pin will be gone, not where it will stand.
   expect(text).not.toMatch(/5000|6000|777/)

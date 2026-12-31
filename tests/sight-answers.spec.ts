@@ -1236,10 +1236,10 @@ test('in the app 32a: a token lent to a player uncovers the map in Party’s vie
     await expect.poll(async () => open_(await fog(), WREN), { timeout: 20_000 }).toBe(true)
     await host.waitForTimeout(1500)
     expect(open_(await fog(), BEHIND)).toBe(false)
-    // Rex's card: no "Sees in the dark" until he is lent.
+    // Rex's card: his "Sees in the dark" from his page, for the GM alone until he is lent.
     await host.locator('.token-row').filter({ hasText: 'Rex' }).first().getByRole('button').click()
     const card = host.locator('.token-card')
-    await expect(card.getByRole('spinbutton', { name: /Sees in the dark/ })).toHaveCount(0)
+    await expect(card.getByRole('spinbutton', { name: /Sees in the dark/ })).toHaveValue('60')
     await card.getByRole('checkbox', { name: 'Let Sam move this' }).click()
     await expect.poll(async () => ((await getRecord(host, 'worlds', wid)) as Row & { gmScreen?: { tokenLoans?: unknown } }).gmScreen?.tokenLoans).toEqual({ 'test-t-rex': ['u-sam'] })
     // Lent: one of the party's eyes at once, his "Sees in the dark" from his page.
@@ -1249,7 +1249,7 @@ test('in the app 32a: a token lent to a player uncovers the map in Party’s vie
     // The loan taken back: he goes into the room above and uncovers nothing there.
     await card.getByRole('checkbox', { name: 'Let Sam move this' }).click()
     await expect.poll(async () => ((await getRecord(host, 'worlds', wid)) as Row & { gmScreen?: { tokenLoans?: unknown } }).gmScreen?.tokenLoans ?? null).toBeNull()
-    await expect(card.getByRole('spinbutton', { name: /Sees in the dark/ })).toHaveCount(0)
+    await expect(card.getByRole('spinbutton', { name: /Sees in the dark/ })).toHaveValue('60')
     const ABOVE: XY = [455, 175]
     await patchRecord(host, 'pins', 'test-t-rex', { position: pt([595, 175]) })
     await tell(host, 'pins', 'test-t-rex')
