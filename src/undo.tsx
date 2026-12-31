@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowCounterClockwise, Check } from '@phosphor-icons/react'
 import { Ico } from './icons'
 import { useNotesStay } from './deviceChoices'
@@ -139,8 +139,12 @@ export async function removeWithUndo(text: string, remove: () => unknown, restor
   toast(text, restore)
 }
 
-/** How long a note with Undo stays: long enough to read and reach for Undo at the table. */
-const SHOW_FOR = 7000
+/**
+ * How long a note with Undo stays: long enough to look up from the table, see that the wrong thing went and
+ * reach for Undo (PAGES-37). What it holds back (a page just revealed, an answer to a player) waits as long,
+ * so Undo still really takes it back; ✕ on the note, or the next note, lets it go at once.
+ */
+const SHOW_FOR = 18_000
 /** How long a note that stays until it is closed holds back what can't be taken back (an answer to a player). */
 const HOLD_FOR = 30_000
 
@@ -206,6 +210,17 @@ function WarningNote() {
   )
 }
 
+/**
+ * How much of the window's foot the notes take, as `--note-room` on <html>: a tall dialog ends above it, so
+ * a note never covers the buttons at its foot (FRAME-44, PAGES-37; `.modal` in src/index.css).
+ */
+function measureNotes() {
+  const tops = [...document.querySelectorAll('.undo-toast, .save-warning')].map((n) => n.getBoundingClientRect()).filter((r) => r.height && r.top > window.innerHeight / 2).map((r) => r.top)
+  const root = document.documentElement.style
+  if (tops.length) root.setProperty('--note-room', `${Math.ceil(window.innerHeight - Math.min(...tops))}px`)
+  else root.removeProperty('--note-room')
+}
+
 /** The note itself, drawn once in the world's frame (App.tsx), and on the front page (src/pages/Home.tsx). */
 export function ToastHost() {
   const t = useSyncExternalStore(subscribe, () => current)
@@ -214,6 +229,13 @@ export function ToastHost() {
   const [held, setHeld] = useState(false)
   // “Keep notes until I close them”, picked on this device.
   const stay = useNotesStay()
+  const warning = useSyncExternalStore(subscribe, () => warnings)
+  useLayoutEffect(() => {
+    measureNotes()
+    window.addEventListener('resize', measureNotes)
+    return () => window.removeEventListener('resize', measureNotes)
+  }, [t, warning])
+  useEffect(() => () => void document.documentElement.style.removeProperty('--note-room'), [])
   const note = useRef<HTMLDivElement>(null)
   // Where the focus was before it came to the note: it goes back there when the note goes (A11Y-13).
   const from = useRef<HTMLElement | null>(null)

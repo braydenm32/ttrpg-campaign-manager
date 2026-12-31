@@ -227,7 +227,7 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     const revealed = () => sent.some((r) => r.id === 'sync-changes-0' && r.data?.visibility === 'players')
     await page.waitForTimeout(4500)
     if (await note.isVisible()) expect(revealed(), 'sent while Undo was still on screen').toBe(false)
-    await expect(note).toHaveCount(0, { timeout: 15_000 })
+    await expect(note).toHaveCount(0, { timeout: 30_000 })
     await expect.poll(revealed, { timeout: 15_000 }).toBe(true)
     await readOnly(page, 1)
 

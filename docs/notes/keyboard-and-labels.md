@@ -20,3 +20,8 @@ Working notes for Claude (`CLAUDE.md`'s index says when to read this file). From
 - A key of one letter that acts by itself (the Lectern's) answers to `readLecternKeys` / `useLecternKeys`: a new one must too. Escape and the buttons work either way.
 - `public/accessibility.html` says in public what works and what doesn't yet. A change that makes a line of it untrue changes the line.
 - The help tips' words (`src/helpText.ts`) are fetched a quiet moment after a world opens (`useHelpTextSoon` in `src/App.tsx`) or by the first “?” pressed, never by the first screen or an invite alone (SPEED-10).
+- How long a note stays (question 23, the owner's answer to PAGES-37): `SHOW_FOR` in `src/undo.tsx`, 18 seconds, on every note with an Undo. A reveal waits for its note, so it reaches players that much later unless the note is closed or the page is put on their screens. A test that waits for a note to go by itself waits longer than that.
+- A note never covers the buttons of a tall window: `measureNotes` puts the note's height in `--note-room` on `<html>`, and `.modal` leaves that much room (FRAME-44).
+- “?” opens the list of shortcuts (`src/shortcutsHost.tsx`). It is a one-letter key, so it answers to `readLecternKeys` as the Lectern's do, and never works while typing or over an open window.
+- In the page editor Ctrl+S (⌘S) saves and stays (PAGES-47): `save(true)`. What was saved becomes `opened`, which is what Cancel, the draft and the next save are measured from, so anything new in the editor that compares with the page as it opened reads `opened`, never `entity`.
+- The pages offered after @ or [[ stand by the word being typed (`src/linkSuggestions.tsx`, both editors), above it where there is no room below (the Save bar and a phone's keyboard count).
