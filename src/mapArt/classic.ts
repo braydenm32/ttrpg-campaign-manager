@@ -7,7 +7,7 @@ import { Atlas, type InkStyle, type Point, type Rng, type Tint } from './atlas'
 import { hashId, loopArea, makeNoise, roughen, scaleOf, smoothLine, traceLoops } from './geometry'
 import { drawTiles, groundsReady } from '../packs/tiles'
 import { buildGround, drawGround, freeGroundSheet, groundColour, type GroundMap } from './ground'
-import { buildRooms, doorGaps, drawRock, type RoomMap } from './rooms'
+import { buildRooms, doorGaps, drawRock, walledWith, type RoomMap } from './rooms'
 import { underlayPicture } from './underlay'
 import { drawUnit, forPlayers, fromAbove, gmOnly, hexColour, LAYERS, layerOf, mapColours, type Drawing, type GroundId, type LayerId, type LabelFont, type Look, type Shape, type StampKind, type Terrain } from '../mapDrawing'
 
@@ -100,7 +100,12 @@ function paintMask(d: Drawing, W: number, H: number, ms: number) {
       m.globalCompositeOperation = st.mode === 'water' ? 'destination-out' : 'source-over'
       m.lineWidth = st.size
       m.beginPath()
-      if (st.points.length === 1) {
+      if (st.fill) {
+        // a shape: all of it, right up to its outline and no further
+        st.points.forEach(([x, y], i) => (i ? m.lineTo(x, y) : m.moveTo(x, y)))
+        m.closePath()
+        m.fill()
+      } else if (st.points.length === 1) {
         m.arc(st.points[0][0], st.points[0][1], st.size / 2, 0, Math.PI * 2)
         m.fill()
       } else {
@@ -415,6 +420,7 @@ function drawRoomWalls(ctx: CanvasRenderingContext2D, rm: RoomMap, d: Drawing, W
       ctx.globalAlpha = a
       ctx.lineWidth = w * g
       for (const l of rm.walls) stroke(ctx, loop(l))
+      for (const l of rm.inner) stroke(ctx, l)
     }
     ctx.restore()
   }
@@ -424,9 +430,11 @@ function drawRoomWalls(ctx: CanvasRenderingContext2D, rm: RoomMap, d: Drawing, W
     ctx.strokeStyle = st.ink
     ctx.lineWidth = Math.max(3, 8.4 * u)
     for (const l of rm.walls) stroke(ctx, Atlas.wobble(loop(l), r, 0.3 * u, 9 * u))
+    for (const l of rm.inner) stroke(ctx, Atlas.wobble(l, r, 0.3 * u, 9 * u))
   } else {
     const wall = { id: 'room', kind: 'line', style: 'wall', points: [], smooth: false } as const
     for (const l of rm.walls) drawBattleLine(ctx, { ...wall, points: [] }, loop(l), st, r, u)
+    for (const l of rm.inner) drawBattleLine(ctx, { ...wall, points: [] }, l, st, r, u)
   }
   ctx.restore()
 }
@@ -1259,13 +1267,17 @@ const rockCache: { key: string; canvas: HTMLCanvasElement }[] = []
 function roomsFor(d: Drawing, W: number, H: number): RoomMap | undefined {
   if (!d.rooms?.length && d.outside !== 'rock') return undefined
   // a room's id, whether it digs or fills, and where it starts (so a room moved or changed is drawn again)
-  const key = `${W}x${H}|${d.gridSize}|${d.seed}|${(d.rooms ?? []).map((r) => `${r.id}${r.mode[0]}${r.points[0]}`).join(',')}`
+  const key = `${W}x${H}|${d.gridSize}|${d.seed}|${(d.rooms ?? []).map((r) => `${r.id}${r.mode[0]}${r.points[0]}${walledWith(r)}`).join(',')}`
   return keep2(roomCache, key, () => buildRooms(d, W, H, key))
 }
 
 /** The walls round a battle map's rooms as drawn (none when the rooms are hidden), for exporting to virtual tabletops. */
 export const roomWalls = (d: Drawing, W: number, H: number): Point[][] =>
   d.scene === 'battle' && !d.hidden?.includes('paths') ? (roomsFor(d, W, H)?.walls ?? []) : []
+
+/** The open runs of wall a secret room (or one the players found) keeps against its neighbours, drawn and exported like the rest. */
+export const roomInnerWalls = (d: Drawing, W: number, H: number): Point[][] =>
+  d.scene === 'battle' && !d.hidden?.includes('paths') ? (roomsFor(d, W, H)?.inner ?? []) : []
 
 /** Whether a map point is inside the rooms, or undefined when the map has none. */
 export const roomTest = (d: Drawing, W: number, H: number): ((x: number, y: number) => boolean) | undefined => {
@@ -1308,7 +1320,7 @@ let landCache: (LandShape & { key: string }) | undefined
 /** The land only changes when the brush strokes, old area shapes, start or seed change. */
 function landFor(d: Drawing, W: number, H: number): LandShape & { key: string } {
   const areas = d.shapes.filter((s) => s.kind === 'area').map((s) => `${s.id}:${s.kind === 'area' ? s.terrain + s.points.length + s.points[0] : ''}`)
-  const strokes = (d.land ?? []).map((s) => `${s.id}${s.mode[0]}${s.points[0]}`)
+  const strokes = (d.land ?? []).map((s) => `${s.id}${s.mode[0]}${s.fill ? 'f' : ''}${s.points[0]}`)
   const key = `${W}x${H}|${d.background}|${d.seed}|${d.hidden?.includes('land') ? 'h' : ''}|${areas.join(',')}|${strokes.join(',')}`
   if (landCache?.key !== key) landCache = { ...landShape(d, W, H), key }
   return landCache
@@ -1668,7 +1680,7 @@ export function classicHitSvg(d: Drawing): string {
   if (!off.has('land'))
     for (const s of [...(d.land ?? []), ...(d.ground ?? [])])
       if (s.points.length)
-        out.push(`<path data-id="${esc(s.id)}" data-stroke="1" class="hit-stroke" d="${run(s.points)}" fill="none" stroke="transparent" stroke-width="16" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="stroke"/>`)
+        out.push(`<path data-id="${esc(s.id)}" data-stroke="1" class="hit-stroke" d="${run(s.points)}${'fill' in s && s.fill ? ' Z' : ''}" fill="none" stroke="transparent" stroke-width="16" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="stroke"/>`)
   // rooms by their outline (inside them you pick what stands there); passages and caves anywhere along them
   if (d.scene === 'battle' && !off.has('paths'))
     for (const r of d.rooms ?? []) {

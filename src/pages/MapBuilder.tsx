@@ -555,7 +555,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     commit({
       ...drawing,
       shapes: drawing.shapes.map((s) => (s.id === id && s.kind === 'asset' ? { ...s, asset: 'dg-door', variant: 0, gm: undefined } : s)),
-      rooms: drawing.rooms?.map((r) => (ids.has(r.id) ? { ...r, gm: undefined } : r)),
+      // (they keep their wall, with the door in it, instead of joining the room they were hidden from)
+      rooms: drawing.rooms?.map((r) => (ids.has(r.id) ? { ...r, gm: undefined, found: id } : r)),
     })
   }
   const removeShape = useCallback(
@@ -2874,13 +2875,18 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
             <button className={room.mode === 'dig' ? 'primary' : ''} onClick={() => onChange({ mode: 'dig' })}>
               Dig out
             </button>
-            <button className={room.mode === 'fill' ? 'primary' : ''} onClick={() => onChange({ mode: 'fill', gm: undefined })}>
+            <button className={room.mode === 'fill' ? 'primary' : ''} onClick={() => onChange({ mode: 'fill', gm: undefined, found: undefined })}>
               Fill in
             </button>
           </div>
           {room.mode === 'dig' && (
             <label className="check">
-              <input type="checkbox" checked={!!room.gm} onChange={(e) => onChange({ gm: e.target.checked || undefined })} /> {words.building ? 'Private: a secret room readers don’t see' : 'GM only: a secret room players don’t see'} <Help topic="secretRooms" />
+              <input type="checkbox" checked={!!room.gm} onChange={(e) => onChange(e.target.checked ? { gm: true } : { gm: undefined, found: room.found ?? room.id })} /> {words.building ? 'Private: a secret room readers don’t see' : 'GM only: a secret room players don’t see'} <Help topic="secretRooms" />
+            </label>
+          )}
+          {room.mode === 'dig' && !room.gm && (
+            <label className="check">
+              <input type="checkbox" checked={!!room.found} onChange={(e) => onChange({ found: e.target.checked ? room.id : undefined })} /> Its own wall, even where it touches another room
             </label>
           )}
         </>

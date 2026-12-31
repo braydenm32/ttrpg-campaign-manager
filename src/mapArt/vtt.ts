@@ -10,7 +10,7 @@
  * campfires give light.
  */
 import { Atlas, type Point } from './atlas'
-import { canTurn, roomWalls, styleFor } from './classic'
+import { canTurn, roomInnerWalls, roomWalls, styleFor } from './classic'
 import { loopArea, smoothLine, traceLoops } from './geometry'
 import type { Drawing, Shape } from '../mapDrawing'
 import { tileWalls } from '../packs/tiles'
@@ -143,6 +143,7 @@ export function vttParts(d: Drawing, W: number, H: number): VttParts {
   const used = new Set<Hole>()
   const walls: Point[][] = []
   for (const loop of roomWalls(d, W, H)) walls.push(...cut(loop, true, holes, used))
+  for (const run of roomInnerWalls(d, W, H)) walls.push(...cut(run, false, holes, used))
   if (!hidden.has('paths'))
     for (const s of d.shapes)
       if (s.kind === 'line' && WALL_LINES.has(s.style) && s.points.length > 1) {

@@ -96,6 +96,12 @@ export function roomFogShapes(drawing: Drawing, W: number, H: number, [lat, lng]
   ctx.lineWidth = Math.max(0.25 * g, 2 / rooms.ms)
   ctx.lineCap = 'square'
   ctx.lineJoin = 'round'
+  // (and the wall a found secret room keeps)
+  for (const l of rooms.inner) {
+    ctx.beginPath()
+    l.forEach(([lx, ly], i) => (i ? ctx.lineTo(lx, ly) : ctx.moveTo(lx, ly)))
+    ctx.stroke()
+  }
   if (!d.hidden?.includes('paths'))
     for (const s of d.shapes)
       if (s.kind === 'line' && WALL_LINES.has(s.style) && s.points.length > 1) {
