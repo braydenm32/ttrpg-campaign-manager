@@ -240,7 +240,7 @@ export function Tonight(props: TonightProps) {
           ))}
         </Drawer>
       )}
-      {wrapping && <WrapUpBox session={session} world={world} lectern={lectern} party={party} onClose={() => setWrapping(false)} wholeChecklist={wholeChecklist} />}
+      {wrapping && <WrapUpBox session={session} world={world} party={party} onClose={() => setWrapping(false)} wholeChecklist={wholeChecklist} />}
     </div>
   )
 }
@@ -542,7 +542,7 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
                 <span className="tonight-step-n" aria-hidden>
                   {x.done && x.id !== current?.id ? '✓' : i + 1}
                 </span>{' '}
-                {shorten(x.text.replace(/\s*\(.*\)$/, ''), 22)}
+                <span className="tonight-step-name">{x.text.replace(/\s*\(.*\)$/, '')}</span>
               </button>
             </li>
           ))}

@@ -20,6 +20,10 @@
 
 /* The session in hand: stage, title, facts, and the one main button. */
 .desk-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .5em 1em; padding: .8em 1em; background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); }
+.for-next-time { display: flex; align-items: center; flex-wrap: wrap; gap: .5em; margin: 0; padding: 0 1em; }
+.for-next-time input { flex: 1 1 12em; min-width: 0; }
+.for-next-time > svg { flex: none; color: var(--muted); }
+@media (max-width: 800px) { .for-next-time { padding: 0; } .for-next-time a { display: inline-flex; align-items: center; min-height: 44px; } }
 .desk-strip .strip-title { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .desk-strip-name { font: 600 calc(1.15rem * var(--heading-scale))/1.2 var(--font-display); color: var(--heading); text-decoration: none; min-width: 0; overflow-wrap: anywhere; }
 .desk-strip-facts { min-width: 0; overflow-wrap: anywhere; }

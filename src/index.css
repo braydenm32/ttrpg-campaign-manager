@@ -1371,6 +1371,10 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 .site-notice-words a { white-space: nowrap; }
 body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .showing-banner { justify-content: flex-start; flex-wrap: wrap; }
+/* On a phone the bar is one line: a long name ends in “…”. */
+.showing-banner.one-line { flex-wrap: nowrap; gap: .6em; padding: .3em 1em; }
+.showing-banner.one-line > span:not(.ico) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.showing-banner.one-line > button { flex: none; }
 /* A live map run from a phone (6.3a): “Live · Stop” in one slim line. */
 .showing-banner.slim { flex-wrap: nowrap; justify-content: center; gap: .5em; padding: 0 .8em; min-height: 44px; }
 .showing-banner.slim .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); flex: none; }
@@ -1533,6 +1537,10 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .end-steps li.done strong { color: var(--muted); }
 .end-steps li p { margin: .2em 0 .5em; }
 .end-steps li .small p { font-size: inherit; }
+.they-met ul { list-style: none; margin: .2em 0 .5em; padding: 0; }
+.end-steps .they-met li { display: block; }
+.they-met label.inline-check { display: flex; gap: .5em; align-items: baseline; white-space: normal; padding: .3em 0; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .they-met label.inline-check { min-height: 44px; box-sizing: border-box; } }
 .end-tick { width: 1.4em; flex: none; text-align: center; color: var(--accent); font-weight: bold; }
 .recap-preview { max-height: 18em; overflow: hidden; mask-image: linear-gradient(to bottom, #000 75%, transparent); }
 .my-character { display: flex; gap: .8em; align-items: center; color: var(--text); margin-bottom: .6em; }
@@ -2452,7 +2460,17 @@ textarea.read-text:hover { border-color: var(--border); border-left-color: var(-
 /* The Lectern, calmer: a strip on top, a quick note, then three columns (a stack on a phone, in jump-row order). */
 .lectern-strip .lectern-title { margin: 0; font-size: 1.35rem; min-width: 0; }
 /* On a computer the Lectern's title is the size of every screen's title (POLISH-9); the session's name beside it stays a step down. */
-@media (min-width: 801px) { .lectern-strip .lectern-title { font-size: 1.9rem; } .lectern-strip .lectern-title > .muted { font-size: .6em; } }
+/* In a fight the heading is one line (SESSION-24): who is at the table and the table rules are behind its More. */
+.lectern-strip.in-fight { flex-flow: row nowrap; align-items: center; gap: .6em; padding-block: .4em; }
+.lectern-strip.in-fight .strip-title { flex: 1; flex-wrap: nowrap; }
+.lectern-strip.in-fight .strip-title > :not(.lectern-title) { flex: none; }
+.lectern-strip.in-fight .lectern-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lectern-strip.in-fight .strip-facts { flex: none; flex-wrap: nowrap; gap: .4em; }
+.lectern-strip.in-fight .statline, .lectern-strip.in-fight .strip-facts > .grow { display: none; }
+.lectern-strip.in-fight.opened { flex-wrap: wrap; }
+.lectern-strip.in-fight.opened .strip-title { flex-basis: 50%; }
+.lectern-strip.in-fight .lectern-extras { flex: 1 0 100%; }
+@media (min-width: 801px) { .lectern-strip .lectern-title { font-size: 1.9rem; } .lectern-strip .lectern-title > .muted { font-size: .6em; } .lectern-strip.in-fight .lectern-title { font-size: 1.35rem; } .lectern-strip.in-fight .lectern-title > .muted { font-size: .8em; } }
 .lectern-extras:empty { display: none; }
 .quick-note { display: flex; align-items: center; gap: .5em; margin: 0 0 .8em; padding: .35em .6em; background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); }
 .quick-note input { flex: 1; min-width: 0; border: none; background: none; box-shadow: none; }

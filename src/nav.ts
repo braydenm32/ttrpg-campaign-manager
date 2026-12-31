@@ -355,7 +355,7 @@ export const AREAS: NavArea[] = [
         label: 'Wrap up',
         searchTitle: 'Wrap up the session',
         icon: FlagCheckered,
-        to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes`) : undefined),
+        to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes&box=1`) : undefined),
         paths: ['s/:sessionId?tab=notes', 's/:sessionId?tab=recap', 's/:sessionId?end=1'],
         who: own,
         keywords: 'gm notes recap end of session recording transcript chronicle what changed journal session notes session log',

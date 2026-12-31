@@ -1,3 +1,4 @@
+import { BOX } from '../wrapBox'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
@@ -74,7 +75,7 @@ export default function SessionLanding() {
         <button className="primary" onClick={() => (campaign ? plan(campaign.id) : setNaming(true))}>
           <Ico as={ListChecks} /> {next ? `Plan session #${next.session.number + 1}` : !campaign && data.campaigns.length ? 'Make a new campaign' : 'Plan the first session'}
         </button>
-        {next && <Link className="button" to={`${w}/s/${next.session.id}?tab=notes`}>Wrap up #{next.session.number}</Link>}
+        {next && <Link className="button" to={`${w}/s/${next.session.id}?tab=notes&${BOX}`}>Wrap up #{next.session.number}</Link>}
         {/* The campaign's page, called by its name as the Session area's tab is (the owner's 16a). */}
         {campaign && <Link className="button" to={`${w}/c/${campaign.id}`}>{campaign.name.trim() || 'All sessions'}</Link>}
       </div>

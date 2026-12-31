@@ -1,3 +1,5 @@
+import { BOX } from '../wrapBox'
+import { ForNextTime } from '../forNextTime'
 import { Help, useTips } from '../help'
 import { useFirstGame } from '../firstGame/useFirstGame'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
@@ -187,6 +189,7 @@ function Today({ world }: { world: World }) {
       <KitCard world={world} />
       <CampaignFilter worldId={worldId} />
       <SessionStrip world={world} inHand={inHand} stage={stage} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
+      {inHand && (stage === 'planned' || stage === 'preparing') && sessions.some((s) => s.campaignId === inHand.campaign.id && !!s.playedAt) && <ForNextTime key={inHand.session.id} session={inHand.session} />}
       {/* With nothing on the Desk, the finished ones are offered too, so there's always a way back. */}
       <PausedCampaigns world={world} campaigns={campaigns} finishedToo={!inHand && !campaigns.some(isRunning)} />
       <OneShotDesk world={world} />
@@ -515,8 +518,8 @@ function SessionStrip({
     // One "Start playing" everywhere: a small box with "Go live to players" and "Record" (src/startPlaying.tsx).
     preparing: <StartPlayingButton session={s} dataNext={next.id} />,
     playing: (
-      // Only opens the Wrap up checklist, like every "Wrap up": ending the live session is its first step.
-      <Link className="button primary" data-next={next.id} to={`${w}/s/${s.id}?end=1`} title="Opens the Wrap up checklist and changes nothing by itself. Its first step ends the live session for players.">
+      // The two-minute box, like every "Wrap up" while a game runs, over the whole checklist (JOURNEYS-8). Nothing ends until Finish.
+      <Link className="button primary" data-next={next.id} to={`${w}/s/${s.id}?end=1&${BOX}`} title="The two-minute box: a line, the awards, what’s next, and Finish the night. Nothing changes until you finish.">
         <Ico as={FlagCheckered} /> {next.label}
       </Link>
     ),

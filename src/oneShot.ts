@@ -7,6 +7,7 @@ import { supabase } from './cloud/client'
 import { setLiveSession } from './cloud/table'
 import { listPlayers, removePlayer, UNNAMED, type Claim, type Member } from './cloud/players'
 import { notesFromPlay } from './sessions'
+import { presentIds } from './attendance'
 import { BACKUP_ZIP, openZip, ZipError } from './zipSafe'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
 
@@ -272,7 +273,8 @@ function whoPlayed(entities: Entity[], sessions: Session[], players?: { members:
     const who = new Map(players.members.map((m) => [m.userId, m.name || UNNAMED]))
     return players.claims.filter((c) => c.approved && name.has(c.entityId)).map((c) => `${name.get(c.entityId)} (${who.get(c.userId) ?? UNNAMED})`)
   }
-  return [...new Set(sessions.flatMap((s) => s.present ?? []))].flatMap((id) => (name.has(id) ? [name.get(id)!] : []))
+  // Nobody unticked is the whole party there (SESSION-34), as “At the table tonight” says it.
+  return [...new Set(sessions.flatMap((s) => presentIds(s, entities)))].flatMap((id) => (name.has(id) ? [name.get(id)!] : []))
 }
 
 /** This run's entry for the "Past runs" page: the date, who played, and each session played (recap, notes from play, highlights). */
