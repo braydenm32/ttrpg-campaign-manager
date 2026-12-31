@@ -274,11 +274,13 @@ const worldTabs: NavTab[] = [
     icon: Hourglass,
     to: (f) => w(f, 'timeline'),
     paths: ['timeline', 'c/:campaignId', 's/:sessionId', 'date', 'summary'],
+    // (an event's page sits under the Timeline, so the way back to it is in plain sight: HISTORY-29)
+    types: ['event'],
     who: readers,
     when: (f) => f.has?.timeline !== false,
     keywords: 'history events sessions recaps campaigns',
   },
-  { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), paths: ['everything', 'other/:kind'], types: ['item', 'event', 'custom', 'table'], who: readers, keywords: 'all types codex items events' },
+  { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), paths: ['everything', 'other/:kind'], types: ['item', 'custom', 'table'], who: readers, keywords: 'all types codex items events' },
   {
     id: 'stories',
     label: 'Stories',
@@ -396,7 +398,7 @@ export const AREAS: NavArea[] = [
         icon: SquaresFour,
         to: (f) => w(f, 'everything'),
         paths: ['everything', 'other/:kind'],
-        types: ['item', 'event', 'custom'],
+        types: ['item', 'custom'],
         who: own,
         keywords: 'all types codex items events other pages',
       },
@@ -446,7 +448,7 @@ export const AREAS: NavArea[] = [
     who: own,
     keywords: 'story lore past history',
     tabs: [
-      { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), paths: ['timeline'], who: own, keywords: 'history events calendar' },
+      { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), paths: ['timeline'], types: ['event'], who: own, keywords: 'history events calendar' },
       // The whole campaign in one place (src/campaignSummary.ts): a game tool, so a worldbuilding world has none.
       {
         id: 'summary',

@@ -87,6 +87,14 @@
 }
 .tl-box button.tl-more.on { border-color: var(--accent); color: var(--text); }
 
+/* Nothing in view: which way the events are, at each edge. */
+.tl-box button.tl-that-way {
+  position: absolute; z-index: 3; margin: 0; padding: 0 .8em; min-height: 0; align-items: center; white-space: nowrap; font-size: .85rem;
+  border: var(--edge-w) solid var(--control-line); border-radius: 999px; color: var(--text); background: var(--panel-2); box-shadow: var(--shadow);
+}
+.tl-that-way.left { left: .6em; }
+.tl-that-way.right { right: .6em; }
+
 /* The ruler. */
 .tl-axis { position: absolute; left: 0; right: 0; bottom: 0; border-top: 1px solid var(--border); background: var(--bg); pointer-events: none; }
 .tl-tick { position: absolute; top: 0; padding: 10px 0 0 5px; font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; }

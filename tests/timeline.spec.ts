@@ -208,7 +208,7 @@ test('a double-click on an empty spot of the line opens a new event in that age,
   const form = page.locator('form.editor')
   await expect(form.locator('label', { hasText: 'Age of history' }).locator('select')).toHaveValue((world.world.ages as { id: string; name: string }[]).find((a) => a.name === 'The Imperial Age')!.id)
   // From this far out the event gets a year, somewhere in the Imperial Age (1740 to 2981).
-  const written = await form.getByLabel('Or describe when').inputValue()
+  const written = await form.getByLabel('When, in words').inputValue()
   expect(written).toMatch(/^\d+ AW$/)
   expect(Number.parseInt(written)).toBeGreaterThan(1740)
   expect(Number.parseInt(written)).toBeLessThan(2981)
