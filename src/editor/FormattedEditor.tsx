@@ -13,7 +13,7 @@ import { db } from '../db'
 import { Help } from '../help'
 import { saveFileAsAsset } from '../hooks'
 import { Ico, TypeIcon } from '../icons'
-import { findLinkPages, shortNames, useLinkPages, type LinkPage } from '../linkPages'
+import { findLinkPages, secretHint, secretMissed, shortNames, useLinkPages, type LinkPage } from '../linkPages'
 import { forNames } from '../secretText'
 import { saveFailed, toast } from '../undo'
 import { placeCaret } from './caretPlace'
@@ -553,7 +553,18 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         )}
         {secrets && (
           <>
-            <button type="button" className="pm-tool wide" title={building ? 'Keep a passage to yourself: it is never in a wiki you share' : 'Hide a passage from every player'} {...keep} onClick={() => run(insertSecret('gm', () => {}))}>
+            <button
+              type="button"
+              className="pm-tool wide"
+              title={secretHint(building)}
+              {...keep}
+              onClick={() => {
+                // Nothing picked, in a line already written: the empty box goes below it, and the line stays as open as it was (HISTORY-26).
+                const at = view.current?.state.selection
+                if (at?.empty && at.$from.parent.isTextblock && at.$from.parent.textContent.trim()) toast(secretMissed(building))
+                run(insertSecret('gm', () => {}))
+              }}
+            >
               <Ico as={Lock} /> {building ? 'Private passage' : 'GM-only passage'}
             </button>
             {!building && <button

@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react'
 import { Help } from './help'
-import { findLinkPages, GM_PLACEHOLDER, shortNames, useLinkPages } from './linkPages'
+import { findLinkPages, GM_PLACEHOLDER, secretHint, secretMissed, shortNames, useLinkPages } from './linkPages'
 import { saveFileAsAsset } from './hooks'
 import { saveFailed, toast } from './undo'
 import { CLOSER, forNames, readOpener } from './Markdown'
@@ -108,6 +108,8 @@ export function SecretTextarea({
     const at = t ? t.selectionStart : value.length
     const end = t ? t.selectionEnd : at
     const picked = value.slice(at, end)
+    // (nothing picked, in a line already written: that line stays as open as it was, HISTORY-26)
+    if (kind === 'gm' && !picked && value.slice(value.lastIndexOf('\n', at - 1) + 1).split('\n')[0].trim()) toast(secretMissed(building))
     const lead = at > 0 && value[at - 1] !== '\n' ? '\n' : ''
     const head = kind === 'gm' ? ':::gm' : ':::for '
     // With nothing chosen, a GM-only passage starts with a line saying what it is, chosen so typing replaces it.
@@ -257,7 +259,7 @@ export function SecretTextarea({
         </p>
       )}
       <div className="row wrap secret-buttons">
-        <button type="button" className="ghost small" title={building ? 'Keep a passage to yourself: it is never in a wiki you share' : 'Hide a passage from every player'} onClick={() => insertBlock('gm')}>
+        <button type="button" className="ghost small" title={secretHint(building)} onClick={() => insertBlock('gm')}>
           <Ico as={Lock} /> {building ? 'Private passage' : 'GM-only passage'}
         </button>
         {!building && <button

@@ -24,7 +24,7 @@ import type { MapFog, Pin } from '../src/db'
  * Without a browser: the PIN as it is kept (a salt and a hash, never the digits; five wrong in a row and
  * the pad waits 30 seconds, then longer), the referee for a drag at the table (no "whose is it", the turn rule only
  * for the token whose turn it is), the table's own marks ("Table", in stone grey, its own Undo and
- * Wipe mine, hidden while Can draw is off), and where the dock, the card and the GM button go.
+ * Wipe mine, hidden while Players can draw is off), and where the dock, the card and the GM button go.
  *
  * In the app, the GM's own browser (a pretend cloud and live rooms) with a battle map shown to players,
  * the master screen opened in a second tab: only what players get is on it (no hidden token, GM-only pin,
@@ -242,7 +242,7 @@ test('at the table a drag is judged as a player’s try is, with no “whose is 
   expect(WHY_WORDS.turn).toBe('It isn’t your turn.')
 })
 
-test('the table’s marks are its own: “Table” in stone grey, its own Undo and Wipe mine, and hidden while Can draw is off', () => {
+test('the table’s marks are its own: “Table” in stone grey, its own Undo and Wipe mine, and hidden while Players can draw is off', () => {
   const table = markBy({ gm: true, uid: GM.id, table: true })
   const gm = markBy({ gm: true, uid: GM.id })
   const sam = markBy({ uid: 'u-sam' })
@@ -262,7 +262,7 @@ test('the table’s marks are its own: “Table” in stone grey, its own Undo a
   // (an unsynced world's master screen has no user id: it still takes back its own)
   const local = markBy({ gm: true, table: true })
   expect(ids(wipe([line('d', local), line('e', gm)] as unknown as Parameters<typeof wipe>[0], { mine: true, mapId: 'm' }, local))).toEqual(['e'])
-  // Can draw off hides the table's like a player's; the GM's own never hide.
+  // Players can draw off hides the table's like a player's; the GM's own never hide.
   const on = (by: object, noDraw: boolean) => marksOn([{ ...by, mapId: 'm' }], 'm', noDraw).length === 1
   expect(on(table, true)).toBe(false)
   expect(on(sam, true)).toBe(false)
@@ -1302,6 +1302,9 @@ test('in Party’s view, locked: a foe dragged at the table behind a wall goes o
     // on the laptop to where Wren sees it: shown again, in the write of that drag (never stored hidden there).
     // (A taller window: with Play's tools, the Tokens bar and the notes above it, the foot of the map can
     // fall below a 860 px window where the fonts set the bars on more lines, and a drag there never lands.)
+    // (In front, as a GM dragging is: a tab behind another hears of its map's new size only at the first press,
+    // and the map was fitted again from under the token.)
+    await page.bringToFront()
     await page.setViewportSize({ width: 1366, height: 1100 })
     await (await mapTool(page, 'Tokens')).click()
     since = await mark()
@@ -1482,7 +1485,7 @@ test('Reveal tokens here and Reveal pins here bring out hidden tokens and point 
 
 const lines = (p: Page) => p.locator('.master-map .leaflet-table-drawings-pane path.table-line')
 
-test('its marks go out as the table’s (“Table”, its own Wipe mine); a player’s move, line and ruler show on it; Can draw off turns Draw and Ruler off with a reason', async ({ browser }) => {
+test('its marks go out as the table’s (“Table”, its own Wipe mine); a player’s move, line and ruler show on it; Players can draw off turns Draw and Ruler off with a reason', async ({ browser }) => {
   test.setTimeout(240_000)
   let made: Made | undefined
   try {
@@ -1537,7 +1540,7 @@ test('its marks go out as the table’s (“Table”, its own Wipe mine); a play
     const spot = await onMaster(master, [595, 245])
     await expect.poll(async () => Math.abs((await wrenBox()).x + (await wrenBox()).width / 2 - spot.x)).toBeLessThan(3)
 
-    // Can draw off: Draw and Ruler stay on the dock, off, and a tap says why; players' lines and the table's are off the screen.
+    // Players can draw off: Draw and Ruler stay on the dock, off, and a tap says why; players' lines and the table's are off the screen.
     made.hub.say(`members:${wid}`, 'draw', { id: 'test-sam-line-2', mapId, pen: 'marker', way: 'free', points: [[175, 100], [175, 600]], done: true, uid: 'u-sam' })
     await expect(lines(master)).toHaveCount(1)
     await change(page, 'worlds', wid, { gmScreen: { ...((await getRecord(page, 'worlds', wid))!.gmScreen as object), tokenRules: { noDraw: true } } })

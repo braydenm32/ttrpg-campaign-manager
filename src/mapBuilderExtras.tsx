@@ -7,7 +7,7 @@ import { Help } from './help'
 import { forDevice, onTouch } from './onPhone'
 import { toast } from './undo'
 import { tintOf } from './mapArt/classic'
-import { hexColour, MAP_COLOURS, mapColours, type Drawing, type MapColour } from './mapDrawing'
+import { hexColour, LAYERS, MAP_COLOURS, mapColours, type Drawing, type MapColour } from './mapDrawing'
 import { GROUP_MOST, GROUPS_MOST, saveGroups, type PieceGroup } from './mapPicks'
 
 /** What shows in place of a piece's own panel while several things are picked. */
@@ -250,3 +250,11 @@ export function LabelInk({ value, onChange }: { value: string | undefined; onCha
     </div>
   )
 }
+
+/** The builder's layers as its kind of map names them: a battle map has no rivers, and its lines are rooms and walls. */
+export const layersFor = (scene: Drawing['scene']) =>
+  scene === 'battle'
+    ? LAYERS.filter((l) => l.id !== 'rivers').map((l) => ({ ...l, label: l.id === 'land' ? 'Ground & water' : l.id === 'paths' ? 'Rooms, walls & fences' : l.label }))
+    : scene === 'city'
+      ? LAYERS.map((l) => ({ ...l, label: l.id === 'land' ? 'Ground, coast & water' : l.id === 'paths' ? 'Streets, walls & fences' : l.label }))
+      : LAYERS

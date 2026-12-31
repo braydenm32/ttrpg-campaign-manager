@@ -261,7 +261,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   return (
     <div className="page entity-page" id="page-top">
       {!guide && <nav className={`runhead crumbs ${ancestors.length > 1 ? 'deep' : ''}`} aria-label="Where this page sits">
-        <Link to={typePath(worldId, e.type, e.customType)}>{kindName.many}</Link>
+        {/* (an event is read from the Timeline, and that is the way back: HISTORY-29) */}
+        {e.type === 'event' && !e.template ? <Link to={`${worldPath(worldId)}/timeline`}>Timeline</Link> : <Link to={typePath(worldId, e.type, e.customType)}>{kindName.many}</Link>}
         {ancestors.map((a, i) => (
           <span key={a.id} className={i < ancestors.length - 1 ? 'crumb-mid' : 'crumb-last'}>
             {/* On a phone the places in between fold into "…". */}
@@ -1375,7 +1376,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 </label>
               )}
               <label>
-                {world?.calendar ? 'Or describe when' : 'In-world date'}
+                When, in words
                 <input
                   value={d.eventDate ?? ''}
                   onChange={(ev) => set('eventDate', ev.target.value)}
@@ -1385,7 +1386,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
               {/* A world with no game has one history: the campaign's part only for an event already filed there (WORLDBUILDING-2). */}
               {(!words.building || d.eventEra === 'campaign') && (
               <label>
-                When
+                Before or during the campaign
                 <select value={d.eventEra ?? 'pre'} onChange={(ev) => set('eventEra', ev.target.value as Entity['eventEra'])}>
                   <option value="pre">Before the campaign (history)</option>
                   <option value="campaign">During the campaign</option>
@@ -1828,7 +1829,7 @@ function AddInside({ parent }: { parent: Entity }) {
   )
 }
 
-/** An event's own words for when it was (“Or describe when”), unless they only say its date over again. */
+/** An event's own words for when it was (“When, in words”), unless they only say its date over again. */
 function sayWhen(e: Entity, world: World | null | undefined) {
   const said = e.eventDate?.trim()
   const same = [false, true].some((day) => said?.toLowerCase() === formatSpan(world?.calendar, e.eventWhen, e.eventEnd, day).toLowerCase())

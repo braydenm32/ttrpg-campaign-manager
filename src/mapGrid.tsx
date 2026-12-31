@@ -15,10 +15,10 @@ import { forDevice } from './onPhone'
 /** Square sizes battle-map makers use, tried first when guessing (a picture they made divides evenly). */
 const COMMON = [70, 100, 140, 128, 256, 200, 72, 64, 50, 150, 300, 120, 96, 60]
 
-/** A first guess at a picture's squares: a common size that divides it evenly, else 25 across. */
+/** A first guess at a picture's squares: a common size that divides it evenly, else 25 across. No lines: most pictures have their own, and players would see these too (MAPSBUILD-28). */
 export function guessGrid(width: number, height: number): MapGrid {
   const s = COMMON.find((s) => width % s === 0 && height % s === 0 && width / s >= 6 && width / s <= 80)
-  return { size: s ?? Math.round((width / 25) * 100) / 100, x: 0, y: 0, lines: true }
+  return { size: s ?? Math.round((width / 25) * 100) / 100, x: 0, y: 0, lines: false }
 }
 
 /** Where a point on the map (Leaflet's [y up from the bottom, x]) is in the picture: [x, y down from the top]. */
@@ -47,7 +47,7 @@ export function gridPath(grid: MapGrid, width: number, height: number) {
 }
 
 /** The lines, drawn over the picture (under the fog, so a player's covered parts stay plain black). */
-export function GridLines({ grid, width, height }: { grid: MapGrid; width: number; height: number }) {
+export function GridLines({ grid, width, height, faint }: { grid: MapGrid; width: number; height: number; /** Only while the GM lines them up (Map settings open): not part of the map. */ faint?: boolean }) {
   const d = useMemo(() => gridPath(grid, width, height), [grid, width, height])
   if (!d) return null
   return (
@@ -56,7 +56,7 @@ export function GridLines({ grid, width, height }: { grid: MapGrid; width: numbe
         [0, 0],
         [height, width],
       ]}
-      attributes={{ viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', class: 'grid-lines', 'aria-hidden': 'true' }}
+      attributes={{ viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', class: faint ? 'grid-lines lining-up' : 'grid-lines', 'aria-hidden': 'true' }}
       interactive={false}
     >
       <path d={d} />
@@ -143,6 +143,7 @@ export function SquaresSetting({ map, onMark }: { map: WorldMap; onMark: () => v
           <label className="inline-check small">
             <input type="checkbox" checked={g.lines} onChange={(e) => change({ lines: e.target.checked })} /> Show the lines (players see them too)
           </label>
+          {!g.lines && <small className="muted">You see them faintly while Map settings is open, to line them up. Nobody else does.</small>}
           <span className="row wrap">
             <span className="small">Each square is</span>
             <input

@@ -27,7 +27,7 @@ import { copyTail, idHere, pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
 import { neverForPlayers, ownPictures, picturesOn } from './mapPictures'
-import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf } from './mapTime'
+import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf, whenText } from './mapTime'
 import { asPlayersRead } from './sessions'
 import { PrintedNames } from './printMapNames'
 import { nameKey, paintedNames, paintedSpots, writesRealm } from './paintedNames'
@@ -124,7 +124,7 @@ function PrintBody({ world }: { world: World }) {
         {!world.shared && kind !== 'b' && kind !== 'k' && (
           <div className="segmented" role="group" aria-label="Which copy">
             <button className={!isGM ? 'on' : ''} aria-pressed={!isGM} onClick={() => setParams((p) => (p.set('copy', 'players'), p), { replace: true })}>
-              <Ico as={Eye} /> Players’ copy
+              <Ico as={Eye} /> {words.building ? 'Readers’ copy' : 'Players’ copy'}
             </button>
             <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setParams((p) => (p.delete('copy'), p), { replace: true })}>
               <Ico as={Lock} /> Your copy
@@ -143,7 +143,7 @@ function PrintBody({ world }: { world: World }) {
           </p>
         ) : (
           <p className="muted small print-note">
-            {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
+            {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : words.building ? (playerCopy ? 'The readers’ copy: private passages, private notes and private pages are left out.' : 'Your copy, with private passages and private notes. Choose Readers’ copy for one to hand out.') : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
           </p>
         )}
       </div>
@@ -425,7 +425,7 @@ function PrintMap({ world, id }: { world: World; id: string }) {
       <style>{`@page { size: ${wide ? 'landscape' : 'portrait'}; margin: 12mm; }`}</style>
       <div className="muted">
         Map · {world.name}
-        {at && (pins.some(hasTime) || age) ? ` · as it stood on ${dayText(world.calendar, t)}` : ''}
+        {at && (pins.some(hasTime) || age) ? ` · as it stood ${at.day === undefined ? `in ${whenText(world.calendar, at)}` : `on ${dayText(world.calendar, t)}`}` : ''}
       </div>
       <h1>{title}</h1>
       {!pictureOnly && map.numbers && (

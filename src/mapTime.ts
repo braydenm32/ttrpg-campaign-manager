@@ -1,5 +1,5 @@
 import { formatDate, fromDays, monthDays, toDays } from './calendar'
-import type { Entity, MapAge, Pin, PinStage, PinWhen, WorldCalendar } from './db'
+import type { CalDate, Entity, MapAge, Pin, PinStage, PinWhen, WorldCalendar } from './db'
 import { eventDays, yearDays, yearOf, yearStart } from './timelineScale'
 
 /**
@@ -325,11 +325,12 @@ export function eventAt(events: BarEvent[], t: number): { how: 'day' | 'during' 
   return last ? { how: 'after', event: last } : undefined
 }
 
-/** A month taken out of the calendar: a date in a later month moves up to keep its month, one inside it keeps only its year. */
-export function shiftWhen(w: PinWhen | undefined, gone: number): PinWhen | undefined {
+/** A pin's date when the calendar's list of months changes (src/calendarDates.ts): one that is only a year stays, one inside a month that is gone keeps its year. */
+export function moveWhen(w: PinWhen | undefined, move: (d: CalDate) => CalDate | undefined): PinWhen | undefined {
   const x = cleanWhen(w)
-  if (!x || x.month === undefined || x.month < gone) return x
-  return x.month === gone ? { year: x.year } : { ...x, month: x.month - 1 }
+  if (!x || x.month === undefined) return x
+  const d = move({ year: x.year, month: x.month, day: x.day ?? 1 })
+  return !d ? { year: x.year } : x.day === undefined ? { year: d.year, month: d.month } : d
 }
 
 /**

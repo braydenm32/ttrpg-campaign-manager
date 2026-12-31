@@ -191,6 +191,7 @@ export function TextEditor({
   everyHeading,
   inserter,
   margin,
+  openFull,
 }: {
   worldId: string
   value: string
@@ -209,6 +210,8 @@ export function TextEditor({
   inserter?: RefObject<Inserter | null>
   /** Comments in the margin (the story writer): marked in the formatted text only. See src/editor/margin.ts. */
   margin?: Margin
+  /** Filled in with “Write full screen”, for a screen that has a button of its own for it (the story writer, on a phone). */
+  openFull?: RefObject<(() => void) | null>
 }) {
   const mode = useMode()
   const building = useBuilding()
@@ -221,6 +224,13 @@ export function TextEditor({
   }, [mode, asPlayers])
   // "Write full screen": the box takes the whole window, for a long sitting. Esc or Done puts it back.
   const [full, setFull] = useState(false)
+  useEffect(() => {
+    if (!openFull) return
+    openFull.current = () => setFull(true)
+    return () => {
+      openFull.current = null
+    }
+  }, [openFull])
   useEffect(() => {
     if (!full) return
     const key = (e: KeyboardEvent) => {

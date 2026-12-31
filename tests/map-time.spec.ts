@@ -1,7 +1,7 @@
 import { expect, here, open, setView, test, type Page } from './fixtures'
 import { getRecord, putBack, type Row } from './lib/records'
 import { CALENDAR_PRESETS, toDays } from '../src/calendar'
-import { atParam, changeDays, changeList, endOf, eventAt, existsAt, hasTime, movePatch, nowDay, pinAt, readAt, readWhen, shapeAt, shiftWhen, snapDay, spanText, stageAt, startOf, timeRange, whenOfDay, whenText, withStage } from '../src/mapTime'
+import { atParam, changeDays, changeList, endOf, eventAt, existsAt, hasTime, movePatch, moveWhen, nowDay, pinAt, readAt, readWhen, shapeAt, snapDay, spanText, stageAt, startOf, timeRange, whenOfDay, whenText, withStage } from '../src/mapTime'
 import type { Entity, Pin, WorldCalendar } from '../src/db'
 
 /**
@@ -146,10 +146,12 @@ test('the bar: the days things change, the stretch it covers, where a drag lands
   expect(readWhen('14 month11 2981', CAL)).toEqual({ year: 2981, month: 10, day: 14 })
   expect(readWhen('14 Smarch 2981', CAL)).toBeUndefined()
   // a month taken out of the calendar: later months move up, a date inside it keeps its year
-  expect(shiftWhen({ year: 5, month: 4, day: 2 }, 2)).toEqual({ year: 5, month: 3, day: 2 })
-  expect(shiftWhen({ year: 5, month: 2, day: 2 }, 2)).toEqual({ year: 5 })
-  expect(shiftWhen({ year: 5, month: 1, day: 2 }, 2)).toEqual({ year: 5, month: 1, day: 2 })
-  expect(shiftWhen({ year: 5 }, 2)).toEqual({ year: 5 })
+  // the third month taken out
+  const without = (d: { year: number; month: number; day: number }) => (d.month === 2 ? undefined : d.month > 2 ? { ...d, month: d.month - 1 } : d)
+  expect(moveWhen({ year: 5, month: 4, day: 2 }, without)).toEqual({ year: 5, month: 3, day: 2 })
+  expect(moveWhen({ year: 5, month: 2, day: 2 }, without)).toEqual({ year: 5 })
+  expect(moveWhen({ year: 5, month: 1, day: 2 }, without)).toEqual({ year: 5, month: 1, day: 2 })
+  expect(moveWhen({ year: 5 }, gone)).toEqual({ year: 5 })
 })
 
 test('what the timeline says about a day: the event of that day, the one going on, or the last before', () => {
@@ -255,7 +257,7 @@ test('the example’s borders move with the bar: the Regency holds the ash count
   await expect.poll(() => here(page)).not.toContain('at=')
   // the printed copy is the map as it stood on the bar's date
   await open(page, `${w}/print/m/${map.id}?at=2990`)
-  await expect(page.locator('.print-map')).toContainText('as it stood on 2990 AW')
+  await expect(page.locator('.print-map')).toContainText('as it stood in 2990 AW')
   await expect(page.locator('.print-map-lines path')).toHaveCount(1)
   await open(page, `${w}/print/m/${map.id}`)
   await expect(page.locator('.print-map-lines path')).toHaveCount(2)
@@ -440,7 +442,7 @@ test.describe('as a player', () => {
       await expect(page.locator('.map-panel').getByRole('button', { name: /Edit/ })).toHaveCount(0)
       // The printed player copy follows the date too.
       await open(page, `${w}/print/m/${map.id}?copy=players&at=2600`)
-      await expect(page.locator('.print-map')).toContainText('as it stood on 2600 AW')
+      await expect(page.locator('.print-map')).toContainText('as it stood in 2600 AW')
       await expect(page.locator('.print-map')).not.toContainText('altar')
     } finally {
       await putBack(page, 'pins', [

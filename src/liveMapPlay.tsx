@@ -39,7 +39,7 @@ import { firstName } from './firstName'
  * (press and drag: everyone sees it and how far, unless "Everyone sees it" is off here), Draw (a pointer
  * whose line fades, or a marker that stays; free, a straight line or an arrow; Undo takes off their last
  * marker line, "Wipe mine" all of theirs) and Ping (tap a spot). With Ruler or Draw on a drag measures or
- * draws, and neither pans nor moves a token; two fingers still pinch and move the map. The GM's "Can draw"
+ * draws, and neither pans nor moves a token; two fingers still pinch and move the map. The GM's "Players can draw"
  * switched off (the live map's rules) turns Draw off with a line saying so, and their ruler is theirs alone.
  * Spell shapes aren't here: their placing lives inside the map's own screen (MapView).
  */
@@ -442,7 +442,7 @@ export function PlayableMap({
         </div>
       )}
       {canMark && tool === 'draw' && (
-        <div className="play-tool-row" role="group" aria-label="Drawing">
+        <div className="play-tool-row drawing" role="group" aria-label="Drawing">
           <strong className="play-tool-name">
             Draw <Help topic="mapDrawing" />
           </strong>

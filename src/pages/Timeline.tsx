@@ -12,11 +12,12 @@ import { Ico } from '../icons'
 import { CalendarBlank, Hourglass } from '@phosphor-icons/react'
 import { JumpRow } from '../jump'
 import { pagePath, worldPath } from '../paths'
+import { newEventOn } from '../newEvent'
 import { openNewPage } from '../pendingPages'
 import { TextArea } from '../stretch'
 import { toast } from '../undo'
 import { TimelineLine } from '../timelineLine'
-import { ageOfDate, eventDays, eventToday, inTimeOrder, whenOf, type Era } from '../timelineScale'
+import { ageOfDate, eventDays, eventToday, historyParts, inTimeOrder, whenOf, type Era } from '../timelineScale'
 
 type View = 'line' | 'list' | 'month'
 
@@ -67,12 +68,10 @@ export default function Timeline() {
   const history = events.filter((e) => !inCampaign(e))
   const ageId = (e: Entity) => dateAge.get(e.id)?.id ?? e.eventAge
   // With named ages, history splits into one section per age, oldest first; events in no age (or a
-  // deleted one) gather under "Other history" so nothing goes missing.
-  const inNoAge = history.filter((e) => !ages.some((a) => a.id === ageId(e)))
+  // deleted one) stand where their years belong, so nothing goes missing (historyParts).
   const parts: Era[] = ages.length
     ? [
-        ...ages.map((a) => ({ key: a.id, era: 'pre' as const, age: a, title: a.name, items: history.filter((e) => ageId(e) === a.id) })),
-        ...(inNoAge.length ? [{ key: 'pre', era: 'pre' as const, title: 'Other history', items: inNoAge }] : []),
+        ...historyParts(ages, history, ageId, world?.calendar),
         { key: 'campaign', era: 'campaign', title: 'During the campaign', items: events.filter(inCampaign) },
       ]
     : [
@@ -172,7 +171,7 @@ export default function Timeline() {
         )}
         {isGM && !world?.shared && (
           // The Line puts one where it is looking, unless today is on it (src/timelineLine.tsx); the others, on today.
-          <button className="primary" onClick={() => (view === 'line' && addOnLine.current ? addOnLine.current() : add())} title={today ? 'Adds an event on today’s date in the world' : undefined}>
+          <button className="primary" onClick={() => (view === 'line' && addOnLine.current ? addOnLine.current() : add())} title={view === 'line' ? 'Adds an event on today’s date in the world, or in the middle of what you are looking at when today is out of sight' : today ? 'Adds an event on today’s date in the world' : undefined}>
             + New event
           </button>
         )}
@@ -202,6 +201,7 @@ export default function Timeline() {
           }}
           day={Number(params.get('day')) || undefined}
           onDay={(d) => setParam('day', d ? String(d) : '')}
+          onAdd={isGM && !world.shared ? (on) => newEventOn(navigate, world, building, on, place || undefined) : undefined}
         />
       ) : shownEras.map((era) => (
         <section key={era.key} id={`era-${era.key}`} className="timeline-era">
@@ -226,7 +226,8 @@ export default function Timeline() {
             <ol className="timeline">
               {era.items.map((e, i) => (
                 <li key={e.id}>
-                  <div className="when">{whenOf(world, e) || '—'}</div>
+                  {/* (the year and its era stay together: “AW” stood on a line of its own, HISTORY-29) */}
+                  <div className="when">{whenOf(world, e).replace(/(\d) (\S{1,4})(?=$| to )/g, '$1\u00a0$2') || '—'}</div>
                   <div className="what">
                     <Link to={`${pagePath(worldId, e.id)}`}>{e.name}</Link> <VisibilityBadge value={e.visibility} />
                     {e.parentId && byId.get(e.parentId) && <span className="muted"> · {byId.get(e.parentId)!.name}</span>}
@@ -258,6 +259,13 @@ function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
   const building = useBuilding()
   const [ages, setAges] = useState<TimelineAge[]>(world.ages ?? [])
   const edit = (i: number, changes: Partial<TimelineAge>) => setAges(ages.map((a, j) => (j === i ? { ...a, ...changes } : a)))
+  // A new age is there to be named: its name box takes the focus.
+  const [fresh, setFresh] = useState('')
+  const addAge = () => {
+    const id = newId()
+    setAges([...ages, { id, name: '' }])
+    setFresh(id)
+  }
   const swap = (i: number, j: number) => {
     const next = [...ages]
     ;[next[i], next[j]] = [next[j], next[i]]
@@ -291,7 +299,7 @@ function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
           {ages.map((a, i) => (
             <li key={a.id} className="card">
               <div className="row">
-                <input aria-label="Name of the age" value={a.name} onChange={(e) => edit(i, { name: e.target.value })} placeholder="e.g. The Age of Kings" />
+                <input aria-label="Name of the age" autoFocus={a.id === fresh} value={a.name} onChange={(e) => edit(i, { name: e.target.value })} placeholder="e.g. The Age of Kings" />
                 <input aria-label="When" value={a.span ?? ''} onChange={(e) => edit(i, { span: e.target.value })} placeholder="e.g. 940 to 1740 AW" />
               </div>
               <TextArea aria-label="Summary" rows={2} value={a.summary ?? ''} onChange={(e) => edit(i, { summary: e.target.value })} placeholder={building ? 'A line or two about this age (readers see it)' : 'A line or two about this age (players see it)'} />
@@ -304,7 +312,7 @@ function AgesEditor({ world, onClose }: { world: World; onClose: () => void }) {
           ))}
         </ol>
         <div className="row end">
-          <button type="button" onClick={() => setAges([...ages, { id: newId(), name: '' }])}>+ New age</button>
+          <button type="button" onClick={addAge}>+ New age</button>
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary">Save</button>
         </div>

@@ -6,8 +6,7 @@
  */
 import { blankEntity, db, saveEntity, type CalDate, type Campaign, type Detail, type Entity, type HappenedNote, type Pin, type Session, type World } from '../db'
 import { renameLinks, renamePins, secretNamesInPlain } from '../links'
-import { ageOfDate } from '../timelineScale'
-import { toDays } from '../calendar'
+import { eventOn } from '../timelineScale'
 import { withBelow } from '../nesting'
 import { addHappened, timedLine } from '../sessions'
 import { takeLine } from '../inPlay'
@@ -186,13 +185,6 @@ async function putBackRows(back: Back) {
 }
 
 /* ———————— The event's date ———————— */
-
-/** Where an event on `when` sits on the timeline: its date, part, age and order, as the timeline files today. */
-export function eventOn(world: Pick<World, 'calendar' | 'ages'>, building: boolean, when: CalDate): Pick<Entity, 'eventWhen' | 'eventEra' | 'eventAge' | 'eventOrder'> {
-  const c = world.calendar
-  const age = ageOfDate({ eventWhen: when, eventEra: building ? 'pre' : 'campaign' }, world.ages, c)
-  return { eventWhen: { ...when }, eventEra: age || building ? 'pre' : 'campaign', eventAge: age?.id, eventOrder: c ? toDays(c, when) : Date.now() }
-}
 
 /* ———————— Recording it ———————— */
 

@@ -1130,26 +1130,60 @@ function labelFont(s: Extract<Shape, { kind: 'label' }>) {
   return `${style}${Math.round(s.size)}px ${FONTS[f].family}`
 }
 
-function drawLabel(ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind: 'label' }>, st: InkStyle, halo: string, k: number) {
-  const font = labelFont(s)
-  const region = s.font === 'region'
-  const text = region ? s.text.toUpperCase() : s.text
-  const spacing = region ? s.size * 0.45 : s.font === 'title' ? s.size * 0.04 : s.size * 0.05
-  const opts = { font, color: hexColour(s.ink) ?? st.ink, halo, spacing, haloWidth: Math.max(4, s.size * 0.22) * Math.min(1.5, k) }
+const labelText = (s: Extract<Shape, { kind: 'label' }>) => (s.font === 'region' ? s.text.toUpperCase() : s.text)
+const letterGap = (s: Extract<Shape, { kind: 'label' }>) => s.size * (s.font === 'region' ? 0.45 : s.font === 'title' ? 0.04 : 0.05)
+const isCurved = (s: Extract<Shape, { kind: 'label' }>): s is Extract<Shape, { kind: 'label' }> & { curve: Point[] } => !!s.curve && s.curve.length >= 2
+
+/**
+ * A curved label as it is written: its line, how long its letters run along it, and its size, made smaller
+ * when the letters would run off the map's edges (they carry on straight past the ends of a short curve;
+ * MAPSBUILD-31). `room` is the map's size; without it nothing is made smaller.
+ */
+function onItsCurve(ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind: 'label' }> & { curve: Point[] }, room: [number, number] | undefined, step: number) {
+  const line = smoothLine(s.curve, true, step)
+  const long = (x: typeof s) => {
+    ctx.font = labelFont(x)
+    return [...labelText(x)].reduce((n, ch) => n + ctx.measureText(ch).width + letterGap(x), -letterGap(x))
+  }
+  const natural = long(s)
+  if (!room || line.length < 2) return { label: s, line, long: natural }
+  // from an end of the curve, on the way it is going, how far to the map's edge
+  const beyond = (end: Point, before: Point) => {
+    const d = Math.hypot(end[0] - before[0], end[1] - before[1]) || 1
+    const pad = s.size / 2
+    return Math.max(0, Math.min(...[0, 1].map((i) => {
+      const go = (end[i] - before[i]) / d
+      return Math.abs(go) < 1e-6 ? Infinity : go > 0 ? (room[i] - pad - end[i]) / go : (end[i] - pad) / -go
+    })))
+  }
+  const fits = Atlas.terrain.along(line, 1).total + 2 * Math.min(beyond(line[0], line[1]), beyond(line[line.length - 1], line[line.length - 2]))
+  if (natural <= fits) return { label: s, line, long: natural }
+  const label = { ...s, size: Math.max(8, Math.floor((s.size * fits) / natural)) }
+  return { label, line, long: long(label) }
+}
+
+function drawLabel(ctx: CanvasRenderingContext2D, was: Extract<Shape, { kind: 'label' }>, st: InkStyle, halo: string, k: number, room: [number, number]) {
+  const curved = isCurved(was) ? onItsCurve(ctx, was, room, 4 * k) : undefined
+  const s = curved?.label ?? was
+  const spacing = letterGap(s)
+  const opts = { font: labelFont(s), color: hexColour(s.ink) ?? st.ink, halo, spacing, haloWidth: Math.max(4, s.size * 0.22) * Math.min(1.5, k) }
+  const text = labelText(s)
   ctx.save()
-  if (s.curve && s.curve.length >= 2) Atlas.terrain.curvedText(ctx, text, smoothLine(s.curve, true, 4 * k), opts)
+  if (curved) Atlas.terrain.curvedText(ctx, text, curved.line, opts)
   else if (spacing > 1) Atlas.terrain.curvedText(ctx, text, [[s.at[0] - 10, s.at[1]], [s.at[0] + 10, s.at[1]]], opts)
   else Atlas.terrain.text(ctx, text, s.at[0], s.at[1], opts)
   ctx.restore()
 }
 
-/** Rough label area for clicking, [x, y, w, h]. */
-export function labelBox(ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind: 'label' }>): [number, number, number, number] {
-  const pts = s.curve && s.curve.length >= 2 ? s.curve : undefined
-  if (pts) {
-    const xs = pts.map((p) => p[0])
-    const ys = pts.map((p) => p[1])
-    return [Math.min(...xs) - s.size / 2, Math.min(...ys) - s.size / 2, Math.max(...xs) - Math.min(...xs) + s.size, Math.max(...ys) - Math.min(...ys) + s.size]
+/** Rough label area for clicking, [x, y, w, h]. A curved one's is where its letters run. */
+export function labelBox(ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind: 'label' }>, room?: [number, number]): [number, number, number, number] {
+  if (isCurved(s)) {
+    const { label, line, long } = onItsCurve(ctx, s, room, 12)
+    const total = Atlas.terrain.along(line, 1).total || 1
+    const pts = Array.from({ length: 17 }, (_, i) => Atlas.terrain.along(line, 0.5 + ((i / 16 - 0.5) * long) / total))
+    const [xs, ys] = [pts.map((p) => p.x), pts.map((p) => p.y)]
+    const pad = label.size * 0.6
+    return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) - Math.min(...xs) + 2 * pad, Math.max(...ys) - Math.min(...ys) + 2 * pad]
   }
   ctx.font = labelFont(s)
   const region = s.font === 'region'
@@ -1562,7 +1596,7 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
 
   if (!rock) drawGrid(ctx, d, W, H, st)
 
-  if (!hidden.has('labels')) for (const s of d.shapes) if (s.kind === 'label') drawLabel(ctx, s, st, top && colour ? '#efe6cc' : landPaper, k)
+  if (!hidden.has('labels')) for (const s of d.shapes) if (s.kind === 'label') drawLabel(ctx, s, st, top && colour ? '#efe6cc' : landPaper, k, [W, H])
 
   // battle maps in colour stay clean for the table and virtual tabletops; ink ones get the old paper
   // (an uploaded picture is left as it is)
@@ -1604,7 +1638,7 @@ function drawSecretHints(ctx: CanvasRenderingContext2D, d: Drawing, W: number, H
       Atlas.poly(ctx, pieceOutline(p))
       ctx.closePath()
     } else if (s.kind === 'label') {
-      const [x, y, w, h] = labelBox(ctx, s)
+      const [x, y, w, h] = labelBox(ctx, s, [W, H])
       ctx.rect(x - 4 * k, y - 4 * k, w + 8 * k, h + 8 * k)
     } else if (s.kind === 'line') smoothLine(s.points, s.smooth, 6 * k).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
     ctx.stroke()
@@ -1638,7 +1672,7 @@ export function drawPiecesAlone(ctx: CanvasRenderingContext2D, d: Drawing, shape
   try {
     pieces.forEach((p) => drawPiece(ctx, p, stLand))
     // labels go over the pieces, as on the whole map
-    for (const s of shapes) if (s.kind === 'label') drawLabel(ctx, s, st, top && st.mode === 'colour' ? '#efe6cc' : stLand.paper, scaleOf(W, H))
+    for (const s of shapes) if (s.kind === 'label') drawLabel(ctx, s, st, top && st.mode === 'colour' ? '#efe6cc' : stLand.paper, scaleOf(W, H), [W, H])
   } finally {
     if (bird) Atlas.bird = Atlas.up = Atlas.sideLight = Atlas.wallHeight = undefined
     ctx.restore()
@@ -1666,7 +1700,7 @@ const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;'
  * layers get none, so they can't be picked, moved or erased. Ids come from the drawing, which can
  * come from someone else's backup or another device, so they're escaped; everything else is a number.
  */
-export function classicHitSvg(d: Drawing): string {
+export function classicHitSvg(d: Drawing, room?: [number, number]): string {
   const off = new Set<LayerId>([...(d.hidden ?? []), ...(d.locked ?? [])])
   const measure = document.createElement('canvas').getContext('2d')!
   const f = (n: number) => Math.round(n * 10) / 10
@@ -1702,7 +1736,7 @@ export function classicHitSvg(d: Drawing): string {
       continue
     }
     const p = pieceOf(s)
-    const box = p ? pieceBox(p) : s.kind === 'label' ? labelBox(measure, s) : undefined
+    const box = p ? pieceBox(p) : s.kind === 'label' ? labelBox(measure, s, room) : undefined
     const turn = p && turnOf(p) ? ` transform="rotate(${f(p.turn!)} ${f(box![0] + box![2] / 2)} ${f(box![1] + box![3] / 2)})"` : ''
     if (box) out.push(`<rect data-id="${esc(s.id)}" class="hit-box" x="${f(box[0])}" y="${f(box[1])}" width="${f(box[2])}" height="${f(box[3])}" fill="transparent"${turn}/>`)
   }

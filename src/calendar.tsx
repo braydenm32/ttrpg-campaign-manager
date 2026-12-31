@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Help } from './help'
 import { buildingWorlds, db, type CalDate, type Entity, type Session, type World, type WorldCalendar } from './db'
 import { Ico } from './icons'
-import { CalendarBlank, CloudSun, Confetti, DiceFive, Moon } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, CalendarBlank, CloudSun, Confetti, DiceFive, Moon } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { DraftText, VisibilityBadge } from './components'
 import { useWordsHere } from './building'
@@ -11,9 +11,9 @@ import { toast } from './undo'
 import { onePress } from './onePress'
 import { useReview } from './review'
 import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
-import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, shiftGmDates, weatherFollows } from './worldDate'
+import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, weatherFollows } from './worldDate'
 import { useVisibleEntities } from './hooks'
-import { dayAfter, hasTime, shiftWhen } from './mapTime'
+import { changeCalendar, moveMonth, putCalendarBack, toCalendar } from './calendarDates'
 import { DayList } from './monthDay'
 
 /**
@@ -442,76 +442,38 @@ export function calendarHolds(c: WorldCalendar) {
  * changed, in one go.
  */
 async function removeMonth(world: World, shown: WorldCalendar, i: number) {
-  // From the calendar as it is saved, and only the month that was pressed.
-  const c = (await db.worlds.get(world.id))?.calendar
-  if (!c || c.months.length < 2 || c.months[i]?.name !== shown.months[i]?.name) return
-  const events = await db.entities.where({ worldId: world.id }).filter((e) => (!!e.eventWhen && e.eventWhen.month >= i) || (!!e.eventEnd && e.eventEnd.month >= i)).toArray()
-  const sessions = await db.sessions.where({ worldId: world.id }).filter((x) => !!x.worldDate && x.worldDate.month >= i).toArray()
-  const inside = events.filter((e) => e.eventWhen?.month === i).length + sessions.filter((x) => x.worldDate!.month === i).length
-  const holidays = (c.holidays ?? []).filter((h) => h.month === i).length
-  const lost = [
-    inside && `${inside} dated event${inside === 1 ? '' : 's'} or session${inside === 1 ? '' : 's'} in it lost ${inside === 1 ? 'its' : 'their'} calendar date`,
-    holidays && `${holidays} holiday${holidays === 1 ? '' : 's'} in it went too`,
-    c.today?.month === i && 'today moved to the first day of the month after',
-  ].filter(Boolean)
-  const name = c.months[i].name
-  const up = (d: CalDate): CalDate => (d.month > i ? { ...d, month: d.month - 1 } : d)
-  const last = c.months.length - 2
-  // Dates on map pins (when a thing appears, is gone, moves) keep their month too; one inside the month keeps its year.
-  const pins = (await db.pins.where({ worldId: world.id }).toArray()).filter(hasTime)
-  // As they were, for Undo: only the fields this changes, so anything else edited meanwhile stays.
-  const was = {
-    world: await db.worlds.get(world.id),
-    pins: pins.map((p) => ({ id: p.id, since: p.since, until: p.until, stages: p.stages })),
-    events: events.map((e) => ({ id: e.id, eventWhen: e.eventWhen, eventEnd: e.eventEnd })),
-    sessions: sessions.map((x) => ({ id: x.id, worldDate: x.worldDate })),
-  }
-  await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins], async () => {
-    await db.pins
-      .where('id')
-      .anyOf(pins.map((p) => p.id))
-      .modify((p) => {
-        p.since = shiftWhen(p.since, i)
-        p.until = shiftWhen(p.until, i)
-        p.stages = p.stages?.map((s) => ({ ...s, at: shiftWhen(s.at, i) ?? s.at }))
-        // (an earlier picture players have is theirs from the day after its last, whatever that day is now: src/mapPictures.ts)
-        if (p.picture && p.until) p.since = dayAfter({ ...c, months: c.months.filter((_, j) => j !== i) }, p.until)
-      })
-    // An event that loses its date loses its end with it; an end inside the month goes by itself.
-    for (const e of events) {
-      const gone = e.eventWhen?.month === i
-      await db.entities.update(e.id, { eventWhen: gone || !e.eventWhen ? undefined : up(e.eventWhen), eventEnd: gone || !e.eventEnd || e.eventEnd.month === i ? undefined : up(e.eventEnd) })
-    }
-    for (const x of sessions) await db.sessions.update(x.id, { worldDate: x.worldDate!.month === i ? undefined : up(x.worldDate!) })
-    // (the GM's own settings as they are saved now)
-    const saved = await db.worlds.get(world.id)
-    await db.worlds.update(world.id, {
+  let lost: (string | false | undefined)[] = []
+  let name = ''
+  const events = await db.entities.where({ worldId: world.id }).filter((e) => e.eventWhen?.month === i).count()
+  const sessions = await db.sessions.where({ worldId: world.id }).filter((x) => x.worldDate?.month === i).count()
+  const inside = events + sessions
+  const was = await changeCalendar(world.id, (w) => {
+    // From the calendar as it is saved, and only the month that was pressed.
+    const c = w.calendar
+    if (!c || c.months.length < 2 || c.months[i]?.name !== shown.months[i]?.name) return undefined
+    name = c.months[i].name
+    const holidays = (c.holidays ?? []).filter((h) => h.month === i).length
+    lost = [
+      inside > 0 && `${inside} dated event${inside === 1 ? '' : 's'} or session${inside === 1 ? '' : 's'} in it lost ${inside === 1 ? 'its' : 'their'} calendar date`,
+      holidays > 0 && `${holidays} holiday${holidays === 1 ? '' : 's'} in it went too`,
+      c.today?.month === i && 'today moved to the first day of the month after',
+    ].filter(Boolean)
+    const up = <T extends { month: number }>(d: T): T => (d.month > i ? { ...d, month: d.month - 1 } : d)
+    const last = c.months.length - 2
+    return {
       calendar: {
         ...c,
         months: c.months.filter((_, j) => j !== i),
-        holidays: c.holidays?.filter((h) => h.month !== i).map((h) => ({ ...h, month: h.month > i ? h.month - 1 : h.month })),
+        holidays: c.holidays?.filter((h) => h.month !== i).map(up),
+        // (a season that began in it begins with the month after)
+        seasons: c.seasons?.map((s) => (s.month === i ? { ...s, month: Math.min(i, last), day: 1 } : up(s))),
         today: c.today && (c.today.month === i ? { ...c.today, month: Math.min(i, last), day: 1 } : up(c.today)),
       },
-      // The reveal days, clocks' next slices and the GM's own weather move with every other date.
-      gmScreen: shiftGmDates(saved?.gmScreen, (d) => (d.month === i ? undefined : up(d))),
-      updatedAt: Date.now(),
-    })
+      move: (d) => (d.month === i ? undefined : up(d)),
+    }
   })
-  toast(`Month “${name}” removed.${lost.length ? ` ${lost.join('; ')}.`.replace(/^ ./, (x) => x.toUpperCase()) : ''}`, () =>
-    db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins], async () => {
-      const now = Date.now()
-      for (const p of was.pins) await db.pins.update(p.id, { since: p.since, until: p.until, stages: p.stages })
-      for (const e of was.events) await db.entities.update(e.id, { eventWhen: e.eventWhen, eventEnd: e.eventEnd, updatedAt: now })
-      for (const x of was.sessions) await db.sessions.update(x.id, { worldDate: x.worldDate })
-      // Of the GM's own settings only the dates this moved go back: anything else changed meanwhile (a star, a loan) stays.
-      const cur = await db.worlds.get(world.id)
-      if (was.world && cur) {
-        const g = was.world.gmScreen
-        const gmScreen = cur.gmScreen || g ? { pages: [], rolls: [], ...cur.gmScreen, revealOn: g?.revealOn, clockFills: g?.clockFills, weatherDays: g?.weatherDays, mapAges: g?.mapAges } : cur.gmScreen
-        await db.worlds.update(world.id, { calendar: was.world.calendar, gmScreen, updatedAt: now })
-      }
-    }),
-  )
+  if (!was) return
+  toast(`Month “${name}” removed.${lost.length ? ` ${lost.join('; ')}.`.replace(/^ ./, (x) => x.toUpperCase()) : ''}`, () => putCalendarBack(was))
 }
 
 /** The most days a month may be given: the Month view draws a box for each. */
@@ -579,7 +541,7 @@ export function CalendarEditor({ world }: { world: World }) {
         p
           ? {
               title: `Switch to ${p.label}?`,
-              note: `This replaces ${calendarHolds(c)}. Dates already set on events and sessions keep their numbers and are read in the new months; a day the new month doesn’t have is counted on into the next.${key === 'custom' && own ? ' Your own calendar comes back as you last had it.' : ''} Undo puts it all back.`,
+              note: `This replaces ${calendarHolds(c)}. Dates already set on events and sessions keep their day and their year, and go from the first month to the first, the second to the second, past any feasts between months. A day the new month doesn’t have is counted on into the next.${key === 'custom' && own ? ' Your own calendar comes back as you last had it.' : ''} Undo puts it all back.`,
               confirm: 'Switch calendar',
             }
           : {
@@ -591,28 +553,19 @@ export function CalendarEditor({ world }: { world: World }) {
       if (answer !== 'ok') return
     }
     const keep = handMade(c) && c ? c : undefined
-    const before = await db.transaction('rw', db.worlds, async () => {
-      const was = await db.worlds.get(world.id)
-      if (!was) return
-      await db.worlds.update(world.id, {
+    const before = await changeCalendar(world.id, (w) => {
+      const was = cleanCalendar(w.calendar)
+      return {
         calendar: next,
-        ...(keep ? { gmScreen: { pages: [], rolls: [], ...was.gmScreen, ownCalendar: structuredClone(was.calendar ?? keep) } } : {}),
-        updatedAt: Date.now(),
-      })
-      return was
+        move: was && next ? toCalendar(was, next) : (d) => d,
+        ...(keep ? { gmScreen: { ownCalendar: structuredClone(w.calendar ?? keep) } } : {}),
+      }
     })
     if (!before) return
     if (c)
       toast(p ? `The calendar is now ${p.label}.` : 'This world has no calendar now.', () =>
-        // Only the kept calendar goes back in the GM's own settings: anything else changed there meanwhile stays.
-        db.worlds
-          .where('id')
-          .equals(world.id)
-          .modify((w) => {
-            w.calendar = before.calendar
-            if (keep && w.gmScreen) w.gmScreen = { ...w.gmScreen, ownCalendar: before.gmScreen?.ownCalendar }
-            w.updatedAt = Date.now()
-          }),
+        // Only the dates and the kept calendar go back in the GM's own settings: anything else changed there meanwhile stays.
+        putCalendarBack(before, keep ? ['ownCalendar'] : []),
       )
   }
   // On the calendar as it is saved, so two boxes changed one after the other are both kept.
@@ -668,6 +621,21 @@ export function CalendarEditor({ world }: { world: World }) {
         }),
     )
   }
+  /** A month one place earlier or later. The focus goes with it, so pressing again moves the same month on. */
+  const shift = async (button: HTMLElement, i: number, dir: 1 | -1) => {
+    const rows = button.closest('details')
+    const name = c?.months[i]?.name
+    if (name === undefined || !(await moveMonth(world.id, name, i, dir))) return
+    setMoved({ rows, at: i + dir, dir })
+  }
+  const [moved, setMoved] = useState<{ rows: Element | null; at: number; dir: 1 | -1 }>()
+  useEffect(() => {
+    if (!moved) return
+    const pair = moved.rows?.querySelectorAll<HTMLElement>('.month-order')[moved.at]?.querySelectorAll('button')
+    // (at the end of the year the arrow that got it there is off: the other one takes the focus)
+    const [first, second] = moved.dir < 0 ? [pair?.[0], pair?.[1]] : [pair?.[1], pair?.[0]]
+    ;(first && !first.disabled ? first : second)?.focus()
+  }, [moved])
   const [weekdays, setWeekdays] = useState<string | null>(null)
   return (
     <section>
@@ -769,6 +737,14 @@ export function CalendarEditor({ world }: { world: World }) {
                   />
                   festival
                 </label>
+                <span className="month-order">
+                  <button type="button" className="ghost" aria-label={`Move ${m.name} earlier in the year`} title="Earlier in the year. Dates in it move with it." disabled={i === 0} onClick={(e) => shift(e.currentTarget, i, -1)}>
+                    <Ico as={ArrowUp} />
+                  </button>
+                  <button type="button" className="ghost" aria-label={`Move ${m.name} later in the year`} title="Later in the year. Dates in it move with it." disabled={i === c.months.length - 1} onClick={(e) => shift(e.currentTarget, i, 1)}>
+                    <Ico as={ArrowDown} />
+                  </button>
+                </span>
                 <button type="button" className="ghost" aria-label={`Remove month ${i + 1}`} disabled={c.months.length < 2} onClick={() => void onePress(`month:${world.id}`, () => removeMonth(world, c, i))}>
                   ×
                 </button>
@@ -1148,6 +1124,7 @@ export function MonthGrid({
   onMonth,
   day: shownDay,
   onDay,
+  onAdd,
 }: {
   world: World
   events: Entity[]
@@ -1158,6 +1135,8 @@ export function MonthGrid({
   /** The day tapped, listed under the grid (the owner's answer 16f), when the screen keeps it; otherwise this grid's own. */
   day?: number
   onDay?: (day: number | undefined) => void
+  /** Makes a new event on a day (the owner's own world only): “+” on each day, and in the list of the day tapped. */
+  onAdd?: (on: CalDate) => void
 }) {
   const c = world.calendar!
   const words = useWordsHere()
@@ -1167,7 +1146,10 @@ export function MonthGrid({
   const pickDay = onDay ?? setOwnDay
   const setAt = (m: { year: number; month: number }) => {
     if (!onDay) setOwnDay(undefined)
-    ;(onMonth ?? setOwn)(m)
+    // (a leap-year festival picked for a year that hasn't got it: the month after)
+    let month = m.month
+    for (let tries = 0; tries < c.months.length && monthDays(c, month, m.year) <= 0; tries++) month = (month + 1) % c.months.length
+    ;(onMonth ?? setOwn)({ year: m.year, month })
   }
   const month = c.months[at.month] ?? c.months[0]
   const days = Math.max(1, monthDays(c, at.month, at.year))
@@ -1225,11 +1207,26 @@ export function MonthGrid({
         <button className="ghost" onClick={() => step(-1)} aria-label="Previous month">
           ‹
         </button>
-        <strong>
-          {month.name} {at.year}
-          {c.era ? ` ${c.era}` : ''}
-          {month.festival && <span className="muted small"> · festival</span>}
-        </strong>
+        {/* Straight to any month of any year (HISTORY-28): from 3011 to 2981 was 360 presses of ‹. */}
+        <span className="month-pick" role="group" aria-label="Month shown">
+          <select aria-label="Month" value={at.month} onChange={(e) => setAt({ year: at.year, month: Number(e.target.value) })}>
+            {c.months.map((m, i) =>
+              monthDays(c, i, at.year) > 0 || i === at.month ? (
+                <option key={i} value={i}>
+                  {m.name}
+                </option>
+              ) : null,
+            )}
+          </select>
+          <NumberBox value={at.year} min={-999999} max={999999} onCommit={(year) => setAt({ year, month: at.month })} aria-label="Year" />
+          {c.era && <span>{c.era}</span>}
+          {month.festival && <span className="muted small">festival</span>}
+          {c.today && (at.year !== c.today.year || at.month !== c.today.month) && (
+            <button type="button" className="small" title={`Back to ${formatDate(c, c.today, false)}`} onClick={() => setAt({ year: c.today!.year, month: c.today!.month })}>
+              Today
+            </button>
+          )}
+        </span>
         <button className="ghost" onClick={() => step(1)} aria-label="Next month">
           ›
         </button>
@@ -1257,6 +1254,11 @@ export function MonthGrid({
               <button type="button" className="month-num" aria-pressed={day0 === day} aria-label={`What’s on ${day} ${month.name}${isToday(day) ? ', today' : ''}`} onClick={() => pickDay(day0 === day ? undefined : day)}>
                 {day}
               </button>
+              {onAdd && (
+                <button type="button" className="month-add" aria-label={`New event on ${day} ${month.name}`} title="New event on this day" onClick={() => onAdd({ year: at.year, month: at.month, day })}>
+                  +
+                </button>
+              )}
               {/* the bars first, so each keeps its row from one day to the next */}
               {runs.map(({ e, from, to, n }) => {
                 // Its name is written where it starts, and again at the start of each row and of the month; in between it is only the bar.
@@ -1293,7 +1295,7 @@ export function MonthGrid({
           )
         })}
       </div>
-      {day0 && <DayList worldId={world.id} title={formatDate(c, { year: at.year, month: at.month, day: day0 })} {...onDay_(day0)} spanOf={(e) => formatSpan(c, e.eventWhen, e.eventEnd)} onClose={() => pickDay(undefined)} />}
+      {day0 && <DayList worldId={world.id} title={formatDate(c, { year: at.year, month: at.month, day: day0 })} {...onDay_(day0)} spanOf={(e) => formatSpan(c, e.eventWhen, e.eventEnd)} onClose={() => pickDay(undefined)} onAdd={onAdd && (() => onAdd({ year: at.year, month: at.month, day: day0 }))} />}
     </div>
   )
 }

@@ -52,6 +52,8 @@ interface Placed {
   left: number
   right: number
   label: Label
+  /** The most room its name has: more than LABEL_MAX where nothing stands beside it. */
+  name: number
   color?: number
 }
 interface Cluster {
@@ -61,6 +63,8 @@ interface Cluster {
 }
 
 const FIT: View = { z: 1, o: 0 }
+/** Where the Line was left in each world, for this visit: opening an event and coming back finds it there (HISTORY-27), with the event it had picked. */
+const leftAt = new Map<string, { view: View; picked: string[]; focus?: string }>()
 const AXIS = 30
 const MORE = 30
 /** The strip the session marks sit in, when there are any. */
@@ -144,8 +148,17 @@ export function TimelineLine({
   const navigate = useNavigate()
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  const [view, setView] = useState<View>(FIT)
-  const [picked, setPicked] = useState<string[]>([])
+  const spot = `${world.id}:${isGM ? 'own' : 'read'}:${place ?? ''}`
+  const [left] = useState(() => {
+    const was = leftAt.get(spot)
+    // (“Show on timeline” for another event opens on that one)
+    return was && (!focus || was.focus === focus) ? was : undefined
+  })
+  const [view, setView] = useState<View>(left?.view ?? FIT)
+  const [picked, setPicked] = useState<string[]>(left?.picked ?? [])
+  useEffect(() => {
+    leftAt.set(spot, { view, picked, focus })
+  }, [spot, view, picked, focus])
   const touch = useMemo(() => coarse(), [])
   const lanes = touch ? 6 : 10
   const laneH = touch ? 44 : 30
@@ -507,7 +520,19 @@ export function TimelineLine({
         spill.set(k, [...(spill.get(k) ?? []), x])
         continue
       }
-      placed.push({ x, lane, a, b, left, right, label, color })
+      placed.push({ x, lane, a, b, left, right, label, color, name: LABEL_MAX })
+    }
+    // A long name is cut at LABEL_MAX so it doesn't push everything else about; where nothing follows it in its row, it is written whole (HISTORY-29).
+    const after = new Map<number, Placed>()
+    for (const p of [...placed].reverse()) {
+      const next = after.get(p.lane)
+      after.set(p.lane, p)
+      if (p.label !== 'right') continue
+      const from = (p.b ?? p.a) + 12
+      const whole = Math.ceil(textWidth(p.x.e.name, '500 13px')) + 6
+      const stop = Math.min(next ? next.left - 10 : Infinity, p.lane === 0 && now !== undefined && now > from ? now - 4 : Infinity, far)
+      p.name = Math.max(LABEL_MAX, Math.min(whole, stop - from))
+      p.right = Math.max(p.right, from + Math.min(whole, p.name))
     }
     // Counts that would sit on top of each other become one.
     const clusters: Cluster[] = []
@@ -598,8 +623,16 @@ export function TimelineLine({
   const top = (lane: number) => HEAD + lane * laneH
   const none = line.events.length === 0
 
+  // Zoomed into a stretch with nothing in it, each edge says how many events are that way, and goes to the nearest (HISTORY-27).
+  const [viewFrom, viewTo] = [o, o + 1 / z]
+  const lost = width > 0 && z > 1 && line.events.length > 0 && !line.events.some((x) => x.u <= viewTo && (x.u2 ?? x.u) >= viewFrom)
+  const before = lost ? line.events.filter((x) => (x.u2 ?? x.u) < viewFrom) : []
+  const beyond = lost ? line.events.filter((x) => x.u > viewTo) : []
+  const goTo = (u: number) => glide({ z, o: u - 0.5 / z })
+  const count = (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`
+
   // “Show on timeline” from an event's page: its part of the line fills the box, with the event picked in the middle.
-  const shown = useRef<string>(undefined)
+  const shown = useRef<string>(left?.focus)
   useEffect(() => {
     if (!focus || !width || shown.current === focus) return
     const x = line.events.find((e) => e.e.id === focus)
@@ -645,10 +678,10 @@ export function TimelineLine({
     return { p, a, end, words: whenOf(world, next) || 'No date yet', finger: lift.finger }
   })()
 
-  // On today's date in the world, where the line reaches it; else in the middle of what's on screen.
+  // On today's date in the world when today is on screen; else in the middle of what is: looking at another century, that is where it belongs (HISTORY-29).
   useEffect(() => {
     if (!addRef) return
-    addRef.current = () => (line.today && c?.today ? add((line.today.u - o) * z * W, c.today) : add(W / 2))
+    addRef.current = () => (line.today && c?.today && line.today.u >= o && line.today.u <= o + 1 / z ? add((line.today.u - o) * z * W, c.today) : add(W / 2))
     return () => {
       addRef.current = undefined
     }
@@ -763,7 +796,7 @@ export function TimelineLine({
               return (
                 <button key={p.x.e.id} data-ev={p.x.e.id} className={`tl-ev ${cls}`} style={{ left: p.a - viewL, top: top(p.lane), height: laneH }} onClick={() => pick([p.x.e.id])} aria-pressed={on} title={title}>
                   <span className="tl-dot" />
-                  <span className="tl-name" style={{ maxWidth: LABEL_MAX }}>
+                  <span className="tl-name" style={{ maxWidth: p.name }}>
                     {p.x.e.name}
                     {secret && <span className="sr-only">{secret}</span>}
                   </span>
@@ -788,7 +821,7 @@ export function TimelineLine({
                 {/* With Move dates on, each end of a bar that's long enough can be dragged on its own. */}
                 {moving && to - from >= 34 && p.a - viewL >= -12 && <span className="tl-grip start" data-grip="start" title="Drag to change when it started" />}
                 {moving && to - from >= 34 && p.b - viewL <= W + 12 && <span className="tl-grip end" data-grip="end" title="Drag to change when it ended" />}
-                <span className="tl-name" style={p.label === 'in' ? { paddingLeft: 8 + Math.max(0, -from) } : { maxWidth: LABEL_MAX }}>
+                <span className="tl-name" style={p.label === 'in' ? { paddingLeft: 8 + Math.max(0, -from) } : { maxWidth: p.name }}>
                   {p.x.e.name}
                   {secret && <span className="sr-only">{secret}</span>}
                 </span>
@@ -854,6 +887,16 @@ export function TimelineLine({
             ),
           )}
         </div>
+        {before.length > 0 && (
+          <button className="tl-that-way left" style={{ top: top((lanes - 1) / 2), height: laneH }} onClick={() => goTo(Math.max(...before.map((x) => x.u2 ?? x.u)))} title="Go to the nearest event earlier">
+            ← {count(before.length)}
+          </button>
+        )}
+        {beyond.length > 0 && (
+          <button className="tl-that-way right" style={{ top: top((lanes - 1) / 2), height: laneH }} onClick={() => goTo(Math.min(...beyond.map((x) => x.u)))} title="Go to the nearest event later">
+            {count(beyond.length)} →
+          </button>
+        )}
         {none && <p className="tl-empty muted">{canAdd ? `Nothing on the line yet. ${onTouch() ? 'Press “+ New event”' : 'Double-click it, or press “+ New event”,'} to add the first event.` : 'No events yet.'}</p>}
       </div>
       <p className="muted small tl-hint">
