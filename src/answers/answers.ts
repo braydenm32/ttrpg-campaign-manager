@@ -1,5 +1,6 @@
 import { ENTITY_TYPES, lowerKind, typeLabel, type Entity, type EntityType, type Pin, type World, type WorldMap } from '../db'
 import { roll, type Roll } from '../dice'
+import { POOL_WORDS } from '../actionRoll'
 import { addDays, cleanCalendar, formatDate, holidaysOn, moonPhase, toDays } from '../calendar'
 import { tidyPurse } from '../purse'
 import { partyLoot } from '../counts'
@@ -153,6 +154,8 @@ function named<T extends { e: Entity; names: Folded[] }>(words: string, list: T[
 }
 
 const DICE = /^(?:roll\s+)?((?:\d*d(?:\d+|%|f)[^\s+-]*|duality)(?:\s*[+-]\s*(?:\d*d(?:\d+|%|f)[^\s+-]*|\d+))*)\s*$/i
+/** Blades in the Dark's rolls (“risky 2 great”, “resist 3”), always with their number: “resist” alone is a word to find. */
+const POOL_DICE = new RegExp(`^(?:roll\\s+)?(${POOL_WORDS})$`, 'i')
 const DATE_WORDS = /^(today|date|the date|what day( is it)?|day|moons?|the moons?|what('?s| is) the date)\??$/
 const PURSE_WORDS = /^(purse|the purse|party purse|the party'?s purse|coins?|money|gold|how much (money|coin|gold)( do (we|they) have)?)\??$/
 const STEP = /^([+-])\s*(\d{1,4})\s*(d|days?|w|weeks?|h|hrs?|hours?)?$/i
@@ -192,9 +195,10 @@ export function answersFor(text: string, f: AnswerFacts, rolls: Rolls): Answer[]
 
 /** A dice roll (“2d6+3”, “roll d20”, “duality”). */
 function diceAnswer(q: string, rolls: Rolls, gm: boolean): Answer[] {
-  const m = DICE.exec(q)
+  const pool = POOL_DICE.exec(q)
+  const m = pool ?? DICE.exec(q)
   if (!m) return []
-  const expr = m[1].replace(/\s+/g, '')
+  const expr = pool ? m[1].trim().replace(/\s+/g, ' ') : m[1].replace(/\s+/g, '')
   const key = `roll:${expr.toLowerCase()}`
   let r: Roll
   try {

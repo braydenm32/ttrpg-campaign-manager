@@ -57,7 +57,7 @@ test('a call for a roll is read in the campaign’s own game: its die, and wheth
   expect(passes({ dc: 15 }, 16)).toBe(true)
   expect(parseCall('@all roll agility 14', party, 'Daggerheart')?.dice).toBe('duality')
   expect(parseCall('@all roll stealth 3', party, 'Vampire: The Masquerade 5e')).toMatchObject({ dice: '4d10>=6', dc: 3, way: 'asIs' })
-  expect(parseCall('@all roll prowl', party, 'Blades in the Dark')?.dice).toBe('d6')
+  expect(parseCall('@all roll prowl', party, 'Blades in the Dark')?.dice).toBe('action')
 })
 
 test('Call for a roll in Call of Cthulhu: a d100, the right people pass, and phones are told the same', async ({ page, world }) => {

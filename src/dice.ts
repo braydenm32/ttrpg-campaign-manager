@@ -6,17 +6,20 @@
  *  - "6d10>=6" a dice pool: counts the dice that show 6 or more (also >, <= and <)
  *  - "d100<=45" one percentile die under a skill: says Extreme, Hard, Regular or Fail
  *  - "4dF" Fate dice: each one is -1, 0 or +1
+ *  - "risky 2 great", "resist 1", "fortune 3" the rolls of Blades in the Dark (src/actionRoll.ts)
  *  - "duality" Daggerheart's Hope and Fear dice (2d12), and "duality+d6+2" with advantage
  * The result says in words what it means where a game has words for it ("3 successes",
  * "with Hope"), so the same roll reads the same on the Lectern, a player's phone and the TV.
  */
+
+import { ACTIONS, MOST_DICE, poolName, poolResult, readPool } from './actionRoll'
 
 export interface Roll {
   expr: string
   total: number
   /** Human-readable breakdown, e.g. "2d6 [3, 5] + 3". Dropped dice are written ~~like this~~. */
   detail: string
-  /** A natural 20 or 1 on a single d20, a Daggerheart critical, or a percentile crit or fumble, for highlighting. */
+  /** A natural 20 or 1 on a single d20, a Daggerheart or Blades in the Dark critical, or a percentile crit or fumble, for highlighting. */
   crit?: 'high' | 'low'
   /** What the roll means in words, when the dice say more than a total: "3 successes", "with Hope", "Hard success". */
   outcome?: string
@@ -60,6 +63,8 @@ function percentile(rolled: number, skill: number): { outcome: string; crit?: Ro
 export function roll(input: string): Roll {
   const expr = plainMinus(input).toLowerCase().replace(/\s+/g, '')
   if (!expr) throw new Error('Type something to roll, like 2d6+3')
+  const pool = readPool(expr)
+  if (pool) return rollPool(pool, input)
   const parts = expr.match(/[+-]?[^+-]+/g)
   if (!parts || parts.join('') !== expr) throw new Error(`Couldn’t read “${input}”`)
   let total = 0
@@ -160,6 +165,18 @@ export function roll(input: string): Roll {
   return { expr: input.trim(), total, detail: detail.join('') + (outcome ? ` · ${outcome}` : ''), crit, outcome }
 }
 
+/** One of Blades in the Dark's rolls: the best of the dice counts, or the worse of two when there are none. */
+function rollPool(pool: NonNullable<ReturnType<typeof readPool>>, input: string): Roll {
+  if (pool.dice === undefined) throw new Error(`How many dice? Type a number too, like “${input.trim()} 2”`)
+  if (pool.dice > MOST_DICE) throw new Error(`Roll up to ${MOST_DICE} dice at a time here`)
+  const faces = Array.from({ length: pool.dice || 2 }, () => rollDie(6))
+  const { total, outcome, crit } = poolResult(pool, faces)
+  // The die that counts, or both 6s of a critical; the others are struck through.
+  let left = crit ? 2 : 1
+  const shown = faces.map((x) => (x === total && left-- > 0 ? `${x}` : `~~${x}~~`)).join(', ')
+  return { expr: input.trim(), total, detail: `${pool.dice ? `${pool.dice}d6` : '2d6, the worse one'} [${shown}] · ${outcome}`, crit: crit ? 'high' : undefined, outcome }
+}
+
 /**
  * What a roll is, in words, for its label: "2d20kh1" is "d20 with advantage", "duality+d6" is
  * "Hope and Fear with advantage". Anything else stays as written.
@@ -169,6 +186,10 @@ export function rollName(expr: string) {
   const adv = e.match(/^2d20k(h|l)1([+-]\d+)?$/)
   if (adv) return `d20${adv[2] ? ` ${adv[2]}` : ''} with ${adv[1] === 'h' ? 'advantage' : 'disadvantage'}`
   const dual = e.match(/^(?:duality|hope|hopefear|dh)(?:([+-])d6)?([+-]\d+)?$/)
+  // “Skirmish: risky2great” keeps its name.
+  const [, name = '', dice] = expr.trim().match(/^(.*:\s*)?(.*)$/) ?? []
+  const pool = dice ? readPool(dice) : undefined
+  if (pool) return name ? `${name}${poolName(pool).replace(/^[A-Z]/, (c) => c.toLowerCase())}` : poolName(pool)
   if (dual) return `Hope and Fear${dual[2] ? ` ${dual[2]}` : ''}${dual[1] ? ` with ${dual[1] === '+' ? 'advantage' : 'disadvantage'}` : ''}`
   return expr.trim()
 }
@@ -220,13 +241,7 @@ export function quickDice(system = ''): QuickDie[] {
       { label: 'd10', expr: 'd10' },
     ]
   if (s.includes('blades'))
-    return [
-      { label: '1d', expr: 'd6', title: 'One d6' },
-      { label: '2d', expr: '2d6kh1', title: 'Two d6s, keep the highest' },
-      { label: '3d', expr: '3d6kh1', title: 'Three d6s, keep the highest' },
-      { label: '4d', expr: '4d6kh1', title: 'Four d6s, keep the highest' },
-      { label: '0d', expr: '2d6kl1', title: 'No dice: roll two d6s and keep the lowest' },
-    ]
+    return [1, 2, 3, 4, 5, 6, 0].map((n) => ({ label: `${n}d`, expr: `action${n}`, title: n ? `${n === 1 ? 'One d6' : `${n} d6s, and the best one counts`}` : 'No dice: roll two d6s and the worse one counts' }))
   if (s.includes('cyberpunk'))
     return [
       { label: 'd10', expr: 'd10' },
@@ -250,7 +265,7 @@ export function diceExample(system = '') {
   if (s.includes('daggerheart')) return 'e.g. duality+3, 2d8+2'
   if (s.includes('cthulhu')) return 'e.g. d100<=45, 1d6+1'
   if (s.includes('vampire')) return 'e.g. 7d10>=6'
-  if (s.includes('blades')) return 'e.g. 3d6kh1'
+  if (s.includes('blades')) return 'e.g. risky 2'
   return 'e.g. 2d6+3, 4d6kh3, 6d6>=5'
 }
 
@@ -264,7 +279,7 @@ export function statRoll(key: string, value: string, system = ''): string | unde
   const v = plainMinus(value).trim()
   if (!k || !v || v.length > 24) return
   // Numbers you keep track of, not roll with.
-  if (/^(hp|hit points|health|max|ac|armou?r|level|lvl|xp|exp|gold|gp|speed|age|height|weight|passive|stress|hope|fear|evasion|thresholds?|sanity|luck points|mp|magic points|init(iative)?\s*order|proficiency|prof)\b/.test(k)) {
+  if (/^(hp|hit points|health|max|ac|armou?r|level|lvl|xp|exp|gold|gp|speed|age|height|weight|passive|stress|hope|fear|evasion|thresholds?|sanity|luck points|mp|magic points|init(iative)?\s*order|proficiency|prof|touch( ac)?|flat-?footed( ac)?|cmd|eac|kac)\b/.test(k)) {
     if (!/^init/.test(k)) return
   }
   const s = system.toLowerCase()
@@ -284,11 +299,18 @@ export function statRoll(key: string, value: string, system = ''): string | unde
     if (bare && n(bare[1]) <= 6) return `duality+${n(bare[1])}`
     return
   }
-  if (s.includes('vampire') || s.includes('blades')) {
+  if (s.includes('blades')) {
+    // An action's dots are its dice, and an attribute's are for resisting with. None is still a roll: two dice, and the worse one.
+    if (/^(coin|stash|trauma|load|heat|wanted|rep|turf|tier|hold|status)\b|\b(harm|xp)$/.test(k)) return
+    const dots = bare ? n(bare[1]) : /^[●○•◦\s]+$/.test(v) ? (v.match(/[●•]/g)?.length ?? 0) : undefined
+    if (dots === undefined || dots > MOST_DICE) return
+    return `${Object.keys(ACTIONS).some((a) => a.toLowerCase() === k) ? 'resist' : 'action'}${dots}`
+  }
+  if (s.includes('vampire')) {
     // A rating is a number of dice.
     const dots = bare ? n(bare[1]) : (v.match(/●/g)?.length ?? 0)
     if (dots < 1 || dots > 10) return
-    return s.includes('vampire') ? `${dots}d10>=6` : `${dots}d6kh1`
+    return `${dots}d10>=6`
   }
   if (bonus !== undefined) return `d20${mod(bonus)}`
   // An ability score on its own ("Dex 14"): its modifier.
