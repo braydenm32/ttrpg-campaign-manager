@@ -36,7 +36,9 @@ function hitPoints(d: Detail) {
 
 /**
  * Hit points changed on both devices, with nothing else in the detail touched: both count (a hit here and
- * a hit there, or a player's healing), the same sum the fight itself makes (src/cloud/mergeLectern.ts).
+ * a hit there, or a player's healing), the same sum the fight itself makes (src/cloud/mergeLectern.ts). The
+ * same number on both is two hits as well: 5 here and 5 there is 10. This device's own change is never what
+ * it is added to: src/cloud/ownSends.ts tells the two apart before anything is merged.
  */
 function bothHits(b: Detail | undefined, m: Detail, t: Detail | undefined): Detail | undefined {
   const [B, M, T] = [b, m, t].map((d) => (d ? hitPoints(d) : undefined))
@@ -55,11 +57,12 @@ export function mergeFields(base: Detail[], mine: Detail[], theirs: Detail[]): {
     const m = M.get(id)
     const t = T.get(id)
     if (same(m, b)) return t
-    if (same(t, b) || same(m, t)) return m
+    if (same(t, b)) return m
     // Both changed it: removed here but changed there keeps theirs (nothing is lost); otherwise this device's.
     if (!m) return t
     const hits = bothHits(b, m, t)
     if (hits) return hits
+    if (same(m, t)) return m
     clash = true
     return m
   }

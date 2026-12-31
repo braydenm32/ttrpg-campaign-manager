@@ -9,8 +9,19 @@ import { idList, mergeList, mergePart, same } from './mergeParts'
  * one device's whole fight replaced the other's. Pure sums, no database (tests/merge-lectern.spec.ts).
  *
  * The fight goes combatant by combatant and, inside one, part by part. Damage and healing add up: a hit
- * for 5 here and one for 3 there is 8. Only one side can say whose turn it is, so the one further on wins.
+ * for 5 here and one for 3 there is 8, and 5 here and 5 there is 10. Only one side can say whose turn it is,
+ * so the one further on wins. What this device sent itself must never come in as `theirs` alone: the caller
+ * (src/cloud/ownSends.ts) starts from it.
  */
+
+/** What a merge has to say besides its answer. */
+export interface Told {
+  /** Damage that went through somebody's temporary hit points only once both devices' hits were put together, by combatant (0 or less): a character's page must take it too. */
+  spill: Map<string, number>
+  /** Names whose hit points couldn't be worked out: the lower was kept, and the GM is told to check. */
+  check: Set<string>
+}
+export const told = (): Told => ({ spill: new Map(), check: new Set() })
 
 type Obj = Record<string, unknown>
 const obj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -30,7 +41,7 @@ const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is s
 const conditionKey = (k: string) => k.trim().replace(/\s+\d{1,2}$/, '').toLowerCase()
 
 /** One combatant changed on both devices. */
-export function mergeCombatant(b: Combatant, m: Combatant, t: Combatant): Combatant {
+export function mergeCombatant(b: Combatant, m: Combatant, t: Combatant, say: Told = told()): Combatant {
   const out = { ...t } as unknown as Obj
   const [B, M, T] = [b, m, t] as unknown as Obj[]
   for (const k of new Set([...Object.keys(B), ...Object.keys(M), ...Object.keys(T)])) {
@@ -47,31 +58,57 @@ export function mergeCombatant(b: Combatant, m: Combatant, t: Combatant): Combat
     else out[k] = v
   }
   out.conditions = mergeWords(words(b.conditions), words(m.conditions), words(t.conditions), conditionKey)
-  // Hit points: both hits count, temporary ones first. (With only the most typed in, that is what they start from, as in `hurt`.)
-  const had = b.hp ?? b.maxHp
-  if (num(had) && num(m.hp) && num(t.hp) && !same(m.hp, b.hp) && !same(t.hp, b.hp)) {
-    const temp = (b.tempHp ?? 0) + ((m.tempHp ?? 0) - (b.tempHp ?? 0)) + ((t.tempHp ?? 0) - (b.tempHp ?? 0))
-    const most = Math.max(had, m.hp, t.hp, num(out.maxHp) ? out.maxHp : 0)
-    const hp = Math.min(most, Math.max(0, m.hp + t.hp - had + Math.min(0, temp)))
-    out.hp = hp
-    if (temp > 0) out.tempHp = temp
-    else delete out.tempHp
-    // Down for one of them, and healed by the other: not down. And two hits that only together bring a foe to 0 do.
-    if (out.defeated && hp > 0 && (m.hp === 0 || t.hp === 0)) out.defeated = false
-    else if (hp === 0 && had > 0 && m.side === 'foe') out.defeated = true
-  } else if (!same(m.tempHp, b.tempHp) && !same(t.tempHp, b.tempHp)) {
-    const temp = (m.tempHp ?? 0) + (t.tempHp ?? 0) - (b.tempHp ?? 0)
-    if (temp > 0) out.tempHp = temp
-    else delete out.tempHp
-  }
+  bothHitPoints(out, b, m, t, say)
   return out as unknown as Combatant
+}
+
+/**
+ * Hit points and temporary ones, changed on both devices: one sum over the two together, so damage that only
+ * both hits together carry through the temporary ones comes off the hit points. (With only the most typed in,
+ * that is what they start from, as in `hurt`.) What no sum can settle keeps the lower number and is told.
+ */
+function bothHitPoints(out: Obj, b: Combatant, m: Combatant, t: Combatant, say: Told) {
+  const temp = (c: Combatant) => c.tempHp ?? 0
+  const moved = (c: Combatant) => !same(c.hp ?? null, b.hp ?? null) || temp(c) !== temp(b)
+  if (!moved(m) || !moved(t)) return
+  const lower = (x: number, y: number) => {
+    if (x !== y) say.check.add(m.name)
+    return Math.min(x, y)
+  }
+  // Given on both: temporary hit points don't stack. Otherwise what each took off (or gave) adds up.
+  const given = temp(m) > temp(b) && temp(t) > temp(b)
+  const left = given ? lower(temp(m), temp(t)) : temp(m) + temp(t) - temp(b)
+  if (left > 0) out.tempHp = left
+  else delete out.tempHp
+  const spill = Math.min(0, left)
+  const had = b.hp ?? b.maxHp
+  // Not typed in yet stands for the most; cleared on one device isn't a hit, so the other's number stays.
+  const now = (c: Combatant) => (num(c.hp) ? c.hp : b.hp == null && num(had) ? had : undefined)
+  const [mine, theirs] = [now(m), now(t)]
+  if (mine === undefined || theirs === undefined) {
+    const one = mine ?? theirs
+    if (one !== undefined) out.hp = one
+    return
+  }
+  if (!num(had)) {
+    out.hp = lower(mine, theirs)
+    return
+  }
+  if (spill) say.spill.set(m.id, (say.spill.get(m.id) ?? 0) + spill)
+  if (m.hp == null && t.hp == null && !spill) return
+  const most = Math.max(had, mine, theirs, num(out.maxHp) ? out.maxHp : 0)
+  const hp = Math.min(most, Math.max(0, mine + theirs - had + spill))
+  out.hp = hp
+  // Down for one of them, and healed by the other: not down. And two hits that only together bring a foe to 0 do.
+  if (out.defeated && hp > 0 && (mine === 0 || theirs === 0)) out.defeated = false
+  else if (hp === 0 && had > 0 && m.side === 'foe') out.defeated = true
 }
 
 type Combat = LecternState['combat']
 const isCombat = (v: unknown): v is Combat => obj(v) && num(v.round) && idList(v.combatants)
 
 /** The fight, changed on both devices. */
-export function mergeCombat(base: Combat, mine: Combat, theirs: Combat): Combat {
+export function mergeCombat(base: Combat, mine: Combat, theirs: Combat, say: Told = told()): Combat {
   const ended = (c: Combat) => base.combatants.length > 0 && !c.combatants.some((x) => base.combatants.some((y) => y.id === x.id))
   // End fight on one device ends it, whatever a last press on the other changed in it.
   if (ended(mine) !== ended(theirs)) return ended(mine) ? mine : theirs
@@ -80,7 +117,14 @@ export function mergeCombat(base: Combat, mine: Combat, theirs: Combat): Combat 
   const { list } = mergeList(base.combatants as never, mine.combatants as never, theirs.combatants as never)
   const combatants = (list as unknown as Combatant[]).map((x) => {
     const [b, m, t] = [B.get(x.id), M.get(x.id), T.get(x.id)]
-    return b && m && t && !same(m, b) && !same(t, b) && !same(m, t) ? mergeCombatant(b, m, t) : x
+    // (The same change on both is two changes as far as hit points go, so equal rows are put together too.)
+    if (b && m && t && !same(m, b) && !same(t, b)) return mergeCombatant(b, m, t, say)
+    // No shared start to count from: nobody can say which hits are in which number.
+    if (!b && num(m?.hp) && num(t?.hp) && m.hp !== t.hp) {
+      say.check.add(x.name)
+      return { ...x, hp: Math.min(m.hp, t.hp) }
+    }
+    return x
   })
   const out: Combat = { round: 0, combatants }
   const rule = pick(base.rule, mine.rule, theirs.rule)
@@ -120,9 +164,9 @@ function mergeTimer(b: Obj, m: Obj, t: Obj): Obj {
  * Where both changed the very same thing in a way that can't be put together, this device's stays and
  * nobody is asked: it is play passing by.
  */
-export function mergeLectern(base: unknown, mine: unknown, theirs: unknown): unknown {
+export function mergeLectern(base: unknown, mine: unknown, theirs: unknown, say: Told = told()): unknown {
   if (same(mine, base)) return theirs
-  if (same(theirs, base) || same(mine, theirs)) return mine
+  if (same(theirs, base)) return mine
   if (!obj(mine) || !obj(theirs)) return mine ?? theirs
   const B: Obj = obj(base) ? base : {}
   const out: Obj = {}
@@ -138,11 +182,12 @@ export function mergeLectern(base: unknown, mine: unknown, theirs: unknown): unk
     const [b, m, t] = [B[k], mine[k], theirs[k]]
     const v = (() => {
       if (same(m, b)) return t
-      if (same(t, b) || same(m, t)) return m
+      if (same(t, b)) return m
       if (k === 'combat') {
         const none = { round: 0, combatants: [] }
-        return isCombat(m) && isCombat(t) ? mergeCombat(isCombat(b) ? b : none, m, t) : m
+        return isCombat(m) && isCombat(t) ? mergeCombat(isCombat(b) ? b : none, m, t, say) : m
       }
+      if (same(m, t)) return m
       // Who is there belongs to the scene: somebody put in the old one doesn't walk into the new one.
       if (k === 'presentIds') return moved(led) ? led[k] : mergeWords(words(b), words(m), words(t))
       // Rolls cleared on one device stay cleared; what the other rolled meanwhile is there.

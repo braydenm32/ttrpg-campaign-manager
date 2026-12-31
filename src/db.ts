@@ -1,3 +1,4 @@
+import type { OwnSend } from './cloud/ownSends'
 import type { Arms } from './arms/model'
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Drawing } from './mapDrawing'
@@ -2400,6 +2401,14 @@ export interface SyncMeta {
   base?: Record<string, unknown>
   /** A transcript's: the last copy that came inside an older version's session and was kept in Recently deleted, so it's kept once. */
   seen?: string
+  /**
+   * What makes every hit count once on several devices (src/cloud/ownSends.ts): the mark the session last came
+   * with (which device's sends are in it), the number of this device's last send that is in `base`, and what
+   * this device sent lately, written down before it is sent. Device-only, like the rest of a sync note.
+   */
+  sends?: Record<string, number>
+  upto?: number
+  own?: OwnSend[]
 }
 
 export const db = new Dexie('ttrpg-campaign-manager') as Dexie & {

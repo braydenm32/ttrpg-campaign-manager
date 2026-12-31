@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mergeFields } from '../src/cloud/mergeFields'
-import { mergeLectern } from '../src/cloud/mergeLectern'
+import { mergeLectern, told } from '../src/cloud/mergeLectern'
+import { meetFight, type Agreed, type Row } from '../src/cloud/ownSends'
 import type { Combatant, LecternState } from '../src/db'
 
 /**
@@ -50,7 +51,8 @@ test('two hits on the same one add up, temporary hit points first, and one that 
   expect(one(got, 'orc').hp).toBe(7)
   const temp = edit((l) => void (one(l, 'orc').tempHp = 5))
   const shielded = both(edit((l) => void delete one(l, 'orc').tempHp, temp), edit((l) => void delete one(l, 'orc').tempHp, temp), temp)
-  expect(one(shielded, 'orc').hp).toBe(15)
+  // Each took all 5 temporary ones: 10 in all, so 5 of it is felt.
+  expect(one(shielded, 'orc').hp).toBe(10)
   const more = both(
     edit((l) => {
       delete one(l, 'orc').tempHp
@@ -201,4 +203,95 @@ test('a character’s page counts both hits too, so it still agrees with the fig
   expect(mergeFields(hp('22 / 22'), hp('10 / 22'), hp('30 / 30')).clash).toBe(true)
   const secret = (value: string) => [{ key: 'HP', value, gm: true }]
   expect(mergeFields(secret('22 / 22'), secret('10 / 22'), secret('17 / 22')).clash).toBe(true)
+})
+
+// ---------- the clash table of the review of 31 December 2026: each case with the answer it should give ----------
+
+const row = (goblin: Partial<Combatant>, orc: Partial<Combatant> = {}, varra: Partial<Combatant> = {}) => fight([f('goblin', 20, 10, goblin), f('orc', 15, 15, orc), f('varra', 10, 20, { side: 'pc', entityId: 'p1', ...varra })])
+const clash = (a: LecternState, b: LecternState, from = row({})) => both(a, b, from)
+
+test('the same number on both is two hits, whatever else changed beside it', () => {
+  expect(one(clash(row({ hp: 7 }), row({ hp: 6 })), 'goblin').hp).toBe(3)
+  expect(one(clash(row({ hp: 5 }), row({ hp: 5 })), 'goblin')).toMatchObject({ hp: 0, defeated: true })
+  expect(one(clash(row({ hp: 5 }), row({ hp: 5 }, { hp: 10 })), 'goblin').hp).toBe(0)
+  const more = clash(row({ hp: 5 }), row({ hp: 5, conditions: ['Prone'] }))
+  expect(one(more, 'goblin')).toMatchObject({ hp: 0, conditions: ['Prone'] })
+  // And Next on both is still one Next.
+  const next = (l: LecternState) => edit((x) => void (x.combat.activeId = 'orc'), l)
+  expect(clash(next(row({ hp: 9 })), next(row({ hp: 9 }))).combat).toMatchObject({ round: 1, activeId: 'orc' })
+  const hp = (value: string) => [{ key: 'HP', value }]
+  expect(mergeFields(hp('20 / 20'), hp('15 / 20'), hp('15 / 20'))).toEqual({ value: hp('10 / 20'), clash: false })
+  // Healed to full on both is full.
+  expect(mergeFields(hp('5 / 20'), hp('20 / 20'), hp('20 / 20')).value).toEqual(hp('20 / 20'))
+})
+
+test('healing against a hit, the most raised, somebody brought down here and healed there', () => {
+  expect(one(clash(row({}, { hp: 13 }), row({}, { hp: 1 }), row({}, { hp: 8 })), 'orc').hp).toBe(6)
+  expect(one(clash(row({}, {}, { hp: 30, maxHp: 30 }), row({}, {}, { hp: 17 })), 'varra')).toMatchObject({ hp: 27, maxHp: 30 })
+  expect(one(clash(row({ hp: 0, defeated: true }), row({ hp: 10 }), row({ hp: 6 })), 'goblin')).toMatchObject({ hp: 4, defeated: false })
+})
+
+test('temporary hit points and hit points are one sum: no damage vanishes between them', () => {
+  const shield = row({ tempHp: 5 }, {}, { tempHp: 5 })
+  const with5 = (g: Partial<Combatant>, v: Partial<Combatant> = { tempHp: 5 }) => row({ tempHp: 5, ...g }, {}, v)
+  // 3 and 7: ten in all, five of them felt. 4 and 3: seven, two felt.
+  expect(one(clash(with5({ tempHp: 2 }), with5({ tempHp: undefined, hp: 8 }), shield), 'goblin').hp).toBe(5)
+  expect(one(clash(with5({ tempHp: 1 }), with5({ tempHp: 2 }), shield), 'goblin').hp).toBe(8)
+  expect(one(clash(with5({}, { tempHp: undefined, hp: 18 }), with5({}, { tempHp: undefined, hp: 17 }), shield), 'varra').hp).toBe(10)
+  // Healing leaves them alone, and the same five given on both don't stack.
+  expect(one(clash(with5({ tempHp: 3 }), with5({ hp: 12 }), shield), 'goblin')).toMatchObject({ hp: 12, tempHp: 3 })
+  expect(one(clash(row({ tempHp: 5 }), row({ tempHp: 5 })), 'goblin').tempHp).toBe(5)
+})
+
+test('what no sum can settle keeps the lower number, and says whose', () => {
+  const say = told()
+  const given = mergeLectern(row({}), row({ tempHp: 5 }), row({ tempHp: 8 }), say) as LecternState
+  expect(one(given, 'goblin').tempHp).toBe(5)
+  // No shared start at all: which hits are in which number nobody can say.
+  const apart = mergeLectern(undefined, row({ hp: 4 }), row({ hp: 9 }, { hp: 11 }), say) as LecternState
+  expect([one(apart, 'goblin').hp, one(apart, 'orc').hp]).toEqual([4, 11])
+  expect([...say.check].sort()).toEqual(['goblin', 'orc'])
+})
+
+// ---------- what this device sent itself is where it starts, never somebody else's change (src/cloud/ownSends.ts) ----------
+
+const page = (hp: number, at = 1): Row => ({ id: 'p1', type: 'pc', name: 'Varra', fields: [{ key: 'HP', value: `${hp} / 20` }], updatedAt: at })
+const night = (hp: number, varra: number): Row => ({ id: 's1', lectern: row({ hp }, {}, { hp: varra }) })
+const print = (r: Row) => JSON.stringify(r)
+const said = (got: ReturnType<typeof meetFight>) => {
+  const l = got.get('s1')!.row.lectern as LecternState
+  return [one(l, 'goblin').hp, one(l, 'varra').hp, (got.get('p1')!.row.fields as { value: string }[])[0].value]
+}
+/** This device sent 5 on each and never heard back, then hit for 3 more. */
+const sent = (id: 's1' | 'p1'): Agreed => ({
+  base: id === 's1' ? night(10, 20) : page(20),
+  own: [{ n: 100, by: 'me', at: 100, hash: print(id === 's1' ? night(5, 15) : page(15, 2)), base: id === 's1' ? night(10, 20) : page(20), sent: id === 's1' ? night(5, 15) : page(15, 2), ...(id === 'p1' ? { with: 's1' } : {}) }],
+})
+const meets = (s: { data: Row; sends: Record<string, number> } | undefined, p: Row | undefined, say = told()) =>
+  meetFight(
+    [{ id: 's1', mine: night(2, 12), meta: sent('s1'), news: s && { ...s, hash: print(s.data) } }],
+    [{ id: 'p1', mine: page(12, 3), meta: sent('p1'), news: p && { data: p, hash: print(p) } }],
+    200,
+    say,
+  )
+
+test('the answer was lost: found again in the cloud, alone or under another device’s hits, it counts once', () => {
+  expect(said(meets({ data: night(5, 15), sends: { me: 100 } }, page(15, 2)))).toEqual([2, 12, '12 / 20'])
+  expect(said(meets({ data: night(4, 10), sends: { me: 100, other: 150 } }, page(10, 5)))).toEqual([1, 7, '7 / 20'])
+})
+test('it never arrived, and another device did the very same: both count', () => {
+  expect(said(meets({ data: night(5, 15), sends: { other: 150 } }, page(15, 5)))).toEqual([0, 7, '7 / 20'])
+})
+test('a player changed the page meanwhile, or the page came before its fight: the fight follows the page', () => {
+  // The send is in: the session says so, and the player healed 4 after it.
+  expect(said(meets({ data: night(5, 15), sends: { me: 100 } }, page(19, 5)))).toEqual([2, 16, '16 / 20'])
+  // Only the page came, and the cloud's fight is as it was: the send never arrived, and the player healed.
+  expect(said(meets(undefined, page(19, 5)))).toEqual([2, 11, '11 / 20'])
+})
+test('a page on its own that changed since a lost answer can’t be told: the lower stays, and the GM hears of it', () => {
+  const say = told()
+  const alone = { ...sent('p1'), own: sent('p1').own!.map(({ with: _w, ...s }) => s) }
+  const got = meetFight([], [{ id: 'p1', mine: page(12, 3), meta: alone, news: { data: page(14, 5), hash: 'x' } }], 200, say)
+  expect((got.get('p1')!.row.fields as { value: string }[])[0].value).toBe('6 / 20')
+  expect([...say.check]).toEqual(['Varra'])
 })
