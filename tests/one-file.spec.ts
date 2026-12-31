@@ -87,6 +87,8 @@ function madeWorld(): WorldRows {
       }, mapLayers: { m1: [{ name: `${S} layer` }] },
       // A map's earlier pictures: one shown to players (it is a pin too, below), one the GM hasn't.
       mapAges: { m1: [{ id: 'then-shown', until: { year: 800 }, imageId: THEN_SHOWN, note: `${S} date note` }, { id: 'then-hidden', until: { year: 700, note: `${S} date note` }, imageId: THEN_HIDDEN, name: `${S} earlier picture` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } },
+      // A keepsake still being written: nobody's but the GM's until it is given.
+      keepsakes: { 'c-open': { epilogues: { open: `${S} epilogue draft` }, closing: `${S} closing draft` } },
       // Who the GM lent a token to (it is one of the party's eyes in Party's view): the GM's own.
       tokenLoans: { [`${S}-lent-token`]: [`${S}-borrower`] } },
     partyFields: [`${S} party field`],
@@ -325,7 +327,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(rows.entities.filter((e) => e.startHere)).toHaveLength(1)
   expect(text).not.toContain('Bare heading')
   // The world's own GM things, and a field this copy has never heard of.
-  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'mapAges', 'carried', 'sees', 'light'])
+  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'mapAges', 'keepsakes', 'carried', 'sees', 'light'])
     expect(text, `the field “${key}”`).not.toContain(`"${key}"`)
   // Nothing dated after today (the year 1000): not the day a pin will be gone, not where it will stand.
   expect(text).not.toMatch(/5000|6000|777/)
