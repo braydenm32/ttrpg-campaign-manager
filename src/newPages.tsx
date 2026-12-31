@@ -6,7 +6,7 @@ import { Empty } from './components'
 import { typeLabel, type Entity, type World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
-import { nPages, takeImportBack, useLastImport } from './lastImport'
+import { canUndoImport, planUndo, takeImportBack, undoQuestion, useLastImport } from './lastImport'
 import { PageTable } from './pageTable'
 import { PickedPages } from './pageTablePicks'
 import { worldPath } from './paths'
@@ -16,7 +16,7 @@ import { toast } from './undo'
 /**
  * What the last import brought in, all kinds together in one table (Everything with ?new=1; “See
  * them” after an import, FIRSTRUN-17, 34): tick some to give them another kind, reveal or tag them,
- * and the whole import can still be taken back. The owner's only, in their own world.
+ * and for a day the whole import can still be taken back. The owner's only, in their own world.
  */
 export function NewPages({ worldId, world, all }: { worldId: string; world: World; all: Entity[] }) {
   const words = useWords()
@@ -28,12 +28,9 @@ export function NewPages({ worldId, world, all }: { worldId: string; world: Worl
     return all.filter((e) => ids.has(e.id))
   }, [made, all])
   const undo = async () => {
-    const yes = await sure({
-      title: 'Undo the import?',
-      note: `The ${nPages(pages.length)} here ${pages.length === 1 ? 'is' : 'are'} taken out of the world again${made?.maps.length ? ', with the maps that came too' : ''}. Any page or map changed since the import stays. The file you brought them in from isn’t touched, so you can import it again.`,
-      confirm: 'Undo the import',
-      danger: true,
-    })
+    const note = made && canUndoImport(made) ? undoQuestion(await planUndo(worldId, made)) : undefined
+    // (nothing would go: the note says why, with nothing to ask)
+    const yes = !note || (await sure({ title: 'Undo the import?', note, confirm: 'Undo the import', danger: true }))
     if (!yes) return
     toast(await takeImportBack(worldId))
     top.current?.focus()
@@ -45,7 +42,7 @@ export function NewPages({ worldId, world, all }: { worldId: string; world: Worl
           Just brought in <Help topic="newPages" />
         </h2>
         <span className="grow" />
-        {pages.length > 0 && (
+        {pages.length > 0 && canUndoImport(made) && (
           <button type="button" className="small" onClick={() => void undo()}>
             <Ico as={ArrowCounterClockwise} /> Undo the import
           </button>

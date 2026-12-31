@@ -6,7 +6,7 @@ import { stripSecrets } from './Markdown'
 import { IMPORT_ZIP, openZip } from './zipSafe'
 import { saveFile } from './saveFile'
 import { PIN_COLOURS } from './mapLineKinds'
-import { mapSum, type ImportMade } from './lastImport'
+import { importPoints, mapSum, type ImportMade } from './lastImport'
 import { eachText, heldInAll, holdPictures } from './heldPictures'
 
 /**
@@ -252,9 +252,16 @@ function calloutsAsQuotes(text: string, plain: (t: string) => string) {
   const lines = text.split('\n')
   const code = inCode(lines)
   const out: string[] = []
+  // How deep the secret callout is that these lines are in (secretCallouts takes them by the same sum); 0: none.
+  let secret = 0
   for (let i = 0; i < lines.length; i++) {
     const m = code[i] ? null : lines[i].match(CALLOUT)
-    if (!m || isSecretCallout(m, plain)) {
+    const inside = secret ? withinQuote(lines[i], secret) : undefined
+    if (!inside) secret = 0
+    // One less deep that still belongs to a secret one straight above it is left as it is: an empty line put
+    // under its title would end the secret there, and the words after it would be open.
+    if (!m || isSecretCallout(m, plain) || (inside && inside.marks < secret)) {
+      if (!secret && m && isSecretCallout(m, plain)) secret = m[2].split('>').length - 1
       out.push(lines[i])
       continue
     }
@@ -278,6 +285,17 @@ function withoutItsTitle(text: string, name: string) {
   return first && said(first[1]) === said(name) ? text.slice(first[0].length).trim() : text
 }
 
+/** A line read as part of a callout `deep` quotes deep: how many of the ">" it has, and the words after them. Undefined where it isn't part of it any more. */
+function withinQuote(line: string, deep: number) {
+  let rest = line
+  let marks = 0
+  while (marks < deep && /^[ \t]*>/.test(rest)) {
+    rest = rest.replace(/^[ \t]*> ?/, '')
+    marks++
+  }
+  return marks < deep && (!rest.trim() || OWN_LINE.test(rest)) ? undefined : { marks, rest }
+}
+
 /**
  * Obsidian's callouts for the GM ("> [!secret] She is a spy", with any "> " lines under it) as GM-only
  * passages, so a secret kept that way never becomes page text players read once the page is revealed
@@ -296,14 +314,9 @@ function secretCallouts(text: string, plain: (t: string) => string) {
     const deep = m[2].split('>').length - 1
     const inside: string[] = []
     while (i + 1 < lines.length) {
-      let rest = lines[i + 1]
-      let marks = 0
-      while (marks < deep && /^[ \t]*>/.test(rest)) {
-        rest = rest.replace(/^[ \t]*> ?/, '')
-        marks++
-      }
-      if (marks < deep && (!rest.trim() || OWN_LINE.test(rest))) break
-      inside.push(rest)
+      const part = withinQuote(lines[i + 1], deep)
+      if (!part) break
+      inside.push(part.rest)
       i++
     }
     const title = m[4].trim()
@@ -908,10 +921,13 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
     }
     if (counts) {
       made.pages = rows.map((r) => [r.id, r.updatedAt])
+      made.points = await importPoints(made, [...existing, ...rows])
       Object.assign(counts, { maps: maps.length, made })
     }
     // Notes remember their pages, so "Update from Obsidian" can refresh them later.
     if (plan.source === 'Markdown' && rows.length) await rememberNotes(worldId, pages.map((p, i) => [rows[i], p] as const), plan)
+    // (what is changed from here on is changed since the import)
+    made.at = Date.now()
     return rows.length
   })
 }

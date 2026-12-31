@@ -22,25 +22,37 @@ export async function assetUses(worldId: string) {
   const inText = (text: string | undefined, where: string) => {
     for (const m of (text ?? '').matchAll(/asset:([0-9a-fA-F-]{36})/g)) add(m[1], where)
   }
-  const [world, entities, maps, pins, sounds, sessions] = await Promise.all([
+  // Everything written in a row, whichever of its boxes the picture is in.
+  const inRow = (row: unknown, where: string) => inText(JSON.stringify(row), where)
+  const [world, entities, maps, pins, sounds, sessions, campaigns, boards] = await Promise.all([
     db.worlds.get(worldId),
     db.entities.where({ worldId }).toArray(),
     db.maps.where({ worldId }).toArray(),
     db.pins.where({ worldId }).toArray(),
     db.sounds.where({ worldId }).toArray(),
     db.sessions.where({ worldId }).toArray(),
+    db.campaigns.where({ worldId }).toArray(),
+    db.boards.where({ worldId }).toArray(),
   ])
   if (world) {
     add(world.coverId, 'The world’s cover')
-    for (const h of world.handouts ?? []) add(h.assetId, `Handout: ${h.title}`)
+    for (const h of world.handouts ?? []) {
+      add(h.assetId, `Handout: ${h.title}`)
+      inRow(h, `Handout: ${h.title}`)
+    }
+    inText(world.description, 'The world’s description')
     add(world.showing?.assetId, `On players’ screens: ${world.showing?.title ?? ''}`)
     add(world.sceneArt?.assetId, 'Scene art, up now')
     add(world.gmScreen?.held?.sceneArt?.assetId, 'Scene art, behind the curtain')
+    for (const h of [world.gmScreen?.held?.showing, world.gmScreen?.held?.showingFor, ...(world.gmScreen?.held?.handouts ?? [])]) add(h?.assetId, 'Waiting behind the curtain')
+    inRow(world.gmScreen, 'Your own notes for this world')
   }
   for (const e of entities) {
     add(e.imageId, e.name)
-    for (const t of [e.body, e.gmNotes, e.playerBody]) inText(t, e.name)
+    inRow(e, e.name)
   }
+  for (const c of campaigns) inRow(c, `Campaign: ${c.name}`)
+  for (const b of boards) inRow(b, `Corkboard: ${b.name}`)
   for (const m of maps) {
     add(m.imageId, `Map: ${m.name}`)
     add(m.playerImageId, `Map: ${m.name} (players’ copy)`)
@@ -62,7 +74,7 @@ export async function assetUses(worldId: string) {
       if (sc.show?.kind === 'image') add(sc.show.assetId, name)
       add(sc.art, `${name} (scene art)`)
     }
-    for (const t of [s.notes, s.happened, s.recap]) inText(t, name)
+    inRow({ ...s, recordings: undefined }, name)
   }
   return uses
 }
