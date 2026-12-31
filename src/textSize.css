@@ -39,12 +39,14 @@
   & .objective-list li > .row > button { flex: none; white-space: nowrap; }
   & .portrait-placeholder { gap: 0; }
   & .portrait-placeholder small { white-space: normal; text-align: center; line-height: 1.2; }
+  & .fg-dots { flex-wrap: wrap; justify-content: center; }
+  & .present .row { flex-wrap: wrap; }
   & :is(.tonight-where, .tonight-where select) { min-width: 0; max-width: 100%; }
   /* a fighter opened in the Table kit: how many are left on a line of its own, so the box shows the whole number */
   & .kit-hit .map-hit > span { flex: 1 0 100%; }
 }
 /* a box to pick from is as tall as the button beside it (the browser gives it a line of its own height) */
-:root:where([data-text]) select { min-height: calc(2.4em + 2 * var(--edge-w)); }
+:root[data-text][data-text] :is(select, .more-screen select) { min-height: calc(2.4em + 2 * var(--edge-w)); }
 :root[data-text='larger'] {
   & .layout-body { --side-w: 292px; }
   & :is(.playing-dock, .topbar) { --side-w: 292px; }
@@ -59,6 +61,7 @@
     & .page-actions { flex-wrap: wrap; }
     & .page-actions > :not(.page-more, .menu-wrap, .modal-backdrop) { white-space: normal; }
     & .plan-head { flex-wrap: wrap; }
+    & .fg-dots { flex-wrap: nowrap; }
     /* the picture stands over the name in a keepsake, so the name has the paper's width */
     & .keepsake-pc { flex-direction: column; gap: .6em; }
     & .tv-buttons { grid-template-columns: minmax(0, 1fr); }

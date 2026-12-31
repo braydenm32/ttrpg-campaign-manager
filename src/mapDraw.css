@@ -22,10 +22,12 @@
 .shape-corner { fill: var(--on-picture); stroke: var(--pin-edge); }
 .shape-corner.first { fill: var(--pick); }
 .lines-list { display: flex; align-items: flex-start; gap: .4em; }
+.lines-list > .help { padding-top: .3em; }
 .lines-list details { min-width: 0; }
 .lines-list details[open] { flex: 1; }
 .lines-list summary { cursor: pointer; padding: .25em 0; font-weight: 500; }
 @media (pointer: coarse) {
+  .lines-list > .help { padding-top: .8em; }
   .lines-list summary { min-height: 44px; box-sizing: border-box; padding: .75em 0; }
 }
 .lines-list ul { list-style: none; margin: .3em 0 0; padding: 0; display: grid; gap: 4px; max-height: 14em; overflow-y: auto; }

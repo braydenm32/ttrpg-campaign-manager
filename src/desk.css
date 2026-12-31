@@ -209,7 +209,7 @@
 .welcome-picture { width: 100%; height: auto; display: block; border-radius: 10px; }
 /* The big button: Vael Ardith at its tour, with a line under its name (and how far the load has got while it opens). */
 .welcome-actions .welcome-example { flex-direction: column; align-items: flex-start; gap: .15em; text-align: left; padding-block: .5em; white-space: normal; max-width: 100%; }
-.welcome-example small { font-weight: 400; font-size: .8rem; opacity: max(.85, var(--least-seen)); }
+.welcome-example small { font-weight: 400; font-size: .8rem; }
 .welcome-text p.welcome-sample { margin: .9em 0 0; }
 .welcome-sample button.link { min-height: 0; text-decoration: underline; white-space: normal; text-align: left; display: inline; }
 @media (max-width: 760px) {

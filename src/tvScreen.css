@@ -87,7 +87,7 @@
 .tv-label { display: inline-flex; align-items: center; gap: .35em; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 /* The curtain gets a row of its own; Peek and Arrange share the next, at equal widths (Brayden, December 2026: they crowded and wrapped unevenly). */
 .tv-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; }
-.tv-buttons > button { justify-content: center; min-width: 0; white-space: normal; }
+.tv-buttons > button { justify-content: center; min-width: 0; padding-inline: .5em; white-space: normal; }
 .tv-buttons > .tv-curtain-button { grid-column: 1 / -1; }
 .tv-curtain-note { margin: 0; padding: .4em .7em; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .tv-layouts { gap: .35em; align-items: center; }

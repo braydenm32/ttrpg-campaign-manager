@@ -569,7 +569,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .modal header { display: flex; justify-content: space-between; align-items: center; }
 .modal h2 { margin: 0; }
 /* A window taller than the screen scrolls under its last row, so its buttons are always in view (the words fade as they go under it). */
-.modal:not(:has(.new-world-foot)) > .row.end:last-child, .modal:not(:has(.new-world-foot)) > form > .row.end:last-child { position: sticky; bottom: 0; z-index: 2; padding-top: .6em; margin-top: .4em; background: linear-gradient(to top, var(--panel) calc(100% - .6em), transparent); }
+.modal:not(:has(.new-world-foot)) > .row.end:last-child, .modal:not(:has(.new-world-foot)) > form > .row.end:last-child:not(.arms-foot) { position: sticky; bottom: -1.25em; z-index: 2; margin: .4em 0 -1.25em; padding: .6em 0 1.25em; background: var(--ornament-window-foot), linear-gradient(to top, var(--panel) calc(100% - .6em), transparent); }
 
 /*
  * Phones: a slim top bar (Back or the logo, where you are, search), the area's tabs in a row you can
@@ -716,6 +716,7 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .form .label > .segmented { align-self: flex-start; }
 .map-kinds button small { color: var(--muted); font-size: max(.8rem, .85em); }
 .map-kinds button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--panel-2)); }
+.map-kinds button.on small { color: inherit; }
 @media (max-width: 520px) { .map-kinds { grid-template-columns: 1fr; } }
 .version-any { font-size: 1.5rem; height: 40px; display: grid; place-items: center; }
 .scatter-ring { display: none; }
@@ -1232,7 +1233,7 @@ button.social.facebook .social-icon { background: #1877f2; }
 .planner { border-collapse: collapse; width: max-content; }
 .planner thead th:first-child { text-align: left; }
 /* A small button beside a box is as tall as the box. */
-:is(.planner-add, .quest-reword, .tag-manager-list form, .game-clock-controls form) > button:not(.link, .help-button) { align-self: stretch; }
+:is(.planner-add, .quest-reword, .tag-manager-list form, .picked-more) > button:not(.link, .help-button) { align-self: stretch; }
 .planner-add input { flex: 0 1 20em; min-width: 0; }
 .planner th, .planner td { border-bottom: 1px solid var(--border); padding: .25em .5em; text-align: center; font-weight: normal; }
 .planner thead th { font-size: .85rem; color: var(--muted); vertical-align: bottom; white-space: nowrap; }
@@ -1457,8 +1458,8 @@ label.check-item { display: flex; gap: .4em; align-items: flex-start; font-size:
 body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 .showing-banner { justify-content: flex-start; flex-wrap: wrap; }
 /* On a phone the bar is one line: a long name ends in “…”. */
-/* (its ground is the warm one, so a button's edge takes the stronger line) */
-.showing-banner .button { border-color: var(--muted); }
+/* (its ground is the warm one, so the edge of a button or a box takes the stronger line) */
+.player-banner :is(.button, select, button:not(.primary, .ghost, .link, .help-button)) { border-color: var(--muted); }
 .showing-banner.one-line { flex-wrap: nowrap; gap: .6em; padding: .3em 1em; }
 .showing-banner.one-line > span:not(.ico) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .showing-banner.one-line > button { flex: none; }
@@ -3940,7 +3941,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .hap-tag.gm { color: var(--muted); }
 .hap-old { margin: 0; font-family: var(--font-book); overflow-wrap: anywhere; }
 .hap-new { margin: 0; font-family: var(--font-book); display: flex; gap: .4em; align-items: baseline; overflow-wrap: anywhere; }
-.hap-new mark { background: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 .15em; }
+.hap-new mark { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text); border-radius: 3px; padding: 0 .15em; }
 .hap-own-text { width: 100%; }
 .hap-warn { margin: 0; color: var(--muted); }
 .hap-choose { gap: .4em; flex-wrap: wrap; }
@@ -3948,7 +3949,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .hap-past > button { align-self: flex-start; }
 .hap-tellnow { display: flex; flex-wrap: wrap; align-items: center; gap: .4em .8em; padding: .5em .75em; border: 1px dashed var(--accent); border-radius: var(--radius); }
 .hap-tellnow p { margin: 0; flex: 1 1 14em; }
-.hap-elsewhere p { margin: .2em 0; display: flex; flex-wrap: wrap; gap: .3em; align-items: baseline; }
+.hap-elsewhere p { margin: .2em 0; font-size: max(.8rem, 1em); display: flex; flex-wrap: wrap; gap: .3em; align-items: baseline; }
 /* On a laptop the chip stands in the note's own row (or on a line of its own under it, where the row is short), so it covers nothing below. */
 @media (min-width: 801px) {
   .quick-note:has(.hap-from-note) { flex-wrap: wrap; }
@@ -4046,7 +4047,7 @@ a.tag-link:hover, a.tag-link:focus-visible { text-decoration: underline; }
 .fg-sum li[data-ok] svg { color: var(--accent); }
 .fg-day label { display: flex; flex-direction: column; gap: .35em; max-width: 16em; font-weight: 600; }
 .fg-day p { margin: .4em 0 0; }
-.fg-go { display: flex; flex-wrap: wrap; gap: .6em; align-items: center; }
+.fg-go { display: flex; flex-wrap: wrap; gap: .6em; align-items: stretch; }
 .fg-big { font-size: 1.1rem; padding: .7em 1.5em; }
 
 /* the one page on the Desk */

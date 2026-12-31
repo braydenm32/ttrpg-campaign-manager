@@ -2,7 +2,7 @@
 .map-time { display: flex; flex-wrap: wrap; align-items: center; gap: .5em 1em; padding: .5em 1em; border-top: 1px solid var(--border); background: var(--panel); flex: none; }
 .map-time.empty { gap: .5em; }
 .time-title { display: inline-flex; align-items: center; gap: .3em; font-weight: normal; color: var(--muted); font-size: .9rem; }
-.time-controls { display: inline-flex; align-items: center; gap: .3em; flex: none; }
+.time-controls { display: inline-flex; align-items: stretch; gap: .3em; flex: none; }
 .time-controls .time-step { padding-inline: .5em; }
 .time-track { position: relative; flex: 1 1 220px; min-width: 160px; padding-top: 10px; }
 .time-slider { width: 100%; margin: 0; display: block; accent-color: var(--accent); min-height: 24px; }
