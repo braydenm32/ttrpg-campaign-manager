@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { showDayOf } from '../text'
 import { Empty, Skeleton } from '../components'
 import type { Showing } from '../db'
 import { Help } from '../help'
@@ -148,7 +149,7 @@ export default function Handouts() {
                       <Ico as={h.cards ? Cards : { image: Image, page: FileText, text: TextT }[h.kind]} /> {h.title}
                     </strong>
                   </button>
-                  <span className="muted small">{new Date(h.at).toLocaleDateString()}</span>
+                  <span className="muted small">{showDayOf(h.at)}</span>
                   {isGM && !!h.to?.length && (
                     <span className="chip small" title="Shown to these players only, never on the table screen">
                       Only for {players.filter((p) => h.to!.includes(p.userId)).map((p) => p.name).join(', ') || `${h.to.length} player${h.to.length > 1 ? 's' : ''}`}

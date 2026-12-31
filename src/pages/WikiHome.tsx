@@ -94,7 +94,7 @@ export default function WikiHome({ world }: { world: World }) {
             {types.map(([t, n]) => (
               <Link key={t} className="wiki-card" to={`${typePath(worldId, t)}`}>
                 <span className="wiki-card-icon"><TypeIcon type={t} /></span>
-                <strong>{setting && t === 'npc' ? 'People' : ENTITY_LABELS[t].many}</strong>
+                <strong>{t === 'npc' ? 'People' : ENTITY_LABELS[t].many}</strong>
                 <span className="muted small">{n}</span>
               </Link>
             ))}

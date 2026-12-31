@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { showDayOf } from '../text'
 import { Link } from 'react-router-dom'
 import { Hourglass } from '@phosphor-icons/react'
 import { useAuthSession } from '../cloud/auth'
@@ -170,7 +171,7 @@ export function PlayerDowntime({ world, mine }: { world: World; mine: Entity[] }
             <li key={d.id} className="question card">
               <div className="muted small">
                 {d.character && `${d.character} · `}
-                {new Date(d.createdAt).toLocaleDateString()}
+                {showDayOf(d.createdAt)}
               </div>
               <div>{d.body}</div>
               {d.answer ? (

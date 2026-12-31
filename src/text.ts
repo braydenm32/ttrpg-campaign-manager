@@ -33,6 +33,9 @@ export function showDay(iso: string) {
   return isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** The day of a moment in time, the same way. */
+export const showDayOf = (at: number | string) => new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+
 /** "active" as "Active" (for words that come straight from the data). */
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
