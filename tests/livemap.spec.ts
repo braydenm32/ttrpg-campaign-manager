@@ -202,15 +202,24 @@ async function makeJoinedCopy(page: Page, world: World, map: MapRow, showing: Ro
         const req = indexedDB.open('ttrpg-campaign-manager')
         req.onerror = () => reject(req.error)
         req.onsuccess = () => {
-          const tx = req.result.transaction('assets', 'readwrite')
-          const store = tx.objectStore('assets')
-          const get = store.get(from)
-          get.onsuccess = () => store.put({ ...get.result, id: to, worldId })
-          tx.oncomplete = () => {
-            req.result.close()
-            resolve()
+          const get = req.result.transaction('assets').objectStore('assets').get(from)
+          get.onerror = () => reject(get.error)
+          get.onsuccess = () => {
+            const row = get.result as { blob: Blob }
+            // (made afresh from its bytes, as the app does: one put back as it was read is refused, lib/keptBlobs.ts)
+            row.blob
+              .arrayBuffer()
+              .then((bytes) => {
+                const tx = req.result.transaction('assets', 'readwrite')
+                tx.objectStore('assets').put({ ...row, blob: new Blob([bytes], { type: row.blob.type }), id: to, worldId })
+                tx.oncomplete = () => {
+                  req.result.close()
+                  resolve()
+                }
+                tx.onerror = () => reject(tx.error)
+              })
+              .catch(reject)
           }
-          tx.onerror = () => reject(tx.error)
         }
       }),
     { from: showing.assetId, to: showing.assetId + TAIL, worldId: COPY },
