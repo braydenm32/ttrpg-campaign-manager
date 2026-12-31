@@ -70,7 +70,7 @@ function Edges({ map, forTable }: { map: WorldMap; forTable: boolean }) {
   return (
     <>
       {urls.map((u, i) => (
-        <ImageOverlay key={i} url={u} bounds={bounds} interactive={false} className={`flame-edge flame-edge-${i}${forTable ? '' : ' faint'}`} zIndex={3} />
+        <ImageOverlay key={i} url={u} bounds={bounds} interactive={false} className={`flame-edge flame-edge-${i}`} zIndex={3} />
       ))}
     </>
   )

@@ -106,7 +106,7 @@ export function LightLookRow({ look, set, whose, label = 'Colour' }: { look: Lig
                 {LIGHT_COLOURS[c]}
               </option>
             ))}
-            <option value="own">{own ? `More: your own (${colourWords(own)})` : 'More: your own…'}</option>
+            <option value="own">{own ? `Your own: ${colourWords(own)}` : 'More: your own…'}</option>
           </select>
         </label>
         {own ? <OwnColour value={own} set={(c) => set({ colour: c })} whose={whose} /> : colour && <span className="light-swatch" style={{ background: `var(--light-${colour})` }} aria-hidden="true" />}

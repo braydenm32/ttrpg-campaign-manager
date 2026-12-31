@@ -4,7 +4,7 @@ import { underlayOf } from './mapDrawing'
 import { doorsText } from './mapDoors'
 import { isLightColour } from './lightColour'
 import { lookColour } from './looks'
-import { allLights, carriedLights, carriedOf, FLAME_EDGES, lightKey, lit, paintDark, paintFlameEdge, paintGrey, paintTint, TINT_DEEPENS } from './mapLight'
+import { allLights, carriedLights, carriedOf, FLAME_EDGES, flameOver, lightKey, lit, paintDark, paintGrey, paintTint, TINT_DEEPENS, wavering } from './mapLight'
 import { darkPatches, listedFoes, partyView } from './mapSight'
 import { wallsOf } from './mapWalls'
 import { eyesNow } from './partyEyes'
@@ -208,28 +208,39 @@ export async function darkOverlay(map: WorldMap): Promise<{ dark: Blob; tint?: B
 }
 
 /** Largest side of the pictures of the edges that waver: they are soft, so small is enough. */
-const FLAMES_MAX = 1024
+const FLAMES_MAX = 768
+
+/** How strongly the GM's own map lays the dark (DarkLayer in src/mapLightBar.tsx): see-through, to work under it. */
+export const GM_DARK = 0.55
 
 /**
- * The pictures of the edges that waver round the lights that flicker (paintFlameEdge), to lay over a map
- * on the GM's own device (src/flames.tsx): none when no light on it flickers. Made from the lights
- * players get (lightOn), so a hidden token's or a hidden party marker's never shows. `forTable`: for a
- * screen players look at, cut to the ground they have been shown (the fog taken out).
+ * The pictures of the edges that waver round the lights that flicker, to lay over a map on the GM's own
+ * device (src/flames.tsx): none when no light on it flickers. Each is the difference between the dark as
+ * it is painted and as it is at one moment of the flicker (wavering, flameOver in src/mapLight.ts). Made
+ * from the lights players get (lightOn), so a hidden token's or a hidden party marker's never shows.
+ * `forTable`: for a screen players look at, cut to the ground they have been shown (the fog taken out).
  */
 export async function flameEdges(map: WorldMap, forTable: boolean): Promise<Blob[]> {
-  const on = await lightOn(map, undefined, false)
+  const on = await lightOn(map)
   if (!on?.lights.some((l) => l.flicker)) return []
-  const out: Blob[] = []
-  let fog: HTMLCanvasElement | undefined
-  for (let lean = 0; lean < FLAME_EDGES; lean++) {
+  const painted = (lights: Light['lights']) => {
     const { canvas, ctx, scale } = canvasFor(map, FLAMES_MAX)
-    paintFlameEdge(ctx, on.level, on.lights, on.walls, scale, lean)
-    if (forTable) {
-      if (!fog) {
-        const f = canvasFor(map, FLAMES_MAX)
-        paintFog(f.ctx, map, map.fog?.shapes ?? [], f.scale)
-        fog = f.canvas
-      }
+    paintDark(ctx, on.level, lights, on.walls, scale, 1, on.dim)
+    return { canvas, ctx, bytes: ctx.getImageData(0, 0, canvas.width, canvas.height) }
+  }
+  const steady = painted(on.lights)
+  let fog: HTMLCanvasElement | undefined
+  if (forTable) {
+    const f = canvasFor(map, FLAMES_MAX)
+    paintFog(f.ctx, map, map.fog?.shapes ?? [], f.scale)
+    fog = f.canvas
+  }
+  const out: Blob[] = []
+  for (let lean = 0; lean < FLAME_EDGES; lean++) {
+    const { canvas, ctx, bytes } = painted(wavering(on.lights, lean))
+    flameOver(steady.bytes.data, bytes.data, forTable ? 1 : GM_DARK)
+    ctx.putImageData(bytes, 0, 0)
+    if (fog) {
       ctx.globalCompositeOperation = 'destination-out'
       ctx.drawImage(fog, 0, 0)
     }

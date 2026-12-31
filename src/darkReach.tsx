@@ -30,5 +30,5 @@ export function DarkReach({ map, token, page }: { map: WorldMap; token: Pin; pag
       gone = true
     }
   }, [map, dark, feet, at, token.id])
-  return line ? <MarkLine positions={line} colour="var(--gm-mark)" weight={2} dash="6 7" className="dark-reach" /> : null
+  return line ? <MarkLine positions={line} colour="var(--gm-mark)" weight={2} dash="6 7" /> : null
 }

@@ -32,7 +32,8 @@ export const isLightKind = (k: unknown): k is LightKind => typeof k === 'string'
 /** How dark the map is outside the lights, as how much of the picture is hidden (0 = none). */
 export const DARKNESS = { dim: 0.5, dark: 1 } as const
 /** The dark's own colour. */
-const DARK = '4, 5, 10'
+const DARK_RGB = [4, 5, 10] as const
+const DARK = DARK_RGB.join(', ')
 /** How much a dim ring hides, in the dark. */
 const DIM_RING = 0.5
 
@@ -332,7 +333,7 @@ export function litAt(lights: { x: number; y: number; bright: number; dim: numbe
 export function paintDark(
   ctx: CanvasRenderingContext2D,
   level: 'dim' | 'dark',
-  lights: { x: number; y: number; bright: number; dim: number }[],
+  lights: { x: number; y: number; bright: number; dim: number; waver?: Waver }[],
   walls: Segment[],
   scale: number,
   strength = 1,
@@ -361,7 +362,7 @@ export function paintDark(
 function paintLevel(
   ctx: CanvasRenderingContext2D,
   level: 'dim' | 'dark',
-  lights: { x: number; y: number; bright: number; dim: number }[],
+  lights: { x: number; y: number; bright: number; dim: number; waver?: Waver }[],
   walls: Segment[],
   scale: number,
   strength: number,
@@ -383,7 +384,8 @@ function paintLevel(
     shape.forEach(([x, y], i) => (i ? ctx.lineTo(x * scale, y * scale) : ctx.moveTo(x * scale, y * scale)))
     ctx.closePath()
     ctx.clip()
-    const g = ctx.createRadialGradient(l.x * scale, l.y * scale, 0, l.x * scale, l.y * scale, r * scale)
+    const { dx, dy, k } = l.waver ?? { dx: 0, dy: 0, k: 1 }
+    const g = ctx.createRadialGradient((l.x + dx) * scale, (l.y + dy) * scale, 0, (l.x + dx) * scale, (l.y + dy) * scale, r * k * scale)
     const b = r ? l.bright / r : 1
     g.addColorStop(0, 'rgba(0,0,0,1)')
     g.addColorStop(Math.max(0, b - 0.04), 'rgba(0,0,0,1)')
@@ -488,40 +490,42 @@ export function paintGrey(ctx: CanvasRenderingContext2D, level: 'dim' | 'dark', 
 export const FLAME_EDGES = 3
 
 /**
- * One of the pictures of the edges that waver (src/flames.tsx): round each light that flickers, a soft
- * dark rim just inside where its bright light ends (and, on a dark map, where its dim light ends),
- * leaning to one side (`lean`, 0 to FLAME_EDGES - 1), never past what the light reaches, walls stopping it.
- * Faded in and out over the painted map they make the edge waver. It only ever darkens lit ground: it can
- * show nothing the picture doesn't.
+ * The lights at one moment of a flicker (`lean`, 0 to FLAME_EDGES - 1), to paint the dark with: each one
+ * that flickers with its rings drawn in by a seventh and leaning a little to one side, inside the very same
+ * shape (its reach and the walls are never worked out again); the others as they are. Only for the
+ * wavering edge (flameEdges in src/fog.ts), never for what is seen.
  */
-export function paintFlameEdge(ctx: CanvasRenderingContext2D, level: 'dim' | 'dark', lights: Lit[], walls: Segment[], scale: number, lean: number) {
-  lights.forEach((l, i) => {
-    const r = l.bright + l.dim
-    if (!l.flicker || !(r > 0)) return
-    const shape = lightShape(l.x, l.y, r, walls)
-    if (shape.length < 3) return
+export const wavering = (lights: Lit[], lean: number): (Lit & { waver?: Waver })[] =>
+  lights.map((l, i) => {
+    if (!l.flicker) return l
     // (each light leans another way from its neighbour's, so a row of torches doesn't sway as one)
     const a = ((lean + (i % 5) / 5) / FLAME_EDGES) * Math.PI * 2
-    const off = r * 0.07
-    const x = (l.x + Math.cos(a) * off) * scale
-    const y = (l.y + Math.sin(a) * off) * scale
-    const b = l.bright / r
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r * scale)
-    g.addColorStop(0, `rgba(${DARK}, 0)`)
-    g.addColorStop(Math.max(0, b * 0.62), `rgba(${DARK}, 0)`)
-    g.addColorStop(Math.max(0, b * 0.97), `rgba(${DARK}, .42)`)
-    if (level === 'dark') {
-      g.addColorStop(Math.min(1, b * 1.12), `rgba(${DARK}, .2)`)
-      g.addColorStop(1, `rgba(${DARK}, .75)`)
-    } else g.addColorStop(Math.min(1, b * 1.06), `rgba(${DARK}, 0)`)
-    ctx.save()
-    ctx.beginPath()
-    trace(ctx, shape, scale)
-    ctx.clip()
-    ctx.fillStyle = g
-    ctx.fillRect((l.x - r) * scale, (l.y - r) * scale, 2 * r * scale, 2 * r * scale)
-    ctx.restore()
+    const off = (l.bright + l.dim) * 0.07
+    return { ...l, waver: { dx: Math.cos(a) * off, dy: Math.sin(a) * off, k: 0.86 } }
   })
+
+/** How a light's rings are drawn at one moment of its flicker: moved by dx, dy (picture pixels), their radius times k. */
+interface Waver {
+  dx: number
+  dy: number
+  k: number
+}
+
+/**
+ * Turns the dark painted at one moment of a flicker (`moment`, a picture's bytes) into what to lay over the
+ * steady dark (`steady`, the same size) to come to it: nothing where they are the same (no light flickers
+ * there, or another light lights it), and never lighter than the steady dark, so it can show nothing the
+ * painted picture doesn't. Each is only a FLAME_EDGES-th of the way (as they multiply), so all of them
+ * together come to that moment and never darker than the dark round the light. `strength`: how strongly the dark itself is laid (the GM's is see-through).
+ */
+export function flameOver(steady: Uint8ClampedArray, moment: Uint8ClampedArray, strength: number) {
+  for (let i = 3; i < moment.length; i += 4) {
+    const was = 1 - (steady[i] / 255) * strength
+    const now = 1 - (moment[i] / 255) * strength
+    moment[i] = was > 0.004 && now < was ? Math.round((1 - (now / was) ** (1 / FLAME_EDGES)) * 255) : 0
+    // (the dark's own colour, where the canvas kept none: a clear spot has none of its own)
+    if (moment[i]) [moment[i - 3], moment[i - 2], moment[i - 1]] = DARK_RGB
+  }
 }
 
 /**

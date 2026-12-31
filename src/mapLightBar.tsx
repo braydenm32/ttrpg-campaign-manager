@@ -10,7 +10,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ImageOverlay, Marker, Tooltip } from 'react-leaflet'
 import { CircleHalf, Moon, Sun, type Icon } from '@phosphor-icons/react'
 import { db, newId, type FogShape, type MapLight, type WorldMap } from './db'
-import { darkOverlay, fogChangedHere } from './fog'
+import { darkOverlay, fogChangedHere, GM_DARK } from './fog'
 import { Help } from './help'
 import { Ico } from './icons'
 import { LIGHT_KINDS, carriedLights, carriedOf, isLightKind, lightOf, lightsOf, lit, TINT_DEEPENS, type LightKind } from './mapLight'
@@ -338,7 +338,7 @@ export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.Lat
       {urls.grey && <ImageOverlay url={urls.grey} bounds={bounds} className="light-hue" />}
       {urls.tint && <ImageOverlay url={urls.tint} bounds={bounds} className="light-hue" />}
       {urls.tint && <ImageOverlay url={urls.tint} bounds={bounds} opacity={TINT_DEEPENS} className="light-deep" />}
-      <ImageOverlay url={urls.dark} bounds={bounds} opacity={0.55} className="dark-layer" />
+      <ImageOverlay url={urls.dark} bounds={bounds} opacity={GM_DARK} className="dark-layer" />
     </>
   )
 }
