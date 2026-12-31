@@ -207,7 +207,8 @@
 .settings-find { display: flex; align-items: center; gap: .35em; padding: 0 .5em; border: var(--line-w) solid var(--border); border-radius: 8px; background: var(--panel); }
 .settings-find .icon { flex: none; color: var(--muted); }
 .settings-find input { flex: 1; min-width: 0; border: 0; background: transparent; padding: .45em 0; margin: 0; box-shadow: none; outline: none; }
-.settings-find input:focus { outline: none; }
+/* (the ring is the whole box's) */
+.settings-find input:focus { outline: none; box-shadow: none; }
 .settings-find:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; }
 .settings-found { border-top: 1px solid var(--border); padding-top: .6em; }
 /* The same box over a phone's cards (FRAME-39). */

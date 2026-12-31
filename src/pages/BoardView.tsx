@@ -149,7 +149,7 @@ function BoardEditor({ board, worldId }: { board: Board; worldId: string }) {
           onPick={(id) => id && addCard({ entityId: id })}
         />
         <form
-          className="row"
+          className="row wrap"
           onSubmit={(e) => {
             e.preventDefault()
             if (!note.trim()) return

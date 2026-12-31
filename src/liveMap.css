@@ -132,6 +132,8 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
   flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4em .8em; padding: .55em .8em calc(.55em + env(safe-area-inset-bottom, 0px));
   background: var(--chrome); border-top: 1px solid var(--chrome-line); color: var(--chrome-ink);
 }
+/* (a filled button here is a page's button on a dark bar: without its own ink it took the bar's pale words, cream on cream in Parchment) */
+.live-map-play :is(.play-strip, .play-tool-row) button:not(.ghost, .link, .primary) { color: var(--text); }
 .play-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35em; flex: 1 1 12em; min-width: 0; }
 .play-strip li { display: flex; align-items: center; gap: .6em; min-width: 0; }
 .play-strip-who { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .5em; min-width: 0; }
@@ -199,8 +201,8 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .play-tool-name { display: inline-flex; align-items: center; gap: .3em; }
 .play-tool-row button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .3em; padding: .2em .6em; }
 .play-tool-row .segmented { border-color: var(--chrome-line); }
-.play-tool-row .segmented button { color: var(--chrome-ink); }
-.play-tool-row .segmented button.on { background: var(--chrome-accent); color: var(--chrome-accent-ink); }
+.live-map-play .play-tool-row .segmented button { color: var(--chrome-ink); }
+.live-map-play .play-tool-row .segmented button.on { background: var(--chrome-accent); color: var(--chrome-accent-ink); }
 .play-tool-row .segmented small { font-size: .8rem; opacity: max(.8, var(--least-seen)); }
 .play-tool-row .segmented button { white-space: nowrap; }
 /* On a phone the drawing tools take two rows, not three (MAPSPLAY-26): the pens' little notes go (they are still read out), and Undo and Wipe mine stand together. */
@@ -209,7 +211,7 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
   .play-tool-row.drawing button { padding-inline: .45em; }
   .play-tool-row.drawing .segmented small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-.play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink); border-color: var(--chrome-muted); }
+.live-map-play .play-tool-row button.token-switch { min-height: 44px; color: var(--chrome-ink); border-color: var(--chrome-muted); }
 .play-tool-off { color: var(--chrome-warn); font-weight: 600; }
 .play-colour { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }
 

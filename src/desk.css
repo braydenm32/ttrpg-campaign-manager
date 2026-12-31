@@ -209,7 +209,7 @@
 .welcome-picture { width: 100%; height: auto; display: block; border-radius: 10px; }
 /* The big button: Vael Ardith at its tour, with a line under its name (and how far the load has got while it opens). */
 .welcome-actions .welcome-example { flex-direction: column; align-items: flex-start; gap: .15em; text-align: left; padding-block: .5em; white-space: normal; max-width: 100%; }
-.welcome-example small { font-weight: 400; font-size: .8rem; opacity: max(.85, var(--least-seen)); }
+.welcome-example small { font-weight: 400; font-size: .8rem; }
 .welcome-text p.welcome-sample { margin: .9em 0 0; }
 .welcome-sample button.link { min-height: 0; text-decoration: underline; white-space: normal; text-align: left; display: inline; }
 @media (max-width: 760px) {
@@ -236,6 +236,7 @@
 /* The Desk of a worldbuilding world (src/pages/Dashboard.tsx, BuildingDesk). */
 .world-so-far .statline a { display: inline-flex; gap: .3em; }
 .world-question-text { font-family: var(--font-book); font-size: 1.25rem; color: var(--heading); margin: 0 0 .7em; }
+.world-question > .row { flex-wrap: wrap; }
 /* A world whose campaign box was cancelled asks for one near the top (BuildingDesk). */
 .start-campaign { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; margin: 1em 0; }
 .start-campaign p { margin: 0; }

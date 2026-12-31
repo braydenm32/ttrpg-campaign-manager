@@ -30,10 +30,23 @@
   & .lectern-panel-head { flex-wrap: wrap; }
   & .lectern-panel-head h2 { flex: 1 1 5em; }
   & .lectern-panel-head > .row { margin-left: auto; }
+  /* cards wide enough for the longest word of a name */
+  & .card-grid:not(.stories-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr)); }
+  /* a story's title keeps room for itself; its buttons go under it */
+  & .story-top > div:first-child { flex-basis: min(100%, 24em); }
+  /* a step's small buttons take a second row rather than stand a word to a line */
+  & .objective-list li > .row { flex-wrap: wrap; justify-content: flex-end; }
+  & .objective-list li > .row > button { flex: none; white-space: nowrap; }
+  & .portrait-placeholder { gap: 0; }
+  & .portrait-placeholder small { white-space: normal; text-align: center; line-height: 1.2; }
+  & .fg-dots { flex-wrap: wrap; justify-content: center; }
+  & .present .row { flex-wrap: wrap; }
   & :is(.tonight-where, .tonight-where select) { min-width: 0; max-width: 100%; }
   /* a fighter opened in the Table kit: how many are left on a line of its own, so the box shows the whole number */
   & .kit-hit .map-hit > span { flex: 1 0 100%; }
 }
+/* a box to pick from is as tall as the button beside it (the browser gives it a line of its own height) */
+:root[data-text][data-text] :is(select:not(.pm-type), .more-screen select) { min-height: calc(2.4em + 2 * var(--edge-w)); }
 :root[data-text='larger'] {
   & .layout-body { --side-w: 292px; }
   & :is(.playing-dock, .topbar) { --side-w: 292px; }
@@ -43,9 +56,21 @@
   :root[data-text] {
     /* long words on a button take two lines rather than push the screen sideways */
     & :is(button, .button) { white-space: normal; }
+    /* (not the bar's own name: a second line of it would stand above the screen) */
+    & .topbar .world-tile { white-space: nowrap; }
+    /* a window's last buttons go under one another before their words break */
+    & .modal .row.end { flex-wrap: wrap; }
+    & .modal .row.end > button { flex: 0 0 auto; max-width: 100%; }
+    & .wrap-up-foot > button { white-space: nowrap; }
     & .page-actions { flex-wrap: wrap; }
     & .page-actions > :not(.page-more, .menu-wrap, .modal-backdrop) { white-space: normal; }
     & .plan-head { flex-wrap: wrap; }
+    & .fg-dots { flex-wrap: nowrap; }
+    /* the picture stands over the name in a keepsake, so the name has the paper's width */
+    & .keepsake-pc { flex-direction: column; gap: .6em; }
+    & .tv-buttons { grid-template-columns: minmax(0, 1fr); }
+    /* Print has a line of its own when its words don't fit beside Back */
+    & .print-controls .print-go { flex: 1 0 13em; }
     /* a fighter's name has the first line, its hit points the next */
     & .fighter-line { flex-wrap: wrap; }
     & .fighter-line:has(.hp-quick) .fighter-name { flex: 1 0 75%; }
@@ -73,4 +98,6 @@
   /* the account's button stands over the name of the app, not on it */
   :root[data-text] .account-button { position: static; margin-bottom: 1em; }
   :root[data-text] :is(.layout-body, .playing-dock) { --side-w: 60px; }
+  /* On, Off and Set up go under one another before they stand on each other */
+  :root[data-text] .feature-line > .feature-tools { display: flex; flex-wrap: wrap; }
 }

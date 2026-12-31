@@ -101,7 +101,7 @@
 .tonight-wrap > p { margin: 0; }
 .tonight-wrap section { display: flex; flex-direction: column; gap: .45em; }
 .tonight-wrap h3 { margin: 0; display: flex; align-items: center; gap: .5em; font-size: 1.05rem; }
-.tonight-wrap-n { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: .85rem; }
+.tonight-wrap-n { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .85rem; }
 .tonight-wrap .tonight-notes { color: var(--muted, inherit); }
 .tonight-awards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14em, 1fr)); gap: .2em 1em; }
 .tonight-awards li { display: flex; align-items: center; gap: .3em; }

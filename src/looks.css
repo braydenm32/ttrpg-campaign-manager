@@ -158,6 +158,8 @@
   --ornament-corner-2: none;
   /* On windows alone (a stitched edge, rivets), and in the room left at the foot of the sidebar. */
   --ornament-window: none;
+  /* the piece of a window's bottom line that its buttons, kept in view, stand over: they draw it again */
+  --ornament-window-foot: linear-gradient(transparent, transparent);
   --ornament-side-on: none;
   --ornament-side: none;
   --ornament-side-h: 150px;
@@ -317,7 +319,7 @@
   --shadow: 0 2px 0 #e2cfa8, 0 10px 24px rgb(80 50 20 / .1);
   --cast: #000;
   --shade: rgb(0 0 0 / .55);
-  --speaker-0: #a5621f; --speaker-1: #2f6b9a; --speaker-2: #3f7a2c; --speaker-3: #8d3f85; --speaker-4: #7a6a10; --speaker-5: #2b7a70;
+  --speaker-0: #8a4f14; --speaker-1: #28598a; --speaker-2: #34661f; --speaker-3: #7a3473; --speaker-4: #5f520c; --speaker-5: #1f6058;
   --chrome: #3b2619; --chrome-side: #3b2619; --chrome-ink: #f7e8cc; --chrome-muted: #cdb08a; --chrome-danger: #ec7368; --chrome-on: #573a27; --chrome-search: #4d3324; --chrome-line: #573a27; --chrome-accent: #e7a14a; --chrome-accent-ink: #2a1608;
   --chrome-good: #b9d8b0; --chrome-warn: #ecd49a; --chrome-bad: #f2a99f; --chrome-cool: #9fd8cf;
   /* The chosen half of GM | Player is cream on the dark leather. */
@@ -487,6 +489,7 @@
     repeating-linear-gradient(90deg, rgb(207 169 78 / .45) 0 6px, transparent 6px 10px) left 8px bottom 5px / calc(100% - 16px) 1px no-repeat,
     repeating-linear-gradient(180deg, rgb(207 169 78 / .45) 0 6px, transparent 6px 10px) 5px 8px / 1px calc(100% - 16px) no-repeat,
     repeating-linear-gradient(180deg, rgb(207 169 78 / .45) 0 6px, transparent 6px 10px) right 5px top 8px / 1px calc(100% - 16px) no-repeat;
+  --ornament-window-foot: repeating-linear-gradient(90deg, rgb(207 169 78 / .45) 0 6px, transparent 6px 10px) 0 calc(100% - 5px) / 100% 1px no-repeat;
 }
 
 /* ---------- Illuminated (light): a leaf of vellum in a pale frame, black ink, red for headings, blue for what is pressed or followed ---------- */
@@ -547,6 +550,7 @@
   --card-frame: inset 0 0 0 3px var(--panel), inset 0 0 0 4px rgb(128 114 78 / .22);
   --window-edge: 1px solid var(--control-line);
   --window-frame: inset 0 0 0 4px var(--panel), inset 0 0 0 5px #c2a04a, 0 18px 44px rgb(60 45 20 / .28);
+  --ornament-window-foot: linear-gradient(#c2a04a, #c2a04a) 0 calc(100% - 4px) / 100% 1px no-repeat;
   --primary-frame: inset 0 0 0 1px var(--accent), inset 0 0 0 2px #c2a04a;
   --secret-bar: 4px double var(--ward);
   --quote-bar: 3px double #a12814;

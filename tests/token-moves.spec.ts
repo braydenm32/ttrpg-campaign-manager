@@ -1010,6 +1010,15 @@ test('on a player’s own device a shown map opens full screen, and they move th
     const undo = strip.getByRole('button', { name: 'Undo' })
     await expect(undo).toBeDisabled()
     await expect(layer.locator('.turn-chip')).toHaveCount(0)
+    // Its words are the page's ink, never the dark bar's pale one (cream on cream in Parchment).
+    const inks = await undo.evaluate((e) => {
+      const was = document.documentElement.dataset.theme
+      document.documentElement.dataset.theme = 'parchment'
+      const [ink, bar] = [getComputedStyle(e).color, getComputedStyle(e.closest('.play-strip')!).color]
+      document.documentElement.dataset.theme = was
+      return { ink, bar }
+    })
+    expect(inks.ink).not.toBe(inks.bar)
 
     // A drag: it stands there at once, faint, and the try goes to the GM's inbox, already in the middle of its square.
     const moves = () => posted.filter((x) => x.event === 'token-move')
