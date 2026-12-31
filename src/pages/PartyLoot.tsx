@@ -1,4 +1,6 @@
 import { memo, useEffect, useState } from 'react'
+import { useReading } from '../building'
+import { takeCoin } from '../takeCoin'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DraftText, Empty, VisibilityBadge } from '../components'
@@ -33,9 +35,10 @@ export default function PartyLoot() {
   const fromSession = useLiveQuery(async () => (from ? ((await db.sessions.get(from)) ?? null) : null), [from])
   useKeepScroll(!!world)
   const [elseOpen, setElseOpen] = useState(false)
+  const reading = useReading(world)
   if (!world) return null
   // The party's purse and who carries what are the table's business, not a public wiki link's.
-  if (world.shared?.token) return <Empty>Party loot is for the players at the table.</Empty>
+  if (reading) return <Empty>Party loot is for the players at the table.</Empty>
 
   const loot = partyLoot(entities, world)
   // Player characters always get a section, even with empty pockets.
@@ -246,7 +249,7 @@ function CoinPurse({ world, coin, editable }: { world: World; coin: { name: stri
               <span className="coin-name">{c.name}</span>
               {editable ? (
                 <>
-                  <button className="coin-step" aria-label={`Take ${step} ${c.name} out`} onClick={() => changeCoin(world.id, c.name, -step)}>
+                  <button className="coin-step" aria-label={`Take ${step} ${c.name} out`} onClick={() => void takeCoin(world.id, c.name, step)}>
                     <Ico as={Minus} />
                   </button>
                   <DraftText

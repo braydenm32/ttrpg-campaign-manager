@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { AddFromRules, fighterFrom } from './statBlocks'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { copyFight, wasFought } from './sessions'
 import { Link, useNavigate } from 'react-router-dom'
@@ -174,7 +175,7 @@ function PlanList<T extends CheckItem>({
                   <span>{x.done ? '✓' : kind === 'scene' ? i + 1 : ''}</span>
                 </button>
                 <div className="plan-body">
-                  <DraftText multiline grow className="plan-text" aria-label={`${word} ${i + 1}`} value={x.text} onCommit={(v) => change(x.id, (y) => void (y.text = v))} />
+                  <DraftText multiline grow className="plan-text" aria-label={`${word} ${i + 1}`} placeholder={kind === 'scene' ? 'Untitled scene' : 'What the players could learn'} value={x.text} onCommit={(v) => change(x.id, (y) => void (y.text = v))} />
                   {summary && <div className="muted small plan-summary">{summary}</div>}
                 </div>
                 <div className="plan-actions">
@@ -265,7 +266,7 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
         return (
           <div key={enc.id} className={`encounter ${editing ? 'open' : ''}`}>
             <div className="encounter-head">
-              <DraftText className="encounter-name" value={enc.name} aria-label="Fight name" onCommit={(v) => change(enc.id, (x) => void (x.name = v))} />
+              <DraftText className="encounter-name" value={enc.name} aria-label="Fight name" placeholder="Untitled fight" onCommit={(v) => change(enc.id, (x) => void (x.name = v))} />
               <span className="muted small">
                 {foeCount(enc)} in the fight
               </span>
@@ -509,6 +510,18 @@ function FoeTable({ system, enc, entities, worldId, onChange }: { system?: strin
           const page = made ?? byId.get(id)
           if (page) onChange((x) => void x.foes.push(foeFromEntity(page)))
         }}
+      />
+      {/* As at the Lectern (SESSION-44): the game's own monsters, with their numbers. */}
+      <AddFromRules
+        worldId={worldId}
+        system={system}
+        onAdd={(page, count) =>
+          onChange((x) => {
+            const have = x.foes.find((f) => f.entityId === page.id && f.side === 'foe')
+            if (have) have.count = Math.min(30, have.count + count)
+            else x.foes.push({ ...foeFromEntity(page), ac: fighterFrom(page).ac, count, side: 'foe' })
+          })
+        }
       />
     </div>
   )

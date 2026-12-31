@@ -44,7 +44,7 @@ import { prepCounts } from '../counts'
 import { StageChip, useSessionStage } from '../stage'
 import { glide, JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { removeWithUndo, SavedMark, saving, toast } from '../undo'
-import { showDay } from '../text'
+import { showDay, titleOf } from '../text'
 import { PresentLine } from '../attendance'
 import { MySessionNote } from '../players/SessionNote'
 import { liveSessionOf, setLiveSession } from '../cloud/table'
@@ -87,7 +87,7 @@ export default function SessionPage() {
       <div className="page">
         {campaign && <Link to={`${worldPath(worldId)}/c/${campaign.id}`}>← {campaign.name}</Link>}
         <h1>
-          #{session.number} {session.title}
+          #{session.number} {titleOf(session)}
         </h1>
         <div className="row spread wrap">
           <div className="muted">
@@ -195,7 +195,7 @@ function SessionStrip({ session, campaign, stage, world, view }: ViewProps & { v
             #
           </span>
           <DraftText className="session-num" inputMode="numeric" aria-label="Session number" title={HELP.sessionTitle} saveOn="leave" value={String(session.number)} onCommit={(v) => update({ number: Number(v) || 0 })} />
-          <DraftText className="session-name" aria-label="Session title" title={HELP.sessionTitle} value={session.title} onCommit={(title) => update({ title })} />
+          <DraftText className="session-name" aria-label="Session title" placeholder="Untitled session" title={HELP.sessionTitle} value={session.title} onCommit={(title) => update({ title })} />
         </h1>
         <Help topic="session" keep />
         <SavedMark />

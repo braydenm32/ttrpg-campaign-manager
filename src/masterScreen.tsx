@@ -1,4 +1,5 @@
 import { ArrowCounterClockwise, ArrowsIn, ArrowsOut, FrameCorners, Minus, Plus, UserCircle } from '@phosphor-icons/react'
+import { useScreenOpen } from './screenSeen'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type L from 'leaflet'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -78,6 +79,7 @@ export default function MasterRoute() {
   const campaigns = useLiveQuery(async () => (worldId ? await db.campaigns.where({ worldId }).count() : undefined), [worldId])
   const building = mine && isBuilding(world, campaigns)
   const name = mine && !building ? world.name : undefined
+  useScreenOpen(mine && !building ? world.id : undefined)
   useEffect(() => {
     if (!name) return
     const before = document.title

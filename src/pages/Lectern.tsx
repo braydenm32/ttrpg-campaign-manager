@@ -1,4 +1,5 @@
 import { PreviouslyOn } from '../ai/ReadAloud'
+import { titleOf } from '../text'
 import { HappenedChip } from '../happened/HappenedChip'
 import { NotForPlayers } from '../NotForPlayers'
 import { NothingHere } from '../NothingHere'
@@ -57,6 +58,7 @@ import { LecternKeysTick } from '../easierToUse'
 import { markSaved, readFor, removeWithUndo, SavedMark, toast } from '../undo'
 import { fightForPlayers, unseenWords } from '../mapTokens.ts'
 import { changeCoin } from '../purse'
+import { takeCoin } from '../takeCoin'
 import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
@@ -239,7 +241,7 @@ export default function Lectern() {
         <div className="strip-title">
           {stage && <StageChip stage={stage} help />}
           <h1 className="lectern-title">
-            Play: the Lectern <Help topic="lectern" /> <span className="muted">· #{session.number} {session.title}</span>
+            Play: the Lectern <Help topic="lectern" /> <span className="muted">· #{session.number} {titleOf(session)}</span>
           </h1>
         </div>
         <div className="strip-facts">
@@ -555,7 +557,7 @@ function LootPanel({ world, sessionId, entities, campaignId }: { world: World; s
     const n = Math.round(Number(amount))
     if (!n) return
     const name = names.includes(coin) ? coin : names[0]
-    await changeCoin(world.id, name, n)
+    if (n < 0 ? !(await takeCoin(world.id, name, -n)) : !(await changeCoin(world.id, name, n))) return
     setAmount('')
     const said = `${n > 0 ? '+' : ''}${n} ${name} ${n > 0 ? 'into' : 'out of'} the party’s purse.`
     const unline = await noteInPlay(world.id, said)

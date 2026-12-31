@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { titleOf } from './text'
 import { Link, useLocation } from 'react-router-dom'
 import { BookOpenText, CaretDown, CaretUp, Eye, Presentation, Toolbox } from '@phosphor-icons/react'
 import { blankLectern, ENTITY_LABELS, type Combatant, type Entity, type LecternState, type Session, type World } from './db'
@@ -132,7 +133,7 @@ function Bar({ world, session }: { world: World; session: Session }) {
                 <span className="muted play-round">Playing</span>
                 <b className="play-now">
                   <span className="play-name">
-                    #{session.number} {session.title}
+                    #{session.number} {titleOf(session)}
                   </span>
                 </b>
               </>

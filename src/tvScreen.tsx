@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useScreenOpen } from './screenSeen'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowsOutSimple, Check, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
 import { db, newId, type ScreenLayout, type ScreenPiece, type Spot, type TableScreen, type World } from './db'
@@ -153,6 +154,8 @@ export function LeaveTableScreen({ worldId }: { worldId: string }) {
 /** The table screen: a full window of only what players may see. `copy`: the GM's small live copy at the Lectern. */
 export function PlayersScreen({ world, copy }: { world: World; copy?: boolean }) {
   const info = useScreenInfo(world)
+  // (what the GM's app reads to know that somebody can see this: SESSION-28)
+  useScreenOpen(copy ? undefined : world.id)
   const showing = world.showing
   const entities = useVisibleEntities(world.id)
   const screen = world.screen
