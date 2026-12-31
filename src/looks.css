@@ -208,14 +208,14 @@
   --hp-bloodied: #f2a99f;
   --hp-down: #c9c3bb;
   --hp-temp: #9fd8cf;
-  /* The colours a light on a map can have (src/lightColour.ts), and its mark when it is plain. Asked for by a canvas (lightInk in src/fog.ts), so each is written #rrggbb. */
+  /* The colours a light on a map can have (src/lightColour.ts), and its mark when it is plain. Asked for by a canvas (lightInk in src/fog.ts), so each is written #rrggbb. Pale enough that the writing under them stays at 4.5 to 1 (tests/light-colour.spec.ts measures each on a pale map and a dark one): try a change there. */
   --light-plain: #ffc46b;
   --light-warm: #ff9f3d;
   --light-candle: #ffd06b;
   --light-moon: #8fb4ff;
-  --light-green: #7fd63a;
-  --light-arcane: #3f7dff;
-  --light-forge: #ff4a26;
+  --light-green: #a8cf4a;
+  --light-arcane: #74a1ff;
+  --light-forge: #ff6a48;
   --light-mark-ink: #2b1400;
   /* A handout or a page laid out as a sheet of paper. */
   --paper: #ede3cf;
