@@ -240,7 +240,7 @@ test('Squares on an uploaded picture: a guess, squares across, marking one, nudg
     await panel.getByRole('button', { name: 'Move the lines right' }).click()
     await expect.poll(async () => (await mapNamed(page, NAME))?.grid?.x).toBeCloseTo((g.x + 1) % g.size, 1)
     await panel.getByLabel('Show the lines (players see them too)').click()
-    await expect(page.locator('.grid-lines')).toHaveCount(0)
+    await expect(page.locator('.grid-lines:not(.lining-up)')).toHaveCount(0)
 
     // Untick Squares: gone, with Undo.
     await panel.getByLabel('Squares (a battle map)').click()

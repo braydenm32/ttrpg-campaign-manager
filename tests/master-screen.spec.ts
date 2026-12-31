@@ -1302,6 +1302,9 @@ test('in Party’s view, locked: a foe dragged at the table behind a wall goes o
     // on the laptop to where Wren sees it: shown again, in the write of that drag (never stored hidden there).
     // (A taller window: with Play's tools, the Tokens bar and the notes above it, the foot of the map can
     // fall below a 860 px window where the fonts set the bars on more lines, and a drag there never lands.)
+    // (In front, as a GM dragging is: a tab behind another hears of its map's new size only at the first press,
+    // and the map was fitted again from under the token.)
+    await page.bringToFront()
     await page.setViewportSize({ width: 1366, height: 1100 })
     await (await mapTool(page, 'Tokens')).click()
     since = await mark()

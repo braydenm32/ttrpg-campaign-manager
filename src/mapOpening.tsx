@@ -164,7 +164,10 @@ export function MapOpens({ mapId, bounds, party, picked, tool }: { mapId: string
       if (!opened.current) return void map.fitBounds(bounds, { animate: false })
       const onMap = pickedNow.current || pickedBefore.current
       pickedBefore.current = pickedNow.current
-      if (byTool && down) {
+      // (a tool that brings a panel beside the map too, as Tokens does: a map still as it opened is fitted into
+      // the room left, or half the tokens lie under the list of them)
+      const panel = mine && !onMap && is.x !== was.x
+      if (byTool && down && !panel) {
         // (not a view anyone chose, so it isn't kept as "last time": the bar goes, and the map is back)
         steadying.current = true
         const by = Math.round(down + owed)
