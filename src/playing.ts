@@ -1,6 +1,6 @@
 import { blankLectern, db, newId, type LecternState } from './db'
 import { roll, type Roll } from './dice'
-import { anyNumbered, countsOf, tickConditions, type ConditionCounts } from './conditions'
+import { anyNumbered, countsOf, tickConditions, untick, type ConditionCounts, type Tick } from './conditions'
 import { initiativeOrder } from './encounters'
 import { fightRule, foesWinTies, numbered } from './initiativeRules'
 import { addHappened, timedLine } from './sessions'
@@ -80,8 +80,8 @@ function settleOpening(combat: LecternState['combat']) {
  * hasn't started, starts it. Passing the turn on also counts down the conditions of whoever just
  * finished (“Burning 2” becomes “Burning 1”), and says which ones ran out.
  */
-/** The conditions the last "Next turn" counted down, so "Back" can give them back (PLAY-5). */
-let lastTick: { fighterId: string; conditions: string[]; after?: string; round: number } | undefined
+/** The numbers the last "Next turn" counted down, on whom and in which round, so "Back" can give them back (PLAY-5). */
+let lastTick: { fighterId: string; ticks: Tick[]; round: number } | undefined
 
 export async function stepTurn(edit: Edit, dir: 1 | -1, /** The campaign's game: the fight keeps its way of doing initiative (src/initiativeRules.ts) once the turn moves. */ system?: string) {
   const ended: string[] = []
@@ -107,9 +107,9 @@ export async function stepTurn(edit: Edit, dir: 1 | -1, /** The campaign's game:
       delete l.combat.opening
       if (l.rollCall?.initiative) l.rollCall = undefined
     }
-    const had = [...order[i].conditions]
+    const ticks: Tick[] = []
     const roundWas = l.combat.round
-    if (dir === 1) for (const k of tickConditions(order[i], { system, counts })) ended.push(`${k} on ${order[i].name}`)
+    if (dir === 1) for (const k of tickConditions(order[i], { system, counts }, ticks)) ended.push(`${k} on ${order[i].name}`)
     let j = i + dir
     if (j >= order.length) {
       j = 0
@@ -119,11 +119,15 @@ export async function stepTurn(edit: Edit, dir: 1 | -1, /** The campaign's game:
       j = order.length - 1
       l.combat.round--
     }
-    // Back straight after Next: whoever gets the turn back gets back what Next counted down.
-    const back = dir === -1 && lastTick && lastTick.fighterId === order[j].id && lastTick.after === l.combat.activeId && lastTick.round === roundWas
-    if (back) order[j].conditions = lastTick!.conditions
+    // Back after Next: whoever gets that turn back gets back the numbers Next counted down, and only those. The turn and
+    // the round are worked out from the order as it is now; everything else on the fight (hit points, a condition put on
+    // or a fighter added since) is as it was left. Somebody new in between is stopped at first: the numbers wait for that.
     l.combat.activeId = order[j].id
-    lastTick = dir === 1 && had.join('|') !== order[i].conditions.join('|') ? { fighterId: order[i].id, conditions: had, after: order[j].id, round: l.combat.round } : undefined
+    if (dir === 1) lastTick = ticks.length ? { fighterId: order[i].id, ticks, round: roundWas } : undefined
+    else if (lastTick?.fighterId === order[j].id && lastTick.round === l.combat.round) {
+      untick(order[j], lastTick.ticks)
+      lastTick = undefined
+    }
   })
   if (ended.length) toast(`${ended.join(', ')} ${ended.length === 1 ? 'has' : 'have'} run out.`)
 }

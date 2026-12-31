@@ -1,6 +1,6 @@
 import { expect, open, test, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
-import { conditionWords, countsDown, tickConditions } from '../src/conditions'
+import { conditionWords, countsDown, tickConditions, untick, type Tick } from '../src/conditions'
 import { pagesAnswering } from '../src/tonight/panels'
 
 /**
@@ -52,6 +52,27 @@ sums('a condition’s number: a level stays, turns left go down, each game by it
   expect(c.conditions).toEqual(['Exhausted 2', 'Prone', 'Frightened 2'])
 })
 
+sums('Back gives back only the numbers Next counted down: what was put on, taken off or changed since stays as it is', () => {
+  const back = (had: string[], since: (now: string[]) => string[]) => {
+    const c = { conditions: had }
+    const ticks: Tick[] = []
+    tickConditions(c, {}, ticks)
+    c.conditions = since(c.conditions)
+    untick(c, ticks)
+    return c.conditions
+  }
+  expect(back(['Burning 2'], (l) => [...l, 'Prone'])).toEqual(['Burning 2', 'Prone'])
+  expect(back(['Prone', 'Burning 2', 'Frightened 3'], (l) => l.filter((k) => k !== 'Prone'))).toEqual(['Burning 2', 'Frightened 3'])
+  // Taken off since, or set to another number by hand: left as the GM left it.
+  expect(back(['Burning 2', 'Marked 3'], () => ['Marked 2'])).toEqual(['Marked 3'])
+  expect(back(['Burning 2'], () => ['Burning 5'])).toEqual(['Burning 5'])
+  // One that ran out comes back in its place, unless it has been put on again.
+  expect(back(['Prone', 'Burning 1', 'Exhausted 2'], (l) => [...l, 'Hidden'])).toEqual(['Prone', 'Burning 1', 'Exhausted 2', 'Hidden'])
+  expect(back(['Burning 1'], () => ['Burning 4'])).toEqual(['Burning 4'])
+  // The same name twice, whatever their order.
+  for (const had of [['Burning 1', 'Burning 2'], ['Burning 2', 'Burning 1'], ['Burning 2', 'Burning 3'], ['Burning 2', 'Burning 2']]) expect(back([...had], (l) => l), had.join()).toEqual(had)
+})
+
 test('at the table: Next leaves Exhausted 2 alone and counts Burning down; the number and what it means are changed on the condition, with Undo', async ({ page, world, pageErrors }) => {
   const s1 = world.session(1)
   const f = (id: string, name: string, init: number, conditions: string[]): Fighter => ({ id, name, init, hp: 9, maxHp: 9, side: 'foe', conditions })
@@ -97,6 +118,55 @@ test('at the table: Next leaves Exhausted 2 alone and counts Burning down; the n
   } finally {
     await putBack(page, 'sessions', [[s1.id, was]])
     await putBack(page, 'worlds', [[world.id, wasWorld]])
+  }
+})
+
+test('Back after Next keeps everything changed in between: a new condition, hit points, a fighter added, one removed, a note', async ({ page, world }) => {
+  const s1 = world.session(1)
+  const f = (id: string, name: string, init: number, conditions: string[]): Fighter => ({ id, name, init, hp: 9, maxHp: 9, side: 'foe', conditions })
+  await open(page, `/w/${world.slug}`)
+  const was = await sess(page, s1.id)
+  const fight = { round: 1, activeId: 'nB', combatants: [f('nA', 'ZZAlpha', 20, ['Marked 3']), f('nB', 'ZZBravo', 15, ['Burning 2', 'Frightened 1']), f('nC', 'ZZCharlie', 5, [])] }
+  await patchRecord(page, 'sessions', s1.id, { playedAt: undefined, startedAt: Date.now(), happened: '', lectern: { ...(was.lectern as object), combat: fight } })
+  const combat = async () => (await sess(page, s1.id)).lectern!.combat
+  const bravo = async () => (await combat()).combatants.find((c) => c.id === 'nB')!
+  try {
+    await open(page, `/w/${world.slug}/s/${s1.id}/lectern`)
+    const panel = page.locator('#lectern-initiative')
+    await panel.getByRole('button', { name: 'Next turn ▶' }).click()
+    await expect.poll(async () => (await bravo()).conditions).toEqual(['Burning 1'])
+    expect((await combat()).activeId).toBe('nC')
+
+    // Meanwhile, in the saved row, as another screen of the app would: knocked over and hit, the last one gone, somebody new right after Bravo.
+    const now = await sess(page, s1.id)
+    const [a, b, c] = now.lectern!.combat.combatants
+    await putBack(page, 'sessions', [[s1.id, { ...now, happened: '- A bell rang.', lectern: { ...now.lectern!, combat: { ...now.lectern!.combat, combatants: [{ ...a, hp: 2 }, { ...b, hp: 4, conditions: [...b.conditions, 'Prone'] }, f('nD', 'ZZDelta', 10, []), c] } } }]])
+    const backOne = panel.getByRole('button', { name: '◀ Back' })
+    await backOne.click()
+    // The new one, in between, is stopped at first; then Bravo, with the numbers of the turn that is given back.
+    await expect.poll(async () => (await combat()).activeId).toBe('nD')
+    await backOne.click()
+    await expect.poll(async () => (await combat()).activeId).toBe('nB')
+    expect(await bravo()).toMatchObject({ hp: 4, conditions: ['Burning 2', 'Frightened 1', 'Prone'] })
+    const after = await combat()
+    expect(after.round).toBe(1)
+    expect(after.combatants.map((x) => [x.name, x.hp])).toEqual([['ZZAlpha', 2], ['ZZBravo', 4], ['ZZDelta', 9], ['ZZCharlie', 9]])
+    expect((await sess(page, s1.id)).happened).toBe('- A bell rang.')
+
+    // Given back once only: Next, then somebody is taken out, and Back over the end of a round.
+    await panel.getByRole('button', { name: 'Next turn ▶' }).click()
+    await expect.poll(async () => (await bravo()).conditions).toEqual(['Burning 1', 'Prone'])
+    const then = await sess(page, s1.id)
+    await putBack(page, 'sessions', [[s1.id, { ...then, lectern: { ...then.lectern!, combat: { ...then.lectern!.combat, activeId: 'nC', combatants: then.lectern!.combat.combatants.filter((x) => x.id !== 'nD') } } }]])
+    await backOne.click()
+    await expect.poll(async () => (await combat()).activeId).toBe('nB')
+    expect((await bravo()).conditions).toEqual(['Burning 2', 'Frightened 1', 'Prone'])
+    expect((await combat()).combatants).toHaveLength(3)
+    await backOne.click()
+    await expect.poll(async () => (await combat()).activeId).toBe('nA')
+    expect((await combat()).combatants[0].conditions).toEqual(['Marked 3'])
+  } finally {
+    await putBack(page, 'sessions', [[s1.id, was]])
   }
 })
 

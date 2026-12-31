@@ -67,17 +67,42 @@ export function conditionWords(k: string, rules?: CountRules) {
   return c ? `${c.name} · ${c.n} round${c.n === 1 ? '' : 's'}` : k
 }
 
-/** Ticks a combatant's counting conditions down by one. Returns the ones that just ran out. */
-export function tickConditions(c: { conditions: string[] }, rules?: CountRules) {
+/** One number counted down: what it said, what it says now (nothing once it has run out), and where in the list it stood. */
+export interface Tick {
+  was: string
+  now?: string
+  at: number
+}
+
+/** Ticks a combatant's counting conditions down by one. Returns the ones that just ran out; `ticks` is filled with each number counted down, for untick. */
+export function tickConditions(c: { conditions: string[] }, rules?: CountRules, ticks: Tick[] = []) {
   const ended: string[] = []
-  c.conditions = c.conditions.flatMap((k) => {
+  c.conditions = c.conditions.flatMap((k, at) => {
     const x = countsDown(k, rules) ? numberedCondition(k) : undefined
     if (!x) return [k]
-    if (x.n > 1) return [`${x.name} ${x.n - 1}`]
+    const now = x.n > 1 ? `${x.name} ${x.n - 1}` : undefined
+    ticks.push({ was: k, now, at })
+    if (now) return [now]
     ended.push(x.name)
     return []
   })
   return ended
+}
+
+/**
+ * Gives back only the numbers a tick counted down, on the list as it is now: a condition added since stays,
+ * one taken off since stays off, and a number changed by hand since is left as it was set. One that ran out
+ * comes back in its place, unless the combatant has been given it again.
+ */
+export function untick(c: { conditions: string[] }, ticks: Tick[]) {
+  const list = c.conditions.map((k) => ({ k, back: false }))
+  const nameOf = (k: string) => keyOf(numberedCondition(k)?.name ?? k)
+  for (const { was, now } of ticks) {
+    const there = now && list.find((x) => !x.back && x.k === now)
+    if (there) Object.assign(there, { k: was, back: true })
+  }
+  for (const { was, now, at } of ticks) if (!now && !list.some((x) => !x.back && nameOf(x.k) === nameOf(was))) list.splice(at, 0, { k: was, back: true })
+  c.conditions = list.map((x) => x.k)
 }
 
 /** Whether anyone in the fight has a condition the GM's own choices could matter to (so nothing is read otherwise). */
