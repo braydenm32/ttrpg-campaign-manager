@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { NotePencil, FilePlus } from '@phosphor-icons/react'
@@ -31,15 +32,16 @@ import { readKind, SUGGEST_KINDS, withKind } from './suggestKind'
 // ——— Players ———
 
 /** For a player, by a page's Edit-shaped spot: write what the page should say, and send it. */
-export function SuggestEditButton({ world, entity }: { world: World; entity: Entity }) {
+export function SuggestEditButton({ world, entity, className = '' }: { world: World; entity: Entity; className?: string }) {
   const [open, setOpen] = useState(false)
   if (!world.shared?.memberOf || entity.type === 'table') return null
   return (
     <>
-      <button className="suggest-edit" onClick={() => setOpen(true)}>
+      <button className={`suggest-edit ${className}`} onClick={() => setOpen(true)}>
         <Ico as={NotePencil} /> Suggest an edit
       </button>
-      {open && <SuggestForm world={world} entity={entity} onClose={() => setOpen(false)} />}
+      {/* (at the top of the page: the button may sit in the More menu, which shuts as the form opens) */}
+      {open && createPortal(<SuggestForm world={world} entity={entity} onClose={() => setOpen(false)} />, document.body)}
     </>
   )
 }

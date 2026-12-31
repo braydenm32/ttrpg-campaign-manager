@@ -15,7 +15,7 @@ import { useViewMode } from '../viewMode'
 import { Ico, URGENCY_ICONS } from '../icons'
 import { Graph, Spiral } from '@phosphor-icons/react'
 import { useCampaignFilter } from '../campaignPages'
-import { useWords } from '../building'
+import { useWords, useReading } from '../building'
 import { FoldedCards } from '../questColumn'
 import { fold } from '../text'
 import { onePress } from '../onePress'
@@ -36,9 +36,10 @@ export default function OldThreads() {
 
 function PlayerLeads() {
   const { worldId, world } = useWorld()
+  const reading = useReading(world)
   const entities = useVisibleEntities(worldId)
   // What the party is chasing is the table's business, not a public wiki link's.
-  if (world?.shared?.token) return <Empty>Leads are for the players at the table.</Empty>
+  if (reading) return <Empty>Leads are for the players at the table.</Empty>
   return (
     <div className="page">
       <header className="page-header">
@@ -112,7 +113,11 @@ export function QuestBoard({ worldId, quests: tagged, entities, query = '' }: { 
     else if (target) t.body = gmBlock(`Involves [[${target.name.replace(/\s+/g, ' ')}]].`)
     await db.entities.add(t)
     setJustAdded(t.id)
-    setName('')
+    // Empty again for the next one, all three: the page picked for this hook was tied to the one after it, without a word (CAMPAIGN-10).
+    // (What was typed or picked for the next while this one was being saved stays.)
+    setName((now) => (now.trim() === t.name ? '' : now))
+    setInvolves((now) => (now === involves ? '' : now))
+    setUrgency((now) => (now === urgency ? 'normal' : now))
   }
 
   return (

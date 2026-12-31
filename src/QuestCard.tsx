@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { VisibilityBadge } from './components'
 import { db, QUEST_STAGE, stageOf, type Entity, type QuestStage, type Session } from './db'
@@ -15,6 +16,9 @@ const sessionName = (sessions: Session[], id?: string) => {
   const s = id && sessions.find((x) => x.id === id)
   return s ? `#${s.number} ${s.title}` : ''
 }
+
+/** How many names a card shows before “and 36 more” (CAMPAIGN-21: one quest names more than forty pages). */
+const NAMES = 6
 
 /** One quest on the board or at the Lectern: what it is, who and where it involves, and (for the GM) buttons to move it along. */
 export function QuestCard({
@@ -37,6 +41,9 @@ export function QuestCard({
   const { isGM } = useViewMode()
   const stage = stageOf(t)
   const links = questLinks(t, entities, isGM)
+  const [every, setEvery] = useState(false)
+  // (a seventh is simply shown: “and 1 more” takes the same room)
+  const names = every || links.length <= NAMES + 1 ? links : links.slice(0, NAMES)
   const idle = sessionsSinceTouched(t, sessions)
   const open = isOpenQuest(t)
   const urgency = URGENCY[t.threadUrgency ?? 'normal']
@@ -64,11 +71,16 @@ export function QuestCard({
       {t.summary && <div className="small">{plainLinks(t.summary)}</div>}
       {links.length > 0 && (
         <div className="tags">
-          {links.map((e) => (
+          {names.map((e) => (
             <Link key={e.id} className="tag" to={`${pagePath(worldId, e.id)}`}>
               <TypeIcon type={e.type} /> {e.name}
             </Link>
           ))}
+          {links.length > NAMES + 1 && (
+            <button type="button" className="link small quest-more-names" aria-expanded={every} onClick={() => setEvery(!every)}>
+              {every ? 'Show fewer' : `and ${links.length - NAMES} more`}
+            </button>
+          )}
         </div>
       )}
       <div className="muted small">
