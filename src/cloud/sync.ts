@@ -1,6 +1,7 @@
 import Dexie from 'dexie'
 import { isDetailList, mergeFields } from './mergeFields'
 import { mergeLectern } from './mergeLectern'
+import { mergeLines } from './mergeLines'
 import { mergeGmScreen, mergePart, same, stableStringify } from './mergeParts'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -519,7 +520,7 @@ const BY_PIECE: Partial<Record<SyncedTable, string[]>> = { sessions: ['prep'], b
  * (field) takes this device's value if it changed here, and the other device's otherwise. Where
  * both changed the same part, a session's prep and a board's cards are merged entry by entry, a
  * page's details detail by detail (src/cloud/mergeFields.ts), a session's Lectern combatant by combatant
- * (src/cloud/mergeLectern.ts) and the GM's own things on a world (gmScreen) each kind on its own
+ * (src/cloud/mergeLectern.ts), its What happened line by line (src/cloud/mergeLines.ts) and the GM's own things on a world (gmScreen) each kind on its own
  * (mergeGmScreen in src/cloud/mergeParts.ts);
  * anything else keeps this device's value. Returns the merged row, whether both sides changed the
  * same part in a way that couldn't be merged, and which parts those were.
@@ -545,6 +546,11 @@ export function mergeRows(base: Record<string, unknown>, mine: Record<string, un
         // The fight and the rest of the Lectern, from both devices (src/cloud/mergeLectern.ts). Never a clash to
         // tell of: what couldn't be put together is play passing by, not worth keeping.
         value = mergeLectern(base[k], mine[k], theirs[k])
+      } else if (table === 'sessions' && k === 'happened' && [base[k] ?? '', mine[k], theirs[k]].every((v) => typeof v === 'string')) {
+        // Notes from play written on both, line by line (src/cloud/mergeLines.ts); the same line reworded twice is still a clash.
+        const both = mergeLines((base[k] ?? '') as string, mine[k] as string, theirs[k] as string)
+        if (both === undefined) clashed.push(k)
+        else value = both
       } else if (table === 'worlds' && k === 'gmScreen') {
         // The GM's own things, each kind on its own (a star on the phone, a margin comment on the laptop).
         const m = mergeGmScreen(base[k], mine[k], theirs[k])
