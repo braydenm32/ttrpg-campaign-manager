@@ -29,6 +29,9 @@ import { openQuests } from '../counts'
 import { useViewMode } from '../viewMode'
 import { LecternPrep, runEncounter } from '../prep'
 import { Soundboard } from '../sound/Soundboard'
+import MusicStop from '../sound/MusicStop'
+import { noteInPlay } from '../inPlay'
+import { WrapUpBox } from '../tonight/WrapUpBox'
 import { keepFocus } from '../keepFocus'
 import { Said } from '../said'
 import { StatusBadge } from '../status'
@@ -56,6 +59,7 @@ import { Recorder } from './SessionPage'
 import { presentCharacters, WhoWasThere } from '../attendance'
 import { useLiveRecording } from '../recordingStore'
 import { changeInspiration } from '../inspiration'
+import { foesExample, hasInspiration } from '../gameWords'
 import { pageHp, useOneHp } from '../oneHp'
 import { GiveHp } from '../giveHp'
 import { DownList, Fighter, hitSeveral, HitSeveralBar } from '../fighters'
@@ -63,8 +67,9 @@ import { endFight, useSteadyRows } from '../lecternFight'
 import { NoNumberLine } from '../noNumber'
 import { fightRule, foesWinTies, gameRule, initFor, initFrom, INIT_RULES, numbered, rollWords } from '../initiativeRules'
 import { AddFromRules, StatBlock } from '../statBlocks'
+import { countsOf } from '../conditions'
 import { conditionsFor, gameOf, isField, sheetFor, sheetKindOf, sheetValue, thresholdsOf } from '../sheetSetup'
-import { pagesNamed } from '../finder'
+import { pagesLike, pagesNamed } from '../finder'
 import { addNoteLine, editLectern, noteDraftKey, passSpotlight, rollOnLectern, stepTurn, type Edit } from '../playing'
 import { Tonight } from '../tonight/Tonight'
 import { useLecternView } from '../tonight/panels'
@@ -93,6 +98,8 @@ export default function Lectern() {
   // The find box keeps what is typed itself (so no key is lost to a slow redraw), and the address
   // follows a moment later, so Back from a page you opened finds it as you left it.
   const [params, setParams] = useSearchParams()
+  const [wrapping, setWrapping] = useState(false)
+  const [stripMore, setStripMore] = useState(false)
   const [query, setQuery] = useState(() => params.get('find') ?? '')
   const inAddress = params.get('find') ?? ''
   useEffect(() => {
@@ -163,8 +170,9 @@ export default function Lectern() {
   const unfold = (id: string) => () => openPanel(id)
   // "At the table tonight": the characters ticked in the strip (everyone playing, until the GM unticks someone).
   const party = presentCharacters(session, entities)
-  // "Wrap up" only opens the checklist. Ending the live session is the checklist's first step.
-  const wrapUp = () => navigate(`${w}/s/${session.id}?end=1`)
+  // "Wrap up" ends nothing by itself: while a game runs it is the two-minute box (Tonight's own), else the whole checklist.
+  const wholeChecklist = () => navigate(`${w}/s/${session.id}?end=1`)
+  const wrapUp = () => (stage === 'playing' ? setWrapping(true) : wholeChecklist())
   // The Record chip: open the Recording panel (with its consent note) and go to it.
   const openRecording = () => {
     unfold('recording')()
@@ -185,7 +193,7 @@ export default function Lectern() {
         shareTo={shareTo}
         party={party}
         stage={stage}
-        wholeChecklist={wrapUp}
+        wholeChecklist={wholeChecklist}
         everyPanel={() => {
           // During a fight Every panel opens on Fight, as a fight starting there switches to it (FightSwitch, which isn't on Tonight).
           if (lectern.combat.combatants.length && layout.auto && (layout.id === 'talk' || layout.id === 'travel')) layout.switchFor('fight', layout.id)
@@ -194,6 +202,9 @@ export default function Lectern() {
         arriveAt={arriveAt}
       />
     )
+
+  // In a fight the heading is one line, so the turn order is nearer the top (SESSION-24).
+  const fighting = lectern.combat.combatants.length > 0
 
   // The jump buttons in the order the parts stand on a phone (in a fight, Initiative before the scene).
   const sceneJump = { id: 'lectern-scene', label: 'Scene', open: unfold('scene') }
@@ -221,7 +232,7 @@ export default function Lectern() {
       <TakeAnswers lectern={lectern} edit={edit} cloudId={world?.cloud?.enabled ? worldId : undefined} />
       <OneHp sessionId={session.id} lectern={lectern} entities={entities} />
       <LecternKeys lectern={lectern} edit={edit} shareTo={shareTo} system={system} />
-      <section className="session-strip lectern-strip" aria-label="This session">
+      <section className={`session-strip lectern-strip ${fighting ? 'in-fight' : ''} ${stripMore ? 'opened' : ''}`} aria-label="This session">
         <div className="strip-title">
           {stage && <StageChip stage={stage} help />}
           <h1 className="lectern-title">
@@ -240,6 +251,7 @@ export default function Lectern() {
             {world && <GoLive world={world} session={session} />}
             {world?.cloud?.enabled && <Help topic="goLive" />}
             <RecordChip onOpen={openRecording} />
+            <MusicStop />
           </span>
           {stage !== 'playing' && stage !== 'played' ? (
             // Already here, so nothing to open: with Record ticked, the recording panel (and its consent note) comes up.
@@ -250,8 +262,13 @@ export default function Lectern() {
               <Ico as={FlagCheckered} /> Wrap up
             </button>
           )}
+          {fighting && (
+            <button className="ghost small" aria-expanded={stripMore} onClick={() => setStripMore(!stripMore)} title="Who is at the table tonight, and the table rules">
+              {stripMore ? 'Less' : 'More'}
+            </button>
+          )}
         </div>
-        <div className="row wrap lectern-extras">
+        {(!fighting || stripMore) && <div className="row wrap lectern-extras">
           <WhoWasThere session={session} entities={entities} compact />
           <PreviouslyOn session={session} />
           {!!(world?.safety?.lines.length || world?.safety?.veils.length) && (
@@ -261,7 +278,7 @@ export default function Lectern() {
               {world!.safety!.veils.length > 0 && <div><Ico as={CloudFog} /> Veils: {world!.safety!.veils.join(' · ')}</div>}
             </details>
           )}
-        </div>
+        </div>}
       </section>
       <FightSwitch fighters={lectern.combat.combatants.length} layout={layout} />
       <FoldingProvider value={{ ...folding.value, shown: layout.shown }}>
@@ -351,6 +368,7 @@ export default function Lectern() {
         )}
         {query.trim() && <p className="muted small lectern-search-note">Showing the panels that match “{query.trim()}”. Clear the search to see them all.</p>}
       </FoldingProvider>
+      {wrapping && world && <WrapUpBox session={session} world={world} party={party} onClose={() => setWrapping(false)} wholeChecklist={wholeChecklist} />}
     </div>
   )
 }
@@ -459,7 +477,7 @@ function TakeAnswers({ lectern, edit, cloudId }: PanelProps & { cloudId?: string
 /** Panels that became part of another: Improvise is in Generators and tables. */
 const MOVED_PANELS: Record<string, string> = { 'lectern-improvise': 'lectern-tables', 'lectern-gametime': 'lectern-datetime' }
 
-const WRAP_UP_TITLE = 'Opens the Wrap up checklist and changes nothing by itself. Its first step ends the live session for players.'
+const WRAP_UP_TITLE = 'The two-minute box while you play, the whole checklist after. Nothing changes until you finish.'
 
 /** A small “Record” chip in the strip: opens the Recording panel, where the consent note and Start are. */
 function RecordChip({ onOpen }: { onOpen: () => void }) {
@@ -536,7 +554,12 @@ function LootPanel({ world, sessionId, entities, campaignId }: { world: World; s
     const name = names.includes(coin) ? coin : names[0]
     await changeCoin(world.id, name, n)
     setAmount('')
-    toast(`${n > 0 ? '+' : ''}${n} ${name} ${n > 0 ? 'into' : 'out of'} the party’s purse.`, () => changeCoin(world.id, name, -n))
+    const said = `${n > 0 ? '+' : ''}${n} ${name} ${n > 0 ? 'into' : 'out of'} the party’s purse.`
+    const unline = await noteInPlay(world.id, said)
+    toast(said, async () => {
+      await changeCoin(world.id, name, -n)
+      await unline()
+    })
   }
   return (
     <LecternPanel
@@ -578,9 +601,13 @@ interface PanelProps {
 }
 
 /** Pages matching the Lectern's search: their notes at a glance, and quick ways to bring them into the scene. */
-function FoundPages({ query, entities, worldId, lectern, edit, found: given }: PanelProps & { query: string; entities: Entity[]; worldId: string; /** Already found (Tonight's bar finds them its own quicker way). */ found?: Entity[] }) {
+function FoundPages({ query, entities, worldId, lectern, edit, found: given, said: saidBy }: PanelProps & { query: string; entities: Entity[]; worldId: string; /** Already found (Tonight's bar finds them its own quicker way). */ found?: Entity[]; /** For a page found by what it is: the passage that says so, by its id. */ said?: Map<string, string> }) {
   // The app's one matcher (src/finder.ts): the page named so first, then names that start with it, a slip forgiven.
-  const found = given ?? pagesNamed(query, entities.filter((e) => !e.template)).slice(0, 6)
+  const named = given ?? pagesNamed(query, entities.filter((e) => !e.template)).slice(0, 6)
+  // Nobody of that name: whoever is it (“headman”, “glass cutter”).
+  const like = given || named.length ? [] : pagesLike(query, entities)
+  const found = named.length ? named : like.map((x) => x.p)
+  const said = saidBy ?? new Map(like.flatMap((x) => (x.said ? [[x.p.id, x.said] as const] : [])))
   if (!found.length) return null
   const isPlace = (e: Entity) => e.type === 'location' || e.type === 'shop'
   return (
@@ -598,6 +625,7 @@ function FoundPages({ query, entities, worldId, lectern, edit, found: given }: P
               <StatusBadge entity={e} />
             </div>
             {e.summary && <div className="muted small">{e.summary}</div>}
+            {said.get(e.id) && <div className="small found-said">{said.get(e.id)}</div>}
             {e.fields.length > 0 && (
               <div className="small">
                 {e.fields.slice(0, 6).map((f, i) => (
@@ -661,16 +689,19 @@ function Scene({ session, world, lectern, edit, entities, worldId }: PanelProps 
       name="Scene"
       keywords="where place location read-aloud room next scene planned strong start"
       title={<><Ico as={CastleTurret} /> {current ? `Scene ${at + 1} of ${scenes.length}` : 'Scene'} <Help topic="sceneChange" /></>}
-    >
-      {current && <p className="scene-now"><strong>{current.text}</strong></p>}
-      {next && (
-        <div className="row wrap next-scene">
+      extra={
+        next && (
           <button className="primary" onClick={() => goToScene(world, session, next, ask)}>
             <Ico as={SkipForward} /> {current ? 'Next scene' : 'First scene'}
           </button>
-          <span className="small muted">{shorten(next.text, 70)}</span>
-          <Help topic="nextScene" keep />
-        </div>
+        )
+      }
+    >
+      {current && <p className="scene-now"><strong>{current.text}</strong></p>}
+      {next && (
+        <p className="small muted next-scene">
+          {current ? 'Next' : 'First'}: {shorten(next.text, 90)} <Help topic="nextScene" keep />
+        </p>
       )}
       {strong && strong !== lectern.sceneText.trim() &&
         (!current ? (
@@ -1076,7 +1107,7 @@ function Initiative({
         {rule.how === 'spotlight' && activeId && up.some((c) => c.side === 'foe') && (
           <button
             title="The foes act: the spotlight goes to the next foe still up"
-            onClick={() => void passSpotlight(edit, 'foes')}
+            onClick={() => void passSpotlight(edit, 'foes', system)}
           >
             <Ico as={Sword} /> GM’s turn
           </button>
@@ -1169,9 +1200,11 @@ function Initiative({
             initMod={initMod(c)}
             initDie={rule.how === 'roll' ? rule.die ?? 20 : 0}
             numbered={withNumbers}
-            onSpotlight={withNumbers ? undefined : () => void passSpotlight(edit, c.id)}
+            onSpotlight={withNumbers ? undefined : () => void passSpotlight(edit, c.id, system)}
             statBlock={world && <StatBlock page={pageOf(c)} entities={entities} worldId={world.id} />}
             conditionOptions={[...conditions, ...customConditions]}
+            counts={{ system, counts: countsOf(world) }}
+            worldId={world?.id}
             line={lineOf(c)}
             thresholds={thresholdsFor(c)}
             pick={ticked ? { on: ticked.has(c.id), toggle: () => setTicked((t) => (t?.has(c.id) ? new Set([...t].filter((x) => x !== c.id)) : new Set([...(t ?? []), c.id]))) } : undefined}
@@ -1240,7 +1273,7 @@ function Initiative({
           setLine('')
         }}
       >
-        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add combatants, e.g. 4 goblins hp 7 ac 15" aria-label="Add combatants: a name, and how many, hp, ac and init if you like" />
+        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder={`Add combatants, e.g. ${foesExample(system)}`} aria-label="Add combatants: a name, and how many, hp, ac and init if you like" />
         <button disabled={!parsed}>Add</button>
         <Help topic="smartAdd" keep />
       </form>
@@ -1415,6 +1448,7 @@ function CommonRoomPanel({ world, lectern, edit, live }: PanelProps & { world: W
 
 /** The party at a glance (the details the GM picked), with inspiration to hand out. */
 function Party({ world, entities, campaignId, tonight }: { world: World; entities: Entity[]; campaignId: string; tonight: Entity[] }) {
+  const system = useGameSystem(world, campaignId)
   const everyone = partyOf(entities, campaignId)
   // Characters who aren't here tonight (unticked in "At the table tonight", or dead, missing, captured)
   // fold away here, as in "Add the party"; their pages, and the Atlas, are unchanged.
@@ -1432,11 +1466,11 @@ function Party({ world, entities, campaignId, tonight }: { world: World; entitie
     )
   const give = (e: Entity, n: number) => changeInspiration(e.id, n)
   return (
-    <LecternPanel id="party" sectionId="lectern-party" name="The party" keywords="characters pcs inspiration players ac perception glance" title={<><Ico as={Shield} /> The party <Help topic="inspiration" /></>}>
+    <LecternPanel id="party" sectionId="lectern-party" name="The party" keywords="characters pcs inspiration players ac perception glance" title={<><Ico as={Shield} /> The party {hasInspiration(system) && <Help topic="inspiration" />}</>}>
       <PartyGlance
         world={world}
         party={party}
-        extra={(e) => (
+        extra={(e) => (hasInspiration(system) || !!e.inspiration) && (
           <span className="row inspiration-control" title="Inspiration (players can see it)">
             <button className="ghost small" aria-label={`Take inspiration from ${e.name}`} disabled={!e.inspiration} onClick={() => give(e, -1)}>
               −

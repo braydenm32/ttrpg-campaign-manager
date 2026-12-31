@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { DiceFive, HandPointing, X } from '@phosphor-icons/react'
+import { rollExample } from './gameWords'
 import { diceExample, naturalWord, quickDice, roll, rollName, typedRoll, type Roll } from './dice'
 import { Said } from './said'
 import { Ico } from './icons'
@@ -112,7 +113,7 @@ export function DiceRoller({
           <Ico as={DiceFive} /> Roll
         </button>
       </form>
-      {mine && <MyRollButtons mine={mine} busy={busy} onRoll={(r) => go(() => ({ ...roll(r.expr), expr: `${r.name}: ${r.expr}` }))} />}
+      {mine && <MyRollButtons system={system} mine={mine} busy={busy} onRoll={(r) => go(() => ({ ...roll(r.expr), expr: `${r.name}: ${r.expr}` }))} />}
       <TypeInRoll busy={busy} onAdd={(total, what) => go(() => typedRoll(total, what))} />
       {extra}
       {note && <p className="muted small dice-note">{note}</p>}
@@ -159,7 +160,8 @@ function TypeInRoll({ onAdd, busy }: { onAdd: (total: number, what: string) => u
 }
 
 /** "My rolls": saved rolls as buttons, with a small form to save another. */
-function MyRollButtons({ mine, busy, onRoll }: { mine: MyRolls; busy: boolean; onRoll: (r: SavedRoll) => unknown }) {
+function MyRollButtons({ system, mine, busy, onRoll }: { system?: string; mine: MyRolls; busy: boolean; onRoll: (r: SavedRoll) => unknown }) {
+  const example = rollExample(system)
   const [name, setName] = useState('')
   const [expr, setExpr] = useState('')
   const [editing, setEditing] = useState(false)
@@ -211,8 +213,8 @@ function MyRollButtons({ mine, busy, onRoll }: { mine: MyRolls; busy: boolean; o
             setAdding(false)
           }}
         >
-          <input value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Goblin attack" aria-label="Roll name" />
-          <input className="hp-input wide-dice" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="d20+4" aria-label="Dice" />
+          <input value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder={`Name, e.g. ${example.name}`} aria-label="Roll name" />
+          <input className="hp-input wide-dice" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder={example.dice} aria-label="Dice" />
           <button disabled={!expr.trim()}>Save</button>
           <button type="button" className="ghost small" onClick={() => setAdding(false)}>
             Cancel
@@ -220,7 +222,7 @@ function MyRollButtons({ mine, busy, onRoll }: { mine: MyRolls; busy: boolean; o
         </form>
       )}
       {error && <p className="error small" role="alert">{error}</p>}
-      {!mine.list.length && !adding && <p className="muted small my-rolls-hint">Save rolls you make again and again, like “Goblin attack d20+4”. Each becomes a button.</p>}
+      {!mine.list.length && !adding && <p className="muted small my-rolls-hint">Save rolls you make again and again, like “{example.name} {example.dice}”. Each becomes a button.</p>}
     </div>
   )
 }

@@ -49,7 +49,7 @@ test('a session moves Prepare → Play → Wrap up, then the next one is up on t
     await expect(page.locator('.lectern-strip [data-stage]')).toHaveAttribute('data-stage', 'playing')
     // On a phone “Wrap up” sits at the foot of the page, away from a thumb.
     await page.getByRole('button', { name: 'Wrap up' }).click()
-
+    await page.getByRole('dialog', { name: 'Wrap up the night' }).getByRole('button', { name: 'The whole checklist' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/s/${s1.id}?end=1`)
     await expect(page.locator('.session-strip [data-stage]')).toHaveAttribute('data-stage', 'playing')
     await page.getByRole('button', { name: 'Mark as played' }).first().click()
@@ -613,10 +613,11 @@ test('one Table screen (13c): “Usable with a touchscreen” beside it at Show 
     await open(page, `${w}/more`)
     const banner = page.locator('.showing-banner')
     await expect(banner).toContainText('A note')
-    await expect(banner.getByRole('link', { name: /table screen/i })).toHaveAttribute('href', `/screen/${world.slug}`)
+    // (on a phone the bar is one line, and the table screen is in Show players: SESSION-24)
+    if (device === 'phone') await expect(banner.getByRole('link')).toHaveCount(0)
+    else await expect(banner.getByRole('link', { name: /table screen/i })).toHaveAttribute('href', `/screen/${world.slug}`)
     await expect(page.getByText('Usable with a touchscreen')).toHaveCount(0)
     await expect(page.locator('[data-id="screen"], .toolbox-card[data-screen="screen"]')).toHaveCount(0)
-    void device
   } finally {
     await page.evaluate(() => localStorage.removeItem('atlas.tableTouch'))
     await putBack(page, 'worlds', [[world.id, before]])

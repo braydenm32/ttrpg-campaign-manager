@@ -140,3 +140,77 @@ export function pagesNamed<T extends { name: string; aliases?: string[] }>(query
     .sort((a, b) => b.rank - a.rank || a.p.name.localeCompare(b.p.name))
     .map((x) => x.p)
 }
+
+/** What the words of a page are read from, when none of the names has them. */
+interface Said {
+  name: string
+  aliases?: string[]
+  summary?: string
+  body?: string
+  gmNotes?: string
+  tags?: string[]
+  fields?: { key: string; value: string }[]
+  type?: string
+  template?: boolean
+}
+interface Told<T> {
+  p: T
+  /** What it is, in a line: its summary, details and tags. */
+  first: Folded
+  /** And the rest of what is written on it. */
+  all: Folded
+}
+const toldBy = new WeakMap<object, Told<Said>[]>()
+/** Small words of a question, which say nothing about the page meant (“who sells ink”). */
+const ASKING = new Set(['who', 'whos', "who's", 'what', 'which', 'where', 'is', 'are', 'was', 'the', 'a', 'an', 'of', 'with', 'that', 'has', 'does', 'do', 'and', 'in', 'at', 'for'])
+
+/**
+ * Pages by what they are, not what they are called (JOURNEYS-6, at the table): “headman”, “glass cutter”,
+ * “one arm”, “who sells ink”. Every word has to begin a word of the page; one that says it in its summary,
+ * details or tags comes before one that says it further down, and people come first. `said` is the passage
+ * the words were found in, when it isn't the summary. The pages' words are folded once per list (a WeakMap on
+ * the array, which must not be changed in place), and only when no name was found.
+ */
+export function pagesLike<T extends Said>(query: string, pages: T[], most = 6): { p: T; said?: string }[] {
+  const all = readQuery(query).words
+  const words = all.filter((w) => !ASKING.has(w)).map((w) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+  // One word of three letters is on its way to something longer: half the world would answer.
+  if (!words.length || (all.length < 2 && words[0].length < 4)) return []
+  let ready = toldBy.get(pages) as Told<T>[] | undefined
+  if (!ready) {
+    ready = pages
+      .filter((p) => !p.template)
+      .map((p) => {
+        const first = [p.summary, ...(p.tags ?? []), ...(p.fields ?? []).map((f) => `${f.key} ${f.value}`)].filter(Boolean).join('\n')
+        return { p, first: folded(first), all: folded([p.name, first, p.body, p.gmNotes].filter(Boolean).join('\n')) }
+      })
+    toldBy.set(pages, ready as Told<Said>[])
+  }
+  const has = (t: Folded) => words.every((w) => startsWord(t.text, w))
+  const person = (p: T) => (p.type === 'npc' || p.type === 'pc' ? 1 : 0)
+  return ready
+    .flatMap((x) => (has(x.first) ? [{ x, rank: 2 }] : has(x.all) ? [{ x, rank: 1 }] : []))
+    .sort((a, b) => b.rank - a.rank || person(b.x.p) - person(a.x.p) || a.x.p.name.localeCompare(b.x.p.name))
+    .slice(0, most)
+    .map(({ x: { p } }) => ({ p, said: words.every((w) => startsWord(sameLetters(p.summary ?? ''), w)) ? undefined : passage(p, words) }))
+}
+
+/** The words around the first of `words` a page has, longest word first, without its marks. */
+function passage(p: Said, words: string[]) {
+  const text = [...(p.fields ?? []).map((f) => `${f.key}: ${f.value}`), p.body, p.gmNotes]
+    .filter(Boolean)
+    .join('\n')
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
+    .replace(/^:::.*$/gm, '')
+    .replace(/[*_#>`]+/g, '')
+  for (const w of [...words].sort((a, b) => b.length - a.length)) {
+    const at = text.search(new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'iu'))
+    if (at < 0) continue
+    const line = text.slice(text.lastIndexOf('\n', at) + 1, (text.indexOf('\n', at) + 1 || text.length + 1) - 1)
+    const from = at - text.lastIndexOf('\n', at) - 1
+    const start = from > 60 ? line.indexOf(' ', from - 50) + 1 : 0
+    const cut = line.slice(start, start + 140)
+    return `${start ? '…' : ''}${cut.trim()}${start + 140 < line.length ? '…' : ''}`
+  }
+  return undefined
+}

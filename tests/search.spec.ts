@@ -27,7 +27,7 @@ const PLACES: [string, string, string, [string, string] | null][] = [
   // handouts in the Journal (a wiki reader gets Handouts once the GM has shown something).
   ['Handouts', 'Show players', '/handouts', null],
   ['Safety tools', 'Table rules', '/safety', ['Table rules', '/safety']],
-  ['Soundboard', 'Soundboard', '/sounds', null],
+  ['Soundboard', 'Music', '/sounds', null],
   ['The Archivist', 'The Archivist', '/archivist', null],
   ['Generators and random tables', 'Generators and tables', '/generators', null],
   // Corkboards are retired; a world that still has some (the tests add one) finds them as Old corkboards.

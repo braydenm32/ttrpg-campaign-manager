@@ -888,7 +888,7 @@ test('Finish’s Undo takes away the next session it made, and puts back only wh
   }
 })
 
-test('a one-shot’s box says where Reset is (T15c)', async ({ page, world, device }) => {
+test('a one-shot’s box finishes and resets (T15c, SESSION-34)', async ({ page, world, device }) => {
   await open(page, `/w/${world.slug}`)
   const putBackAll = await underWay(page, world)
   const w0 = (await getRecord(page, 'worlds', world.id))!
@@ -897,7 +897,10 @@ test('a one-shot’s box says where Reset is (T15c)', async ({ page, world, devi
     await onTonight(page)
     await open(page, lecternOf(world))
     await wrapButton(page, device).click()
-    await expect(page.getByRole('dialog', { name: 'Wrap up the night' })).toContainText('Reset for the next table is in the whole checklist')
+    const box = page.getByRole('dialog', { name: 'Wrap up the night' })
+    await expect(box.getByRole('button', { name: 'Finish and reset for the next table' })).toBeVisible()
+    await expect(box.getByRole('button', { name: 'Only finish' })).toBeVisible()
+    await expect(box.getByLabel('Next time opens with')).toHaveCount(0)
   } finally {
     await putBack(page, 'worlds', [[world.id, w0]])
     await putBackAll()

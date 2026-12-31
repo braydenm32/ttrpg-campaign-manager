@@ -1,0 +1,152 @@
+import type { Combatant, LecternState } from '../db'
+import { initiativeOrder } from '../encounters'
+import { foesWinTies } from '../initiativeRules'
+import { idList, mergeList, mergePart, same } from './mergeParts'
+
+/**
+ * Two devices running one session (the GM's laptop and phone, or a GM and a co-GM): what each changed at
+ * the Lectern since they last agreed is kept from both (the owner's question 19, DATASAFE-7), where before
+ * one device's whole fight replaced the other's. Pure sums, no database (tests/merge-lectern.spec.ts).
+ *
+ * The fight goes combatant by combatant and, inside one, part by part. Damage and healing add up: a hit
+ * for 5 here and one for 3 there is 8. Only one side can say whose turn it is, so the one further on wins.
+ */
+
+type Obj = Record<string, unknown>
+const obj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+/** What changed on one side only is that side's; on both, this device's. */
+const pick = <T>(b: T, m: T, t: T): T => (same(m, b) ? t : m)
+
+/** A list of words with no doubles (who is in the scene): added on either side stays, taken off on either goes. */
+function mergeWords(base: string[], mine: string[], theirs: string[], key: (s: string) => string = (s) => s) {
+  const wrap = (xs: string[]) => [...new Map(xs.map((s) => [key(s), { id: key(s), s }])).values()]
+  return mergeList(wrap(base), wrap(mine), wrap(theirs)).list.map((x) => x.s as string)
+}
+const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+/** “Burning 2” and “Burning 1” are one condition at two moments. */
+const conditionKey = (k: string) => k.trim().replace(/\s+\d{1,2}$/, '').toLowerCase()
+
+/** One combatant changed on both devices. */
+export function mergeCombatant(b: Combatant, m: Combatant, t: Combatant): Combatant {
+  const out = { ...t } as unknown as Obj
+  const [B, M, T] = [b, m, t] as unknown as Obj[]
+  for (const k of new Set([...Object.keys(B), ...Object.keys(M), ...Object.keys(T)])) {
+    const v = pick(B[k], M[k], T[k])
+    if (v === undefined) delete out[k]
+    else out[k] = v
+  }
+  // The number and where it came from go together; a number typed on one device isn't lost to one cleared on the other.
+  const initOf = (c: Combatant) => ({ init: c.init, initFrom: c.initFrom, initAnswer: c.initAnswer })
+  const init = pick(initOf(b), initOf(m), initOf(t))
+  const said = init.init === null && !same(initOf(t), initOf(b)) ? initOf(t) : init
+  for (const [k, v] of Object.entries(said)) {
+    if (v === undefined) delete out[k]
+    else out[k] = v
+  }
+  out.conditions = mergeWords(words(b.conditions), words(m.conditions), words(t.conditions), conditionKey)
+  // Hit points: both hits count, temporary ones first.
+  if (num(b.hp) && num(m.hp) && num(t.hp) && !same(m.hp, b.hp) && !same(t.hp, b.hp)) {
+    const temp = (b.tempHp ?? 0) + ((m.tempHp ?? 0) - (b.tempHp ?? 0)) + ((t.tempHp ?? 0) - (b.tempHp ?? 0))
+    const most = Math.max(b.hp, m.hp, t.hp, num(out.maxHp) ? out.maxHp : 0)
+    const hp = Math.min(most, Math.max(0, m.hp + t.hp - b.hp + Math.min(0, temp)))
+    out.hp = hp
+    if (temp > 0) out.tempHp = temp
+    else delete out.tempHp
+    // Down for one of them, and healed by the other: not down. And two hits that only together bring a foe to 0 do.
+    if (out.defeated && hp > 0 && (m.hp === 0 || t.hp === 0)) out.defeated = false
+    else if (hp === 0 && b.hp > 0 && m.side === 'foe') out.defeated = true
+  } else if (!same(m.tempHp, b.tempHp) && !same(t.tempHp, b.tempHp)) {
+    const temp = (m.tempHp ?? 0) + (t.tempHp ?? 0) - (b.tempHp ?? 0)
+    if (temp > 0) out.tempHp = temp
+    else delete out.tempHp
+  }
+  return out as unknown as Combatant
+}
+
+type Combat = LecternState['combat']
+const isCombat = (v: unknown): v is Combat => obj(v) && num(v.round) && idList(v.combatants)
+
+/** The fight, changed on both devices. */
+export function mergeCombat(base: Combat, mine: Combat, theirs: Combat): Combat {
+  const ended = (c: Combat) => base.combatants.length > 0 && !c.combatants.some((x) => base.combatants.some((y) => y.id === x.id))
+  // End fight on one device ends it, whatever a last press on the other changed in it.
+  if (ended(mine) !== ended(theirs)) return ended(mine) ? mine : theirs
+  const by = (c: Combat) => new Map(c.combatants.map((x) => [x.id, x]))
+  const [B, M, T] = [by(base), by(mine), by(theirs)]
+  const { list } = mergeList(base.combatants as never, mine.combatants as never, theirs.combatants as never)
+  const combatants = (list as unknown as Combatant[]).map((x) => {
+    const [b, m, t] = [B.get(x.id), M.get(x.id), T.get(x.id)]
+    return b && m && t && !same(m, b) && !same(t, b) && !same(m, t) ? mergeCombatant(b, m, t) : x
+  })
+  const out: Combat = { round: 0, combatants }
+  const rule = pick(base.rule, mine.rule, theirs.rule)
+  if (rule !== undefined) out.rule = rule
+  // Whose turn it is and the round are one thing. Moved on both: the one further on, so nobody is given a turn twice.
+  const turn = (c: Combat) => ({ round: c.round, activeId: c.activeId })
+  const order = initiativeOrder(combatants, foesWinTies(out))
+  const at = (c: Combat) => c.round * 1000 + order.findIndex((x) => x.id === c.activeId)
+  const lead = same(turn(mine), turn(base)) ? theirs : same(turn(theirs), turn(base)) || at(mine) >= at(theirs) ? mine : theirs
+  out.round = lead.round
+  if (lead.activeId !== undefined) out.activeId = lead.activeId
+  // It was somebody the other device has just brought down, or taken out: on to the next one still up.
+  if (out.activeId !== undefined && !combatants.some((x) => x.id === out.activeId && !x.defeated)) {
+    const from = order.findIndex((x) => x.id === out.activeId)
+    const next = order.slice(from + 1).find((x) => !x.defeated)
+    const first = next ?? order.find((x) => !x.defeated)
+    if (first) {
+      out.activeId = first.id
+      if (!next && from >= 0) out.round++
+    } else delete out.activeId
+  }
+  // The marker waits at the top for late numbers only while nobody has pressed Next on either device.
+  if (lead.opening && out.activeId === lead.opening && (base.opening === undefined || (mine.opening && theirs.opening))) out.opening = lead.opening
+  return out
+}
+
+/** What a session's Lectern holds (the scene, the fight, the dice, the timers…), changed on both devices. */
+export function mergeLectern(base: unknown, mine: unknown, theirs: unknown): { value: unknown; clash: boolean } {
+  if (same(mine, base)) return { value: theirs, clash: false }
+  if (same(theirs, base) || same(mine, theirs)) return { value: mine, clash: false }
+  if (!obj(mine) || !obj(theirs)) return { value: mine ?? theirs, clash: true }
+  const B: Obj = obj(base) ? base : {}
+  const out: Obj = {}
+  let clash = false
+  // The scene being played is one thing: its place, its words and which planned scene it is.
+  const scene = (l: Obj) => ({ sceneId: l.sceneId, sceneText: l.sceneText, planSceneId: l.planSceneId })
+  const moved = (l: Obj) => !same(l.planSceneId, B.planSceneId) || !same(l.sceneId, B.sceneId)
+  const SCENE = Object.keys(scene({}))
+  // One moved on to another scene while the other wrote in the old one: the new scene is where the table is.
+  const led = moved(theirs) && !moved(mine) ? theirs : same(scene(mine), scene(B)) ? theirs : mine
+  for (const [k, v] of Object.entries(scene(led))) if (v !== undefined) out[k] = v
+  for (const k of new Set([...Object.keys(B), ...Object.keys(mine), ...Object.keys(theirs)])) {
+    if (SCENE.includes(k)) continue
+    const [b, m, t] = [B[k], mine[k], theirs[k]]
+    const v = (() => {
+      if (same(m, b)) return t
+      if (same(t, b) || same(m, t)) return m
+      if (k === 'combat') {
+        const none = { round: 0, combatants: [] }
+        return isCombat(m) && isCombat(t) ? mergeCombat(isCombat(b) ? b : none, m, t) : m
+      }
+      if (k === 'presentIds') return mergeWords(words(b), words(m), words(t))
+      if (k === 'rolls' && idList(m) && idList(t)) {
+        const all = [...new Map([...t, ...m].map((r) => [r.id, r])).values()]
+        return all.sort((x, y) => Number(y.at ?? 0) - Number(x.at ?? 0)).slice(0, 30)
+      }
+      // The same call for a roll, answered in both places; another one asked meanwhile is the newer of the two.
+      if (k === 'rollCall' && obj(m) && obj(t)) {
+        if (m.id !== t.id) return Number(t.at ?? 0) > Number(m.at ?? 0) ? t : m
+        return mergePart(obj(b) && b.id === m.id ? b : { ...m, answers: [] }, m, t).value
+      }
+      if (k === 'speaking' && obj(m) && obj(t)) return Number(t.at ?? 0) > Number(m.at ?? 0) ? t : m
+      const part = mergePart(b ?? (Array.isArray(m) ? [] : obj(m) ? {} : undefined), m, t)
+      clash ||= part.clash
+      return part.value
+    })()
+    if (v !== undefined) out[k] = v
+  }
+  return { value: out, clash }
+}

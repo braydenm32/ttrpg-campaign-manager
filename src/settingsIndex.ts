@@ -80,7 +80,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('ai', 'AI tools on or off', 'hide ai tools artificial intelligence claude archivist transcription recap no ai', 'features', 'ai'),
   entry('players-ask', 'Players ask the Archivist', 'archivist players ask questions ai claude cap spend', 'features', 'players-ask'),
   entry('master-pin', 'Touchscreen PIN (table screen)', 'master screen pin gm corner lock touchscreen usable with a touchscreen table screen tv code password digits', 'features', 'master-pin', true),
-  entry('features', 'Stories, hexcrawl, soundboard, Look it up', 'stories story writer hexcrawl hexes soundboard syrinscape music look it up rules srd map packs features tools', 'features'),
+  entry('features', 'Stories, hexcrawl, music, Look it up', 'stories story writer hexcrawl hexes soundboard syrinscape music look it up rules srd map packs features tools', 'features'),
   // The world
   entry('name', 'World name and description', 'name rename title description', 'world', 'name'),
   entry('game-system', 'Game system', 'game system d&d 5e daggerheart pathfinder rules default', 'world', 'game-system'),

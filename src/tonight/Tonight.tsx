@@ -13,6 +13,7 @@ import { ShowPanel } from '../showing'
 import { TvControls } from '../tvScreen'
 import { SceneFaces } from '../speaking'
 import { Soundboard } from '../sound/Soundboard'
+import MusicStop from '../sound/MusicStop'
 import { DateTimePanel } from '../gameClock'
 import { JourneyBody } from '../journey'
 import { CallForRoll } from '../rollCallPanel'
@@ -200,6 +201,7 @@ export function Tonight(props: TonightProps) {
           <GoLive world={world} session={session} />
           {cloud && <Help topic="goLive" />}
           <kit.RecordChip onOpen={() => open('recording')} />
+          <MusicStop />
         </span>
         {notStarted ? (
           <StartPlayingButton session={session} onStarted={(c) => c.record && open('recording')} />
@@ -209,7 +211,7 @@ export function Tonight(props: TonightProps) {
           </button>
         )}
       </header>
-      <TonightBar world={world} session={session} entities={entities} cloud={cloud} open={(id) => open(id)} found={(pages) => <kit.FoundPages query="" found={pages} entities={entities} worldId={world.id} lectern={lectern} edit={edit} />} />
+      <TonightBar world={world} session={session} entities={entities} cloud={cloud} open={(id) => open(id)} found={(pages, said) => <kit.FoundPages query="" found={pages} said={said} entities={entities} worldId={world.id} lectern={lectern} edit={edit} />} />
       <div className="lectern-top tonight-note">
         <kit.QuickNote session={session} />
       </div>
@@ -238,7 +240,7 @@ export function Tonight(props: TonightProps) {
           ))}
         </Drawer>
       )}
-      {wrapping && <WrapUpBox session={session} world={world} lectern={lectern} party={party} onClose={() => setWrapping(false)} wholeChecklist={wholeChecklist} />}
+      {wrapping && <WrapUpBox session={session} world={world} party={party} onClose={() => setWrapping(false)} wholeChecklist={wholeChecklist} />}
     </div>
   )
 }
@@ -455,6 +457,12 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
         <h2>
           <Ico as={CastleTurret} /> {current ? `Scene ${at + 1} of ${scenes.length}` : 'The scene'} <Help topic="sceneChange" />
         </h2>
+        {/* In the heading, so it is in reach without scrolling whatever the scene holds (SESSION-24). */}
+        {next && (
+          <button className="primary tonight-next" onClick={() => goToScene(world, session, next, ask)}>
+            <Ico as={SkipForward} /> {current ? 'Next scene' : 'First scene'}
+          </button>
+        )}
         <label className="tonight-where small muted">
           Where
           <select
@@ -473,6 +481,11 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
           </select>
         </label>
       </div>
+      {next && (
+        <p className="small muted tonight-next-name">
+          {current ? 'Next' : 'First'}: {shorten(next.text, 90)} <Help topic="nextScene" keep />
+        </p>
+      )}
       {current ? <p className="tonight-scene-name">{current.text}</p> : place && <p className="tonight-scene-name">{place.name}</p>}
       {place && (
         <p className="small tonight-place">
@@ -529,27 +542,16 @@ function SceneCard({ session, world, lectern, edit, entities, present, open }: T
                 <span className="tonight-step-n" aria-hidden>
                   {x.done && x.id !== current?.id ? '✓' : i + 1}
                 </span>{' '}
-                {shorten(x.text.replace(/\s*\(.*\)$/, ''), 22)}
+                <span className="tonight-step-name">{x.text.replace(/\s*\(.*\)$/, '')}</span>
               </button>
             </li>
           ))}
         </ol>
       )}
-      {next ? (
-        <div className="tonight-next">
-          <button className="primary" onClick={() => goToScene(world, session, next, ask)}>
-            <Ico as={SkipForward} /> {current ? 'Next scene' : 'First scene'}
-          </button>
-          <span className="small muted">
-            {shorten(next.text, 70)} <Help topic="nextScene" keep />
-          </span>
-        </div>
-      ) : (
-        !scenes.length && (
-          <p className="muted small">
-            No scenes planned. Write the read-aloud here as you go, or plan scenes on <Link to={`${worldPath(world.id)}/s/${session.id}?tab=prep`}>Prepare</Link>.
-          </p>
-        )
+      {!scenes.length && (
+        <p className="muted small">
+          No scenes planned. Write the read-aloud here as you go, or plan scenes on <Link to={`${worldPath(world.id)}/s/${session.id}?tab=prep`}>Prepare</Link>.
+        </p>
       )}
       {dialog}
     </section>

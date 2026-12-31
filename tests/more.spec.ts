@@ -33,7 +33,7 @@ async function shot(page: Page, name: string) {
 }
 
 /** The GM tools, by their names on the More page (a tile, or a card that is the screen). */
-const GM_TOOLS = ['Soundboard', 'Old corkboards', 'Files', 'World settings']
+const GM_TOOLS = ['Music', 'Old corkboards', 'Files', 'World settings']
 /** The screens on the Worldbuilding kit's card as links (24a). */
 const KIT_SCREENS = ['generators', 'lookup', 'archivist']
 /** Moved off the More page into World settings (search still finds them: search.spec.ts). World settings is the one way into settings there. */

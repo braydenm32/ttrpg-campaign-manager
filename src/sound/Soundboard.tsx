@@ -75,9 +75,9 @@ export function Soundboard({ worldId, compact }: { worldId: string; compact?: bo
   return (
     <LecternPanel
       id="sound"
-      name="Soundboard"
-      keywords="music sounds ambience syrinscape audio"
-      title={<><Ico as={MusicNotes} /> Soundboard <Help topic="soundboard" /></>}
+      name="Music"
+      keywords="music soundboard sounds ambience syrinscape audio"
+      title={<><Ico as={MusicNotes} /> Music <Help topic="soundboard" /></>}
       extra={
         <>
           {playing.length > 0 && (

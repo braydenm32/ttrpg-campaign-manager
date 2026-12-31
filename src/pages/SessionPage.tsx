@@ -8,6 +8,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PrepHelper } from '../ai/PrepHelper'
 import { RecapPanel } from '../ai/RecapPanel'
 import { Highlights } from '../highlights'
+import { WrapBoxHere } from '../wrapBox'
+import { NewStartingPoint } from '../oneShotPanel'
 import { SpotlightPanel } from '../ai/Spotlight'
 import { TranscriptPanel } from '../ai/TranscriptPanel'
 import { DraftText, Empty, Skeleton } from '../components'
@@ -122,6 +124,7 @@ export default function SessionPage() {
   return (
     <div className={`page session-page ${view}`}>
       <SessionStrip {...props} view={view} />
+      <WrapBoxHere key={`box-${session.id}`} session={session} world={world} entities={entities} playing={stage === 'playing'} />
       {view === 'prep' ? <PrepareView {...props} /> : <WrapUpView key={session.id} {...props} focus={params.get('end') === '1' ? 'finish' : tab === 'recap' ? 'recap' : undefined} review={tab === 'recap' && params.get('show') === '1'} />}
     </div>
   )
@@ -240,6 +243,7 @@ function PrepareView({ session, campaign, world, entities }: ViewProps) {
       {/* What this session brought from the last one, to keep or take off (the owner's 14a). */}
       <BroughtCard key={session.id} session={session} world={world} />
       <LastTime session={session} entities={entities} worldId={world.id} />
+      <NewStartingPoint world={world} session={session} />
       <PrepSheet session={session} entities={entities} worldId={world.id} />
       <NotesCard session={session} entities={entities} worldId={world.id} id="gm-notes" box="plan" />
       <FeaturedSection session={session} entities={entities} worldId={world.id} />

@@ -1,3 +1,4 @@
+import { BOX } from '../wrapBox'
 import { useState } from 'react'
 import { DeleteCampaignButton } from '../deleteAsk'
 import { NothingHere } from '../NothingHere'
@@ -338,7 +339,7 @@ function NextUp({ worldId, next, stage, onNew }: { worldId: string; next: Sessio
             <Link className="button primary" to={`${w}/s/${next.id}/lectern`}>
               <Ico as={Play} weight="fill" /> Continue
             </Link>
-            <Link className="button" to={`${w}/s/${next.id}?tab=notes`}>
+            <Link className="button" to={`${w}/s/${next.id}?tab=notes&${BOX}`}>
               <Ico as={FlagCheckered} /> Wrap up
             </Link>
           </>

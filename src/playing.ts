@@ -1,6 +1,6 @@
 import { blankLectern, db, newId, type LecternState } from './db'
 import { roll, type Roll } from './dice'
-import { tickConditions } from './fighters'
+import { anyNumbered, countsOf, tickConditions, type ConditionCounts } from './conditions'
 import { initiativeOrder } from './encounters'
 import { fightRule, foesWinTies, numbered } from './initiativeRules'
 import { addHappened, timedLine } from './sessions'
@@ -14,7 +14,8 @@ import { toast } from './undo'
  * table kit, src/playingBar.tsx) both use these, so a turn passed or a note added in one shows in the other.
  */
 
-export type Edit = (fn: (l: LecternState) => void) => unknown
+/** `counts`: the conditions the GM turned round in this world (src/conditions.ts), read only when somebody in the fight has one with a number. */
+export type Edit = (fn: (l: LecternState, counts?: ConditionCounts) => void) => unknown
 
 /**
  * Changes a session's Lectern atomically, starting from what's saved, so quick clicks never
@@ -26,7 +27,9 @@ export const editLectern =
   (sessionId: string): Edit =>
   async (fn) => {
     // The pages are only held for a fight with player characters in it: the rest never waits for them.
-    const now = (await db.sessions.get(sessionId))?.lectern
+    const was = await db.sessions.get(sessionId)
+    const now = was?.lectern
+    const counts = was && anyNumbered(now?.combat) ? countsOf(await db.worlds.get(was.worldId)) : undefined
     const change = async () => {
       let hurt: ReturnType<typeof pcHps> | undefined
       await db.sessions
@@ -35,7 +38,7 @@ export const editLectern =
         .modify((s) => {
           s.lectern = { ...blankLectern(), ...s.lectern }
           const before = pcHps(s.lectern)
-          fn(s.lectern)
+          fn(s.lectern, counts)
           settleOpening(s.lectern.combat)
           const fresh = s.lectern.presentIds.filter((id) => !s.entityIds.includes(id))
           if (fresh.length) s.entityIds = [...s.entityIds, ...fresh]
@@ -82,7 +85,7 @@ let lastTick: { fighterId: string; conditions: string[]; after?: string; round: 
 
 export async function stepTurn(edit: Edit, dir: 1 | -1, /** The campaign's game: the fight keeps its way of doing initiative (src/initiativeRules.ts) once the turn moves. */ system?: string) {
   const ended: string[] = []
-  await edit((l) => {
+  await edit((l, counts) => {
     // Nothing is kept while the game is still loading (''), so a fight is never fixed to the wrong way.
     if (system) l.combat.rule ??= fightRule(l.combat, system).id
     const order = initiativeOrder(l.combat.combatants, foesWinTies(l.combat, system)).filter((c) => !c.defeated)
@@ -106,7 +109,7 @@ export async function stepTurn(edit: Edit, dir: 1 | -1, /** The campaign's game:
     }
     const had = [...order[i].conditions]
     const roundWas = l.combat.round
-    if (dir === 1) for (const k of tickConditions(order[i])) ended.push(`${k} on ${order[i].name}`)
+    if (dir === 1) for (const k of tickConditions(order[i], { system, counts })) ended.push(`${k} on ${order[i].name}`)
     let j = i + dir
     if (j >= order.length) {
       j = 0
@@ -178,9 +181,9 @@ export function lastNoteLines(happened: string | undefined, n: number) {
  * named to the next foe still up after whoever has it (the GM's turn). Whoever had the turn has their
  * conditions counted down, as Next turn does.
  */
-export async function passSpotlight(edit: Edit, to: string | 'foes') {
+export async function passSpotlight(edit: Edit, to: string | 'foes', system?: string) {
   const ended: string[] = []
-  await edit((l) => {
+  await edit((l, counts) => {
     const up = initiativeOrder(l.combat.combatants).filter((c) => !c.defeated)
     const now = up.find((c) => c.id === l.combat.activeId)
     let next = to === 'foes' ? undefined : up.find((c) => c.id === to)
@@ -190,7 +193,7 @@ export async function passSpotlight(edit: Edit, to: string | 'foes') {
       next = foes[(at + 1) % Math.max(1, foes.length)]
     }
     if (!next || next.id === now?.id) return
-    if (now) for (const k of tickConditions(now)) ended.push(`${k} on ${now.name}`)
+    if (now) for (const k of tickConditions(now, { system, counts })) ended.push(`${k} on ${now.name}`)
     l.combat.activeId = next.id
     l.combat.round = Math.max(1, l.combat.round)
     if (l.rollCall?.initiative) l.rollCall = undefined

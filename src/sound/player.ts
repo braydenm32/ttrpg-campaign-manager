@@ -103,6 +103,15 @@ export async function stop(sound: Sound) {
 
 export const toggle = (sound: Sound) => (playing.has(sound.id) ? stop(sound) : play(sound))
 
+/** The sounds behind `ids` (from `usePlaying`): their names, for a Stop that says what it stops. */
+export const soundsOf = (ids: string[]) => ids.flatMap((id) => playing.get(id)?.sound ?? [])
+
+/** Quiet, now: everything playing here stops, a Syrinscape mood too. What wouldn't stop is thrown once the rest is quiet. */
+export async function stopPlaying() {
+  const failed = (await Promise.allSettled(soundsOf(snapshot).map((s) => stop(s)))).find((r) => r.status === 'rejected')
+  if (failed) throw failed.reason
+}
+
 /**
  * What's playing now that isn't one of the world's saved buttons: a mood started straight from a
  * Syrinscape soundset. Players' "now playing" lists these too.

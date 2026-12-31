@@ -106,6 +106,7 @@ const GM_SETS: readonly (keyof GmScreen)[] = ['pages', 'tools', 'conditions', 'm
 const GM_BY_ID: readonly (keyof GmScreen)[] = [
   'sheets',
   'usedLines',
+  'conditionCounts',
   'fromNotes',
   'mapLayers',
   'mapAges',
