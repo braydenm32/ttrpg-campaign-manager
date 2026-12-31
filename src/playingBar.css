@@ -27,6 +27,10 @@ body:has(.playing-dock) { --playbar-h: 56px; }
 @media (max-width: 1500px) { .playing-bar:has(.play-music) .play-then { display: none; } }
 .play-note { flex: 1 1 auto; min-width: 8em; display: flex; align-items: center; gap: 8px; margin: 0; }
 .play-note input { flex: 1; min-width: 0; padding: 0 12px; }
+/* The offer to record what the note says stands over the note, clear of the bar; in the phone's kit it has a line of its own. */
+.play-note { position: relative; }
+.play-note .hap-from-note { position: absolute; right: 0; bottom: calc(100% + 16px); max-width: min(30em, 60vw); box-shadow: 0 6px 20px color-mix(in srgb, var(--cast) 35%, transparent); }
+.play-note .hap-from-note .hap-chip { height: auto; min-width: 0; white-space: normal; text-align: left; }
 .play-kit { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; white-space: nowrap; border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .play-kit-icon { color: var(--accent); }
 .play-kit.on { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
@@ -137,7 +141,8 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
   .kit-music button, .kit-fighter, .kit-hit button, .kit-every, .kit-show { min-height: 44px; }
   .kit-roller :is(.type-in-open, .type-in button) { min-height: 44px; }
   .kit-roller .type-in button[aria-label="Close"] { min-width: 44px; }
-  .kit-note .play-note { flex: none; }
+  .kit-note .play-note { flex: none; flex-wrap: wrap; }
+  .kit-note .play-note .hap-from-note { position: static; flex: 1 1 100%; max-width: 100%; }
   .kit-bookmarks a { min-height: 44px; gap: 10px; }
   .kit-backdrop { display: block; position: fixed; z-index: 870; inset: 0 0 var(--bottombar-h, 0px) 0; width: auto; height: auto; padding: 0; margin: 0; border: none; border-radius: 0; background: var(--shade); }
   .app-shell:has(.playing-dock) .map-page { height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - var(--bottombar-h, 0px) - var(--playbar-h)); }

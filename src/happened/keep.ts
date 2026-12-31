@@ -9,6 +9,8 @@ import { renameLinks, renamePins, secretNamesInPlain } from '../links'
 import { ageOfDate } from '../timelineScale'
 import { toDays } from '../calendar'
 import { withBelow } from '../nesting'
+import { addHappened, timedLine } from '../sessions'
+import { takeLine } from '../inPlay'
 import { swapText } from '../ai/contradictionFixes'
 import { eventName, lineHash, pageOpen, replaceAside, statusOf, swapAsideIn, textLines, waitingAsides, withAside, type Found, type HappenedKind } from './sums'
 
@@ -214,6 +216,8 @@ export interface Plan {
   tell: boolean
   campaignId?: string
   building: boolean
+  /** The session being played: its What happened gets a line too, in this write (JOURNEYS-20). Not when a quick note there already says it. */
+  sessionId?: string
 }
 
 /** A detail set to `value`, kept from players while `hold` (or while it already was); `locks`: this write locked it. */
@@ -324,6 +328,7 @@ export async function recordHappened(p: Plan): Promise<{ undo: () => Promise<voi
   let told = false
   let waits = false
   let renameNote = ''
+  let line = ''
   let noteWas: HappenedNote | undefined
   let noteLeft: HappenedNote | undefined
   const back = await inOneGo(p.worldId, async () => {
@@ -387,11 +392,17 @@ export async function recordHappened(p: Plan): Promise<{ undo: () => Promise<voi
       ...(locked.length ? { locked } : {}),
       ...(told ? { told } : {}),
     }
+    if (p.sessionId) {
+      line = timedLine(`${event.name}${p.note.trim() ? `: ${event.summary.replace(/\.$/, '')}` : ''}.`)
+      await db.sessions.where('id').equals(p.sessionId).modify((s) => addHappened(s, line))
+    }
     noteLeft = carried(noteWas, fresh)
     await changeNote(p.worldId, p.pageId, () => noteLeft)
   })
   const undo = async () => {
     await putBackRows(back)
+    // Something else noted since: the session stays as it is, and only this line goes.
+    if (p.sessionId) await takeLine(p.sessionId, line)
     await noteBack(p.worldId, p.pageId, noteWas, noteLeft)
   }
   return { undo, event, told, waits, note: renameNote }

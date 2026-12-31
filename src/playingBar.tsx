@@ -18,6 +18,8 @@ import './playingBar.css'
 
 // The sound player comes with the first screen that plays something, never with the app itself.
 const MusicStop = lazy(() => import('./sound/MusicStop'))
+// (as the app's other ways to it do, src/happenedLater.tsx)
+const HappenedChip = lazy(() => import('./happened/HappenedChip').then((m) => ({ default: m.HappenedChip })))
 const KitMusic = lazy(() => import('./sound/KitMusic'))
 
 /**
@@ -185,6 +187,8 @@ function BarNote({ session, className = '', quiet = false }: { session: Session;
       // Not kept this time.
     }
   }
+  // The line just added, for the offer to record it.
+  const [added, setAdded] = useState('')
   return (
     <form
       className={`play-note ${className}`}
@@ -194,12 +198,19 @@ function BarNote({ session, className = '', quiet = false }: { session: Session;
         if (!line) return
         await addNoteLine(session.id, line)
         setText('')
+        setAdded(line)
         markSaved()
         if (!quiet) toast(`Added to What happened in #${session.number}.`)
       }}
     >
       <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Quick note…" aria-label="Quick note" title="Enter adds it to What happened, with the time" />
       <button disabled={!text.trim()}>Add</button>
+      {/* “Marta died in the night”: the same offer as the Lectern's quick note, on any page (JOURNEYS-20). */}
+      {(text || added) && (
+        <Suspense fallback={null}>
+          <HappenedChip text={text || added} added={!text} worldId={session.worldId} sessionId={session.id} campaignId={session.campaignId} onRecorded={() => (setText(''), setAdded(''))} onDismiss={() => setAdded('')} />
+        </Suspense>
+      )}
     </form>
   )
 }

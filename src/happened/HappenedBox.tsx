@@ -19,6 +19,7 @@ import { useWorldPlayers } from '../players/Secrets'
 import { toast } from '../undo'
 import { placeAbove, isPlace } from '../nesting'
 import { addNoteLine } from '../playing'
+import { usePlayingSession } from '../playingSession'
 import { useBuilding, wordsFor } from '../building'
 import { Help } from '../help'
 import { holdersFor, KIND_LABEL, kindsFor, needOf, eventName, pageOpen, placesFor, statusOf, type HappenedKind } from './sums'
@@ -64,6 +65,9 @@ export function HappenedBox(props: { page: Entity; world: World; onClose: () => 
 
 function Box({ page, world, onClose, from }: { page: Entity; world: World; onClose: () => void; from?: FromNote }) {
   const building = useBuilding(world)
+  // While a game runs it is a line in What happened too. From a quick note, the note is that line; a page of another campaign has no part in tonight.
+  const playing = usePlayingSession(world.id)
+  const tonight = playing && !from && (!page.campaignId || page.campaignId === playing.campaignId) ? playing : undefined
   const words = wordsFor(building)
   const { ask, dialog } = useReview()
   const rows = useWorldRows(world.id)
@@ -140,6 +144,7 @@ function Box({ page, world, onClose, from }: { page: Entity; world: World; onClo
       tell: false,
       campaignId: page.campaignId ?? from?.campaignId,
       building,
+      sessionId: tonight?.id,
     }
     let told = false
     if (tell && canTell) {
@@ -292,6 +297,7 @@ function Box({ page, world, onClose, from }: { page: Entity; world: World; onClo
             kind === 'renamed' && toName && !hold && 'Renames it; links by name follow, and the old name stays one of its names',
             kind === 'moved' && toName && !hold && `Files ${them(page)} under ${toName}`,
             `Adds “${name}” to the timeline${date ? `, ${date}` : ''}${place ? `, at ${place.name}` : ''}`,
+            tonight && `Adds a line to What happened in #${tonight.number}, for you alone`,
             'One Undo puts it all back',
           ]
             .filter(Boolean)
