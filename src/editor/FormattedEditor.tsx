@@ -9,12 +9,12 @@ import { type Command, EditorState, NodeSelection, Plugin, TextSelection } from 
 import { EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view'
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { db } from '../db'
 import { Help } from '../help'
 import { saveFileAsAsset } from '../hooks'
 import { Ico, TypeIcon } from '../icons'
 import { findLinkPages, shortNames, useLinkPages, type LinkPage } from '../linkPages'
 import { forNames } from '../secretText'
+import { showTextPicture } from '../textPictures'
 import { saveFailed, toast } from '../undo'
 import { placeCaret } from './caretPlace'
 import {
@@ -231,7 +231,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       attributes: { class: 'pm-text markdown', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label },
       nodeViews: {
         secret: (node, pmView, getPos) => new SecretView(node, pmView, getPos, around.current),
-        image: (node) => new PictureView(node),
+        image: (node) => new PictureView(node, worldId),
       },
       dispatchTransaction(tr) {
         const state = v.state.apply(tr)
@@ -854,10 +854,9 @@ function SecretHead({
 /** A picture in the text: one of the world's files (read from this device) or one from the web. */
 class PictureView implements NodeView {
   dom: HTMLElement
-  private url?: string
-  private gone = false
+  private stop?: () => void
 
-  constructor(node: PMNode) {
+  constructor(node: PMNode, worldId: string) {
     const src = String(node.attrs.src)
     const alt = String(node.attrs.alt ?? '')
     const asset = src.match(/^asset:([0-9a-fA-F-]{36})$/)
@@ -877,15 +876,9 @@ class PictureView implements NodeView {
       img.src = src
       return
     }
-    void db.assets.get(asset[1]).then((a) => {
-      if (this.gone) return
-      if (!a) return void (img.alt = alt ? `${alt} (picture not on this device yet)` : 'Picture not on this device yet')
-      this.url = URL.createObjectURL(a.blob)
-      img.src = this.url
-    })
+    this.stop = showTextPicture(img, asset[1], worldId)
   }
   destroy() {
-    this.gone = true
-    if (this.url) URL.revokeObjectURL(this.url)
+    this.stop?.()
   }
 }
