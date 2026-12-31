@@ -12,7 +12,7 @@ import { dressLink, isDressKey } from '../fashion'
 import { TypeIcon } from '../icons'
 import { linkWordsOnly } from '../links'
 import { layerOf, layersOf, NO_LAYER } from '../mapLayerList'
-import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmWeight, safeColour, smooth } from '../mapLineKinds'
+import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmPath, realmWeight, safeColour } from '../mapLineKinds'
 import { pinCentre } from '../mapKey'
 import { ownPictures } from '../mapPictures'
 import { agesOf, cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
@@ -876,7 +876,7 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
                   if (p.kind === 'region') {
                     const c = safeColour(p.color, '#e0b354')
                     return isRealm(p) ? (
-                      <path key={i} {...when} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
+                      <path key={i} {...when} d={d(realmPath(p), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
                     ) : (
                       <path key={i} {...when} d={d(p.points!, true)} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={2 * unit} strokeLinejoin="round" />
                     )
@@ -897,7 +897,7 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
               if (p.kind === 'line') return null
               const name = pinName(p)
               // a realm's name is written clear of the pins inside it, as on the map in the app
-              const spot = isRealm(p) && p.points ? realmNameSpot(p.points, name || 'Realm', spots, m.width / 1000) : undefined
+              const spot = isRealm(p) && p.points ? realmNameSpot(p.points, name || 'Realm', spots, m.width / 1000, p.straight) : undefined
               const at = spot ? ([spot[1], m.height - spot[0]] as [number, number]) : pinCentre(p, m.height)
               if (!at) return null
               const style = { left: `${(at[0] / m.width) * 100}%`, top: `${(at[1] / m.height) * 100}%`, '--c': safeColour(p.color, '#e0b354') } as CSSProperties

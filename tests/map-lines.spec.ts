@@ -1,7 +1,8 @@
 import { expect, here, open, setView, test, type Page } from './fixtures'
 import { getRecord, putBack, type Row } from './lib/records'
 import { hiddenLayers, layersOf, NO_LAYER } from '../src/mapLayerList'
-import { isRealm, lineLook, linePath, smooth } from '../src/mapLineKinds'
+import { isRealm, lineLook, linePath, realmNameSpot, realmPath, smooth } from '../src/mapLineKinds'
+import { readPin } from '../src/cloud/livePins'
 import type { Pin } from '../src/db'
 
 /**
@@ -40,6 +41,19 @@ test('a line flows through its bends, a wall runs straight, and a realm is a reg
   expect(ring.length).toBe(bends.length * 8)
   expect(linePath({ points: bends, line: 'wall' })).toEqual(bends)
   expect(linePath({ points: bends, line: 'river' }).length).toBe(curve.length)
+  // a realm's border: the flowing curve every old realm has, or straight between its corners when that is chosen (JOURNEYS-24)
+  expect(realmPath({ points: bends })).toEqual(ring)
+  expect(realmPath({ points: bends, straight: false })).toEqual(ring)
+  expect(realmPath({ points: bends, straight: true })).toEqual(bends)
+  const square: [number, number][] = [[0, 0], [0, 100], [100, 100], [100, 0]]
+  expect(Math.max(...realmPath({ points: square }).map((q) => q[0]))).toBeGreaterThan(105)
+  expect(Math.max(...realmPath({ points: square, straight: true }).map((q) => q[0]))).toBe(100)
+  expect(realmNameSpot(square, 'The Reach', [], 1, true)).toEqual([50, 50])
+  // …sent to a shown map as a yes and nothing else
+  const sent = { id: 'r', label: 'The Reach', kind: 'region', line: 'border', points: square, color: '#e0b354' }
+  expect(readPin({ ...sent, straight: true })?.straight).toBe(true)
+  expect(readPin(sent)?.straight).toBeUndefined()
+  expect(readPin({ ...sent, straight: 'a secret' })?.straight).toBeUndefined()
   // a kind the app doesn't know is drawn as a road, not as nothing
   expect(lineLook('motorway').kind).toBe('road')
   expect(isRealm(pin({ kind: 'region', line: 'border' }))).toBe(true)
@@ -262,7 +276,32 @@ test('a region can be drawn as a realm, with its name across it, and goes on the
     expect(await getRecord(page, 'pins', made.id)).toMatchObject({ kind: 'region', line: 'border', label: 'New realm', category: 'Realms', visibility: 'gm' })
     await expect(page.locator('.leaflet-tooltip.realm-name')).toContainText('New realm')
     await expect(page.locator('path.realm-pin')).toHaveCount(1)
-    // and back to a plain region
+    // its border starts straight, from corner to corner, and can be the old flowing curve
+    const corners = () => page.locator('path.realm-pin').evaluate((el) => (el.getAttribute('d')!.match(/[ML]/g) ?? []).length)
+    const border = editor.getByRole('group', { name: 'Border' })
+    await expect(border.getByRole('button', { name: 'Straight' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await corners()).toBeLessThanOrEqual(5)
+    await border.getByRole('button', { name: 'Curved' }).click()
+    await expect.poll(corners).toBeGreaterThan(20)
+    expect((await getRecord(page, 'pins', made.id))?.straight).toBe(false)
+    // the arrow keys move the bend in focus, and two quick presses both count
+    await editor.getByRole('button', { name: 'Reshape' }).click()
+    const at = async () => ((await getRecord(page, 'pins', made.id))!.points as [number, number][])[0]
+    const was = await at()
+    const bend = page.getByRole('button', { name: 'Bend 1', exact: true })
+    await bend.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => (await at())[1]).toBeGreaterThan(was[1])
+    const step = (await at())[1] - was[1]
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(async () => Math.round(((await at())[1] - was[1]) / step)).toBe(3)
+    await editor.getByRole('button', { name: 'Done reshaping' }).click()
+    // and back to a plain region: a realm again, it has the border it had
+    await editor.getByLabel('Draw it as a realm').click()
+    await expect(editor.getByRole('heading', { name: 'Edit region' })).toBeVisible()
+    await editor.getByLabel('Draw it as a realm').click()
+    await expect(border.getByRole('button', { name: 'Curved' })).toHaveAttribute('aria-pressed', 'true')
     await editor.getByLabel('Draw it as a realm').click()
     await expect(editor.getByRole('heading', { name: 'Edit region' })).toBeVisible()
     await expect.poll(async () => (await getRecord(page, 'pins', made.id))?.line).toBeUndefined()

@@ -172,6 +172,7 @@ export async function pinsForPlayers(
       color: p.color,
       line: p.line,
       width: p.width,
+      straight: p.straight === true || undefined,
       number: map.numbers ? p.number : undefined,
       piece: !!p.pieceId || undefined,
       party: (p.party && !!p.position) || undefined,

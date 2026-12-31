@@ -251,6 +251,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
         ...(p.points ? { points: p.points } : {}),
         ...(p.line ? { line: p.line } : {}),
         ...(typeof p.width === 'number' ? { width: widthOf(p) } : {}),
+        ...(p.straight === true ? { straight: true } : {}),
         color: p.color,
         visibility: 'players' as const,
         ...(seen(p.entityId) ? { entityId: p.entityId } : {}),

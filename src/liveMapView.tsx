@@ -154,7 +154,7 @@ export default function LiveMapView({
   const spots = useMemo(() => {
     const others = marks.flatMap((p) => (p.position ? [{ at: p.position, name: p.label || 'Pin' }] : []))
     const unit = fitUnit(w, h)
-    return new Map(marks.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit)] as const] : [])))
+    return new Map(marks.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit, p.straight)] as const] : [])))
   }, [marks, w, h])
   return (
     <MapContainer

@@ -94,6 +94,8 @@ export interface LivePin {
   line?: LineKind
   /** A line's own width (Pin.width). */
   width?: number
+  /** A realm's outline runs straight from corner to corner (Pin.straight). */
+  straight?: boolean
   number?: number
   /** A linked piece of a drawn map: only its outline is drawn. */
   piece?: boolean
@@ -171,6 +173,7 @@ export function readPin(p: Record<string, unknown>): LivePin | undefined {
     color: text(p.color, 12),
     line: LINES.includes(p.line as LineKind) ? (p.line as LineKind) : undefined,
     width: num(p.width),
+    straight: p.straight === true || undefined,
     number: num(p.number),
     piece: p.piece === true || undefined,
     party: (p.party === true && !!position) || undefined,
