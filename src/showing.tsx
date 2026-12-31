@@ -734,6 +734,13 @@ export function SpreadView({ items, worldId, big, shared }: { items: SpreadItem[
   )
 }
 
+/** How large a shown text is written: a line or two for the whole table to read, a longer letter as before. */
+const letterSize = (text: string) => {
+  // (a line of its own takes the room of a good few letters)
+  const room = text.length + 40 * (text.match(/\n/g)?.length ?? 0)
+  return room <= 160 ? 'short' : room <= 600 ? 'middling' : 'long'
+}
+
 /** What's being shown, as players see it: never a secret passage or a page they can't see. */
 export function ShowingView({
   showing,
@@ -788,7 +795,10 @@ export function ShowingView({
         ))}
       {showing.kind === 'text' && showing.cards && <CardsView showing={showing} big={big} />}
       {showing.kind === 'text' && !showing.cards && (
-        <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} allHeadings stillLinks={big} />
+        // A letter or a note is on parchment, in letters as large as its length allows (MAPSPLAY-25).
+        <div className={`handout-paper shown-letter ${letterSize(strip(showing.text ?? ''))}`}>
+          <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} allHeadings stillLinks={big} />
+        </div>
       )}
       {showing.kind === 'page' &&
         (page ? (
@@ -1647,6 +1657,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
               entities={entities.filter((e) => !e.template)}
               suggested={sceneIds}
               recent
+              locks
               label="Find a page to show"
               make={false}
               placeholder="Find a page to show…"

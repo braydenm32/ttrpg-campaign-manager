@@ -787,7 +787,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const ownFight = useOwnTable(world ?? ({ id: worldId, shared: { memberOf: '' } } as unknown as World))
   const combat = memberOf ? room.table?.combat : ownFight?.combat
   // Lines drawn and rulers on this map (src/tableMarks.ts), each in the colour this device works out for
-  // whoever made it; players' hidden while the GM has "Can draw" off (heard with the map, or on the GM's
+  // whoever made it; players' hidden while the GM has "Players can draw" off (heard with the map, or on the GM's
   // own device from the world).
   // Only the drawings layer hears the drawings themselves (StoreDrawings: the live table's on a player's
   // device, the GM's other windows' on the GM's), so a line being drawn doesn't redraw this whole map.

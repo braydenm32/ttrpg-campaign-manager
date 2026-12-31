@@ -134,7 +134,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('packs', 'Map pieces for this world', 'map pieces packs your own pictures tokens', 'advanced', 'packs'),
   // Kept outside World settings, where they are used (FRAME-7): each opens where it lives.
   { id: 'menu-coins', label: 'Price of a mug of ale (every menu price)', words: 'coins coin currency money price prices cost ale mug menu tavern gold silver copper', to: 'generators?at=menu', where: 'Generators › A tavern’s menu' },
-  { id: 'token-rules', label: 'Hold still, own turn only and Can draw', words: 'table rules token rules hold still freeze own turn their turn can draw drawing players move tokens', to: 'maps?for=tokens', where: 'a map › Tokens', game: true },
+  { id: 'token-rules', label: 'Hold still, own turn only and Players can draw', words: 'table rules token rules hold still freeze own turn their turn can draw drawing players move tokens', to: 'maps?for=tokens', where: 'a map › Tokens', game: true },
   { id: 'fog', label: 'Fog of war on a map', words: 'fog fog of war cover uncover hide reveal', to: 'maps?for=fog', where: 'a map › What players see', game: true },
   { id: 'place-prompt', label: 'Ask “What is here?” each time', words: 'ask this each time what is here pin place prompt new pin', to: 'maps', where: 'a map, as you put a pin down' },
   { id: 'tags', label: 'Tags', words: 'tags tag manage rename merge labels', to: 'everything', where: 'any list of pages › Manage tags' },

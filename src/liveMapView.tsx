@@ -19,7 +19,7 @@ import type { LiveDoor } from './cloud/livePins'
 import { PlayersDoors } from './mapDoorsLayer'
 import { OwnCover } from './ownCover'
 import { WholeMapButton } from './wholeMap'
-import { frameFor, useSeenGround, type Box } from './seenGround'
+import { ALL_DARK, frameFor, useAllDark, useSeenGround, type Box } from './seenGround'
 import { glide } from './jump'
 import type { Cover } from './ownView'
 
@@ -122,6 +122,7 @@ export default function LiveMapView({
   const nextFrame = fillSeen ? frameFor(seen, pins.flatMap((p): [number, number][] => (p.position ? [[p.position[1] / w, 1 - p.position[0] / h]] : [])), w / h, frame) : undefined
   if (JSON.stringify(nextFrame) !== JSON.stringify(frame)) setFrame(nextFrame)
   const view = useMemo(() => (frame ? L.latLngBounds([(1 - frame[3]) * h, frame[0] * w], [(1 - frame[1]) * h, frame[2] * w]) : bounds), [frame, bounds, h, w])
+  const allDark = useAllDark(!pins.length && !doors.length, url, patches, size)
   // Tokens are drawn as tokens, never as pins too: the name under each is what players see.
   const tokens: TokenView[] = useMemo(
     () =>
@@ -219,6 +220,7 @@ export default function LiveMapView({
       {extra}
       <Pings pings={pings} />
       {doors.length > 0 && <PlayersDoors doors={doors} />}
+      {allDark && <p className="map-all-dark">{ALL_DARK}</p>}
       {marks.map((p) => {
         const label = p.label || 'Pin'
         if (p.kind === 'line' && p.points)

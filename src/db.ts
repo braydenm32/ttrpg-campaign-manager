@@ -709,7 +709,7 @@ export interface MasterPin {
 
 /**
  * The GM's switches for players on a map shown to them (GmScreen.tokenRules): Hold still, the opposite
- * of "In a fight, only on their own turn", and the opposite of "Can draw" (noDraw: players' drawings
+ * of "In a fight, only on their own turn", and the opposite of "Players can draw" (noDraw: players' drawings
  * and rulers are left out on every screen, src/tableMarks.ts).
  */
 export interface TokenRules {

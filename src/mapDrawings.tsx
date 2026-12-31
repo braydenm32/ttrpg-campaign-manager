@@ -152,7 +152,7 @@ export interface DrawnOn {
   source: string
   /** The GM's map id. */
   mapId: string
-  /** "Can draw" off: players' lines and rulers are left off (a player's own ruler stays on their own screen: `me`). */
+  /** "Players can draw" off: players' lines and rulers are left off (a player's own ruler stays on their own screen: `me`). */
   noDraw?: boolean
   me?: string
   /** The tokens on the map, for a player's colour and name (lookOf). */

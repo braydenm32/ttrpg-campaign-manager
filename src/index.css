@@ -666,8 +666,11 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .builder-stage { flex: 1; min-width: 0; position: relative; overflow: hidden; }
 .builder-stage .builder-canvas { position: absolute; inset: 0; width: 100%; }
 .builder-art { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; max-width: none; }
+/* While the builder shows the players' copy: said on the map itself. */
+.builder-copy { position: absolute; z-index: 3; top: .6em; left: 50%; translate: -50% 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4em .7em; box-sizing: border-box; width: max-content; max-width: calc(100% - 1.2em); margin: 0; padding: .35em .5em .35em .9em; border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); font-size: .9rem; }
 .map-layers { margin-top: 1.2em; border-top: 1px solid var(--border); padding-top: .6em; }
-.map-layers h3 { margin: 0 0 .3em; font-size: 1rem; }
+/* (one style for the panel's sections, open or folded: Layers reads as Drawing settings does, MAPSBUILD-31) */
+.map-layers h3 { margin: .5em 0; font: inherit; font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--muted); }
 .map-layers table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .map-layers th { font-weight: 500; font-size: .8rem; color: var(--muted); text-align: center; width: 3.2em; }
 .map-layers td { padding: .15em 0; }
@@ -676,6 +679,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .map-layers label.check { display: flex; flex-direction: row; align-items: center; gap: .5em; margin-top: .6em; font-size: .9rem; color: var(--text); }
 .map-layers label.check input { width: auto; }
 .piece-group summary { cursor: pointer; padding: .25em 0; font-weight: 500; }
+.form > .piece-group > summary { margin: 0; }
+.form > .piece-group:not([open]) + .piece-group { margin-top: -.7em; }
 .piece-group .stamp-grid { margin-bottom: .4em; }
 .version-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .version-grid button { flex-direction: column; gap: 1px; padding: .2em; font-size: .8rem; line-height: 1.1; }
@@ -1471,6 +1476,9 @@ body:has(.site-notice) .update-banner:not(.site-notice) { display: none; }
 /* The family tree is as tall as it is, and one wider than its box slides sideways inside it (src/pages/RelationWeb.tsx draws it at a size that can be read). */
 .family-wrap { overflow-x: auto; border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .web-graph.family { display: block; min-height: min(40vh, 420px); border: none; border-radius: 0; background: none; touch-action: auto; }
+.web-wrap > .family-wrap { padding-top: 2.8rem; }
+.first-tie { display: grid; gap: .8em; justify-items: center; margin-top: .8em; }
+.web-side > .add-relation, .web-side > [data-add-relation] { margin-bottom: .8em; }
 .web-side { width: 280px; flex-shrink: 0; }
 .web-node rect { fill: var(--panel-2); stroke: var(--border); stroke-width: max(1.5px, var(--line-w)); }
 .web-node { cursor: pointer; }
@@ -1943,6 +1951,19 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .lectern-party { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .3em; }
 .inspiration-control { gap: .2em; align-items: center; }
 .handout-paper p, .handout-paper li { color: inherit; font-size: inherit; }
+/* A letter or a note the GM shows: a sheet of parchment, a line or two written large and a long letter as before
+   (MAPSPLAY-25). Where it lies on a sheet already (a player's own page, several shown at once) it is no second one. */
+.shown-letter { box-sizing: border-box; align-self: center; width: fit-content; max-width: 100%; box-shadow: 0 6px 24px color-mix(in srgb, var(--cast) 35%, transparent); }
+.shown-letter.short { font-size: 1.6rem; line-height: 1.4; }
+.shown-letter.middling { font-size: 1.25rem; }
+.shown-letter .markdown { font-size: 1em; color: inherit; }
+.shown-letter .markdown > :first-child { margin-top: 0; }
+.shown-letter .markdown > :last-child { margin-bottom: 0; }
+.players-screen .shown-letter { margin: auto; padding: 1.3em 1.7em; font-size: 1.05em; }
+.players-screen .shown-letter.short { font-size: 2.1em; text-align: center; text-wrap: balance; }
+.players-screen .shown-letter.middling { font-size: 1.3em; }
+:is(.handout-paper, .spread-item) .shown-letter { align-self: stretch; width: auto; padding: 0; background: none; box-shadow: none; }
+.spread-item .shown-letter { margin: 0; font-size: 1em; line-height: inherit; text-align: inherit; }
 @media (max-width: 700px) {
   .handout-paper { padding: .9em 1em; }
   .room-sub { text-align: left; }

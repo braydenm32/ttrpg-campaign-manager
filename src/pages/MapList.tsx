@@ -24,6 +24,9 @@ import { nestedOrder } from '../mapNesting'
 import { useMapParents } from '../mapUp'
 import { StillArriving, useArriving } from '../stillArriving'
 
+/** The files “+ Upload map image” takes, in words. */
+const MAP_FILES = 'PNG, JPG or WebP picture, or a .dd2vtt battle map'
+
 export default function MapList() {
   const { worldId } = useWorld()
   const { isGM } = useViewMode()
@@ -50,7 +53,21 @@ export default function MapList() {
   useRedrawOldMaps(isGM ? maps : [])
 
   const upload = async (file: File) => {
-    // the map's name is asked first, starting from the file's (JOURNEYS-17)
+    // Read first: a file that isn't a map is refused before a name is asked for (MAPSBUILD-27).
+    let vtt: Awaited<ReturnType<typeof readVtt>> | undefined
+    let size: { width: number; height: number }
+    setBusy(true)
+    try {
+      // A Dungeondraft (.dd2vtt) file brings its squares, and its walls and doors (kept apart, so a door can be opened) for the fog's Room tool, light and tokens.
+      vtt = isVttFile(file.name) ? await readVtt(await file.text(), imageSize) : undefined
+      size = vtt ?? (await imageSize(file))
+    } catch (err) {
+      const why = isVttFile(file.name) && err instanceof Error ? err.message : 'It isn’t a picture this app can read.'
+      return warnUntilClosed(`“${file.name}” wasn’t added. ${why} A map can be a ${MAP_FILES}.`)
+    } finally {
+      setBusy(false)
+    }
+    // then the map's name, starting from the file's (JOURNEYS-17)
     const asked = await askFirst({
       title: 'Name this map',
       input: { label: 'Map name', value: file.name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim() },
@@ -60,10 +77,8 @@ export default function MapList() {
     if (!name) return
     setBusy(true)
     try {
-      // A Dungeondraft (.dd2vtt) file brings its squares, and its walls and doors (kept apart, so a door can be opened) for the fog's Room tool, light and tokens.
-      const vtt = isVttFile(file.name) ? await readVtt(await file.text(), imageSize) : undefined
       const picture = vtt?.picture ?? file
-      const { width, height } = vtt ?? (await imageSize(file))
+      const { width, height } = size
       const ext = vtt ? (vtt.picture.type === 'image/png' ? 'png' : vtt.picture.type === 'image/webp' ? 'webp' : 'jpg') : ''
       const imageId = await saveFileAsAsset(worldId, picture, vtt ? `${name}.${ext}` : file.name, ['map'])
       const id = newId()
@@ -80,7 +95,7 @@ export default function MapList() {
       })
       navigate(`${worldPath(worldId)}/maps/${id}`)
     } catch (err) {
-      warnUntilClosed(errorText('Couldn’t add that map. Check the file is a picture (or a Dungeondraft .dd2vtt file), then try again.', err))
+      warnUntilClosed(errorText('Couldn’t add that map. Try again.', err))
     } finally {
       setBusy(false)
     }
@@ -112,6 +127,7 @@ export default function MapList() {
           </div>
         )}
       </header>
+      {isGM && maps.length > 0 && <p className="muted small map-files">You can upload a {MAP_FILES}.</p>}
       {toolFor && (
         <p className="calm-note card map-tool-asked" role="status">
           {maps.length ? toolFor.open : toolFor.none}

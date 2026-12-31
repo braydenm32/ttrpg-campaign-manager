@@ -83,6 +83,19 @@ const load = (url: string) =>
     img.src = url
   })
 
+/** What's seen of a picture with the pieces heard live laid over it (the box round it, or nothing when all of it is dark). */
+async function lookAt(url: string | undefined, patches: readonly MapPatch[], [h, w]: [number, number]): Promise<Box | undefined | 'unknown'> {
+  const scale = LOOK / Math.max(w, h)
+  const canvas = document.createElement('canvas')
+  const cw = (canvas.width = Math.max(1, Math.round(w * scale)))
+  const ch = (canvas.height = Math.max(1, Math.round(h * scale)))
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return 'unknown'
+  if (url) ctx.drawImage(await load(url), 0, 0, cw, ch)
+  for (const p of patches) ctx.drawImage(await load(p.url), p.box[0] * cw, p.box[1] * ch, (p.box[2] - p.box[0]) * cw, (p.box[3] - p.box[1]) * ch)
+  return seenIn(ctx.getImageData(0, 0, cw, ch).data, cw, ch)
+}
+
 /** What's seen on a shown map: its picture with the pieces heard live laid over it, looked at again whenever either changes. */
 export function useSeenGround(on: boolean, url: string | undefined, patches: MapPatch[], size: [number, number]): Box | undefined {
   const [seen, setSeen] = useState<Box>()
@@ -92,18 +105,11 @@ export function useSeenGround(on: boolean, url: string | undefined, patches: Map
   useEffect(() => {
     if (!on || (!url && !patches.length)) return
     let gone = false
-    void (async () => {
-      const scale = LOOK / Math.max(w, h)
-      const canvas = document.createElement('canvas')
-      const cw = (canvas.width = Math.max(1, Math.round(w * scale)))
-      const ch = (canvas.height = Math.max(1, Math.round(h * scale)))
-      const ctx = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx) return
-      if (url) ctx.drawImage(await load(url), 0, 0, cw, ch)
-      for (const p of patches) ctx.drawImage(await load(p.url), p.box[0] * cw, p.box[1] * ch, (p.box[2] - p.box[0]) * cw, (p.box[3] - p.box[1]) * ch)
-      const now = seenIn(ctx.getImageData(0, 0, cw, ch).data, cw, ch)
-      if (!gone) setSeen((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now))
-    })().catch(() => {})
+    void lookAt(url, patches, [h, w])
+      .then((now) => {
+        if (!gone && now !== 'unknown') setSeen((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now))
+      })
+      .catch(() => {})
     return () => {
       gone = true
     }
@@ -111,3 +117,32 @@ export function useSeenGround(on: boolean, url: string | undefined, patches: Map
   }, [on, url, pieces, w, h])
   return on ? seen : undefined
 }
+
+/**
+ * Whether a map a player is looking at is dark from edge to edge (MAPSPLAY-26): then a word says so, or a
+ * covered map looks like a broken screen. Read from their own picture, like all of the above, so it never
+ * says whether ground is covered or only unlit.
+ */
+export function useAllDark(on: boolean, url: string | undefined, patches: MapPatch[], size: [number, number]): boolean {
+  const [dark, setDark] = useState<string>()
+  const [h, w] = size
+  const pieces = patches.map((p) => p.v).join(',')
+  const key = `${url}|${pieces}`
+  useEffect(() => {
+    if (!on || !url) return
+    let gone = false
+    void lookAt(url, patches, [h, w])
+      .then((now) => {
+        if (!gone) setDark(now === undefined ? key : undefined)
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, key, w, h])
+  return on && dark === key
+}
+
+/** The word itself, over the middle of the dark (styles in src/liveMap.css). */
+export const ALL_DARK = 'Nothing to see here yet. The map opens up as you explore.'

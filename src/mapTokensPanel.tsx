@@ -1,13 +1,14 @@
 import { EyeSlash, Plus, Sword, UsersThree } from '@phosphor-icons/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
+import { beastKind } from './beasts'
 import { binPin, deletedNote } from './bin'
 import { DraftText } from './components'
 import { db, type Combatant, type Entity, type GmScreen, type Pin, type TokenLoans, type TokenRules, type WorldMap } from './db'
 import { pinRevealed } from './fog'
 import { Help } from './help'
-import { useAssetUrl } from './hooks'
+import { useAssetUrl, useWorld } from './hooks'
 import { Ico } from './icons'
 import { gridOf } from './mapSquares'
 import { carriedOf, isLightKind, LIGHT_KINDS, type LightKind } from './mapLight'
@@ -165,12 +166,12 @@ export function setTokenRules(worldId: string, patch: TokenRules) {
     })
 }
 
-/** "Can draw" (on to start with): players may draw and share their ruler on the map being shown. The same setting under More in the Tokens panel and the Draw bar. */
+/** "Players can draw" (on to start with): players may draw and share their ruler on the map being shown. The same setting under More in the Tokens panel and the Draw bar. */
 export function CanDrawSwitch({ worldId, rules }: { worldId: string; rules: TokenRules | undefined }) {
   return (
     <RuleSwitch
       on={!rules?.noDraw}
-      label="Can draw"
+      label="Players can draw"
       title="On: players can draw on the map you’re showing and share their ruler. Off: their drawings and rulers are hidden on every screen until you switch it on again."
       onChange={(on) => void setTokenRules(worldId, { noDraw: !on })}
     />
@@ -285,6 +286,9 @@ const bringUpList = (el: HTMLElement) => {
   requestAnimationFrame(() => el.querySelector('.page-picker-list')?.scrollIntoView({ block: 'nearest' }))
 }
 
+/** The longest name players can be given for a token. */
+const NAME_MOST = 80
+
 /** The GM's Tokens panel: the party, everyone else, adding a token, and the picked token's card. */
 export function TokensPanel({
   map,
@@ -348,6 +352,13 @@ export function TokensPanel({
   onClose: () => void
 }) {
   const [adding, setAdding] = useState(false)
+  // People and creatures first: a token is seldom a quest or a note (MAPSPLAY-16).
+  const { world } = useWorld()
+  const beast = beastKind(world)?.id
+  const standing = useMemo(() => {
+    const stands = (e: Entity) => Number(e.type === 'pc' || e.type === 'npc' || (!!beast && e.customType === beast))
+    return [...entities].sort((a, b) => stands(b) - stands(a))
+  }, [entities, beast])
   const [side, setSide] = useState<TokenSide>('foe')
   const [quick, setQuick] = useState('')
   const inParty = new Set(party.map((pc) => pc.id))
@@ -536,7 +547,8 @@ export function TokensPanel({
                 </div>
               </div>
               <PagePicker
-                entities={entities}
+                entities={standing}
+                locks
                 label="A page to put on the map"
                 placeholder="A page: find it by name…"
                 onPick={(id, made) => {
@@ -688,7 +700,10 @@ function TokenCard({
       {side !== 'pc' && (
         <label>
           Players see
-          <DraftText value={token.label} saveOn="leave" maxLength={80} aria-label="The name players see" onCommit={(v) => db.pins.update(token.id, tokenPatch(token, { label: v.trim().slice(0, 80) || token.label }))} />
+          <DraftText value={token.label} saveOn="leave" maxLength={NAME_MOST} aria-label="The name players see" aria-describedby="token-name-most" onCommit={(v) => db.pins.update(token.id, tokenPatch(token, { label: v.trim().slice(0, NAME_MOST) || token.label }))} />
+          <small className="muted" id="token-name-most">
+            {NAME_MOST} letters at most.
+          </small>
         </label>
       )}
       {givenWay && side !== 'pc' && (

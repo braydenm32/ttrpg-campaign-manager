@@ -9,7 +9,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DraftText, VisibilityBadge } from '../components'
@@ -17,6 +17,8 @@ import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
 import { RoomForNames } from '../mapNames'
 import { WholeMapButton } from '../wholeMap'
+import { MapOpens } from '../mapOpening'
+import { ALL_DARK, useAllDark } from '../seenGround'
 import { pinsWithMap } from '../pinsWithMap'
 import { useReview, VisibilityControl } from '../reveal'
 import { sessionInHand } from '../threads'
@@ -127,7 +129,7 @@ import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 import { fogOff, isSeen, outOfSight, sightWrite, useMapOpenHere } from '../partySight'
 import { sure } from '../review'
-import { forDevice } from '../onPhone'
+import { forDevice, onTouch } from '../onPhone'
 import { canPrint, PRINT_ELSEWHERE } from '../appKind'
 import { MapOutBox, MapOutMenu, mapOutName } from '../mapOut'
 import { PrintElsewhere } from '../printButton'
@@ -184,8 +186,7 @@ function useWhereWeAre(world: World | null | undefined, entities: Entity[], scen
   return { place, around }
 }
 
-/** Where the map was looking last time, for this tab: Back to a map comes back to the same spot. */
-const viewKey = (mapId: string) => `atlas.mapView.${mapId}`
+const NO_PATCHES: never[] = []
 
 export default function MapView() {
   const { worldId } = useWorld()
@@ -448,6 +449,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   }, [stored, partyPin?.position, tokenPins])
   const selected = selectedRaw ? shapeAt(selectedRaw, calendar, t) : undefined
   const away = !!selectedRaw && !existsAt(selectedRaw, calendar, t)
+  // (a player's map that is dark from edge to edge says so, src/seenGround.ts; the fog's own picture counts, not the map under it)
+  const allDark = useAllDark(!isGM && !!stored && !stored.length, url, NO_PATCHES, [map.height, map.width])
   const pins = useMemo(() => {
     const seen = hidden.size ? onMap.filter((p) => !hidden.has(layerOf(p)) || p.id === selectedId) : onMap
     return selected && !seen.some((p) => p.id === selected.id) ? [...seen, selected] : seen
@@ -688,7 +691,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // Where tokens stand on this map, how big they are, and how a drag is counted.
   const ground = useMemo(() => tokenGround(map), [map])
   // Lines drawn and rulers on this map while it is the one shown to players (src/tableMarks.ts): the live
-  // table keeps them, never the map. Players' are hidden while "Can draw" is off; the GM's own never.
+  // table keeps them, never the map. Players' are hidden while "Players can draw" is off; the GM's own never.
   const noDraw = !!ownWorld?.gmScreen?.tokenRules?.noDraw
   // (only the drawings layer and the Draw bar's buttons hear the drawings themselves: StoreDrawings, useLineCounts)
   const drawn = useMemo<DrawnOn | undefined>(() => {
@@ -899,9 +902,21 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     )
   }
 
+  // What a key means right now (MAPSBUILD-22): Escape puts down the tool in hand, or with nothing in hand
+  // closes the card of a pin or token; Enter ends the region or line being drawn.
+  const keysNow = useRef<{ inHand: boolean; close?: () => void; finish?: () => void }>({ inHand: false })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const { inHand, close, finish } = keysNow.current
+      const at = e.target instanceof Element ? e.target : undefined
+      if (e.key === 'Enter') {
+        // (a press on something with an Enter of its own, a button, a pin or a box being typed in, stays its own)
+        if (!finish || e.repeat || e.defaultPrevented || at?.closest('button, a, summary, input, textarea, select, [role="button"], [contenteditable="true"], [role="dialog"]')) return
+        e.preventDefault()
+        return finish()
+      }
       if (e.key === 'Escape') {
+        if (!inHand && close && !e.defaultPrevented && !at?.closest('input, textarea, select, [contenteditable="true"], [aria-expanded="true"]') && !document.querySelector('[role="dialog"], dialog[open]')) close()
         setArmed(undefined)
         setDraft([])
         setMeasure([])
@@ -978,6 +993,25 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     select(id)
   }
 
+  useEffect(() => {
+    keysNow.current = {
+      inHand: tool !== 'select' || !!carry.carried,
+      close: selectedId ? () => select() : undefined,
+      finish: tool === 'region' && draft.length >= 3 ? () => void finishRegion() : tool === 'line' && draft.length >= 2 ? () => void finishLine() : tool === 'fog-shape' && draft.length >= 3 ? () => void finishFogShape() : undefined,
+    }
+  })
+  // Another tool taken up closes a pin's card: it would lie over the very ground to be drawn on (on a phone, a
+  // second sheet). A token's card is the Tokens tool's own, and stays with it.
+  const cardIn = selectedToken ? tool === 'select' || tool === 'tokens' : tool === 'select'
+  const cardWas = useRef(cardIn)
+  useEffect(() => {
+    const put = cardWas.current && !cardIn && !!selectedId && !placing
+    cardWas.current = cardIn
+    if (put) select()
+    // (only as the tool changes: a pin opened from the Hexes tool or a list keeps its card)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardIn])
+
   // Map settings › Squares › Mark one square: two opposite corners of one square on the picture.
   const [gridCorner, setGridCorner] = useState<[number, number]>()
   const markSquare = (pos: [number, number]) => {
@@ -991,7 +1025,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const size = (w + h) / 2
     const wrap = (n: number) => Math.round((((n % size) + size) % size) * 10) / 10
     const was = map.grid
-    void db.maps.update(map.id, { grid: { lines: true, ...map.grid, size, x: wrap(Math.min(ax, bx)), y: wrap(Math.min(ay, by)) } })
+    void db.maps.update(map.id, { grid: { lines: false, ...map.grid, size, x: wrap(Math.min(ax, bx)), y: wrap(Math.min(ay, by)) } })
     setTool('select')
     toast(`Squares lined up: about ${Math.round(map.width / size)} across.`, () => db.maps.update(map.id, { grid: was }))
   }
@@ -1118,7 +1152,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           </option>
         ))}
       </select>
-      <span className="small mark-how">{forDevice('Click along its way, then Finish line.')}</span>
+      <span className="small mark-how">{forDevice('Click along its way, then Finish line.')}{!onTouch() && ' Enter ends it too.'}</span>
       {lineKind === 'border' && <span className="muted small">For a realm with its name across it, draw a Region and tick “Draw it as a realm”.</span>}
       <span className="muted">{draft.length} points</span>
       <button className="primary" disabled={draft.length < 2} onClick={finishLine}>
@@ -1135,7 +1169,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   )}
   {tool === 'region' && (
     <>
-      <span className="small mark-how">{forDevice('Click each corner, then Finish region.')}</span>
+      <span className="small mark-how">{forDevice('Click each corner, then Finish region.')}{!onTouch() && ' Enter ends it too.'}</span>
       <span className="muted">{draft.length} points</span>
       <button className="primary" disabled={draft.length < 3} onClick={finishRegion}>
         Finish region
@@ -1899,9 +1933,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           attributionControl={false}
         >
           <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
-          {map.grid?.lines && (!map.drawing || !!underlayOf(map)) && <GridLines grid={map.grid} width={map.width} height={map.height} />}
+          {map.grid && (map.grid.lines || (isGM && showSettings)) && (!map.drawing || !!underlayOf(map)) && <GridLines key={map.grid.lines ? 'lines' : 'faint'} grid={map.grid} width={map.width} height={map.height} faint={!map.grid.lines} />}
           {hx && <HexLines map={map} hx={hx} gm={isGM} crawl={isGM ? ownWorld?.gmScreen?.hexcrawl?.[map.id] : undefined} picked={tool === 'hex' ? hexPicked : undefined} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
+          {allDark && <p className="map-all-dark">{ALL_DARK}</p>}
           {isGM && <DarkLayer map={map} bounds={bounds} party={partyPin?.visibility === 'players' ? partyPin.position : undefined} />}
           {isGM && seeOpen && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
           <ClickHandler
@@ -1936,11 +1971,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               leaflet.current = m
             }}
           />
-          <KeepView mapId={map.id} bounds={bounds} party={partyAt} />
+          <MapOpens mapId={map.id} bounds={bounds} party={partyAt} picked={!!selected || !!selectedToken} tool={tool !== 'select'} />
           <RoomForNames />
           <WholeMapButton bounds={bounds} />
           <FocusPin pin={selected ?? selectedToken} />
-          <ResizeWatcher bounds={bounds} picked={!!selected || !!selectedToken} />
           {pins.map((p) => {
             const entity = p.entityId ? byId.get(p.entityId) : undefined
             const isHere = p.id === herePin?.id
@@ -1973,6 +2007,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 if (tool === 'line' && (p.position || p.pieceId) && !p.party) {
                   L.DomEvent.stopPropagation(ev)
                   const at = joins ? pinSpot(p) : undefined
+                  // (Enter on the pin the line has just reached ends it there, as Enter on the map does)
+                  const end = draft[draft.length - 1]
+                  if (ev.type === 'keydown' && at && draft.length > 1 && end[0] === at[0] && end[1] === at[1]) return void finishLine()
                   setDraft((d) => [...d, at ? [at[0], at[1]] : [ev.latlng.lat, ev.latlng.lng]])
                   return
                 }
@@ -2290,68 +2327,6 @@ function MapKeyPanel({ entries, onPick, onClose, isGM, mapId, H }: { entries: Ke
   )
 }
 
-/**
- * Where the map looks when it opens: where it was last time in this tab (so Back lands on the same
- * spot), else the whole map; on a tall phone screen, a wide map fills the height instead of sitting
- * in a strip with empty space above and below, centred on the party when it is on the map (and the
- * whole map when the party doesn't fit that way), so no one is cut off at the edge. It waits for the
- * pins (`party` is undefined until they are read).
- */
-function KeepView({ mapId, bounds, party }: { mapId: string; bounds: L.LatLngBounds; party?: [number, number][] }) {
-  const map = useMap()
-  const done = useRef(false)
-  useEffect(() => {
-    if (done.current || !party) return
-    done.current = true
-    let saved: { lat: number; lng: number; zoom: number } | undefined
-    try {
-      saved = JSON.parse(sessionStorage.getItem(viewKey(mapId)) ?? 'null') ?? undefined
-    } catch {
-      // Storage blocked: start from the whole map.
-    }
-    // (one far smaller than the whole map was kept by an older version as the map left the page: not a view anyone chose)
-    if (saved && !(saved.zoom >= map.getBoundsZoom(bounds) - 2)) saved = undefined
-    if (saved) map.setView([saved.lat, saved.lng], saved.zoom, { animate: false })
-    else {
-      const size = map.getSize()
-      const tall = size.y / Math.max(1, size.x) > 1.25 * ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, bounds.getEast() - bounds.getWest()))
-      if (!tall) return
-      const zoom = map.getBoundsZoom(bounds, true)
-      if (!party.length) {
-        map.setView(bounds.getCenter(), zoom, { animate: false })
-        return
-      }
-      // how much of the map's width the screen holds at that zoom, less room for a token at each side
-      const across = size.x / map.options.crs!.scale(zoom)
-      const box = L.latLngBounds(party)
-      const margin = Math.min(across / 4, 60)
-      if (box.getEast() - box.getWest() > across - 2 * margin) {
-        map.fitBounds(bounds, { animate: false })
-        return
-      }
-      const half = across / 2
-      const mid = box.getCenter()
-      const lng = Math.min(Math.max(mid.lng, bounds.getWest() + half), bounds.getEast() - half)
-      map.setView([bounds.getCenter().lat, lng], zoom, { animate: false })
-    }
-    // Once, as the map opens and its pins are read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [party])
-  useMapEvents({
-    moveend: () => {
-      const { x, y } = map.getSize()
-      if (!x || !y) return
-      const c = map.getCenter()
-      try {
-        sessionStorage.setItem(viewKey(mapId), JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }))
-      } catch {
-        // Not remembered this time.
-      }
-    },
-  })
-  return null
-}
-
 /** Hands the page the map itself (for sums that need its zoom), and marks the map while it is zooming (pins don't glide then). */
 function MapHandle({ onMap }: { onMap: (map: L.Map | null) => void }) {
   const map = useMap()
@@ -2518,6 +2493,12 @@ function FogBar({
         })
     })
   }
+  // Uncover and Cover work at once (MAPSPLAY-14): with no way of doing it picked yet, Circle comes with them. Lit only while a press on the map does it.
+  const inHand = tool.startsWith('fog-')
+  const ready = (next: 'reveal' | 'hide') => {
+    setMode(next)
+    if (!inHand) setTool('fog-circle')
+  }
   return (
     <section className="see-part fog-bar">
       {dialog}
@@ -2554,10 +2535,10 @@ function FogBar({
         <>
           <span className="see-row">
             <span className="segmented">
-              <button className={mode === 'reveal' ? 'on' : ''} aria-pressed={mode === 'reveal'} onClick={() => setMode('reveal')}>
+              <button className={inHand && mode === 'reveal' ? 'on' : ''} aria-pressed={inHand && mode === 'reveal'} onClick={() => ready('reveal')}>
                 <Ico as={Sun} /> Uncover
               </button>
-              <button className={mode === 'hide' ? 'on' : ''} aria-pressed={mode === 'hide'} onClick={() => setMode('hide')}>
+              <button className={inHand && mode === 'hide' ? 'on' : ''} aria-pressed={inHand && mode === 'hide'} onClick={() => ready('hide')}>
                 <Ico as={CloudFog} /> Cover
               </button>
             </span>
@@ -2717,57 +2698,6 @@ function Aim({ onAim }: { onAim: (at?: [number, number]) => void }) {
 
 function ClickHandler({ onClick }: { onClick: (pos: [number, number]) => void }) {
   useMapEvents({ click: (e) => onClick([e.latlng.lat, e.latlng.lng]) })
-  return null
-}
-
-/**
- * The side panel, a tool's bar and the time bar change the map's size; Leaflet needs telling or clicks
- * land in the wrong place. The map stays where it is on the screen as a panel opens or closes beside
- * it (the panel takes the map's edge), so nothing jumps from under the pointer. When room is taken
- * off its height (a tool's bar, the time bar), a map still showing whole as it opened is fitted again
- * into the room left, so its foot isn't cut off; one that was dragged or zoomed stays put, and so does
- * any map while a pin or a token is picked (`picked`: that was a click on the map itself).
- */
-function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boolean }) {
-  const map = useMap()
-  const dragged = useRef(false)
-  useMapEvents({ dragstart: () => (dragged.current = true) })
-  // (“Whole map” makes it a map showing whole as it opened again)
-  useEffect(() => {
-    const whole = () => {
-      dragged.current = false
-    }
-    map.on('wholemap', whole)
-    return () => void map.off('wholemap', whole)
-  }, [map])
-  // (a layout effect: the pick has to be known before the size change it comes with is seen; and just
-  // after it too, since the bar closing as the pick is let go is the same click on the map)
-  const pickedNow = useRef(picked)
-  const pickedBefore = useRef(picked)
-  useLayoutEffect(() => {
-    pickedBefore.current = pickedNow.current
-    pickedNow.current = picked
-  }, [picked])
-  useEffect(() => {
-    if (typeof ResizeObserver === 'undefined') return
-    const told = () => {
-      // (as the map leaves the page its box closes down to nothing: fitted to that, it came back as a speck, MAPSBUILD-1)
-      const box = map.getContainer()
-      if (!box.isConnected || !box.clientWidth || !box.clientHeight) return
-      // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
-      const was = map.getSize()
-      const whole = !dragged.current && Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01
-      map.invalidateSize({ pan: false })
-      if (map.getSize().equals(was)) return
-      const onMap = pickedNow.current || pickedBefore.current
-      pickedBefore.current = pickedNow.current
-      if (whole && !onMap && map.getSize().y !== was.y) map.fitBounds(bounds, { animate: false })
-    }
-    const watch = new ResizeObserver(told)
-    watch.observe(map.getContainer())
-    return () => watch.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map])
   return null
 }
 
