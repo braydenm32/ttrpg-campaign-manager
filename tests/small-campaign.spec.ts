@@ -159,6 +159,25 @@ test('party loot: part of a stack goes to someone and comes back, a used-up thin
   }
 })
 
+test('a world on this device alone: a thing is ready to show until a table screen is open, and again once it’s closed (SESSION-28)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}`)
+  const was = await getRecord(page, 'worlds', world.id)
+  try {
+    await patchRecord(page, 'worlds', world.id, { showing: { id: 'test-small-up', kind: 'text', title: 'ZZ Letter', text: 'Come at once.', at: Date.now() } })
+    await open(page, `/w/${world.slug}/quests`)
+    const bar = page.locator('.showing-banner')
+    await expect(bar).toContainText('Ready to show')
+    const tv = await page.context().newPage()
+    await open(tv, `/screen/${world.slug}`)
+    await expect(tv.locator('body')).toContainText('Come at once.')
+    await expect(bar).toContainText('Showing players')
+    await tv.close()
+    await expect(bar).toContainText('Ready to show')
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+  }
+})
+
 test('taking coin the purse hasn’t got asks first (SESSION-44)', async ({ page, world }) => {
   await open(page, `/w/${world.slug}`)
   const was = await getRecord(page, 'worlds', world.id)

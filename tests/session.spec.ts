@@ -1032,6 +1032,9 @@ test('a new session brings nothing from one never played; from a played one a ca
     expect(all).toBeGreaterThan(1)
     expect(came.scenes.every((x) => x.text.endsWith(`(from #${last.number})`))).toBe(true)
     expect(await brought(fresh.id)).toBeTruthy()
+    // A long list shows its first ten, then all of them (question 9).
+    await expect(card.getByRole('checkbox')).toHaveCount(10)
+    await card.getByRole('button', { name: `Show all ${all}` }).click()
     await expect(card.getByRole('checkbox')).toHaveCount(all)
     // Untick the first; Keep these takes it off, Undo puts it back with the card.
     await card.getByRole('checkbox').first().uncheck()
@@ -1051,6 +1054,8 @@ test('a new session brings nothing from one never played; from a played one a ca
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => idsOf((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toEqual(idsOf(came))
     await expect(card).toBeVisible()
+    await expect(card.getByRole('checkbox')).toHaveCount(10)
+    await card.getByRole('button', { name: `Show all ${all}` }).click()
     await expect(card.getByRole('checkbox')).toHaveCount(all)
   } finally {
     await tidy()

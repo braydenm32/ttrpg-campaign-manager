@@ -84,7 +84,8 @@ export function Carrier({ item, holders }: { item: Entity; holders: Holder[] }) 
           onSubmit={(e) => {
             e.preventDefault()
             if (!good) return
-            void onePress(`loot-move:${item.id}`, () => giveSome(item.id, to || undefined, n, toWords))
+            // (how many there are is in the key: the box closes at a press, so a second move is meant, however soon)
+            void onePress(`loot-move:${item.id}:${have}`, () => giveSome(item.id, to || undefined, n, toWords))
             setTo(undefined)
           }}
           onKeyDown={(e) => e.key === 'Escape' && setTo(undefined)}
