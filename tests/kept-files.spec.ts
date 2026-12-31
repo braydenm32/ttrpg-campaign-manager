@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, open, test } from './fixtures'
+import { expect, mapTool, open, test } from './fixtures'
 import { KEPT } from './lib/keptBlobs'
 import { hear } from './lib/pictures'
-import { getRecord } from './lib/records'
+import { getRecord, patchRecord, putBack } from './lib/records'
 
 /**
  * A picture read from the device and saved again (src/keptFiles.ts). Safari's engine loses it or refuses the save,
@@ -223,5 +223,63 @@ test('a save the browser refuses says so, and the picture and its name stay as t
     expect((await getRecord(page, 'assets', id))?.visibility).toBe('gm')
   } finally {
     await tidy(page, id)
+  }
+})
+
+test('fog cleared while the browser refuses the players’ picture says so once, keeps the one from before, and the next change makes it again', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the same on a phone')
+  const map = world.map('The Ashenreach')
+  await open(page, '/')
+  const wasMap = await patchRecord(page, 'maps', map.id, { fog: { on: true, shapes: [] } })
+  type Fog = { imageId?: string; renderedFrom?: string; shapes: unknown[] }
+  const fog = async () => (await getRecord(page, 'maps', map.id))!.fog as Fog
+  let made: string | undefined
+  try {
+    await open(page, `/w/${world.slug}/maps/${map.id}`)
+    await expect.poll(async () => (await fog()).imageId, { timeout: 20_000 }).toBeTruthy()
+    const { imageId, renderedFrom } = await fog()
+    made = imageId!
+    const was = await bytesOf(page, made)
+    await page.evaluate(() => {
+      const w = window as unknown as { refuse?: boolean; refusals: number }
+      w.refuse = true
+      w.refusals = 0
+      const { put } = IDBObjectStore.prototype
+      IDBObjectStore.prototype.put = function (v, ...k) {
+        if (w.refuse && this.name === 'assets') {
+          w.refusals++
+          throw new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError')
+        }
+        return put.call(this, v, ...k)
+      }
+    })
+    const refusals = () => page.evaluate(() => (window as unknown as { refusals: number }).refusals)
+    await (await mapTool(page, 'What players see')).click()
+    const uncover = async () => {
+      await page.locator('.fog-bar').getByRole('button', { name: 'Uncover all' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Uncover all' }).click()
+    }
+    await uncover()
+    const note = page.locator('.save-warning')
+    await expect(note).toContainText('Couldn’t save the picture of “The Ashenreach” that others get, so they still see the fog as it was: this browser didn’t take the picture or file that goes with it. What was there before is still here.')
+    expect(await bytesOf(page, made)).toBe(was)
+    expect(await fog()).toMatchObject({ imageId: made, renderedFrom })
+    // Said once: the next change is refused too, and says nothing more.
+    await note.getByRole('button', { name: 'Close' }).click()
+    const before = await refusals()
+    await uncover()
+    await expect.poll(refusals).toBeGreaterThan(before)
+    await expect(note).toHaveCount(0)
+    // Taken again: the picture is the fog as it is now.
+    await page.evaluate(() => void ((window as unknown as { refuse?: boolean }).refuse = false))
+    await uncover()
+    await expect.poll(async () => (await fog()).renderedFrom, { timeout: 20_000 }).not.toBe(renderedFrom)
+    expect((await fog()).imageId).toBe(made)
+    expect(await bytesOf(page, made)).not.toBe(was)
+    await expect(note).toHaveCount(0)
+  } finally {
+    await open(page, '/')
+    await putBack(page, 'maps', [[map.id, wasMap]])
+    if (made) await putBack(page, 'assets', [[made, null]])
   }
 })
