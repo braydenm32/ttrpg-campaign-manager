@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
+import { canvasMost } from './canvasMost'
 import { Modal } from './components'
 import { db, type MapFog } from './db'
 import { pinRevealed, renderPlayerFog } from './fog'
@@ -16,8 +17,7 @@ import { writesRealm } from './paintedNames'
 
 type Parts = VttParts & { feet: number; from: Drawing }
 
-/** The most we'll try to draw: past this, browsers run short of memory or quietly hand back a blank picture. */
-const MAX_PIXELS = 40_000_000
+/** The longest side we'll try to draw (and canvasMost, how much in all): past this, browsers run short of memory or quietly hand back a blank picture. */
 const MAX_SIDE = 16_000
 
 /** What each size is good for, on battle maps (pixels to a square). */
@@ -34,7 +34,7 @@ function sizesFor(d: Drawing, W: number, H: number) {
       : [1, 2, 3].map((k) => ({ scale: k, label: k === 1 ? 'As drawn' : `${k} times as big`, note: '' }))
   return list.map((s) => {
     const [w, h] = [Math.round(W * s.scale), Math.round(H * s.scale)]
-    return { ...s, w, h, fits: w * h <= MAX_PIXELS && Math.max(w, h) <= MAX_SIDE }
+    return { ...s, w, h, fits: w * h <= canvasMost() && Math.max(w, h) <= MAX_SIDE }
   })
 }
 
