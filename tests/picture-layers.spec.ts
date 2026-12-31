@@ -585,6 +585,8 @@ test.describe('what players get', () => {
       await row(page, 'Roof').locator('.vis-control').click()
       await page.getByRole('dialog').getByRole('button', { name: 'Take it off' }).click()
       await expect.poll(async () => (await colours(page, { asset: (await mapNow(page, id)).fog!.imageId! }))!.blue, { timeout: 20_000 }).toBeGreaterThan(0.02)
+      // (within half a second it would count as the same press: src/onePress.ts)
+      await page.waitForTimeout(600)
       await showRoof(page)
       await patchRecord(page, 'maps', id, { fog: undefined })
 
