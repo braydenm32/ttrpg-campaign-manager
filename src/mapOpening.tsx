@@ -138,6 +138,18 @@ export function MapOpens({ mapId, bounds, party, picked, tool }: { mapId: string
       // (as the map leaves the page its box closes down to nothing: fitted to that, it came back as a speck, MAPSBUILD-1)
       const box = map.getContainer()
       if (!box.isConnected || !box.clientWidth || !box.clientHeight) return
+      // (told of its new size, Leaflet sets off gliding back inside the map's edges, reckoned from where it
+      // stood before the steadying below: the glide went on after it and left the map elsewhere)
+      const edges = map.options.maxBounds
+      map.setMaxBounds(undefined)
+      try {
+        steady()
+      } finally {
+        if (edges) map.setMaxBounds(edges)
+      }
+    }
+    const steady = () => {
+      const box = map.getContainer()
       // (until it's told, the map still reckons with its old size)
       const was = map.getSize()
       const mine = asFitted()
