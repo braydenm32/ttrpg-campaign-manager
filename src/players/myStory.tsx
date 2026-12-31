@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { showDayOf } from '../text'
 import { Link } from 'react-router-dom'
 import { BookBookmark } from '@phosphor-icons/react'
 import type { Entity, Session } from '../db'
@@ -65,7 +66,7 @@ export function MyStory({ c, sessions, worldId, fame }: { c: Entity; sessions: S
               <Link to={`${worldPath(worldId)}/s/${s.id}`}>
                 #{s.number} {s.title}
               </Link>
-              {s.playedAt && <span className="muted"> · {new Date(s.playedAt).toLocaleDateString()}</span>}
+              {s.playedAt && <span className="muted"> · {showDayOf(s.playedAt)}</span>}
             </li>
           ))}
         </ol>

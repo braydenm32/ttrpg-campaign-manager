@@ -7,7 +7,7 @@ import { WorldCover } from '../WorldCover'
 import { useStoryPages, useVisibleEntities } from '../hooks'
 import { Markdown } from '../Markdown'
 import { searchWorld, useSearchable } from '../search'
-import { plainLinks, showDay } from '../text'
+import { plainLinks, showDay, titleOf } from '../text'
 import { useCampaigns, useWorldSessions } from '../threads'
 import { Ico, TypeIcon } from '../icons'
 import { Graph, Hourglass, MapTrifold, PenNib, Signpost } from '@phosphor-icons/react'
@@ -94,7 +94,7 @@ export default function WikiHome({ world }: { world: World }) {
             {types.map(([t, n]) => (
               <Link key={t} className="wiki-card" to={`${typePath(worldId, t)}`}>
                 <span className="wiki-card-icon"><TypeIcon type={t} /></span>
-                <strong>{setting && t === 'npc' ? 'People' : ENTITY_LABELS[t].many}</strong>
+                <strong>{t === 'npc' ? 'People' : ENTITY_LABELS[t].many}</strong>
                 <span className="muted small">{n}</span>
               </Link>
             ))}
@@ -145,7 +145,7 @@ export default function WikiHome({ world }: { world: World }) {
               <article key={s.id} className="wiki-recap">
                 <h3>
                   <Link to={`${worldPath(worldId)}/s/${s.id}`}>
-                    #{s.number} {s.title}
+                    #{s.number} {titleOf(s)}
                   </Link>{' '}
                   <span className="muted small">
                     {campaigns.find((c) => c.id === s.campaignId)?.name}
@@ -177,14 +177,15 @@ export default function WikiHome({ world }: { world: World }) {
       <p className="muted small wiki-footer">
         Made with the Warded Atlas. <WelcomeAgain worldId={worldId} label="How to read this world" />
       </p>
-      <p className="small wiki-footer report-links">
+      {/* (not for the owner looking as a reader: there is nobody to report their own world to) */}
+      {world.shared && <p className="small wiki-footer report-links">
         <ReportButton className="link" about={{ kind: 'world', world }}>
           Report this world
         </ReportButton>
         <ReportButton className="link" about={{ kind: 'problem' }}>
           Report a problem
         </ReportButton>
-      </p>
+      </p>}
       {/* A phone's reader has no More tab when there's nothing else to open (18h): the tips switch lives here. */}
       <div className="phone-only more-tips">
         <HelpTipsToggle />

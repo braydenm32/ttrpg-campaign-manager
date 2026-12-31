@@ -147,7 +147,7 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
           <Help topic="shopOpen" />
         </label>
       )}
-      {items.length > 0 && (isGM || (wants && open)) && purse.length > 0 && <p className="muted small">The party’s purse: {purseWords(purse)}</p>}
+      {items.length > 0 && ((isGM && purse.length > 0) || (wants && open)) && <p className="muted small">The party’s purse: {purse.length ? purseWords(purse) : 'nothing in it yet'}</p>}
       {items.length > 0 && (
         <div className="table-scroll">
           <table className={`stock-table ${isGM ? 'sells' : ''}`}>

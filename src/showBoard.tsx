@@ -9,6 +9,7 @@ import { Ico } from './icons'
 import { stripSecrets } from './Markdown'
 import { screenPath } from './paths'
 import { useReview } from './reveal'
+import { useSomebodySees } from './screenSeen'
 import { A_PICTURE, PicturePicker, pictureTitleOf, putUpBoard, sameHandout, SpreadPiece, stopShowingAll, useShowablePictures } from './showing'
 import { blankBoard, boardInHand, deleteShowBoard, freeName, saveShowBoard, showBoardsOf } from './showBoards'
 import { saveFailed, toast } from './undo'
@@ -100,10 +101,13 @@ export default function ArrangeBoard({
   // A page deleted since it went on the board just drops off.
   const items = board.items.filter((i) => i.kind !== 'page' || (i.entityId && byId.has(i.entityId)))
   const live = !!world.spread && world.spread.id === board.shown
+  const seen = useSomebodySees(world, live)
   const status = live
     ? board.changed
       ? 'Changed since you showed it: players still see the last version until you update.'
-      : 'This is on the players’ screens now.'
+      : seen
+        ? 'This is on the players’ screens now.'
+        : 'This is ready to show. Open the table screen to see it.'
     : items.length
       ? 'Players can’t see this yet. Arrange it, then press Show.'
       : 'Add pictures, pages or text from the list, then arrange them.'

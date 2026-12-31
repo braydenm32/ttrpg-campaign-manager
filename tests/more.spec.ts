@@ -666,7 +666,7 @@ test.describe('before players see something', () => {
       await review.getByRole('button', { name: 'Reveal and show' }).click()
       await expect.poll(async () => ((await getRecord(page, 'worlds', world.id))!.spread as { items: unknown[] } | null)?.items.length).toBe(3)
       expect((await getRecord(page, 'entities', hidden.id))!.visibility).toBe('players')
-      await expect(board.getByRole('status')).toContainText('on the players’ screens now')
+      await expect(board.getByRole('status')).toContainText('ready to show')
       await expect(board.getByRole('button', { name: 'Update the table screen' })).toBeDisabled()
 
       // The players' screen lays them out as arranged, with none of the page's GM notes.

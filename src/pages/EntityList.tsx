@@ -53,7 +53,7 @@ export default function EntityList() {
   const kind = params.kind && resolveCustom(worldId, params.kind)
   const { isGM } = useViewMode()
   const words = useWords()
-  // A player or reader of a world with no campaign reads it as a wiki (PLAYERS-8): People, never NPCs and player characters.
+  // A player or reader of a world with no campaign reads it as a wiki (PLAYERS-8): people, with no player characters beside them. (Every player reads People, never NPCs: PLAYERS-17.)
   const noCampaign = useNoCampaign()
   const system = useGameSystem(world)
   const all = useVisibleEntities(worldId)
@@ -79,7 +79,7 @@ export default function EntityList() {
   // The GM's tables live on Generators and tables (one place, not two); players keep this list.
   if (t === 'table' && isGM) return <Navigate to={`${worldPath(worldId)}/generators${search.size ? `?${search}` : ''}#tables`} replace />
   const wiki = !isGM && noCampaign === true
-  const labelOf = (x: { type: EntityType; customType?: string }) => (wiki && x.type === 'npc' ? PERSON_LABEL : typeLabel(x, world))
+  const labelOf = (x: { type: EntityType; customType?: string }) => (!isGM && x.type === 'npc' ? PERSON_LABEL : typeLabel(x, world))
   const label = labelOf({ type: t, customType: kind })
   // With no custom type named, the custom section is "Other pages": custom pages with no type of their own.
   // Narrowed to one campaign (the Campaign box), its pages and the shared world's, in every view.

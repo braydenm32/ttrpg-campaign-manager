@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { mergeLines } from '../src/cloud/mergeLines'
 import { mergeGmScreen, mergeList } from '../src/cloud/mergeParts'
 
 /**
@@ -105,4 +106,34 @@ test('a kind of thing this version doesnâ€™t know stays one piece, and what isnâ
 test('the list merge it stands on: order follows the device that reordered', () => {
   const b = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   expect(mergeList(b, [{ id: 'c' }, { id: 'a' }, { id: 'b' }], [...b, { id: 'd' }]).list.map((x) => x.id)).toEqual(['c', 'd', 'a', 'b'])
+})
+
+test('What happened written on two devices keeps every line of both, and only the same line reworded twice is a clash', () => {
+  const was = '- 19:02 They reached the mill\n- 19:40 The door was locked'
+  // Added on both: by the clock when every new line starts with its time.
+  expect(mergeLines(was, `${was}\n- 20:10 Wren picked it`, `${was}\n- 20:05 A dog barked\n- 20:30 Silas fell`)).toBe(`${was}\n- 20:05 A dog barked\n- 20:10 Wren picked it\n- 20:30 Silas fell`)
+  // The first words of the night on both, and plain lines: this device's first.
+  expect(mergeLines('', 'We began', 'It rained')).toBe('We began\nIt rained')
+  // A line still being typed when the other device's note came in, a line taken out, one put in the middle.
+  expect(mergeLines(`${was}\nThe d`, `${was}\nThe dog bit Silas`, `${was}\nThe d\n- 20:05 Rain`)).toBe(`${was}\nThe dog bit Silas\n- 20:05 Rain`)
+  expect(mergeLines('a\nb\nc', 'a\nc', 'a\nb\nx\nc')).toBe('a\nx\nc')
+  // The same line on both (one device had already merged) is there once.
+  expect(mergeLines(was, `${was}\none\ntwo`, `${was}\ntwo\none`)?.split('\n').sort()).toEqual([...was.split('\n'), 'one', 'two'].sort())
+  // The same line in two different wordings: not guessed at.
+  expect(mergeLines(was, was.replace('locked', 'barred'), was.replace('locked', 'open'))).toBeUndefined()
+  // Every line either device added is always there.
+  let seed = 7
+  const roll = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+  for (let round = 0; round < 300; round++) {
+    const base = Array.from({ length: roll(6) }, (_, i) => `line ${i % 4}`)
+    const add = (who: string) => {
+      const lines = [...base]
+      for (let k = 0; k < 1 + roll(4); k++) lines.splice(roll(lines.length + 1), 0, `${who}${k}`)
+      return lines
+    }
+    const [m, t] = [add('m'), add('t')]
+    const both = mergeLines(base.join('\n'), m.join('\n'), t.join('\n'))!.split('\n')
+    for (const line of [...m, ...t]) expect(both).toContain(line)
+    expect(both.length).toBe(m.length + t.length - base.length)
+  }
 })

@@ -1,3 +1,6 @@
+/** A session's name wherever it is listed: one whose title was emptied still says something (SESSION-40). */
+export const titleOf = (s: { title: string }) => s.title.trim() || 'Untitled session'
+
 /** Text with [[links]] as plain names and pictures from the world's files left out (for previews, search, exports and Discord). */
 export const plainLinks = (text: string) =>
   asLetters(text).replace(/!\[[^\]]*\]\(asset:[^)]*\)/g, '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, name: string, label?: string) => label ?? name)
@@ -29,6 +32,9 @@ export function showDay(iso: string) {
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
   return isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+/** The day of a moment in time, the same way. */
+export const showDayOf = (at: number | string) => new Date(at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
 /** "active" as "Active" (for words that come straight from the data). */
 export const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)

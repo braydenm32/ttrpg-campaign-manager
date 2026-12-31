@@ -214,16 +214,15 @@ test('choosing one more column for the party table keeps AC, HP and Level (CAMPA
   }
 })
 
-test('the party table shows every column on a tablet, and one with more than fit fades where it is cut', async ({ page, world }) => {
+test('the party table shows every column on a tablet, and one with more than fit stands as a card for each character, no heading cut', async ({ page, world }) => {
   await page.setViewportSize({ width: 820, height: 1180 })
   await open(page, `/w/${world.slug}/c/${world.dump.campaigns[0].id}`)
   const table = page.locator('.party-glance .table-scroll').first()
   await expect(table).toBeVisible()
   expect(await table.evaluate((t) => t.scrollWidth - t.clientWidth)).toBeLessThanOrEqual(1)
   const was = (await getRecord(page, 'worlds', world.id))!
-  const mask = () => table.evaluate((t) => [t.dataset.cut ?? '', getComputedStyle(t).maskImage.includes('rgba(0, 0, 0, 0)')])
   try {
-    expect(await mask()).toEqual(['', false])
+    await expect(table.locator('table.stacked')).toHaveCount(0)
     const add = page.locator('.party-glance').first()
     await add.getByRole('button', { name: 'Choose columns' }).click()
     for (const name of ['Darkvision', 'Languages', 'Proficiencies', 'Homeland', 'Allegiance', 'Backgrounds']) {
@@ -231,9 +230,9 @@ test('the party table shows every column on a tablet, and one with more than fit
       await add.getByRole('button', { name: 'Add', exact: true }).click()
       await expect(add.locator('th', { hasText: name })).toHaveCount(1)
     }
-    await expect.poll(mask).toEqual(['right', true])
-    await table.evaluate((t) => (t.scrollLeft = t.scrollWidth))
-    await expect.poll(mask).toEqual(['left', true])
+    await expect(table.locator('table.stacked')).toHaveCount(1)
+    expect(await table.evaluate((t) => t.scrollWidth - t.clientWidth)).toBeLessThanOrEqual(1)
+    await expect(table.locator('td[data-name="Darkvision"]').first()).toBeVisible()
   } finally {
     await putBack(page, 'worlds', [[world.id, was]])
   }

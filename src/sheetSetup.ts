@@ -229,24 +229,28 @@ const NPC_SHEETS: Record<string, SheetField[]> = {
   cyberpunk: [f('HP', 'track', { aka: HP.aka }), f('REF', 'number', { aka: ['Reflexes'], turn: true }), f('SP', 'text', { aka: ['Armor', 'Armour'] })],
 }
 
+/** The heading the crew's own boxes sit under, in Blades in the Dark. */
+const CREW = 'The crew'
+
 /**
  * And for its factions, in the one game that keeps numbers on them: Blades in the Dark, where the crew is
- * a faction like the ones it rises against. Every faction has the first few; the crew has the rest too.
+ * a faction like the ones it rises against. Every faction has the first few; the one marked as the
+ * players' crew has the rest too (crewBoxes).
  */
 const FACTION_SHEETS: Record<string, SheetField[]> = {
   blades: [
     f('Tier', 'number'),
     f('Hold', 'pick', { options: ['Strong', 'Weak'] }),
     f('Status', 'text', { aka: ['Status with the crew'] }),
-    f('Crew type', 'text', { group: 'The crew' }),
-    f('Reputation', 'text', { group: 'The crew' }),
-    f('Lair', 'text', { group: 'The crew' }),
-    f('Rep', 'ticks', { group: 'The crew', boxes: 12 }),
-    f('Turf', 'ticks', { group: 'The crew', boxes: 6 }),
-    f('Heat', 'ticks', { group: 'The crew', boxes: 9 }),
-    f('Wanted level', 'ticks', { group: 'The crew', aka: ['Wanted'], boxes: 4 }),
-    f('Coin', 'number', { group: 'The crew' }),
-    f('Crew XP', 'ticks', { group: 'The crew', boxes: 8 }),
+    f('Crew type', 'text', { group: CREW }),
+    f('Reputation', 'text', { group: CREW }),
+    f('Lair', 'text', { group: CREW }),
+    f('Rep', 'ticks', { group: CREW, boxes: 12 }),
+    f('Turf', 'ticks', { group: CREW, boxes: 6 }),
+    f('Heat', 'ticks', { group: CREW, boxes: 9 }),
+    f('Wanted level', 'ticks', { group: CREW, aka: ['Wanted'], boxes: 4 }),
+    f('Coin', 'number', { group: CREW }),
+    f('Crew XP', 'ticks', { group: CREW, boxes: 8 }),
   ],
 }
 
@@ -317,6 +321,30 @@ export function withHeadings(fields: SheetField[]): SheetField[] {
 export function sheetFor(world: Pick<World, 'gmScreen'>, kind: string, system: string | undefined): SheetField[] {
   const own = world.gmScreen?.sheets?.[kind]
   return own ? cleanSheet(own) : starterSheet(system, kind)
+}
+
+/** Whether a page can be marked as the players' crew: a faction, in Blades in the Dark. */
+export const canBeCrew = (e: Pick<Entity, 'type'>, system: string | undefined) => e.type === 'faction' && gameOf(system) === 'blades'
+
+/**
+ * A faction's sheet to fill in, in Blades in the Dark: the crew's boxes only on the page marked as the
+ * players' crew (Entity.playersCrew). On any other faction the ones already filled in stay, so nothing
+ * written is lost sight of. Takes and gives a sheet with its headings as rows (withHeadings).
+ */
+export function crewBoxes(sheet: SheetField[], e: Pick<Entity, 'type' | 'fields' | 'playersCrew'>, system: string | undefined): SheetField[] {
+  if (!canBeCrew(e, system)) return sheet
+  const at = sheet.findIndex((x) => x.kind === 'heading' && x.name.trim().toLowerCase() === CREW.toLowerCase())
+  if (e.playersCrew) {
+    // (a sheet the GM set up before there was a crew hasn't got them: they come after its own)
+    if (at >= 0) return sheet
+    const more = FACTION_SHEETS.blades.filter((x) => x.group === CREW && !sheet.some((y) => isField(y, x.name)))
+    return more.length ? [...sheet, ...withHeadings(more)] : sheet
+  }
+  if (at < 0) return sheet
+  const next = sheet.findIndex((x, i) => i > at && x.kind === 'heading')
+  const end = next < 0 ? sheet.length : next
+  const filled = sheet.slice(at + 1, end).filter((x) => detailFor(e, x))
+  return [...sheet.slice(0, at), ...(filled.length ? [sheet[at], ...filled] : []), ...sheet.slice(end)]
 }
 
 /** A sheet's details, without its headings. */

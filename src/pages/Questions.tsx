@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useReading } from '../building'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton } from '../components'
@@ -6,7 +7,6 @@ import { answerQuestion, type CharacterRequest, type PageSuggestion } from '../c
 import { cloudErrorMessage } from '../cloud/client'
 import { changeEntity, db, saveEntity, type PlayerQuestion, type World } from '../db'
 import { Help } from '../help'
-import { useReadsAsWiki } from '../building'
 import { useWorld } from '../hooks'
 import { pageLink } from '../players/Questions'
 import { useViewMode } from '../viewMode'
@@ -32,10 +32,10 @@ import { useSoftWords } from '../softWords'
  */
 export default function Questions() {
   const { world } = useWorld()
-  const wiki = useReadsAsWiki(world)
   const { isGM } = useViewMode()
+  const reading = useReading(world)
   if (!world) return null
-  if (wiki) return <Empty>Questions are for players who have joined this world with an invite.</Empty>
+  if (reading) return <Empty>Questions are for players who have joined this world with an invite.</Empty>
   if (!isGM || world.shared?.memberOf) return <Navigate to={askGmPath(world.id)} replace />
   return <GmInbox world={world} />
 }

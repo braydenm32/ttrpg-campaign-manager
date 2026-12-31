@@ -915,13 +915,12 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     return { x, y, w: Math.max(...at.map((p) => p.right)) + 16 - x, h: Math.max(...at.map((p) => p.y)) + NODE_H / 2 + 30 - y }
   }, [pos, byId])
   // It opens at a size that can be read; the buttons draw it larger, or smaller to see the whole family at once (HISTORY-31).
-  const readable = Math.min(1, Math.max(TREE_LEAST, frameW / box.w))
+  // (it opens on a phone with names as large as drawn, 13 px: it slides sideways sooner instead, PAGES-22)
+  const readable = Math.min(1, Math.max(onPhone() ? 1 : TREE_LEAST, frameW / box.w))
   const whole = Math.min(readable, frameW / box.w)
   const [zoom, setZoom] = useState(1)
   const sized = (k: number) => Math.min(MOST_ZOOM, Math.max(whole, k))
   const scale = sized(readable * zoom)
-  // (a phone's names are never smaller than drawn, 13 px: it slides sideways sooner instead, PAGES-22)
-  const scale = Math.min(1, Math.max(onPhone() ? 1 : TREE_LEAST, frameW / box.w))
   const wide = frameW > 0 && Math.ceil(box.w * scale) > frameW
   // It opens on whoever is in the middle; after that, zooming keeps what is in the middle of the frame there.
   const was = useRef<{ box?: Box; focus?: string; scale: number }>({ scale: 1 })

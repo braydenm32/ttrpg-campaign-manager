@@ -34,7 +34,7 @@ export interface CopyPlan {
  * shop, a story's place. Ties to other pages (inside, carried by, relationships, links in details,
  * an item reward) and files (its picture, pictures in its text) are worked out again below.
  */
-const KEPT = ['type', 'name', 'summary', 'tags', 'aliases', 'gmTags', 'eventDate', 'eventEra', 'questStatus', 'threadUrgency', 'entries', 'tableDie', 'tableOnce', 'playersRoll', 'quantity', 'status', 'statusKnown', 'arms'] as const
+const KEPT = ['type', 'name', 'summary', 'tags', 'aliases', 'gmTags', 'eventDate', 'eventEra', 'questStatus', 'threadUrgency', 'entries', 'tableDie', 'tableOnce', 'playersRoll', 'quantity', 'status', 'statusKnown', 'arms', 'playersCrew'] as const
 /** A picture in a page's text, as src/backup.ts reads it. */
 const PICTURE_IN_TEXT = /asset:([0-9a-fA-F-]{36})/g
 

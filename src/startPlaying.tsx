@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { titleOf } from './text'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, Play } from '@phosphor-icons/react'
@@ -66,7 +67,7 @@ async function startWith(session: Pick<Session, 'id' | 'number' | 'title' | 'cam
   const shareOff = session.lectern?.share?.off
   if (goLive) await goLiveWith(world.id, session)
   const other = (await db.sessions.where({ campaignId: session.campaignId }).toArray()).find((s) => s.id !== session.id && s.startedAt && !s.playedAt)
-  const name = `#${session.number} ${session.title}`
+  const name = `#${session.number} ${titleOf(session)}`
   toast(
     `${name} is being played${goLive ? ', live to players' : ''}.${other ? ` #${other.number} ${other.title} is still being played too.` : ''}${choice.record ? ' Ask everyone before you press Start recording.' : ''}`,
     async () => {
@@ -208,7 +209,7 @@ function StartBox({ session, world, here, onClose, onStart }: { session: Session
     onStart({ live: canGoLive && choice.live, record: canRecord && choice.record })
   }
   return (
-    <Modal title={`Start playing #${session.number} ${session.title}`} onClose={onClose}>
+    <Modal title={`Start playing #${session.number} ${titleOf(session)}`} onClose={onClose}>
       <div className="start-box">
         <p className="small muted">
           {here ? 'Marks the session as being played.' : 'Marks the session as being played and opens Play: the Lectern.'} <Help topic="startPlaying" />

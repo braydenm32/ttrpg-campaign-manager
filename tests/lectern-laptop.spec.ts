@@ -105,7 +105,7 @@ for (const view of ['panels', 'tonight'] as const) {
       await page.evaluate(() => scrollTo(0, 0))
       await open(page, lectern)
       if (view === 'tonight') await page.getByRole('navigation', { name: 'Open a panel beside the scene' }).getByRole('button', { name: 'Show players', exact: true }).click()
-      await expect(page.locator('#lectern-show .show-live')).toHaveText('On screen')
+      await expect(page.locator('#lectern-show .show-live')).toHaveText('Ready to show')
       await expect(page.locator('.showing-banner')).toBeHidden()
       await open(page, `/w/${world.slug}/maps`)
       await expect(page.locator('.showing-banner')).toBeVisible()

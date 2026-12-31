@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { Entity, SheetField, World } from './db'
 import { Help } from './help'
-import { useCutEdges } from './jump'
+import { useTooWide } from './tooWide'
 import { pagePath, worldPath } from './paths'
 import { useGameSystem } from './gameSystem'
 import { isField, ownSheet, saveSheet, sheetFor, sheetValue, ticksOf, sheetDetails } from './sheetSetup'
@@ -79,10 +79,13 @@ export function PartyGlance({
 }) {
   const [choosing, setChoosing] = useState(false)
   const table = useRef<HTMLDivElement>(null)
-  useCutEdges(table)
   const system = useGameSystem(world, party[0]?.campaignId)
   const sheet = sheetFor(world, 'pc', system)
   const columns = glanceColumns(world, party, sheet)
+  // Where a column would be out of sight (a phone, a narrow panel, bigger words) each character is a block, every number beside its name.
+  const stacked = useTooWide(table, columns.join('|'))
+  // (drawn as blocks a table is no table to some screen readers, so it says what it is)
+  const role = (r: string) => (stacked ? { role: r } : {})
   // What can be a column: the sheet's details, then any other detail the party has.
   const keys = [...sheetDetails(sheet).map((x) => x.name), ...partyKeys(party).filter((k) => !sheet.some((x) => isField(x, k)))]
   // Choosing columns ticks "On the party card" on the player character sheet, so they follow the GM everywhere.
@@ -102,24 +105,26 @@ export function PartyGlance({
   return (
     <div className="party-glance">
       <div className="table-scroll" ref={table}>
-        <table>
-          <thead>
-            <tr>
-              <th>Character</th>
+        <table className={stacked ? 'stacked' : undefined} {...role('table')}>
+          <thead {...role('rowgroup')}>
+            <tr {...role('row')}>
+              <th {...role('columnheader')}>Character</th>
               {columns.map((k) => (
-                <th key={k}>{k}</th>
+                <th key={k} {...role('columnheader')}>
+                  {k}
+                </th>
               ))}
-              {extra && <th aria-label="More" />}
+              {extra && <th aria-label="More" {...role('columnheader')} />}
             </tr>
           </thead>
-          <tbody>
+          <tbody {...role('rowgroup')}>
             {party.map((e) => (
-              <tr key={e.id}>
-                <td>
+              <tr key={e.id} {...role('row')}>
+                <td className="party-glance-who" {...role('cell')}>
                   <Link to={pagePath(world.id, e.id)}>{e.name}</Link> <StatusBadge entity={e} />
                 </td>
                 {columns.map((k) => (
-                  <td key={k}>
+                  <td key={k} data-name={k} {...role('cell')}>
                     {cell(e, k) && ticksField(k) ? (
                       <TickBoxes n={ticksOf(cell(e, k), ticksField(k)!.boxes).n} max={ticksOf(cell(e, k), ticksField(k)!.boxes).max} label={k} />
                     ) : cell(e, k) ? (
@@ -131,7 +136,7 @@ export function PartyGlance({
                     )}
                   </td>
                 ))}
-                {extra && <td className="party-glance-extra">{extra(e)}</td>}
+                {extra && <td className="party-glance-extra" {...role('cell')}>{extra(e)}</td>}
               </tr>
             ))}
           </tbody>

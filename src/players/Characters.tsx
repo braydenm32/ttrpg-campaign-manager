@@ -85,10 +85,9 @@ export function CharacterOwnerBox({ entity, world }: { entity: Entity; world: Wo
         </>
       )}
 
-      {owner?.mine && !owner.pending && memberOf && <EditMyCharacter entity={entity} cloudId={memberOf} system={world.system} />}
       {owner?.mine && !owner.pending && memberOf && (
         <p className="muted small">
-          What everyone may read goes in “About {firstName(entity.name)}” under Edit my character. Plans you’d rather keep to yourself go in{' '}
+          What everyone may read goes in “About {firstName(entity.name)}” under Edit my character, at the top of this page. Plans you’d rather keep to yourself go in{' '}
           <Link to={`${worldPath(world.id)}?tab=me`}>My notes on the Me tab</Link>.
         </p>
       )}
@@ -126,7 +125,7 @@ export function CharacterOwnerBox({ entity, world }: { entity: Entity; world: Wo
 }
 
 /** The player's own editor for their character: summary, details and a write-up in their words. */
-export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; cloudId: string; system: string }) {
+export function EditMyCharacter({ entity, cloudId, system, className = 'block' }: { entity: Entity; cloudId: string; system: string; className?: string }) {
   const [open, setOpen] = useState(false)
   const [summary, setSummary] = useState(entity.summary)
   const [fields, setFields] = useState(entity.fields)
@@ -146,7 +145,7 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
   }
   return (
     <>
-      <button className="block" onClick={start}>
+      <button className={className} onClick={start}>
         <Ico as={PencilSimple} /> Edit my character
       </button>
       {open && (

@@ -435,6 +435,9 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .entity-side { display: flex; flex-direction: column; gap: 1em; }
 .side-box { background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); padding: .9em; }
 .side-box h3 { font-size: .95rem; }
+/* Played sessions the keepsake leaves out, each with its way to be in it (the campaign page: keepsake.css comes with the book only). */
+.keepsake-left-out { list-style: none; margin: 0 0 .8em; padding: 0; display: grid; gap: .5em; }
+.keepsake-left-out > li > span { margin-inline-end: .5em; }
 .wants-list { list-style: none; padding: 0; margin: .4em 0; display: grid; gap: .35em; }
 .wants-list li { display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
 .wants-list li.done .wants-text, .wants-list li.done { opacity: max(.7, var(--least-seen)); }
@@ -997,7 +1000,9 @@ button.social.facebook .social-icon { background: #1877f2; }
 /* A word too long for its box breaks (one as long as a line pushed its card, table or window out, CAMPAIGN-18). */
 .thread-card, .objective-list li, .stock-table td:first-child, .modal h2, .modal li, .modal p { overflow-wrap: anywhere; }
 .stock-table td:first-child { min-width: 7em; }
-.objective-list li > :first-child { min-width: 0; }
+/* The words keep a line of their own once the buttons beside them would squeeze them (a tablet's column, a phone, large text). */
+.objective-list li > :first-child { min-width: 0; flex: 1 1 13em; }
+.objective-list li > .row:not(:first-child) { margin-inline-start: auto; }
 .thread-card.status-active { border-left-color: var(--accent); }
 .thread-card.urgency-high { border-left-color: var(--danger); }
 .thread-card.status-done, .thread-card.status-failed, .thread-card.status-dropped { opacity: max(.75, var(--least-seen)); border-left-color: var(--border); }
@@ -1177,6 +1182,10 @@ button.social.facebook .social-icon { background: #1877f2; }
 /* Party loot */
 .loot-list li { gap: .6em; flex-wrap: wrap; }
 .qty { width: 4.2em; display: inline-block; }
+.loot-list li > span:first-child { flex: 1 1 20em; min-width: 0; }
+.loot-carrier { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .4em; }
+.loot-how-many .qty { width: 5em; flex: none; }
+.loot-how-many { flex: 1 1 100%; justify-content: flex-end; align-items: center; }
 .coin-purse .coin { display: inline-flex; align-items: center; gap: .3em; }
 .coin-purse .coin input { width: 6em; }
 .coin-purse .coin span { font-weight: 600; }
@@ -2169,15 +2178,23 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .secret-names { margin: .3em 0; padding: .35em .6em; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border-radius: 4px; color: var(--text); }
 
 /* Party at a glance */
-.party-glance .table-scroll { overflow-x: auto; --from: #000; --to: #000; mask-image: linear-gradient(to right, var(--from), #000 2.5em calc(100% - 2.5em), var(--to)); }
-/* More columns than fit (a tablet's Lectern, columns of one's own): the edge they are cut at fades, as the jump row's does (useCutEdges in src/jump.tsx). */
-.party-glance .table-scroll[data-cut~='left'] { --from: transparent; }
-.party-glance .table-scroll[data-cut~='right'] { --to: transparent; }
+.party-glance .table-scroll { overflow-x: auto; }
 .party-glance table { width: 100%; border-collapse: collapse; font-size: .92em; }
 .party-glance th, .party-glance td { text-align: left; padding: .25em .35em; border-bottom: 1px solid var(--border); vertical-align: middle; }
 /* A column's name and a character's break between their words before the last column (Passive Perception, inspiration's +) goes out of sight. */
 .party-glance th { color: var(--muted); font-weight: 600; }
 .party-glance-extra { width: 1%; white-space: nowrap; }
+/* Too narrow for its columns (src/tooWide.ts): a block for each character, the name over its numbers, each with its own name before it. */
+.party-glance table.stacked, .party-glance .stacked :is(tbody, td) { display: block; }
+.party-glance .stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.party-glance .stacked tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15em 1em; padding: .45em 0; border-bottom: 1px solid var(--border); }
+.party-glance .stacked td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.party-glance .stacked .party-glance-who { flex: 1 1 100%; font-weight: 600; }
+.party-glance .stacked:has(.party-glance-extra) .party-glance-who { flex-basis: 60%; }
+.party-glance .stacked .party-glance-extra { order: -1; width: auto; margin-left: auto; }
+.party-glance .stacked .party-glance-who { order: -2; }
+.party-glance .stacked td[data-name]::before { content: attr(data-name) ' '; color: var(--muted); font-weight: 400; }
+.party-glance .stacked .party-glance-value { display: inline; max-width: none; }
 .party-glance > .row { margin-top: .5em; }
 .party-glance-choose { display: flex; flex-wrap: wrap; gap: .3em 1em; margin-top: .4em; }
 .party-glance-choose form { flex-basis: 100%; }
@@ -2202,9 +2219,15 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 .starter-tables .card > .row:last-child { flex-wrap: wrap; }
 
 /* Quest objectives and rewards */
-.quest-box h2 { display: flex; align-items: baseline; gap: .4em; }
+.quest-box h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4em; }
+.quest-box h2 > .muted { white-space: nowrap; }
+.quest-stage { margin: 0 0 .6em; align-items: center; }
+.quest-stage > strong { margin-inline-end: .3em; }
+.quest-all-done { margin: 0 0 .8em; }
+.quest-reword { flex: 1; }
+.quest-reword > input { flex: 1 1 14em; min-width: 0; }
 .objective-list { list-style: none; padding: 0; margin: .3em 0 .6em; display: flex; flex-direction: column; gap: .2em; }
-.objective-list li { display: flex; align-items: center; justify-content: space-between; gap: .5em; padding: .15em .3em; border-radius: 6px; }
+.objective-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5em; padding: .15em .3em; border-radius: 6px; }
 .objective-list li.done > label span, .objective-list li.done > span:first-child { text-decoration: line-through; color: var(--muted); }
 .objective-list li { border: var(--line-w) solid transparent; }
 /* GM only: the edge every GM-only thing has, and the words (GmMark), never the tint alone. */
@@ -2390,7 +2413,7 @@ body:has(.lectern-page) .undo-toast { left: auto; right: 1em; transform: none; m
 .session-title input:hover { border-color: var(--border); }
 .session-title input:focus { background: var(--panel-2); }
 .session-title .session-num { width: 2.6ch; flex: none; text-align: center; padding: .05em 0; }
-.session-title .session-name { flex: 1; width: 100%; }
+.session-title .session-name { flex: 1; width: 100%; text-overflow: ellipsis; }
 .session-details > h2, .needs-you .card-head h2 { margin-top: 0; }
 .needs-you .card-head h2 .count { margin-left: .45em; }
 button.big, .button.big { padding: .7em 1.3em; font-size: 1.05rem; }
@@ -2711,6 +2734,8 @@ textarea.scene-text { width: 100%; min-height: 4.5em; margin-top: .5em; }
 .coin-purse h2 { margin: 0; }
 /* All sessions: the next one first, then each session on one line with its stage. */
 .next-up { margin: 1em 0; }
+.campaign-quests { columns: 2 18em; column-gap: 2em; }
+.campaign-quests li { break-inside: avoid; }
 .next-up h2 { margin-top: 0; }
 .next-up .next-title { font-family: var(--font-display); font-size: calc(1.25rem * var(--heading-scale)); }
 .campaign-settings { margin: 1.5em 0 1em; }
@@ -3031,10 +3056,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .thread-card .thread-name { display: inline-flex; align-items: center; min-height: 44px; }
   .relation-tools button, .relation-tools label { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .objective-list button, .objective-list label { min-height: 44px; min-width: 44px; }
-  /* (what is GM only has one more thing to say: its words keep the whole line, the rest stands under them) */
-  .objective-list li.gm-only { flex-wrap: wrap; }
-  .objective-list li.gm-only > .row { flex: 1 1 100%; justify-content: flex-end; }
-  .objective-list li.gm-only .gm-mark { margin-right: auto; }
+  .quest-reword > input { flex-basis: 100%; }
 }
 
 /* Relationship web on a phone: the two pickers each get a full row, so their words show. */
@@ -3121,8 +3143,8 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .loot-else > summary { cursor: pointer; }
 .loot-else > summary h2 { display: inline; font-size: 1.2rem; }
 .loot-else h3 { margin: .8em 0 .3em; font-size: 1rem; }
-.loot-list select { width: auto; min-width: 11em; max-width: 45%; flex: none; }
-@media (max-width: 800px) { .loot-list li { flex-wrap: wrap; } .loot-list select { width: 100%; max-width: 100%; } }
+.loot-list select { width: auto; min-width: 11em; max-width: 100%; flex: none; }
+@media (max-width: 800px) { .loot-list li { flex-wrap: wrap; } .loot-carrier { flex: 1 1 100%; } .loot-list select { width: 100%; max-width: 100%; } }
 
 /* Players' Now: the HP tile can be changed in place; the live stage has one column; the dice card at the foot. */
 .room-now.one { grid-template-columns: minmax(0, 1fr); }

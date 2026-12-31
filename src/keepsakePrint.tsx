@@ -7,7 +7,7 @@ import { Markdown, stripForTable } from './Markdown'
 import { linkWordsOnly } from './links'
 import { worldPath } from './paths'
 import { asPlayersRead, partyOf } from './sessions'
-import { showDay } from './text'
+import { showDay, titleOf } from './text'
 import { awardsByWinner, bookSessions, givenWords, howManyNumbers, keepsakeNumbers } from './keepsake'
 import { useViewMode } from './viewMode'
 import './keepsake.css'
@@ -85,7 +85,7 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
         {sessions.map((s) => (
           <div key={s.id} className="keepsake-session">
             <h3>
-              #{s.number} {s.title}
+              #{s.number} {titleOf(s)}
             </h3>
             {s.date && <p className="muted small">{showDay(s.date)}</p>}
             {s.recap.trim() ? <Markdown text={stripForTable(s.recap)} entities={entities} worldId={world.id} showSecrets={false} stillLinks /> : <p className="muted">No recap.</p>}

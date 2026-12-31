@@ -23,7 +23,7 @@ import { notesFromPlay, planNotes } from '../sessions'
 import { spanWords, STATUS_WORD, summaryFacts } from '../campaignSummary'
 import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../sheetSetup'
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
-import { nameOrder } from '../text'
+import { nameOrder, showDay } from '../text'
 import { ageOfDate, buildLine, historyParts, inTimeOrder, ticks, uOf, whenOf, type Era } from '../timelineScale'
 import { startPage } from '../startHere'
 import type { WorldRows } from './publicCopy'
@@ -1209,7 +1209,7 @@ export async function buildWiki({ rows, whole, words, canEmbed, writes, madeOn }
                   <h3>
                     #{s.number} {s.title} <Private show={s.visibility === 'gm'} />
                   </h3>
-                  {(s.date || s.worldDate) && <p className="sum">{[s.date, s.worldDate ? formatDate(world.calendar, s.worldDate) : ''].filter(Boolean).join(' · ')}</p>}
+                  {(s.date || s.worldDate) && <p className="sum">{[showDay(s.date), s.worldDate ? formatDate(world.calendar, s.worldDate) : ''].filter(Boolean).join(' · ')}</p>}
                   {s.recap?.trim() ? <Prose text={s.recap} /> : <p className="sum">No recap yet.</p>}
                   {(s.highlights?.length ?? 0) > 0 && (
                     <ul className="highlights">

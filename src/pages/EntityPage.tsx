@@ -31,7 +31,7 @@ import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { findBacklinks, Markdown } from '../Markdown'
 import { TextEditor } from '../TextEditor'
 import { SecretNamesWarning } from '../SecretNamesWarning'
-import { CharacterOwnerBox } from '../players/Characters'
+import { CharacterOwnerBox, EditMyCharacter } from '../players/Characters'
 import { NameClashNotice, nameClashes } from '../players/NewCharacters'
 import { PlayerNotesBox } from '../players/Notes'
 import { CopyPlayerLink } from '../players/copyLink'
@@ -40,7 +40,7 @@ import { useSoftWords } from '../softWords'
 import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
-import { kindsFor, useNoCampaign, useWords } from '../building'
+import { kindsFor, useWords } from '../building'
 import { asPlayersRead } from '../sessions'
 import { lastSeenIn } from '../status'
 import { PrintButton } from '../printButton'
@@ -62,7 +62,7 @@ import { markSaved, SavedMark, saveFailed, toast, warnUntilClosed } from '../und
 import { DeletePageButton } from '../pageDelete'
 import { Bank, Blueprint, BookOpen, Check, DotsThreeOutline, Eye, Flag, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
 import { isExampleGuide } from '../firstRun'
-import { initials } from '../text'
+import { initials, titleOf } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheetButton'
 import { pagePath, resolvePage, storyPath, typePath, usePathsVersion, worldPath } from '../paths'
 import { isChapter } from '../story'
@@ -83,7 +83,7 @@ import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
 import { hasInspiration } from '../gameWords'
-import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf, withHeadings } from '../sheetSetup'
+import { canBeCrew, crewBoxes, fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf, withHeadings } from '../sheetSetup'
 import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
 import { sheetKinds } from '../kindsOfPage'
@@ -184,7 +184,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const tilesSheet = e.type === 'pc' ? phoneSheet(world, system) : []
   const ownSheet = !!world && isGM && !world.shared
   // A player's page keeps the sheet's headings too: the ones the GM hasn't kept Private (playersLayout).
-  const pageSheet = world && ownSheet ? sheetFor(world, sheetKindOf(e), system) : playersSheetFor(world, sheetKindOf(e), system)
+  const pageSheet = world && ownSheet ? (canBeCrew(e, system) ? crewBoxes(withHeadings(sheetFor(world, sheetKindOf(e), system)), e, system) : sheetFor(world, sheetKindOf(e), system)) : playersSheetFor(world, sheetKindOf(e), system)
   const pagesById = useMemo(() => new Map(entities.map((x) => [x.id, x])), [entities])
   const pagesByName = useMemo(() => nameIndex(entities), [entities])
   // As the server sends them: a player never gets a link to a page they can't see (here for "view as player").
@@ -228,6 +228,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   // A player's own character: their numbers first, and a word that it's them.
   const owner = e.type === 'pc' ? owners.get(e.id) : undefined
   const isYou = !isGM && e.type === 'pc' && ((!!owner?.mine && !owner.pending) || !!previewAs?.characterNames.some((n) => n.toLowerCase() === e.name.toLowerCase()))
+  // Their character on their own copy of the world: “Edit my character” is the page's button.
+  const editsOwn = !isGM && !e.template && owner?.mine && !owner.pending ? world?.shared?.memberOf : undefined
   // Where it is on a map: its own map (a town's map), else the first pin.
   const onMap = ownMaps[0] ? `${worldPath(worldId)}/maps/${ownMaps[0].id}` : pins[0] ? `${worldPath(worldId)}/maps/${pins[0].map.id}?pin=${pins[0].pin.id}` : undefined
   const gmNotes = isGM && !!e.gmNotes.trim()
@@ -279,9 +281,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const mentions = allMentions ? backlinks : backlinks.slice(0, MENTIONS)
   // Back from a page you opened from here lands where you were.
   useKeepScroll(entities.length > 0)
-  // A reader of a world with no game reads Person, as on the People list (WORLDBUILDING-28).
-  const wiki = useNoCampaign() === true && !isGM
-  const kindName = wiki && e.type === 'npc' ? PERSON_LABEL : readerLabel(e, world, isGM)
+  // A player or a reader reads Person, as on the People list (WORLDBUILDING-28, PLAYERS-17).
+  const kindName = !isGM && e.type === 'npc' ? PERSON_LABEL : readerLabel(e, world, isGM)
 
   return (
     <div className="page entity-page" id="page-top">
@@ -323,7 +324,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               ` · ${eventPart(e, world)}`}
             {/* (“Hook” is the GM's word: a lead nobody has taken up yet just says Lead) */}
             {e.type === 'quest' && (isGM || stageOf(e) !== 'open') && ` · ${QUEST_STAGE[stageOf(e)].label}`}
-            {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
+            {e.type === 'quest' && questProgress(e, isGM) && ` · ${questProgress(e, isGM)}`}
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].label}`}
           </div>
           <div className="title-row">
@@ -370,7 +371,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           {isGM && !e.template && <RevealOnChip entity={e} world={world} />}
           {seen && (
             <Link className="tag strip-chip" to={`${worldPath(worldId)}/s/${seen.id}`} title="The latest session it turned up in">
-              In #{seen.number} {seen.title}
+              In #{seen.number} {titleOf(seen)}
             </Link>
           )}
           {isGM && <span className="muted small strip-edited">Edited {editedAgo(e.updatedAt)}</span>}
@@ -381,7 +382,9 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               <Ico as={PencilSimple} /> Edit
             </button>
           )}
-          {!isGM && world && !e.template && <SuggestEditButton world={world} entity={e} />}
+          {/* A player changes their own character themselves; asking the GM to is under More (PLAYERS-10). */}
+          {editsOwn && world && <EditMyCharacter key={e.id} entity={e} cloudId={editsOwn} system={world.system} className="primary" />}
+          {!isGM && world && !e.template && !editsOwn && <SuggestEditButton world={world} entity={e} />}
           {isGM && !words.building && !e.template && e.visibility === 'players' && <ShowButton worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} />}
           {/* The rarer ones wait behind "More": on the map, pin, print, new, duplicate, delete. */}
           <button type="button" className="page-more-toggle" aria-expanded={moreOpen} aria-haspopup="true" onClick={() => setMoreOpen(!moreOpen)}>
@@ -403,6 +406,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
                 ✕
               </button>
             </span>
+            {editsOwn && world && <SuggestEditButton world={world} entity={e} className="ghost" />}
             {isGM && !e.template && world && <HappenedMenuLine entity={e} world={world} menuOpen={moreOpen} onOpen={() => setMoreOpen(false)} />}
             {onMap && (
               <Link className="button" to={onMap}>
@@ -944,7 +948,7 @@ function EntityEditor({ entity, fresh, held = false, onDone, onMade }: { entity:
   const campaigns = useCampaigns(worldId)
   // The sheet for this kind of page (World settings › Kinds of page): its details come first, ready to fill in.
   const system = useGameSystem(world, d.campaignId)
-  const sheet = world && !d.template ? withHeadings(sheetFor(world, sheetKindOf(d), system)) : []
+  const sheet = world && !d.template ? crewBoxes(withHeadings(sheetFor(world, sheetKindOf(d), system)), d, system) : []
   const onSheet = sheetMatches(d.fields, sheet)
   // The day in the world a GM-only page reveals itself on is kept with the GM's screen, never on the
   // page (players would learn it), so it is a draft of its own here: picked in the editor, written on
@@ -1555,6 +1559,14 @@ function EntityEditor({ entity, fresh, held = false, onDone, onMade }: { entity:
               )}
             </label>
           )}
+          {canBeCrew(d, system) && !d.template && (
+            <label className="inline-check">
+              <input type="checkbox" checked={!!d.playersCrew} onChange={(ev) => set('playersCrew', ev.target.checked || undefined)} />
+              <span>
+                This is the players’ crew <Help topic="playersCrew" />
+              </span>
+            </label>
+          )}
           {d.type === 'pc' && (hasInspiration(system) || !!d.inspiration) && (
             <label>
               <span>
@@ -1857,7 +1869,7 @@ function QuestFields({ d, set }: { d: Entity; set: <K extends keyof Entity>(k: K
         <option value="">(none)</option>
         {sessions.map((s) => (
           <option key={s.id} value={s.id}>
-            #{s.number} {s.title}
+            #{s.number} {titleOf(s)}
           </option>
         ))}
       </select>

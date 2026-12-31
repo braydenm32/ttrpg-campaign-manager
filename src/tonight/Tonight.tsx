@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { titleOf } from '../text'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CalendarBlank, CastleTurret, Coins, DiceFive, DotsThree, FlagCheckered, MapTrifold, Microphone, MusicNotes, Presentation, Prohibit, CloudFog, Shield, SkipForward, Sword, X } from '@phosphor-icons/react'
@@ -194,7 +195,7 @@ export function Tonight(props: TonightProps) {
       <header className="tonight-head">
         {stage && <StageChip stage={stage} help />}
         <h1>
-          Tonight <span className="muted">· #{session.number} {session.title}</span> <Help topic="tonight" />
+          Tonight <span className="muted">· #{session.number} {titleOf(session)}</span> <Help topic="tonight" />
         </h1>
         <span className="grow" />
         <span className="row play-status" role="group" aria-label="What’s running">

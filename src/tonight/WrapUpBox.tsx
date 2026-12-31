@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { titleOf } from '../text'
 import { Link } from 'react-router-dom'
 import { CheckCircle, FlagCheckered, House, ListChecks, NotePencil, Plus, Sparkle, Stop, Trophy, X } from '@phosphor-icons/react'
 import { changeInspiration } from '../inspiration'
@@ -79,7 +80,7 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
   const next = useNextSession(session)
   const notes = lastNoteLines(session.happened, 4).reverse()
   const carry = next === undefined ? undefined : carriedWords(session, next ?? undefined)
-  const nextName = next ? `#${next.number} ${next.title}` : `#${session.number + 1}`
+  const nextName = next ? `#${next.number} ${titleOf(next)}` : `#${session.number + 1}`
   const shown = session.visibility === 'players'
   // Inspiration as the party panel gives it: players see it on their characters at once, so each change has its Undo.
   const give = async (e: Entity, by: number) => {

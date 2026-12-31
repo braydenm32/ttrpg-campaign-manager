@@ -535,7 +535,7 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     await panel.getByRole('searchbox', { name: 'Find a picture' }).fill(person.name)
     await panel.locator('.show-pics .show-thumb', { hasText: person.name }).first().click()
     // A slip of the finger: the note's Undo takes it off screens and out of Handouts again.
-    await expect(toast(page)).toContainText('is on the players’ screens')
+    await expect(toast(page)).toContainText('is ready to show')
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.showing ?? null).toBeNull()
     expect(((await getRecord(page, 'worlds', world.id))!.handouts as unknown[] | undefined)?.length ?? 0).toBe((before!.handouts as unknown[] | undefined)?.length ?? 0)
@@ -543,7 +543,7 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     // What's up sits at the top with Stop.
     const now = panel.locator('.now-showing')
     await expect(now).toContainText(person.name)
-    await expect(panel.locator('.show-live')).toHaveText('On screen')
+    await expect(panel.locator('.show-live')).toHaveText('Ready to show')
     await now.getByRole('button', { name: 'Stop' }).click()
     await expect(now).toHaveCount(0)
     await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.showing ?? null).toBeNull()
@@ -1032,6 +1032,9 @@ test('a new session brings nothing from one never played; from a played one a ca
     expect(all).toBeGreaterThan(1)
     expect(came.scenes.every((x) => x.text.endsWith(`(from #${last.number})`))).toBe(true)
     expect(await brought(fresh.id)).toBeTruthy()
+    // A long list shows its first ten, then all of them (question 9).
+    await expect(card.getByRole('checkbox')).toHaveCount(10)
+    await card.getByRole('button', { name: `Show all ${all}` }).click()
     await expect(card.getByRole('checkbox')).toHaveCount(all)
     // Untick the first; Keep these takes it off, Undo puts it back with the card.
     await card.getByRole('checkbox').first().uncheck()
@@ -1051,6 +1054,8 @@ test('a new session brings nothing from one never played; from a played one a ca
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => idsOf((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toEqual(idsOf(came))
     await expect(card).toBeVisible()
+    await expect(card.getByRole('checkbox')).toHaveCount(10)
+    await card.getByRole('button', { name: `Show all ${all}` }).click()
     await expect(card.getByRole('checkbox')).toHaveCount(all)
   } finally {
     await tidy()
