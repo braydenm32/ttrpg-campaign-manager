@@ -353,7 +353,7 @@ export const rockColour = (st: InkStyle) => mix(st.tint.rock, '#3b352d', 0.5)
  * (ink) or dark stone (colour), with the clusters of short pen strokes old dungeon maps hatch along
  * the outside of the walls.
  */
-export function drawRock(rm: RoomMap, d: Drawing, W: number, H: number, scale: number, st: InkStyle): HTMLCanvasElement {
+export function* drawRock(rm: RoomMap, d: Drawing, W: number, H: number, scale: number, st: InkStyle): Generator<void, HTMLCanvasElement> {
   const out = document.createElement('canvas')
   out.width = Math.max(1, Math.round(W * scale))
   out.height = Math.max(1, Math.round(H * scale))
@@ -387,7 +387,8 @@ export function drawRock(rm: RoomMap, d: Drawing, W: number, H: number, scale: n
   }
   const gap = 0.068 * g
   ctx.beginPath()
-  for (let j = -1; j * c < H + c; j++)
+  for (let j = -1; j * c < H + c; j++) {
+    yield
     for (let i = -1; i * c < W + c; i++) {
       const q = [jit(i, j), jit(i + 1, j), jit(i + 1, j + 1), jit(i, j + 1)]
       const cx = (q[0][0] + q[2][0]) / 2
@@ -412,6 +413,8 @@ export function drawRock(rm: RoomMap, d: Drawing, W: number, H: number, scale: n
         ctx.lineTo(ox + dx * t1, oy + dy * t1)
       }
     }
+  }
+  yield
   ctx.lineCap = 'round'
   ctx.lineWidth = 0.9 * st.line * Math.max(0.8, u)
   ctx.strokeStyle = colour ? mix(rock, '#140f0a', 0.8) : st.ink

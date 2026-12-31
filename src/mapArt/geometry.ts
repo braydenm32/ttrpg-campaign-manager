@@ -7,6 +7,14 @@ export const hashId = (s: string) => {
   return h >>> 0
 }
 
+/** Work that can be left for a moment (at each `yield`) and taken up again, done in one go. */
+export function allAtOnce<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const s = steps.next()
+    if (s.done) return s.value
+  }
+}
+
 /** Map size relative to the 1400 px the recipes were tuned at; widths and spacings scale with it. */
 export const scaleOf = (W: number, H: number) => Math.max(W, H) / 1400
 
