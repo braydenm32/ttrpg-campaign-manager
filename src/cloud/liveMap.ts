@@ -7,6 +7,7 @@ import { nowDay, pinAt, playersPin } from '../mapTime'
 import { lentTo, liveHealth, moversOf, namedForPage, nameNow, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
 import { writtenOn } from '../paintedNames'
+import { picturesOver, shownPictures } from '../pictureLayerList'
 import { sightNow } from '../sightNow'
 import { ownAfterJoin, ownAfterPart, ownAfterRules, ownMessage, type OwnHeard, type OwnKept, type OwnOut, type OwnPart } from '../ownView'
 import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
@@ -112,7 +113,8 @@ export async function pinsForPlayers(
   if (!map || map.visibility !== 'players') return []
   const fog = map.fog?.on ? map.fog : undefined
   // A shown map is the map as it is today: each thing where it stands now, and nothing that isn't there now.
-  const calendar = (await db.worlds.get(map.worldId))?.calendar
+  const world = await db.worlds.get(map.worldId)
+  const calendar = world?.calendar
   const now = nowDay(calendar)
   const all = await db.pins.where({ mapId: map.id }).toArray()
   const shown = all
@@ -149,7 +151,7 @@ export async function pinsForPlayers(
   }
   const campaigns = more.showNames && pins.some(isToken) ? await db.campaigns.where({ worldId: map.worldId }).toArray() : undefined
   // (worked out from the picture players have: a name they can read on it needs no tag beside it)
-  const written = writtenOn(map, false)
+  const written = writtenOn(map, false, shownPictures(picturesOver(world, map.id)).length > 0)
   const out = tokensFirst(pins, isToken).map((q) => {
     const p = isToken(q) && more.showNames ? { ...q, label: nameNow(q, q.entityId ? byId.get(q.entityId) : undefined, { campaigns, fighters: more.fight?.combatants }) } : q
     const movers = isToken(p) ? moversOf(p, players, more.loans) : []

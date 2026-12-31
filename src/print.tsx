@@ -2,7 +2,7 @@ import { PrintedLines } from './mapLines'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { blankPrep, db, typeLabel, type Entity, type Session, type World } from './db'
+import { blankPrep, db, typeLabel, type Entity, type Session, type PictureLayer, type World } from './db'
 import { foeCount } from './encounters'
 import { Help } from './help'
 import { playersDetails } from './details'
@@ -26,6 +26,7 @@ import { useWords } from './building'
 import { copyTail, idHere, pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
+import { picturesOver, shownPictures, solidOf, visiblePictures } from './pictureLayerList'
 import { neverForPlayers, ownPictures, picturesOn } from './mapPictures'
 import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf, whenText } from './mapTime'
 import { asPlayersRead } from './sessions'
@@ -389,6 +390,9 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   const age = then && map ? ageAt(isGM ? ownPictures(world.gmScreen?.mapAges?.[map.id], stored ?? [], world.calendar) : theirAges, world.calendar, startOf(world.calendar, then)) : undefined
   const imageId = !map ? undefined : isGM ? (age?.imageId ?? map.imageId) : age ? idHere(age.imageId, copyTail(world.shared)) : playersCopyId(map)
   const image = useAssetUrl(imageId)
+  // Your own copy has the pictures laid over the map that show on it now (`hide=`, as the map's own address says it); the
+  // players' copy has the shown ones painted in already. An earlier picture of the map has none: they are today's.
+  const over = isGM && map && !age ? visiblePictures(picturesOver(world, map.id), params.get('hide') === null ? undefined : new Set(params.get('hide')!.split('|'))) : []
   if (map === undefined || !pins) return null
   if (!map || map.worldId !== world.id) return <Missing world={world}>Map not found. It may have been deleted.</Missing>
   // A map players can't see: its picture as players would get it, and none of its pins.
@@ -415,7 +419,9 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   // what is written is what this copy may have: a page's name only from a page the reader can see (the players' copy is read as a player)
   const pageName = new Map(entities.map((e) => [e.id, e.name]))
   const nameOf = (p: (typeof seen)[number]) => p.label || (p.entityId ? (pageName.get(p.entityId) ?? '') : '')
-  const drawing = map.drawing ? toClassic(map.drawing) : undefined
+  // (a picture over the map may cover a name it writes, so then every name is written: src/pictureLayers.ts)
+  const covered = isGM ? over.length > 0 : shownPictures(picturesOver(world, map.id)).length > 0
+  const drawing = map.drawing && !covered ? toClassic(map.drawing) : undefined
   const painted = paintedNames(drawing, isGM)
   // Its name is as secret as its pins (Show this map (live) asks what to call it, for the same reason).
   const title = pictureOnly ? 'A map' : map.name
@@ -440,6 +446,7 @@ function PrintMap({ world, id }: { world: World; id: string }) {
       )}
       <div className="print-map-picture">
         {image ? <img src={image} alt={title} /> : <p className="muted small">Preparing the picture…</p>}
+        {image && [...over].reverse().map((l) => <PrintedLayer key={l.id} layer={l} />)}
         {image && <PrintedLines pins={seen} width={map.width} height={map.height} />}
         {image && (
           <PrintedNames
@@ -480,6 +487,12 @@ function PrintMap({ world, id }: { world: World; id: string }) {
       )}
     </article>
   )
+}
+
+/** A picture laid over the map, on the owner's own printed copy. */
+function PrintedLayer({ layer }: { layer: PictureLayer }) {
+  const url = useAssetUrl(layer.imageId)
+  return url ? <img className="print-map-over" src={url} alt={`The layer “${layer.name}”`} style={{ opacity: solidOf(layer) }} /> : null
 }
 
 /** Nothing to print: says why, with the way back into the world. */

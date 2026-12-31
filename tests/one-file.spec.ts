@@ -85,6 +85,8 @@ function madeWorld(): WorldRows {
           { name: `${S} detail nobody has`, kind: 'text' },
         ],
       }, mapLayers: { m1: [{ name: `${S} layer` }] },
+      // Pictures laid over a map: one shown to readers (they get one picture it is painted into), one the GM's own. No name, id or file of either goes.
+      pictureLayers: { m1: [{ id: 'over-shown', name: `${S} roof`, imageId: 'asset-over-shown', players: true }, { id: 'over-key', name: `${S} key`, imageId: 'asset-over-key' }] },
       // A map's earlier pictures: one shown to players (it is a pin too, below), one the GM hasn't.
       mapAges: { m1: [{ id: 'then-shown', until: { year: 800 }, imageId: THEN_SHOWN, note: `${S} date note` }, { id: 'then-hidden', until: { year: 700, note: `${S} date note` }, imageId: THEN_HIDDEN, name: `${S} earlier picture` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } },
       // A keepsake still being written: nobody's but the GM's until it is given.
@@ -329,7 +331,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(text.match(new RegExp(`${S}[^"\\\\]{0,40}`, 'g')) ?? []).toEqual([])
   for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p9', 'p11', 'p14', 'then-hidden', 'then-fogged', 'then-ahead', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret', 'ch-gm', 'st-secret', 'ch-orphan'])
     expect(text, `the id “${id}”`).not.toContain(`"${id}"`)
-  for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden', 'asset-story-secret', 'asset-chapter-picture', THEN_HIDDEN]) expect(text).not.toContain(picture)
+  for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden', 'asset-story-secret', 'asset-chapter-picture', 'over-shown', 'over-key', 'asset-over-shown', 'asset-over-key', THEN_HIDDEN]) expect(text).not.toContain(picture)
   expect(text).not.toMatch(/Hidden One|Hidden Table/)
   // “Start reading here” goes with its page: the hidden one's doesn't, though it was picked later, and a heading with nothing left under it doesn't say so (digest 2, question 3).
   expect(startPage(rows.entities)?.id).toBe('friend')
@@ -439,7 +441,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   // A private chapter or story counts as a page left out; a token isn't a map pin left out (it's never in the file).
   expect(left).toEqual({ pages: 9, maps: 2, pins: 5, sessions: 2 })
   const secret = privateIds(all, rows)
-  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map', 'asset-story-secret', THEN_HIDDEN]) expect(secret.has(id), id).toBe(true)
+  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map', 'asset-story-secret', 'over-shown', 'over-key', 'asset-over-shown', 'asset-over-key', THEN_HIDDEN]) expect(secret.has(id), id).toBe(true)
   for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'pt-open', 'ch-aside', 'asset-map-players', 'asset-fog-players', 'asset-story-cover', THEN_SHOWN]) expect(secret.has(id), id).toBe(false)
 })
 

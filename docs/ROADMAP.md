@@ -56,9 +56,8 @@ Ideas we looked at and chose to leave for later:
 
 ## Looked at, still parked (November 2026)
 
-Checked in the November review and still unbuilt. None of them should jump the queue; they are listed so the next review doesn't look them up again. (Scene art and who's speaking, the one-click dungeon and village generators and hexcrawl mode were on this list and were built in December 2026.)
+Checked in the November review and still unbuilt. None of them should jump the queue; they are listed so the next review doesn't look them up again. (Scene art and who's speaking, the one-click dungeon and village generators and hexcrawl mode were on this list and were built in December 2026; so were layers on uploaded maps: “Pictures over the map” in the Layers panel, `src/pictureLayers.ts`.)
 
-- **Layers on uploaded maps.** Medium.
 - Faster drawing on huge maps: built December 2026 (measured first; docs/notes/maps.md, “Big maps stay quick”). Still open there: a very large uploaded picture is opened whole on the map's own screen.
 
 ## Game systems (later)

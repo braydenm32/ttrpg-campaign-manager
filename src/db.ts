@@ -552,6 +552,12 @@ export interface GmScreen {
    */
   mapAges?: Record<string, MapAge[]>
   /**
+   * The pictures laid over each uploaded map, by map id, the top one first (src/pictureLayers.ts): a
+   * roof, a floor above, the GM's key. The owner's own list, never on the map (public.player_view sends
+   * a map whole): players get one picture with the shown ones painted in (`WorldMap.playerImageId`).
+   */
+  pictureLayers?: Record<string, PictureLayer[]>
+  /**
    * Each hex map's hexcrawl, by map id (src/hexcrawl.tsx): the ground in each hex, how long a hex
    * takes, and the encounter roll. The GM's own: terrain can give away what the fog still hides.
    */
@@ -1335,6 +1341,7 @@ export interface WorldMap {
   /**
    * A drawn map with secrets on it (secret doors, traps, anything ticked GM only): the picture
    * players get, drawn without them. The GM's picture (imageId) then never reaches players.
+   * A map with picture layers the GM shows has one too, with those painted on it (src/pictureLayers.ts).
    */
   playerImageId?: string
   /** Fog of war: players see only the areas the GM has uncovered. */
@@ -1677,6 +1684,21 @@ export interface MapLayer {
   name: string
   /** Hidden when the map opens, until its chip is tapped (on the GM's own screens). */
   off?: boolean
+}
+
+/** A picture laid over a map, the size of the map's own (src/pictureLayers.ts). See `GmScreen.pictureLayers`. */
+export interface PictureLayer {
+  id: string
+  /** What the GM calls it. Never leaves the GM's devices. */
+  name: string
+  /** The picture (a file of the world, GM only: players never get the file itself). */
+  imageId: string
+  /** Painted into the picture players get. Unset: GM only. */
+  players?: true
+  /** Hidden when the map opens, on the GM's own screens. Changes nothing for players. */
+  off?: true
+  /** How solid it is drawn, 0.1 to 1. Unset: 1. */
+  opacity?: number
 }
 
 export interface Bookmark {
@@ -2177,6 +2199,8 @@ export interface Asset {
   createdAt: number
   /** Bumped when the file itself changes (e.g. a drawn map is re-rendered), so sync re-uploads it. */
   updatedAt?: number
+  /** Of a players' copy with picture layers on it: what it was painted from (src/pictureLayers.ts), to know when it is out of date. The server never sends it on. */
+  paintedFrom?: string
 }
 
 /**

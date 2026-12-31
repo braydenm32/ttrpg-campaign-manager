@@ -48,6 +48,7 @@ import { newMarks, Waiting } from '../mapArt/waiting'
 import { ensurePackArt, isPackAsset } from '../packs/art'
 import { underlayPicture } from '../mapArt/underlay'
 import { drawsOverItself } from '../drawOnPicture'
+import { withShownPictures } from '../pictureLayers'
 import { ConditionPicker, PackPicker } from '../packs/PackPicker'
 import { groundName, KitPicker, loadKit, useKits } from '../packs/Kits'
 import { laidGround, markFits, tileKey, tileMark, tileSet, tileValue, type TileMark } from '../packs/tiles'
@@ -980,13 +981,20 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         setBehind(true)
         return
       }
+      // The pictures the GM lays over this map and shows are on the players' copy too (src/pictureLayers.ts).
+      const over = await withShownPictures({ id: map.id, worldId, imageId: map.imageId }, blob, forThem)
       const now = Date.now()
       // The drawing as it was before this spell of drawing is kept as a version (Versions › Restore).
       await keepBeforeChange({ id: map.id, worldId }, lastSaved.current)
       await db.transaction('rw', [db.maps, db.assets], async () => {
         let playerImageId = (await db.maps.get(map.id))?.playerImageId
-        if (forThem && playerImageId && (await db.assets.get(playerImageId))) {
-          await db.assets.update(playerImageId, { blob: forThem, size: forThem.size, mime: forThem.type, updatedAt: now })
+        const forThem = over.blob
+        const paintedFrom = over.mark(now, blob.size)
+        const had = playerImageId ? await db.assets.get(playerImageId) : undefined
+        if (over.leave && had) {
+          // (a shown layer's picture isn't on this device: the copy players have stays, never one with that layer missing)
+        } else if (forThem && had) {
+          await db.assets.update(had.id, { blob: forThem, size: forThem.size, mime: forThem.type, updatedAt: now, paintedFrom })
         } else if (forThem) {
           playerImageId = newId()
           await db.assets.add({
@@ -1001,6 +1009,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             visibility: 'gm',
             createdAt: now,
             updatedAt: now,
+            ...(paintedFrom ? { paintedFrom } : {}),
           })
         } else if (playerImageId) {
           await db.assets.delete(playerImageId)
@@ -1010,6 +1019,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         await db.maps.update(map.id, { drawing: d, playerImageId })
         await db.assets.update(map.imageId, { blob, size: blob.size, mime: blob.type, updatedAt: now })
       })
+      await over.after().catch(() => {})
       lastSaved.current = d
       await syncPiecePins(d)
       markBehind(map.id, false)

@@ -336,11 +336,11 @@ export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.Lat
   if (!on || !urls) return null
   return (
     <>
-      {/* the light's colours, and none where someone sees only in the dark, laid as on players' picture (src/index.css) */}
-      {urls.grey && <ImageOverlay url={urls.grey} bounds={bounds} className="light-hue" />}
-      {urls.tint && <ImageOverlay url={urls.tint} bounds={bounds} className="light-hue" />}
-      {urls.tint && <ImageOverlay url={urls.tint} bounds={bounds} opacity={TINT_DEEPENS} className="light-deep" />}
-      <ImageOverlay url={urls.dark} bounds={bounds} opacity={GM_DARK} className="dark-layer" />
+      {/* the light's colours, and none where someone sees only in the dark, laid as on players' picture (src/index.css); all four over the fog (60) and so over any picture laid over the map */}
+      {urls.grey && <ImageOverlay url={urls.grey} bounds={bounds} className="light-hue" zIndex={61} />}
+      {urls.tint && <ImageOverlay url={urls.tint} bounds={bounds} className="light-hue" zIndex={61} />}
+      {urls.tint && <ImageOverlay url={urls.tint} bounds={bounds} opacity={TINT_DEEPENS} className="light-deep" zIndex={61} />}
+      <ImageOverlay url={urls.dark} bounds={bounds} opacity={GM_DARK} className="dark-layer" zIndex={61} />
     </>
   )
 }
