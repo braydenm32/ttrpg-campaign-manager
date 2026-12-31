@@ -81,7 +81,7 @@ import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
 import { hasInspiration } from '../gameWords'
-import { fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf, withHeadings } from '../sheetSetup'
+import { canBeCrew, crewBoxes, fieldFor, phoneSheet, playersSheetFor, sheetFor, sheetKindOf, ticksOf, withHeadings } from '../sheetSetup'
 import { detailsUnderHeadings, SheetSlots, sheetMatches, TickBoxes } from '../sheetSlots'
 import { adoptLinks, isTicked, linkedPage, pickColour, playersDetails, withValue } from '../details'
 import { sheetKinds } from '../kindsOfPage'
@@ -901,7 +901,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const campaigns = useCampaigns(worldId)
   // The sheet for this kind of page (World settings › Kinds of page): its details come first, ready to fill in.
   const system = useGameSystem(world, d.campaignId)
-  const sheet = world && !d.template ? withHeadings(sheetFor(world, sheetKindOf(d), system)) : []
+  const sheet = world && !d.template ? crewBoxes(withHeadings(sheetFor(world, sheetKindOf(d), system)), d, system) : []
   const onSheet = sheetMatches(d.fields, sheet)
   // The day in the world a GM-only page reveals itself on is kept with the GM's screen, never on the
   // page (players would learn it), so it is a draft of its own here: picked in the editor, written on
@@ -1469,6 +1469,14 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   {words.building ? 'Public' : 'Players know'}
                 </span>
               )}
+            </label>
+          )}
+          {canBeCrew(d, system) && !d.template && (
+            <label className="inline-check">
+              <input type="checkbox" checked={!!d.playersCrew} onChange={(ev) => set('playersCrew', ev.target.checked || undefined)} />
+              <span>
+                This is the players’ crew <Help topic="playersCrew" />
+              </span>
             </label>
           )}
           {d.type === 'pc' && (hasInspiration(system) || !!d.inspiration) && (

@@ -739,6 +739,8 @@ export const HELP = {
     'Who the people you roll belong to. “This world’s own” reads the choices on your sheet for people (a detail called People, Ancestry or Species) and what your pages say there, and fills that detail in on each person it makes. “The usual” is humans, elves, dwarves and the like. It counts for a village, a tavern, a shop and a person.',
   starterTables:
     'Ready-made random tables (rumours, plot hooks, road and wilderness encounters, dungeon dressing, trinkets, NPC quirks, town events) to get you rolling. Four more are for making up a beast (a strange habit, what it stands for, what its parts are good for, its one weakness), which start unticked. They start as GM only, and you can change, add or remove any line.',
+  playersCrew:
+    'In Blades in the Dark the players’ crew is a faction too. Tick this on its page and the crew’s own boxes come to its sheet: crew type, lair, Rep, Turf, Heat, Wanted level, Coin and Crew XP. The other factions keep Tier, Hold and Status. Players see what you fill in once they can see the page, except a detail whose eye you shut.',
   objectives:
     'The steps to finish this quest. Players see the ones with an open eye and can follow the ticks as you make them. A step with a closed eye is GM only (a hidden goal, a twist) until you click the eye to reveal it. The pencil changes a step’s words or moves it up and down. When every step is ticked, the page asks whether the quest is done.',
   rewards:

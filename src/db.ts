@@ -1185,6 +1185,8 @@ export interface Entity {
   /** Items: who carries it (a character's page id, or 'party' for the shared stash), and how many. */
   heldBy?: string
   quantity?: number
+  /** Factions, in Blades in the Dark: this is the players' own crew, so its page has the crew's boxes (src/sheetSetup.ts, crewBoxes). No secret: it reaches players with the page. */
+  playersCrew?: boolean
   /** Shops: players who joined the world can buy what it sells themselves (buy_item on the server takes the price from the party's purse). */
   shopOpen?: boolean
   /** The page readers of the wiki or the saved web page are sent to first, and when it was picked (src/startHere.tsx). Kept here, not on the world, so it never goes out without its page. */

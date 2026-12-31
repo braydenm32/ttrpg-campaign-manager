@@ -45,7 +45,7 @@ const WORLD_KEPT = ['id', 'name', 'description', 'system', 'customTypes', 'cover
 const ENTITY_KEPT = [
   'id', 'type', 'customType', 'template', 'name', 'summary', 'body', 'gmNotes', 'tags', 'parentId', 'fields', 'aliases', 'gmTags', 'imageId',
   'eventDate', 'eventEra', 'eventAge', 'eventOrder', 'eventWhen', 'eventEnd', 'questStatus', 'objectives', 'rewards', 'threadUrgency', 'raisedIn',
-  'entries', 'tableDie', 'tableOnce', 'playersRoll', 'heldBy', 'quantity', 'relations', 'clocks', 'status', 'statusKnown', 'campaignId', 'arms', 'createdAt',
+  'entries', 'tableDie', 'tableOnce', 'playersRoll', 'heldBy', 'quantity', 'relations', 'clocks', 'status', 'statusKnown', 'campaignId', 'arms', 'playersCrew', 'createdAt',
 ]
 const MAP_KEPT = ['id', 'name', 'imageId', 'width', 'height', 'locationId', 'drawing', 'scale', 'numbers', 'grid', 'hexes', 'createdAt']
 const PIN_KEPT = ['id', 'mapId', 'label', 'kind', 'position', 'points', 'line', 'width', 'color', 'entityId', 'childMapId', 'note', 'pieceId', 'category', 'number', 'since', 'until', 'sinceGm', 'untilGm', 'stages']
