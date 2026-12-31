@@ -258,7 +258,9 @@ export const HELP = {
   drawOnPicture:
     'Use the map builder on a picture you uploaded: your picture stays underneath, untouched, and you add pieces, labels, roads, walls and rooms on top. Anything you tick GM only (a secret door, a trap, a hidden room) is left off the players’ copy, so they never see it. Pick the kind of map so you get the right pieces: a world map for kingdoms, a town for streets and houses, a battle map for fights (its squares are the ones set in Map settings). Land and ground brushes aren’t offered, since your picture is the land. To go back to the picture alone, use “Take the drawing off” in Map settings.',
   coastBrush:
-    'Paint land to push the shore out, or Sea to bring the water in. The coastline draws itself with an inked edge and stippled shallows, and your ground painting stays on the land side.',
+    'Paint land to push the shore out, or Sea to bring the water in. The coastline draws itself with an inked edge and stippled shallows, and your ground painting stays on the land side. Shape fills an outline instead of following the brush: draw round it in one go, or click its corners one by one and press Fill it.',
+  bendLines:
+    'Pick one line with Select and it shows a dot on its bends. Drag a dot and the line bends with it; a small dot adds a bend, and “Take it out” (or Delete) removes one. Nothing needs a drag: press a dot, or reach it with Tab, and the arrow keys or the arrows over the map move it a little at a time (Shift for bigger steps). Zoom in to see more dots on a line drawn by hand. “Lines to bend”, under Select, lists every line, for picking one without a mouse. Each change is one Undo step.',
   cityLines:
     'Street draws a road with inked edges and a worn middle, and River a band of water; pick how wide each is. A street drawn across a river reads as a bridge. Town wall draws a thick stone wall with battlements and puts towers on the corners and along long stretches; pick the tower or None, and finish near where you started to close the loop. Place a gatehouse on a town wall and it snaps on and opens a gap. Wall towers snap on too, if you want one somewhere else.',
   groundBrush:
@@ -280,7 +282,7 @@ export const HELP = {
   mapLayers:
     'Each kind of thing sits on its own layer. Untick Show to hide a layer (it also disappears from the picture players get). Tick Lock to stop a layer being picked, moved or erased while you work on something else.',
   landBrush:
-    'Paint land with the brush and the coastline draws itself, with ripple lines and stippled shallows. Switch to Water to carve out seas, bays and lakes. Bigger brush for continents, smaller for islands and inlets.',
+    'Paint land with the brush and the coastline draws itself, with ripple lines and stippled shallows. Switch to Water to carve out seas, bays and lakes. Bigger brush for continents, smaller for islands and inlets. Shape fills an outline instead: draw round an island in one go and let go, and the whole of it is land, with no lake left in the middle. You can also click its corners one by one and press Fill it (or click the first corner again); Take back a corner undoes the last one.',
   mapPieces:
     'Pick a piece and click the map to place it. Type in the search box to find one quickly (tree, tent, boat, church…). Each piece has 8 versions, drawn under Version so you can see them; pick one, or Any for a different one each time (best for ranges and forests). Click and hold to scatter lots at once. Click a placed piece with Select to resize, turn, mirror, swap its version or link it to a page.',
   packPicker:

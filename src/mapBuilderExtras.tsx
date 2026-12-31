@@ -2,7 +2,7 @@
  * Map builder extras: the panel for several things picked at once, the world's saved groups of
  * pieces, and a map's own colours. The sums are in src/mapPicks.ts and src/mapDrawing.ts.
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Help } from './help'
 import { forDevice, onTouch } from './onPhone'
 import { toast } from './undo'
@@ -86,7 +86,7 @@ export function PickedPanel({ count, shapes, full, onDuplicate, onDelete, onSave
 }
 
 /** The Select tool's own options: the switch for picking several, and the world's saved groups to drop on the map. */
-export function SelectOptions({ worldId, groups, others, several, setSeveral, onPlace }: {
+export function SelectOptions({ worldId, groups, others, several, setSeveral, onPlace, children }: {
   worldId: string
   /** The saved groups made on this kind of map, and how many more were made on other kinds. */
   groups: PieceGroup[]
@@ -94,6 +94,8 @@ export function SelectOptions({ worldId, groups, others, several, setSeveral, on
   several: boolean
   setSeveral: (on: boolean) => void
   onPlace: (g: PieceGroup) => void
+  /** What else Select offers, above the saved groups. */
+  children?: ReactNode
 }) {
   const [renaming, setRenaming] = useState<string>()
   const [name, setName] = useState('')
@@ -107,6 +109,7 @@ export function SelectOptions({ worldId, groups, others, several, setSeveral, on
         <input type="checkbox" checked={several} onChange={(e) => setSeveral(e.target.checked)} /> Pick several <Help topic="pickSeveral" />
       </label>
       <p className="muted small">{several ? forDevice('Click things to add them or take them out. Drag across the map to pick everything in a box.') : onTouch() ? 'Press “Pick several”, then tap things or drag a box round them.' : 'Or hold Shift: click to add a thing, drag to pick everything in a box.'}</p>
+      {children}
       <h3>
         Saved groups <Help topic="pieceGroups" />
       </h3>

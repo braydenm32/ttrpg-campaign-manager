@@ -1,0 +1,29 @@
+/* The map builder's strip over the drawing (src/drawBar.tsx) and the dots on a line being bent (src/bendLine.tsx). */
+.draw-bar {
+  position: absolute; z-index: 5; top: .6em; left: 50%; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4em .9em; width: max-content; max-width: calc(100% - 1.2em); box-sizing: border-box;
+  padding: .5em .7em .5em 1em; border-radius: var(--radius); border: var(--line-w) solid var(--accent); background: var(--panel); color: var(--text); box-shadow: var(--shadow);
+}
+.draw-bar-words { min-width: 0; overflow-wrap: anywhere; }
+.draw-bar-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4em; }
+.draw-bar-acts > button { min-width: 2.5em; justify-content: center; }
+@media (pointer: coarse), (max-width: 800px) {
+  .draw-bar-acts > button { min-width: 44px; min-height: 44px; }
+}
+.bend-dot { cursor: grab; outline: none; }
+.bend-dot.add { cursor: copy; }
+.bend-dot .bend-face { fill: var(--on-picture); stroke: var(--pin-edge); }
+.bend-dot.add .bend-face { fill: var(--pick); }
+.bend-dot.picked .bend-face { fill: var(--pick); }
+.bend-dot .bend-ring { fill: none; stroke: none; }
+.bend-dot:focus-visible .bend-ring, .bend-dot.picked .bend-ring { stroke: var(--pick); }
+.bend-dot:focus-visible .bend-halo, .bend-dot.picked .bend-halo { stroke: var(--pin-edge); }
+.bend-dot .bend-halo { fill: none; stroke: none; }
+.shape-corner { fill: var(--on-picture); stroke: var(--pin-edge); }
+.shape-corner.first { fill: var(--pick); }
+.lines-list { display: flex; align-items: flex-start; gap: .4em; }
+.lines-list details { min-width: 0; }
+.lines-list details[open] { flex: 1; }
+.lines-list summary { cursor: pointer; padding: .25em 0; font-weight: 500; }
+.lines-list ul { list-style: none; margin: .3em 0 0; padding: 0; display: grid; gap: 4px; max-height: 14em; overflow-y: auto; }
+.lines-list li button { width: 100%; justify-content: flex-start; text-align: left; }

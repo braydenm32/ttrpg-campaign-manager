@@ -1,4 +1,5 @@
-/* Settlements: city, town, village, castle, tower, ruins, temple, standing-stones, port, plus the top-view city-dot symbol.
+/* Settlements: city, town, village, castle, tower, ruins, temple, standing-stones, port,
+   bridge, cave, lake, inn, mine, plus the top-view city-dot symbol.
    Side-view pieces are hand-designed vignettes (8 variants each, picked by `variant`), drawn in a 60-unit design space
    (origin = middle of the base, y negative = up) that is scaled by s/60. Light comes from the upper left, so shade
    (hatching and heavier line) sits on the right-hand faces. */
@@ -1280,6 +1281,276 @@
       jetty(23, 40, 6); boat(34, 14, 14, 'sail')
     },
   ], { sc: 1.05, dy: -8 })
+
+  /* ================= places on the way: bridge, cave, lake, inn and mine ================= */
+  /** Fills a shape as water: tinted in colour, a few level strokes in ink. */
+  function water(pts) { fill(pts); if (COL) wash(pts, T.water, 0.75) }
+  /**
+   * A stone bridge from x0 to x1: the road rises `rise` in the middle over `n` arches, with a parapet, its piers
+   * in the water. o.gap leaves the arch of that number (from 0) fallen.
+   */
+  function stoneBridge(x0, x1, by, rise, n, o) {
+    o = o || {}
+    const h = o.h || 9, span = (x1 - x0) / n, pier = Math.min(3.4, span * 0.2), top = (x) => by - h - rise * sin(PI * Math.max(0, Math.min(1, (x - x0) / (x1 - x0))))
+    const arches = []
+    for (let i = 0; i < n; i++) { const c = x0 + span * (i + 0.5), rw = (span - pier) / 2, ah = Math.min(by - top(c) - 3.4, rw * 1.05); arches.push([c, rw, ah]) }
+    const run = (i0, i1) => { // the stone of arches i0..i1, all one piece
+      const a = x0 + span * i0 - (i0 ? 0 : 4), b = x0 + span * (i1 + 1) + (i1 === n - 1 ? 4 : 0), pts = [], up = []
+      for (let i = 0; i <= 14; i++) { const x = a + (b - a) * i / 14; up.push([x, top(x)]) }
+      if (o.gap === i1 + 1) up.splice(-1, 1, [b - 1.6, top(b) + 1], [b + 0.8, top(b) + 3.6], [b - 0.9, top(b) + 6])
+      if (o.gap === i0 - 1) up.splice(0, 1, [a + 1, top(a) + 6.4], [a - 1, top(a) + 3.4], [a + 1.4, top(a) + 0.8])
+      pts.push(...up, [b, by])
+      for (let i = i1; i >= i0; i--) { const [c, rw, ah] = arches[i]; for (let s = 0; s <= 8; s++) { const t = PI * s / 8; pts.push([c + cos(t) * rw, by - sin(t) * ah]) } }
+      pts.push([a, by])
+      fill(pts); if (COL) wash(pts, T.rock, 0.42)
+      for (let i = i0; i <= i1; i++) {
+        const [c, rw, ah] = arches[i], inner = [], th = Math.min(3, rw * 0.5) // the thickness of the arch, seen on its left side
+        for (let s = 4; s <= 8; s++) { const t = PI * s / 8; inner.push([c + cos(t) * rw, by - sin(t) * ah]) }
+        for (let s = 8; s >= 4; s--) { const t = PI * s / 8; inner.push([c + cos(t) * rw + th * (s - 4) / 4, by - sin(t) * ah + (s < 8 ? th * 0.35 : 0)]) }
+        fill(inner); hatch(inner, 1.4, 1.1, 0.55, { inset: 0.1 })
+        if (det >= 1) { for (let s = 0; s <= 8; s++) { const t = PI * (s + 0.5) / 9; sg(c + cos(t) * (rw + 0.3), by - sin(t) * (ah + 0.3), c + cos(t) * (rw + 1.9), by - sin(t) * (ah + 1.9)) } flush(0.42) }
+      }
+      hatch([[b - (b - a) * 0.12, top(b) + 3], [b, top(b) + 3], [b, by], [b - (b - a) * 0.12, by]], 1.5, 1.5, 0.45, { grow: 1.1, inset: 0.3 })
+      pen(pts, 1.15, { taper: 0.4 })
+      if (det >= 1) { for (let i = 1; i < up.length; i++) sg(up[i - 1][0], up[i - 1][1] + 2.3, up[i][0], up[i][1] + 2.3); flush(0.55) }
+      if (det >= 2) { for (let x = a + 2; x < b - 2; x += rr(3, 5)) sg(x, top(x) + 0.3, x + 0.1, top(x) + 2.1); flush(0.35) }
+    }
+    if (o.gap == null) run(0, n - 1); else { if (o.gap > 0) run(0, o.gap - 1); if (o.gap < n - 1) run(o.gap + 1, n - 1) }
+    return top
+  }
+  /** A plank deck from x0 to x1 (y as given at each end), with rails. */
+  function planks(x0, y0, x1, y1, sag) {
+    const y = (t) => y0 + (y1 - y0) * t + (sag || 0) * sin(PI * t), n = Math.max(4, Math.round((x1 - x0) / 5)), up = [], dn = []
+    for (let i = 0; i <= n; i++) { const t = i / n; up.push([x0 + (x1 - x0) * t, y(t)]); dn.push([x0 + (x1 - x0) * t, y(t) + 2]) }
+    const deck = up.concat(dn.reverse()); fill(deck); if (COL) wash(deck, T.land, 0.45); pen(deck, 0.95, { taper: 0.3 })
+    for (let x = x0 + 1.4; x < x1; x += 1.9) { const t = (x - x0) / (x1 - x0); sg(x, y(t), x, y(t) + 1.9) } flush(0.4)
+    return y
+  }
+  const banks = (x0, x1, by) => { // a tuft of bank at each end
+    ground(x0 - 9, x0 + 1, by, { noShade: 1 }); ground(x1 - 1, x1 + 9, by, { noShade: 1 })
+  }
+  reg('bridge', 'Bridge', 'landmarks', [
+    // 0: a humped stone bridge on one arch
+    () => { stoneBridge(-22, 22, 0, 9, 1, { h: 8 }); banks(-24, 24, 0.3); ripples(-13, 14, 2.6, 4, 7) },
+    // 1: three arches, a gentle rise
+    () => { stoneBridge(-34, 34, 0, 5, 3, { h: 11 }); banks(-36, 36, 0.3); ripples(-26, 28, 2.8, 6, 7) },
+    // 2: a long low bridge on many arches
+    () => { stoneBridge(-42, 42, 0, 2, 5, { h: 9 }); banks(-44, 44, 0.3); ripples(-34, 36, 2.6, 7, 6) },
+    // 3: a plank bridge on wooden trestles
+    () => {
+      for (const x of [-18, 0, 18]) { sg(x - 2.4, 2, x - 1, -9); sg(x + 2.4, 2, x + 1, -9); sg(x - 2, -1, x + 1.4, -7); sg(x + 2, -1, x - 1.4, -7) } flush(1)
+      const y = planks(-30, -10, 30, -10, -1.5)
+      for (let x = -28; x <= 28; x += 8) { const yy = y((x + 30) / 60); sg(x, yy, x, yy - 5) } flush(0.8)
+      for (const d of [5, 2.6]) for (let x = -28; x < 28; x += 8) sg(x, y((x + 30) / 60) - d, x + 8, y((x + 38) / 60) - d); flush(0.7)
+      ground(-39, -26, -8, { noShade: 1 }); ground(26, 39, -8, { noShade: 1 }); ripples(-24, 25, 3, 6, 7)
+    },
+    // 4: a rope bridge between two crags
+    () => {
+      rock(-31, 2, 22, 27, { flat: 1 }); rock(31, 2, 22, 25, { flat: 1 })
+      const y = planks(-25, -25.6, 25, -23.6, 9)
+      for (let i = 0; i <= 10; i++) { const t = i / 10, x = -25 + 50 * t; sg(x, y(t), x, y(t) - 4.6 + 1.2 * sin(PI * t)) } flush(0.5)
+      for (let i = 0; i < 10; i++) { const t = i / 10, u = (i + 1) / 10; sg(-25 + 50 * t, y(t) - 4.6 + 1.2 * sin(PI * t), -25 + 50 * u, y(u) - 4.6 + 1.2 * sin(PI * u)) } flush(0.7)
+      sg(-25.4, -25, -25.4, -33); sg(25.4, -23, 25.4, -31); flush(1.1)
+    },
+    // 5: a fortified bridge with a gate tower in the middle
+    () => {
+      stoneBridge(-36, 36, 0, 3, 4, { h: 10 }); box(-1.5, -10.5, 11, 18, 4, 'hip', { sh: 9, gate: 1, slits: 2, flag: 1 })
+      banks(-38, 38, 0.3); ripples(-28, 30, 2.8, 6, 6)
+    },
+    // 6: a broken bridge, its middle arch fallen
+    () => { stoneBridge(-36, 36, 0, 4, 3, { h: 12, gap: 1 }); banks(-38, 38, 0.3); rubble(-7, 7, 1.4, 6, 1); ripples(-28, 30, 4, 5, 7) },
+    // 7: a covered wooden bridge
+    () => {
+      for (const x of [-19, 19]) { const p = [[x - 4, 2], [x - 3, -8], [x + 3, -8], [x + 4, 2]]; fill(p); if (COL) wash(p, T.rock, 0.4); pen(p, 1); courses(x - 3, x + 3, -8, 1, 3, 3); flush(0.4) }
+      longH(0, -8, 56, 8, 7, { ov: 2, ri: 2, rg: 1, door: 9 })
+      for (let x = -24; x < 26; x += 6) { sg(x, -8, x + 6, -15.4); sg(x + 6, -8, x, -15.4) } flush(0.4)
+      ground(-40, -27, -7, { noShade: 1 }); ground(27, 40, -7, { noShade: 1 }); ripples(-24, 25, 3, 6, 7)
+    },
+  ], { sc: 1.05, dy: -4 })
+
+  /** A dark cave mouth: an uneven arch, black within, with a lit rim on the left. `teeth`: how many stones hang from its roof. */
+  function mouth(cx, by, w, h, teeth) {
+    const hw = w / 2, rim = [], hole = []
+    for (let i = 0; i <= 9; i++) {
+      const a = PI * (1 - i / 9), u = rr(0.9, 1.06)
+      hole.push([cx + cos(a) * hw * (i % 9 ? u : 1), by - Math.pow(sin(a), 0.8) * h * u])
+      rim.push([cx + cos(a) * (hw + 2) * (i % 9 ? u : 1), by - Math.pow(sin(a), 0.8) * (h + 2.2) * u])
+    }
+    fill(rim); if (COL) wash(rim, T.rock, 0.35); pen(rim, 1.05, { open: true, taper: 0.5 })
+    fill(hole, INK)
+    for (let i = 0; i < (teeth || 0); i++) { const x = cx - hw * 0.62 + (w * 0.62) * (i + 0.5) / teeth + rr(-0.6, 0.6), l = h * rr(0.24, 0.42), y = by - h * (0.98 - 0.32 * Math.pow(Math.abs(x - cx) / hw, 2)); fill([[x - 1.1, y - 0.6], [x + 1.1, y - 0.6], [x + rr(-0.2, 0.2), y + l]], PAPER) }
+    if (det >= 1) { for (let i = 0; i < 3; i++) sg(cx - hw - 1.8 + i * 0.5, by - h * (0.2 + i * 0.22), cx - hw + 0.2, by - h * (0.18 + i * 0.22)); flush(0.4) }
+  }
+  reg('cave', 'Cave', 'landmarks', [
+    // 0: a crag with a round mouth
+    () => { rock(0, 0, 46, 28); mouth(-3, 0, 14, 14); rubble(-14, 10, 0.8, 5); ground(-26, 27, 0.6) },
+    // 1: a mouth under a grassy hill, boulders at its door
+    () => { mound(0, 0, 58, 22); mouth(0, 0.4, 15, 11, 2); rock(-11, 1.6, 9, 7, { n: 5 }); rock(12, 1.8, 8, 6, { n: 5 }); ground(-32, 32, 1) },
+    // 2: a tall cleft in a cliff
+    () => {
+      rock(0, 0, 42, 40, { flat: 1 }); const c = [[-6, 0], [-4.6, -11], [-5.4, -18], [-1.4, -31], [1.2, -22], [0.6, -14], [4.4, -7], [5, 0]]
+      fill(c.map(([x, y]) => [x * 1.45, y - 1.4])); pen(c.map(([x, y]) => [x * 1.45, y - 1.4]), 0.9, { open: true }); fill(c, INK); rubble(-12, 12, 0.8, 4); ground(-24, 25, 0.6)
+    },
+    // 3: a wide low mouth, stones hanging from its roof
+    () => { rock(0, 0, 58, 21, { n: 13 }); mouth(-2, 0, 32, 11.5, 5); ground(-31, 33, 0.6) },
+    // 4: a mouth among trees
+    () => { tree(-25, -4, 22); rock(1, 0, 44, 25); mouth(-2, 0, 13, 12, 2); tree(25, 1, 19); tree(-19, 2, 13); ground(-31, 32, 1.4) },
+    // 5: two mouths, one above the other, with steps between
+    () => {
+      rock(0, 0, 50, 37, { n: 12, flat: 1 }); mouth(-9, 0, 13, 12, 2); mouth(10, -16, 10, 9)
+      for (let i = 0; i < 6; i++) { const x = 1 + i * 1.7, y = -1 - i * 2.7; fill([[x, y], [x + 4.4, y], [x + 4.4, y - 2.7], [x + 1.7, y - 2.7], [x + 1.7, y - 1.4], [x, y - 1.4]]); sg(x, y - 1.4, x + 3.6, y - 1.4); sg(x, y - 1.4, x, y) } flush(0.6)
+      ground(-27, 28, 0.6)
+    },
+    // 6: a stream running out of the dark
+    () => {
+      rock(0, -3, 48, 28); mouth(0, -3, 17, 13, 3)
+      const s = [[-6.4, -3.2], [6.4, -3.2], [6, 0], [10, 3], [18, 6.4], [4, 6.8], [-3, 3.4], [-4.6, 0]]; water(s); pen([s[1], s[2], s[3], s[4]], 0.8, { open: true }); pen([s[0], s[7], s[6], s[5]], 0.8, { open: true }); ripples(-3, 9, 1.6, 3, 4)
+      ground(-27, -7, -2.4); ground(9, 27, -2.4)
+    },
+    // 7: a lair: a fire before the mouth and two marking stones
+    () => { rock(0, 0, 48, 30, { n: 11 }); mouth(-6, 0, 15, 14, 3); fire(9, 1.6, 7); for (const [x, h] of [[-19, 11], [19, 9]]) menhir(x, 1.4, 4.4, h); ground(-27, 28, 1.2) },
+  ], { sc: [1.1, 1.05, 1, 1.05, 1.05, 1, 1.05, 1.1], dy: -2 })
+
+  /** A lake lying flat before us: its shore, a fainter line inside it on the near side, and ripples. `shape` bends the outline (x and y as shares of its half width and half height). */
+  function lakeAt(cx, cy, w, h, shape, o) {
+    o = o || {}
+    const n = 22, pts = [], inn = [], lob = shape || (() => 1)
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 2 * PI, u = lob(a) * rr(0.96, 1.04)
+      pts.push([cx + cos(a) * w / 2 * u, cy + sin(a) * h / 2 * u]); inn.push([cx + cos(a) * (w / 2 - 2.6) * u, cy + sin(a) * (h / 2 - 1.7) * u])
+    }
+    water(pts)
+    pen(pts, 1.1, { taper: 0.3 })
+    if (det >= 1) { pen(inn.slice(12).concat(inn.slice(0, 1)), 0.5, { open: true, taper: 0.7 }); pen(inn.slice(2, 9), 0.45, { open: true, taper: 0.8 }) }
+    if (det >= 2 && st.shadows) { for (let i = 12; i < 21; i++) { const p = pts[i]; for (let q = 0; q < 2; q++) { const x = p[0] + j(1.6), y = p[1] + 0.6; sg(x, y, x, y + rr(1, 1.9)) } } flush(0.4) }
+    if (!o.still) { const m = Math.max(2, Math.round(w / 15)); ripples(cx - w * 0.3, cx + w * 0.3, cy - h * 0.14, m, 6); ripples(cx - w * 0.24, cx + w * 0.34, cy + h * 0.17, m, 6) }
+  }
+  function reeds(x, y, n) { for (let i = 0; i < n; i++) { const dx = i * 1.3 - n * 0.65, l = rr(4, 6.5), b = j(0.8); sg(x + dx, y, x + dx + b, y - l); if (det >= 1 && i % 2 === 0) { sg(x + dx + b - 0.15, y - l, x + dx + b - 0.15, y - l - 1.5); sg(x + dx + b + 0.2, y - l, x + dx + b + 0.2, y - l - 1.5) } } flush(0.65) }
+  reg('lake', 'Lake', 'landmarks', [
+    // 0: a round lake
+    () => { lakeAt(0, -11, 56, 21); reeds(-24, -3, 4) },
+    // 1: a long lake
+    () => { lakeAt(0, -9, 84, 16, (a) => 1 + 0.06 * sin(a * 3)); reeds(33, -3, 5) },
+    // 2: a bent lake
+    () => { lakeAt(0, -12, 62, 25, (a) => 1 - 0.34 * Math.exp(-Math.pow((a - PI / 2) / 0.5, 2)) + 0.05 * cos(a * 2)); reeds(0, 0, 5) },
+    // 3: a lake with a wooded island
+    () => { lakeAt(0, -12, 66, 25, null, { still: 1 }); ripples(-27, -11, -12, 3, 6); ripples(13, 29, -10, 3, 6); mound(1, -9, 19, 5); tree(-2.5, -11.5, 12); tree(4, -11, 9) },
+    // 4: a reedy mere
+    () => { lakeAt(0, -10, 58, 20, (a) => 1 + 0.08 * sin(a * 4 + 1)); reeds(-24, -4, 7); reeds(19, -2.4, 6); reeds(-6, 1.2, 5); reeds(24, -14, 5) },
+    // 5: a lake with a boat on it
+    () => { lakeAt(0, -11, 64, 23, null, { still: 1 }); ripples(-26, -6, -14, 3, 6); ripples(-2, 26, -5, 3, 6); boat(5, -11, 15, 'fish') },
+    // 6: a tarn under the crags
+    () => { rock(-17, -13, 26, 20, { n: 7 }); rock(12, -14, 32, 27, { n: 8 }); lakeAt(0, -8, 56, 17); rubble(-27, -19, -2.6, 3); rubble(18, 27, -2, 3) },
+    // 7: two pools joined by a stream, trees on the shore
+    () => {
+      tree(-30, -14, 15); tree(29, -17, 13)
+      const s = [[-9, -15.4], [2, -12.6], [10, -9.4], [10, -5.8], [-1, -8.4], [-10, -11.4]]
+      lakeAt(-17, -13, 33, 15); lakeAt(18, -6.6, 36, 14); water(s); pen(s.slice(0, 3), 0.9, { open: true }); pen(s.slice(3), 0.9, { open: true })
+      reeds(7, 0.4, 4)
+    },
+  ], { sc: 1.05, dy: 0 })
+
+  /** A post with a sign hanging from its arm. kind: 'board' | 'round' | 'shield'. */
+  function signpost(x, by, h, kind, left) {
+    const d = left ? -1 : 1, ax = x + d * 7.4, sy = by - h + 2.6
+    sg(x, by, x, by - h - 1.4); flush(1.3); sg(x, by - h, ax, by - h); sg(x, by - h + 4, x + d * 3.4, by - h); flush(0.85)
+    const m = x + d * 4.8
+    sg(m - 1.8, by - h, m - 1.8, sy); sg(m + 1.8, by - h, m + 1.8, sy); flush(0.45)
+    const b = kind === 'round' ? Array.from({ length: 10 }, (_, i) => [m + cos(i / 5 * PI) * 3.3, sy + 3.2 + sin(i / 5 * PI) * 3.3]) : kind === 'shield' ? [[m - 3, sy], [m + 3, sy], [m + 2.8, sy + 3.6], [m, sy + 6.8], [m - 2.8, sy + 3.6]] : [[m - 3.6, sy], [m + 3.6, sy], [m + 3.6, sy + 5], [m - 3.6, sy + 5]]
+    fill(b); if (COL) wash(b, T.sand, 0.6); pen(b, 0.95, { taper: 0.3 })
+    if (det >= 1) { // a tankard on it
+      const c = sy + (kind === 'round' ? 3.2 : 2.6); fill([[m - 1.3, c - 1.5], [m + 0.8, c - 1.5], [m + 0.8, c + 1.4], [m - 1.3, c + 1.4]], INK); sg(m + 0.8, c - 0.8, m + 1.9, c - 0.7); sg(m + 1.9, c - 0.7, m + 1.8, c + 0.7); sg(m + 1.8, c + 0.7, m + 0.8, c + 0.8); flush(0.5)
+    }
+  }
+  function barrel(x, by, s) { const w = 1.9 * (s || 1), h = 4.4 * (s || 1), b = [[x - w * 0.8, by], [x - w, by - h / 2], [x - w * 0.8, by - h], [x + w * 0.8, by - h], [x + w, by - h / 2], [x + w * 0.8, by]]; fill(b); if (COL) wash(b, T.land, 0.5); hatch([[x + w * 0.2, by - h], [x + w * 0.8, by - h], [x + w, by - h / 2], [x + w * 0.8, by], [x + w * 0.2, by]], 1.5, 0.9, 0.45); pen(b, 0.8, { taper: 0.3 }); sg(x - w * 0.9, by - h * 0.72, x + w * 0.9, by - h * 0.72); sg(x - w * 0.9, by - h * 0.28, x + w * 0.9, by - h * 0.28); flush(0.45) }
+  function lights(x0, x1, y, n) { for (let i = 0; i < n; i++) blk(x0 + (x1 - x0) * (n === 1 ? 0.5 : i / (n - 1)), y, 1.4, 1.9) } // a row of windows
+  reg('inn', 'Inn', 'settlements', [
+    // 0: a two-storey house with a wing, its sign by the road
+    () => { longH(13, -1, 22, 8, 7, { ov: 1.6, ri: 2 }); gable(-7, 0, 17, 14, 9, 8, { chim: 0.5, smoke: 1 }); lights(-12, -2, -9, 3); signpost(-25, 1, 15, 'board'); ground(-28, 27, 1) },
+    // 1: a long inn, upper windows lit, two chimneys' smoke
+    () => { longH(4, 0, 40, 14, 8, { ov: 1.8, ri: 3, door: 1 }); if (det >= 1) { sg(-15.5, -7.4, 23.5, -7.4); flush(0.6) } lights(-11, 18, -9.4, 6); smoke(-6, -22, 8); smoke(14, -22, 7); signpost(-27, 1, 15, 'round'); ground(-30, 27, 1) },
+    // 2: a coaching inn round an arched gate
+    () => {
+      gable(-20, 0, 15, 13, 8, -7, { chim: 0.5, smoke: 1 }); gable(22, 0, 14, 12, 8, 7, { chim: 0.4 }); longH(1, -0.4, 29, 13, 7, { ov: 0.6, ri: 0.8, door: 9 })
+      const g = [[-5, 0], [-5, -6.5], [-2, -9.6], [1, -10.2], [4, -9.6], [7, -6.5], [7, 0]]; fill(g, INK); lights(-9, 12, -10.6, 2); signpost(-36.5, 1.4, 14, 'shield', 1); ground(-36, 33, 1)
+    },
+    // 3: a wayside inn under a tree, a bench at the door
+    () => { tree(-22, -2, 26); gable(2, 0, 18, 10, 9.5, 9, { chim: 0.55, smoke: 1, rg: 0.95 }); if (det >= 1) { sg(-14, -2.6, -8.4, -2.6); sg(-13.2, -2.6, -13.2, 0.4); sg(-9.2, -2.6, -9.2, 0.4); flush(0.9) } signpost(25, 1.4, 14, 'board'); ground(-27, 33, 1) },
+    // 4: an inn with a round corner tower
+    () => { longH(6, 0, 27, 12, 8, { ov: 1.4, ri: 2 }); lights(0, 16, -8.6, 4); rtower(-11, 0.6, 11, 19, 'cone', { ch: 12, door: 1, flag: 1 }); signpost(26, 1.4, 14, 'round'); ground(-19, 35, 1.2) },
+    // 5: a small alehouse with barrels by the wall
+    () => { gable(-5, 0, 20, 10, 10, 9, { chim: 0.5, smoke: 1, rg: 0.95 }); barrel(17, 1.6); barrel(21.4, 2); barrel(19.2, -2.6); signpost(-23, 1.4, 15, 'shield'); ground(-26, 25, 1.6) },
+    // 6: an inn with its stable and a well in the yard
+    () => { gable(-17, -4, 16, 13, 8.5, -7, { chim: 0.5, smoke: 1 }); longH(9, -5, 27, 8, 6.5, { ov: 1.5, ri: 2, door: 2 }); well(1, 4); fence(9, 27, 4, 4.4); signpost(-34, 2.4, 14, 'board', 1); ground(-32, 30, 4.6) },
+    // 7: a tall timbered inn, each floor wider than the one below
+    () => {
+      const f0 = [[-9, 0], [-9, -9], [10, -9], [10, 0]], f1 = [[-11, -9], [-11, -18], [12, -18], [12, -9]], rf = [[-13, -18], [-5, -30], [6, -30], [14.4, -18]]
+      for (const f of [f0, f1]) { fill(f); if (COL) wash(f, T.sand, 0.35) }
+      hatch([[6, 0], [6, -9], [10, -9], [10, 0]], 1.5, 1.4, 0.5); hatch([[8, -9], [8, -18], [12, -18], [12, -9]], 1.5, 1.4, 0.5); fill(rf); if (COL) wash(rf, T.roof, 0.5); hatch(rf, 0.02, 1.1, 0.6)
+      pen(f0, 1.1); pen(f1, 1.1); pen(rf, 1.15); for (let x = -11; x < 11; x += 5.6) { sg(x, -9, x + 2.8, -18); sg(x + 5.6, -9, x + 2.8, -18) } flush(0.55)
+      arch(-3.4, 0, 3.4, 6); lights(3, 6.6, -3.6, 2); lights(-7.6, 7.6, -11.6, 3); smoke(3, -31, 8); barrel(14.6, 1.2); signpost(-22, 1.2, 16, 'round'); ground(-25, 19, 1)
+    },
+  ], { sc: [1, 0.95, 0.9, 1, 0.95, 1.05, 0.95, 1], dy: -1 })
+
+  /** A mine's mouth: a black opening held up by timbers. */
+  function adit(cx, by, w, h) {
+    const p = [[cx - w / 2, by], [cx - w / 2 + 0.8, by - h], [cx + w / 2 - 0.8, by - h], [cx + w / 2, by]]
+    fill(p, INK)
+    const beam = (q) => { fill(q); if (COL) wash(q, T.land, 0.55); pen(q, 0.95, { taper: 0.3 }) }
+    beam([[cx - w / 2 - 1.8, by], [cx - w / 2 - 0.8, by - h], [cx - w / 2 + 1.2, by - h], [cx - w / 2 + 0.4, by]])
+    beam([[cx + w / 2 - 0.4, by], [cx + w / 2 - 1.2, by - h], [cx + w / 2 + 0.8, by - h], [cx + w / 2 + 1.8, by]])
+    beam([[cx - w / 2 - 2.6, by - h - 2.4], [cx + w / 2 + 2.6, by - h - 2.4], [cx + w / 2 + 2.2, by - h + 0.2], [cx - w / 2 - 2.2, by - h + 0.2]])
+  }
+  function rails(x0, y0, x1, y1) { // a pair of rails and their sleepers
+    const n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0) / 2.6))
+    for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t; sg(x - 1.4, y - 0.7, x + 1.2, y + 1.9) } flush(0.6)
+    sg(x0, y0, x1, y1); sg(x0, y0 + 1.3, x1, y1 + 1.3); flush(0.7)
+  }
+  function cart(x, by, full) { // a mine cart, heaped with ore or empty
+    if (full) { const o_ = [[x - 4.4, by - 5.4], [x - 2.4, by - 8], [x - 0.2, by - 7.2], [x + 1.8, by - 8.6], [x + 4.4, by - 5.4]]; fill(o_); if (COL) wash(o_, T.rock, 0.6); hatch(o_, 1.2, 1.2, 0.5); pen(o_, 0.8) }
+    const b = [[x - 5, by - 5.6], [x + 5, by - 5.6], [x + 3.8, by - 1.2], [x - 3.8, by - 1.2]]
+    fill(b); if (COL) wash(b, T.land, 0.55); hatch([[x + 1, by - 5.6], [x + 5, by - 5.6], [x + 3.8, by - 1.2], [x + 1, by - 1.2]], 1.5, 1.1, 0.5); pen(b, 1, { taper: 0.3 })
+    for (const w of [-2.4, 2.4]) { disc(x + w, by - 0.4, 1.5); disc(x + w, by - 0.4, 0.6, PAPER) }
+  }
+  function spoil(cx, by, w, h) { // a heap of broken stone
+    const p = [[cx - w / 2, by], [cx - w * 0.26, by - h * 0.62], [cx - w * 0.04, by - h], [cx + w * 0.12, by - h * 0.9], [cx + w * 0.32, by - h * 0.46], [cx + w / 2, by]]
+    fill(p); if (COL) wash(p, T.rock, 0.5); hatch([[cx, by - h], [cx + w * 0.12, by - h * 0.9], [cx + w * 0.32, by - h * 0.46], [cx + w / 2, by], [cx, by]], 1.1, 1.5, 0.5, { fade: 0.5 }); pen(p, 1, { open: true, taper: 0.4 }); dots(Math.round(w * 0.7), cx - w * 0.3, by - h * 0.5, cx + w * 0.3, by - 0.8, 0.5)
+  }
+  function headframe(cx, by, h) { // the winding tower over a shaft, with its wheel
+    const t = by - h
+    sg(cx - 7, by, cx - 2.4, t); sg(cx + 7, by, cx + 2.4, t); sg(cx + 2.4, t, cx + 17, by); flush(1.2)
+    for (const f of [0.25, 0.5, 0.75]) { const w = 7 - 4.6 * f, y = by - h * f; sg(cx - w, y, cx + w, y) } sg(cx - 7, by, cx + 4.7, by - h * 0.5); sg(cx + 7, by, cx - 4.7, by - h * 0.5); sg(cx - 4.7, by - h * 0.5, cx + 2.4, t); sg(cx + 4.7, by - h * 0.5, cx - 2.4, t); flush(0.6)
+    disc(cx, t - 4, 5.4, INK); disc(cx, t - 4, 4.3, PAPER); for (let i = 0; i < 4; i++) { const a = i * PI / 4 + 0.3; sg(cx - cos(a) * 4.4, t - 4 - sin(a) * 4.4, cx + cos(a) * 4.4, t - 4 + sin(a) * 4.4) } flush(0.6); disc(cx, t - 4, 1)
+    sg(cx - 4.8, t - 4, cx - 1.4, by); flush(0.5); fill([[cx - 4.4, by], [cx - 3.8, by - 3], [cx + 3.8, by - 3], [cx + 4.4, by]], INK)
+  }
+  reg('mine', 'Mine', 'landmarks', [
+    // 0: a timbered mouth in a crag, a full cart on its rails
+    () => { rock(-3, 0, 46, 29); adit(-6, 0, 11, 11); rails(-5, 1.4, 26, 4.4); cart(15, 3.6, 1); ground(-27, 14, 0.8, { noTufts: 1 }) },
+    // 1: a mouth in a hillside, a heap of spoil beside it
+    () => { mound(-4, 0, 54, 23); adit(-5, 0.4, 11, 10.5); spoil(19, 2.4, 21, 10); ground(-32, 31, 2.6) },
+    // 2: a winding tower over a shaft, and the shed
+    () => { longH(22, -1, 17, 8, 6, { ri: 2 }); headframe(-8, 0, 25); spoil(-24, 2, 16, 8); ground(-32, 32, 1.6) },
+    // 3: the mouth close to, two carts coming out
+    () => { rock(-12, -1, 36, 31, { n: 8 }); adit(-13, -1, 14, 13.5); rails(-12, 0.8, 34, 4.4); cart(6, 2.4, 1); cart(20, 3.6); ground(-31, 4, 0.2, { noTufts: 1 }) },
+    // 4: an old mine, boarded up
+    () => {
+      rock(0, 0, 46, 27); adit(-2, 0, 13, 12); for (const [y, l] of [[-3, 1], [-6.4, -1.2], [-9, 0.6]]) { const b = [[-10, y - 1 + l], [6, y - 1 - l], [6, y + 1 - l], [-10, y + 1 + l]]; fill(b); if (COL) wash(b, T.land, 0.5); pen(b, 0.9, { taper: 0.3 }) }
+      cart(18, 2.6); rubble(-20, -10, 1.4, 4); ground(-26, 28, 1.6)
+    },
+    // 5: a quarry cut in steps, a crane on its edge
+    () => {
+      const p = [[-34, 0], [-34, -25], [-21, -25], [-21, -17], [-8, -17], [-8, -8.6], [6, -8.6], [6, 0]]
+      fill(p); if (COL) wash(p, T.rock, 0.45); for (const [x, y, h] of [[-21, -25, 8], [-8, -17, 8.4], [6, -8.6, 8.6]]) hatch([[x - 9, y + 0.4], [x, y + 0.4], [x, y + h], [x - 9, y + h]], 1.5, 1.7, 0.5, { fade: 0.4 })
+      courses(-34, -21, -24, -1, 4, 5); courses(-21, -8, -16, -1, 4, 5); courses(-8, 6, -8, -1, 4, 5); flush(0.4); pen(p, 1.15, { open: true }); crane(-27, -25, 13); cart(20, 2.4, 1); lintel(9.5, 14, 1.4, 3); ground(-37, 31, 1.2)
+    },
+    // 6: a mine under a mountain, a lantern by the mouth and smoke from the smelter
+    () => { rock(-10, -2, 44, 38, { n: 11 }); adit(-14, -2, 12, 12); sg(-3, -1.6, -3, -9.6); sg(-3, -9.6, -0.6, -9.6); flush(0.8); blk(-0.6, -6.8, 1.7, 2.5); gable(20, 1, 13, 8, 6.5, 6, { chim: 0.5, smoke: 1 }); spoil(7, 3.4, 13, 6); ground(-34, 33, 2) },
+    // 7: two mouths, high and low, with a ladder between
+    () => {
+      rock(-2, 0, 54, 36, { n: 13, flat: 1 }); adit(-13, 0, 11, 11); adit(10, -17, 9, 9); for (const x of [7.4, 11.8]) { sg(x, 0.4, x, -17) } flush(0.8); for (let y = -1.6; y > -17; y -= 2.4) sg(7.4, y, 11.8, y); flush(0.6)
+      spoil(24, 2.4, 15, 7); ground(-31, 33, 1.6)
+    },
+  ], { sc: [1.05, 1.05, 1, 1, 1.05, 0.95, 0.95, 1], dy: -2 })
 
   /* ================= CITY-DOT: top-view map symbols (Wheel of Time rings, Malazan diamonds) ================= */
   function dotInit(c, x, y, s, rg, style) {
