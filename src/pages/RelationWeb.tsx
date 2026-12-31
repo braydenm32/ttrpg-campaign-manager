@@ -153,6 +153,7 @@ export default function RelationWeb() {
               : noGame
                 ? 'No relationships are public yet.'
                 : 'Your GM hasn’t shared any relationships yet.'}
+          {isGM && entities.length > 0 && <FirstTie entities={entities} onAdded={(id) => setParam('focus', id)} />}
         </Empty>
       ) : (
         <>
@@ -180,6 +181,7 @@ export default function RelationWeb() {
                 </Link>
               </h2>
               {focused.summary && <p className="muted">{focused.summary}</p>}
+              {isGM && <WebAdd key={focused.id} focused={focused} entities={entities} />}
               <ul className="entity-list relation-list">
                 {linksOf(focused, entities).map(({ rel, other, label, back }) => {
                   const to = (
@@ -202,7 +204,6 @@ export default function RelationWeb() {
                   )
                 })}
               </ul>
-              {isGM && <WebAdd key={focused.id} focused={focused} entities={entities} />}
               <button className="small" onClick={() => setParam('focus', 'all')}>
                 Show everyone
               </button>
@@ -238,6 +239,27 @@ function WebAdd({ focused, entities }: { focused: Entity; entities: Entity[] }) 
     <button className="small" data-add-relation onClick={(e) => setAdding(byKeyboard(e) ? 'keys' : 'mouse')}>
       + Relationship
     </button>
+  )
+}
+
+/** “+ Relationship” where nobody has a tie yet: who it starts from, then the same form (HISTORY-31). */
+function FirstTie({ entities, onAdded }: { entities: Entity[]; onAdded: (id: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState('')
+  const who = entities.find((e) => e.id === from)
+  if (!open)
+    return (
+      <p>
+        <button className="primary" onClick={() => setOpen(true)}>
+          + Relationship
+        </button>
+      </p>
+    )
+  return (
+    <div className="first-tie">
+      <PagePicker entities={entities.filter((e) => e.type !== 'table')} value={from} onPick={setFrom} placeholder="Who is it about?" label="Who is it about?" />
+      {who && <AddRelation key={who.id} entity={who} entities={entities} focusFirst onDone={() => onAdded(who.id)} />}
+    </div>
   )
 }
 
@@ -499,6 +521,8 @@ function viewBoxOf(pos: Pos): Box {
 
 /** A family tree's name is 13 units tall: drawn no smaller than this it is never under 12 px. */
 const TREE_LEAST = 12 / 13
+/** The largest a family tree is drawn. */
+const MOST_ZOOM = 2.5
 
 const boxText = (b: Box) => `${b.x} ${b.y} ${b.w} ${b.h}`
 
@@ -890,16 +914,40 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     const y = Math.min(...at.map((p) => p.y)) - NODE_H / 2 - 30
     return { x, y, w: Math.max(...at.map((p) => p.right)) + 16 - x, h: Math.max(...at.map((p) => p.y)) + NODE_H / 2 + 30 - y }
   }, [pos, byId])
-  const scale = Math.min(1, Math.max(TREE_LEAST, frameW / box.w))
+  // It opens at a size that can be read; the buttons draw it larger, or smaller to see the whole family at once (HISTORY-31).
+  const readable = Math.min(1, Math.max(TREE_LEAST, frameW / box.w))
+  const whole = Math.min(readable, frameW / box.w)
+  const [zoom, setZoom] = useState(1)
+  const sized = (k: number) => Math.min(MOST_ZOOM, Math.max(whole, k))
+  const scale = sized(readable * zoom)
   const wide = frameW > 0 && Math.ceil(box.w * scale) > frameW
+  // It opens on whoever is in the middle; after that, zooming keeps what is in the middle of the frame there.
+  const was = useRef<{ box?: Box; focus?: string; scale: number }>({ scale: 1 })
   useLayoutEffect(() => {
     const el = wrap.current
+    const before = was.current
+    was.current = { box, focus, scale }
+    if (!el || !wide) return
+    const half = el.clientWidth / 2
     const p = pos[focus]
-    if (el && wide) el.scrollLeft = p ? (p.x - box.x) * scale - el.clientWidth / 2 : 0
+    if (before.box === box && before.focus === focus && before.scale !== scale) el.scrollLeft = ((el.scrollLeft + half) / before.scale) * scale - half
+    else el.scrollLeft = p ? (p.x - box.x) * scale - half : 0
   }, [wide, focus, pos, box, scale])
 
   return (
-    <div className="web-wrap family-wrap" ref={wrap} tabIndex={wide ? 0 : undefined} role={wide ? 'group' : undefined} aria-label={wide ? 'The family tree' : undefined}>
+    <div className="web-wrap">
+      <div className="web-zoom">
+        <button className="small" aria-label="Zoom in" disabled={scale >= MOST_ZOOM} onClick={() => setZoom(sized(scale * 1.3) / readable)}>
+          +
+        </button>
+        <button className="small" aria-label="Zoom out" disabled={scale <= whole} onClick={() => setZoom(sized(scale / 1.3) / readable)}>
+          −
+        </button>
+        <button className="small" title="See the whole family at once" onClick={() => setZoom(whole / readable)}>
+          Fit
+        </button>
+      </div>
+      <div className="family-wrap" ref={wrap} tabIndex={wide ? 0 : undefined} role={wide ? 'group' : undefined} aria-label={wide ? 'The family tree' : undefined}>
       <svg className="web-graph family" viewBox={boxText(box)} style={{ width: wide ? Math.ceil(box.w * scale) : '100%', height: Math.ceil(box.h * scale) }}>
         {siblingLinks.map(([a, b]) => {
           const top = pos[a].y - NODE_H / 2
@@ -936,6 +984,7 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
           return <NodeBox key={id} e={e} x={p.x} y={p.y} focus={id === focus} onClick={() => onPick(id)} />
         })}
       </svg>
+      </div>
     </div>
   )
 }
