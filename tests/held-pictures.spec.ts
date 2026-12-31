@@ -76,10 +76,10 @@ test.describe('sums (no browser)', () => {
   })
 })
 
-/** A backup as the app writes it, of a world this device never had. */
-function backup(body: string) {
+/** A backup as the app writes it, of a world this device never had (`n`: a world of its own for each test, or the second is asked whether to put it back over the first). */
+function backup(body: string, n = 1) {
   const now = Date.now()
-  const W = '5ae0c0de-0000-4000-8000-000000000001'
+  const W = `5ae0c0de-0000-4000-8000-00000000000${n}`
   const page = (n: number, name: string, text: string) => ({ id: `5ae0c0de-0000-4000-8000-00000000001${n}`, worldId: W, type: 'location', name, summary: '', body: text, gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: now, updatedAt: now })
   return {
     format: 'campaign-codex-world',
@@ -163,7 +163,7 @@ test('“At last!!![the mill](…)” in a backup from elsewhere asks nothing of
   const asked: string[] = []
   page.on('request', (r) => r.url().includes('tracker.example') && asked.push(r.url()))
   await open(page, '/')
-  const file = { name: 'marks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup(`At last!!![the mill](${AT})\n\n![its wheel][1]\n\n[1]:\nhttps://tracker.example/two.png`))) }
+  const file = { name: 'marks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup(`At last!!![the mill](${AT})\n\n![its wheel][1]\n\n[1]:\nhttps://tracker.example/two.png`, 2))) }
   await page.locator('label.button', { hasText: 'Import backup…' }).locator('input[type="file"]').setInputFiles(file)
   await page.waitForURL(/\/w\//)
   await open(page, `${new URL(page.url()).pathname}/p/held-mill`)
