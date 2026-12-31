@@ -238,21 +238,23 @@ export async function addLight(map: WorldMap, kind: LightKind, at: [number, numb
   return l.id
 }
 
-/** (`colour`: cleaned by colourOf, a named colour's id or #rrggbb, so it is safe in the page as it is) */
-const lightIcon = (on: boolean, colour?: string) =>
+/** (`name`: nameOf, the app's own words, for a screen reader; `colour`: cleaned by colourOf, a named colour's id or #rrggbb, so it is safe in the page as it is) */
+const lightIcon = (on: boolean, name: string, colour?: string) =>
   L.divIcon({
     className: '',
-    html: `<div class="light-marker${on ? ' active' : ''}" style="--lamp:${colour ? (isLightColour(colour) ? `var(--light-${colour})` : colour) : 'var(--light-plain)'}" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2c1.5 3 5 5.2 5 9.5A5 5 0 0 1 7 11.5c0-2 1-3.4 2-4.6.2 1.6 1 2.8 2.2 3.3C11 7.8 11 4.6 12 2z"/></svg></div>`,
+    html: `<div class="light-marker${on ? ' active' : ''}" style="--lamp:${colour ? (isLightColour(colour) ? `var(--light-${colour})` : colour) : 'var(--light-plain)'}" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2c1.5 3 5 5.2 5 9.5A5 5 0 0 1 7 11.5c0-2 1-3.4 2-4.6.2 1.6 1 2.8 2.2 3.3C11 7.8 11 4.6 12 2z"/></svg></div><span class="sr-only">${name}</span>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
   })
 
-/** Each mark made once for its colour (Leaflet draws a new one again). */
+/** Each mark made once for its name and colour (Leaflet draws a new one again). */
 const icons = new Map<string, L.DivIcon>()
-function iconFor(on: boolean, colour?: string) {
-  const key = `${on} ${colour ?? ''}`
+function iconFor(on: boolean, l: { kind: string } & LightLook) {
+  const colour = colourOf(l.colour)
+  const name = nameOf(l)
+  const key = `${on} ${name} ${colour ?? ''}`
   let icon = icons.get(key)
-  if (!icon) icons.set(key, (icon = lightIcon(on, colour)))
+  if (!icon) icons.set(key, (icon = lightIcon(on, name, colour)))
   return icon
 }
 
@@ -266,7 +268,7 @@ export function LightMarkers({ map, selected, setSelected }: { map: WorldMap; se
         <Marker
           key={l.id}
           position={l.at}
-          icon={iconFor(l.id === selected, colourOf(l.colour))}
+          icon={iconFor(l.id === selected, l)}
           draggable
           eventHandlers={{
             click: () => setSelected(l.id === selected ? undefined : l.id),
