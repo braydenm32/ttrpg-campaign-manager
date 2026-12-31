@@ -97,7 +97,7 @@ import { feetToPixels, Pings, SHAPE_KINDS, ShapesLayer, shapeColour, shapeName, 
 import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
 import { MapUpLink } from '../mapUp'
-import { nameKey, paintedNames, paintedSpots, writesRealm } from '../paintedNames'
+import { nameKey, paintedSpots, writtenOn } from '../paintedNames'
 import { ExportMap } from '../ExportMap'
 import { drawingOn, toClassic, underlayOf } from '../mapDrawing'
 import { addFogShapes as addFogShapesTo, roomShapesAt } from '../fogAt'
@@ -127,7 +127,7 @@ import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 import { fogOff, isSeen, outOfSight, sightWrite, useMapOpenHere } from '../partySight'
 import { sure } from '../review'
-import { forDevice } from '../onPhone'
+import { forDevice, onTouch } from '../onPhone'
 import { canPrint, PRINT_ELSEWHERE } from '../appKind'
 import { MapOutBox, MapOutMenu, mapOutName } from '../mapOut'
 import { PrintElsewhere } from '../printButton'
@@ -302,8 +302,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [drawOn, setDrawOn] = useState(false)
   const [takingOut, setTakingOut] = useState(false)
   const exportDrawing = useMemo(() => (map.drawing ? toClassic(map.drawing) : undefined), [map.drawing])
-  // the names the picture writes itself: a linked piece's name shows with Names on unless it is one of them (17e)
-  const painted = useMemo(() => paintedNames(exportDrawing, isGM), [exportDrawing, isGM])
   const [fogMode, setFogMode] = useState<'reveal' | 'hide'>('reveal')
   const [fogCorner, setFogCorner] = useState<[number, number]>()
   const [fogSize, setFogSize] = useState(0.06)
@@ -416,6 +414,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const ageList = useMemo(() => (isGM ? (ownWorld ? ownPictures(ownAges, stored ?? [], calendar) : []) : picturesOn(stored ?? []).filter((a) => never && !never.has(a.imageId))), [isGM, ownWorld, ownAges, stored, calendar, never])
   const ages = useMemo(() => agesOf(ageList, calendar), [ageList, calendar])
   const agePicture = at ? ageAt(ageList, calendar, t)?.imageId : undefined
+  // The names the picture writes itself: with Names on, a pin's or a place's name shows unless it is one of them
+  // (17e, MAPSBUILD-4). An earlier picture of the map says nothing for certain, so every name shows on one.
+  const written = useMemo(() => (agePicture ? () => false : writtenOn({ drawing: exportDrawing, fog: map.fog, height: map.height }, isGM)), [agePicture, exportDrawing, map.fog, map.height, isGM])
   const ageUrl = useAssetUrl(agePicture && (isGM ? agePicture : idHere(agePicture, copyTail(world?.shared))))
   // While Play runs, a pin that moves glides to its next spot.
   const [playing, setPlaying] = useState(false)
@@ -502,7 +503,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // (sliding the time bar onto another of its shapes ends the reshaping: "Put it back" belongs to the shape it began on)
   const reshaping = reshape && selected?.id === reshape.id && editingPin === reshape.id && stageAt(selected, calendar, t) === reshape.stage ? reshape : undefined
   /** Its new bends, on the pin as it is saved: written from the pin as drawn, a “GM only” just ticked on one of its changes would be lost. */
-  const reshapeTo = (id: string, points: [number, number][]) => db.pins.where('id').equals(id).modify((p) => void Object.assign(p, movePatch(p, calendar, t, { points })))
+  const reshapeTo = (id: string, to: [number, number][] | ((saved: [number, number][]) => [number, number][])) =>
+    db.pins
+      .where('id')
+      .equals(id)
+      .modify((p) => void Object.assign(p, movePatch(p, calendar, t, { points: typeof to === 'function' ? to(shapeAt(p, calendar, t).points ?? []) : to })))
   // "Pin on a map…" from a page: the next click on the map places a pin for that page.
   const placing = isGM ? entities.find((e) => e.id === params.get('place')) : undefined
   // The Pin tool's “Number rooms” (17c): click after click puts down the next number of the key.
@@ -802,8 +807,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       ...paintedSpots(exportDrawing, map.height, isGM),
     ]
     const unit = fitUnit(map.width, map.height)
-    return new Map(pins.flatMap((p) => (isRealm(p) && p.points && !writesRealm(exportDrawing, nameOf(p), isGM) ? [[p.id, realmNameSpot(p.points, nameOf(p) || 'Realm', others, unit)] as const] : [])))
-  }, [pins, byId, map.width, map.height, hereId, exportDrawing, isGM])
+    return new Map(pins.flatMap((p) => (isRealm(p) && p.points && !written(nameOf(p), true) ? [[p.id, realmNameSpot(p.points, nameOf(p) || 'Realm', others, unit, p.straight)] as const] : [])))
+  }, [pins, byId, map.width, map.height, hereId, exportDrawing, isGM, written])
   // A linked piece's name shows with Names on only when it is the one piece of that name here (nine wards
   // linked to one page wait for the zoom, like regions) and the picture doesn't write it (17e).
   const pieceNames = useMemo(() => {
@@ -2002,7 +2007,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             // a linked piece on a drawn map: the piece itself is what you click, so only its outline shows,
             // faintly for the GM and on hover for players
             const pieceKey = nameKey(p.label || entity?.name || '')
-            const pieceName = !!p.pieceId && namesOn && !!pieceKey && pieceNames.get(pieceKey) === 1 && !painted.has(pieceKey)
+            const pieceName = !!p.pieceId && namesOn && !!pieceKey && pieceNames.get(pieceKey) === 1 && !written(pieceKey)
+            // (its name is on the picture already: no tag beside it, though pointing at it still says it)
+            const twice = !isHere && written(p.label || entity?.name || '')
+            const areaTag = areaNamesOn && !twice
             if (p.pieceId && p.points)
               return (
                 <Polygon
@@ -2017,14 +2025,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   }}
                   eventHandlers={handlers}
                 >
-                  <PinName key={isHere ? 'here' : areaNamesOn || pieceName ? 'name' : 'hover'} secret={secret} label={label} on={areaNamesOn || pieceName || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaTag || pieceName ? 'name' : 'hover'} secret={secret} label={label} on={areaTag || pieceName || isHere} center here={isHere} />
                   {numbered && p.number ? <PinNumber n={p.number} /> : null}
                 </Polygon>
               )
             if (p.kind === 'line' && p.points)
               return (
                 <PinLine key={p.id} pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm' || (away && p.id === selectedId)} handlers={handlers}>
-                  <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} secret={secret} label={label} on={areaNamesOn || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaTag ? 'name' : 'hover'} secret={secret} label={label} on={areaTag || isHere} center here={isHere} />
                 </PinLine>
               )
             if (isRealm(p) && p.points)
@@ -2050,7 +2058,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   }}
                   eventHandlers={handlers}
                 >
-                  <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} secret={secret} label={label} on={areaNamesOn || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaTag ? 'name' : 'hover'} secret={secret} label={label} on={areaTag || isHere} center here={isHere} />
                   {numbered && p.number ? <PinNumber n={p.number} /> : null}
                 </Polygon>
               )
@@ -2093,7 +2101,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   },
                 }}
               >
-                <PinName key={isHere ? 'here' : namesOn ? 'name' : 'hover'} secret={secret} label={label} on={namesOn || isHere} here={isHere} />
+                <PinName key={isHere ? 'here' : namesOn && !twice ? 'name' : 'hover'} secret={secret} label={label} on={(namesOn && !twice) || isHere} here={isHere} />
               </Marker>
             )
           })}
@@ -2102,6 +2110,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {reshaping && selected && (
             <Reshape
               pin={selected}
+              onNudge={(bend, by) => void reshapeTo(selected.id, (saved) => saved.map((q, i) => (i === bend ? [q[0] + by[0], q[1] + by[1]] : q)))}
               onChange={(points) => {
                 // a bend of a line dragged onto a pin joins it (the one bend that moved)
                 const was = selected.points ?? []
@@ -2200,7 +2209,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               setAskingNew(undefined)
               const realm = choice.realm && asked.kind === 'region' && !isRealm(asked) && !asked.pieceId
               const link = pinLink(choice, realm && asked.label === 'New region' ? 'New realm' : asked.label)
-              await db.pins.update(id, { ...link, ...(realm ? { line: 'border' as const, ...(asked.category ? {} : { category: REALM_LAYER }), ...(link.label === undefined && asked.label === 'New region' ? { label: 'New realm' } : {}) } : {}) })
+              await db.pins.update(id, { ...link, ...(realm ? { line: 'border' as const, straight: true, ...(asked.category ? {} : { category: REALM_LAYER }), ...(link.label === undefined && asked.label === 'New region' ? { label: 'New realm' } : {}) } : {}) })
               // a map made just now is drawn straight away; the pin opens it from here on
               if (choice.drawn && choice.map) navigate(`${worldPath(worldId)}/maps/${choice.map.id}/draw`, { state: { fresh: true } })
               else setEditingPin(id)
@@ -3170,7 +3179,8 @@ function PinEditor({
   }
   // A region becomes a realm (and back): a realm goes on the Realms layer unless it has a layer already.
   const setRealm = (on: boolean) =>
-    update({ line: on ? 'border' : undefined, ...(on && !pin.category ? { category: REALM_LAYER } : {}), ...(!on && pin.category === REALM_LAYER ? { category: undefined } : {}), ...(on && pin.label === 'New region' ? { label: 'New realm' } : {}) })
+    // (a new realm's outline is straight, as the region was drawn; one that was a realm before keeps the border it had)
+    update({ line: on ? 'border' : undefined, straight: on ? (pin.straight ?? true) : !!pin.straight, ...(on && !pin.category ? { category: REALM_LAYER } : {}), ...(!on && pin.category === REALM_LAYER ? { category: undefined } : {}), ...(on && pin.label === 'New region' ? { label: 'New realm' } : {}) })
 
   return (
     <div className="form pin-editor">
@@ -3218,6 +3228,20 @@ function PinEditor({
           </div>
         </div>
       )}
+      {isRealm(pin) && !pin.pieceId && (
+        <div className="line-kinds">
+          <span className="small">
+            Border <Help topic="realmBorder" />
+          </span>
+          <div className="segmented" role="group" aria-label="Border">
+            {[true, false].map((straight) => (
+              <button key={String(straight)} type="button" className={!!pin.straight === straight ? 'on' : ''} aria-pressed={!!pin.straight === straight} onClick={() => void update({ straight })}>
+                {straight ? 'Straight' : 'Curved'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {pin.kind !== 'point' && !pin.pieceId && (
         <div className="row wrap reshape-row">
           <button type="button" className={reshaping ? 'on' : ''} aria-pressed={reshaping} onClick={() => onReshape(!reshaping)}>
@@ -3233,7 +3257,7 @@ function PinEditor({
               <input type="checkbox" checked={joins} onChange={(e) => onJoins(e.target.checked)} /> Join to pins
             </label>
           )}
-          {reshaping && <span className="muted small">{forDevice('Drag a dot to move a bend. Click a small dot to add one, a big dot to take it out.')}</span>}
+          {reshaping && <span className="muted small">{forDevice('Drag a dot to move a bend. Click a small dot to add one, a big dot to take it out.')}{onTouch() ? '' : ' The arrow keys move the dot in focus.'}</span>}
         </div>
       )}
       <div className="row wrap">

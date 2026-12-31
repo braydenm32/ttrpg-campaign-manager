@@ -183,7 +183,9 @@ export const HELP = {
   layersElsewhere:
     'Layers your other maps in this world have and this map doesn’t yet. Tap one to add it here, so every map sorts its things under the same names. The Layer box of a pin offers them too. When you rename a layer that other maps also have, the panel asks whether to rename it there as well (Undo in the note at the bottom puts those back).',
   mapRealm:
-    'Turns this region into a realm: its outline becomes a flowing dashed border in its colour, with a light wash inside and its name written across it (moved off any pin that stands in its middle). Link it to the faction or place it belongs to, and put it on a layer (it starts on “Realms”) so borders can be hidden when the map gets busy. Untick to go back to a plain region. “Reshape” moves its bends.',
+    'Turns this region into a realm: its outline becomes a dashed border in its colour, with a light wash inside and its name written across it (moved off any pin that stands in its middle). Link it to the faction or place it belongs to, and put it on a layer (it starts on “Realms”) so borders can be hidden when the map gets busy. Untick to go back to a plain region. “Reshape” moves its bends.',
+  realmBorder:
+    'Straight runs from corner to corner, exactly where you drew it. Curved rounds the corners into a flowing line, which swells a little past them, so it can cross a coast or a neighbour. A new realm starts straight, and a realm you made before keeps the curve it had. Everyone who can see the realm sees the border you picked.',
   mapToolBar:
     'On a phone, the map’s tools sit along the foot of the map, five of them in thumb reach, and “All tools” has the rest. Hold a tool (in All tools, or on the bar) to put it on the bar or take it off; a full bar gives its last place to the new one. “Change the bar” does the same with a tap, and “Put back the usual tools” starts again. Which tools are on the bar is kept on this device. The tool you pick puts its options in a sheet over the foot of the map: drag its handle up for more, tap it to fold the sheet down to one line, × puts the tool away.',
   liveMap:
@@ -256,7 +258,9 @@ export const HELP = {
   drawOnPicture:
     'Use the map builder on a picture you uploaded: your picture stays underneath, untouched, and you add pieces, labels, roads, walls and rooms on top. Anything you tick GM only (a secret door, a trap, a hidden room) is left off the players’ copy, so they never see it. Pick the kind of map so you get the right pieces: a world map for kingdoms, a town for streets and houses, a battle map for fights (its squares are the ones set in Map settings). Land and ground brushes aren’t offered, since your picture is the land. To go back to the picture alone, use “Take the drawing off” in Map settings.',
   coastBrush:
-    'Paint land to push the shore out, or Sea to bring the water in. The coastline draws itself with an inked edge and stippled shallows, and your ground painting stays on the land side.',
+    'Paint land to push the shore out, or Sea to bring the water in. The coastline draws itself with an inked edge and stippled shallows, and your ground painting stays on the land side. Shape fills an outline instead of following the brush: draw round it in one go, or click its corners one by one and press Fill it.',
+  bendLines:
+    'Pick one line with Select and it shows a dot on its bends. Drag a dot and the line bends with it; a small dot adds a bend, and “Take it out” (or Delete) removes one. Nothing needs a drag: press a dot, or reach it with Tab, and the arrow keys or the arrows over the map move it a little at a time (Shift for bigger steps). Zoom in to see more dots on a line drawn by hand. “Lines to bend”, under Select, lists every line, for picking one without a mouse. Each change is one Undo step.',
   cityLines:
     'Street draws a road with inked edges and a worn middle, and River a band of water; pick how wide each is. A street drawn across a river reads as a bridge. Town wall draws a thick stone wall with battlements and puts towers on the corners and along long stretches; pick the tower or None, and finish near where you started to close the loop. Place a gatehouse on a town wall and it snaps on and opens a gap. Wall towers snap on too, if you want one somewhere else.',
   groundBrush:
@@ -278,7 +282,7 @@ export const HELP = {
   mapLayers:
     'Each kind of thing sits on its own layer. Untick Show to hide a layer (it also disappears from the picture players get). Tick Lock to stop a layer being picked, moved or erased while you work on something else.',
   landBrush:
-    'Paint land with the brush and the coastline draws itself, with ripple lines and stippled shallows. Switch to Water to carve out seas, bays and lakes. Bigger brush for continents, smaller for islands and inlets.',
+    'Paint land with the brush and the coastline draws itself, with ripple lines and stippled shallows. Switch to Water to carve out seas, bays and lakes. Bigger brush for continents, smaller for islands and inlets. Shape fills an outline instead: draw round an island in one go and let go, and the whole of it is land, with no lake left in the middle. You can also click its corners one by one and press Fill it (or click the first corner again); Take back a corner undoes the last one.',
   mapPieces:
     'Pick a piece and click the map to place it. Type in the search box to find one quickly (tree, tent, boat, church…). Each piece has 8 versions, drawn under Version so you can see them; pick one, or Any for a different one each time (best for ranges and forests). Click and hold to scatter lots at once. Click a placed piece with Select to resize, turn, mirror, swap its version or link it to a page.',
   packPicker:
@@ -308,7 +312,7 @@ export const HELP = {
   gmOnly:
     'Tick this and the piece, line or label is only on your copy of the map: players get a picture without it. On your copy it has a red dashed line round it so you know. Handy for a cult’s hidden lair on a world map, a secret tunnel, or a label with a note to yourself. A piece linked to a page stays GM only too.',
   secretRooms:
-    'Rooms and passages dug with this ticked are only on your copy, washed in red. Players see solid rock (or plain ground) there, and the pieces, labels and lines inside them are left off their copy too (a piece there that’s linked to a page becomes GM only). Put a secret door from the “GM only” pieces where a secret passage meets a room. When the players find the door, select it and press “Players found it”: the door and the secret rooms behind it show up on their copy.',
+    'Rooms and passages dug with this ticked are only on your copy, washed in red. Players see solid rock (or plain ground) there, and the pieces, labels and lines inside them are left off their copy too (a piece there that’s linked to a page becomes GM only). Put a secret door from the “GM only” pieces where a secret passage meets a room. A secret room keeps its wall where it touches another room. When the players find the door, select it and press “Players found it”: the door and the secret rooms behind it show up on their copy, with that wall still standing and the door in it. To join a room up with its neighbours after all, select it and untick “Its own wall”.',
   playersCopy:
     'Shows the map as players get it, without the secret doors, traps, secret rooms and anything ticked GM only. Untick to go back to your own copy. Players never receive your copy, only theirs (with the fog of war on top, if it’s on).',
   exportMap:

@@ -150,11 +150,13 @@ export default function LiveMapView({
     [pins, memberOf, combat, play],
   )
   const marks = useMemo(() => pins.filter((p) => !p.token), [pins])
+  // A name the picture writes is not written again (MAPSBUILD-4), unless ground is covered on this screen alone: the name may be under it.
+  const twice = (p: LivePin) => !!p.written && !cover
   // a realm's name is written clear of the pins inside it
   const spots = useMemo(() => {
     const others = marks.flatMap((p) => (p.position ? [{ at: p.position, name: p.label || 'Pin' }] : []))
     const unit = fitUnit(w, h)
-    return new Map(marks.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit)] as const] : [])))
+    return new Map(marks.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit, p.straight)] as const] : [])))
   }, [marks, w, h])
   return (
     <MapContainer
@@ -233,7 +235,7 @@ export default function LiveMapView({
               <PinRealm pin={p} interactive={false}>
                 {null}
               </PinRealm>
-              {spots.get(p.id) && <RealmNameAt pin={p} label={label} at={spots.get(p.id)!} />}
+              {spots.get(p.id) && !twice(p) && <RealmNameAt pin={p} label={label} at={spots.get(p.id)!} />}
             </Fragment>
           )
         if (p.points && (p.kind === 'region' || p.piece))
@@ -244,9 +246,11 @@ export default function LiveMapView({
               interactive={false}
               pathOptions={p.piece ? { color: 'var(--pick)', weight: 1.5, opacity: 0.5, fillOpacity: 0 } : { color: colourOf(p.color), weight: 1.5, fillOpacity: 0.15 }}
             >
-              <Tooltip permanent direction="center" className={p.number ? 'pin-number' : 'pin-name'} interactive={false}>
-                {p.number ? Math.round(p.number) : label}
-              </Tooltip>
+              {(!twice(p) || !!p.number) && (
+                <Tooltip permanent direction="center" className={p.number ? 'pin-number' : 'pin-name'} interactive={false}>
+                  {p.number ? Math.round(p.number) : label}
+                </Tooltip>
+              )}
             </Polygon>
           )
         if (!p.position) return null
@@ -260,9 +264,11 @@ export default function LiveMapView({
           )
         return (
           <Marker key={p.id} position={p.position} icon={pinIcon(p)} title={label} alt={label} keyboard={false} interactive={false}>
-            <Tooltip direction="top" offset={[0, -34]} permanent className="pin-name">
-              {label}
-            </Tooltip>
+            {!twice(p) && (
+              <Tooltip direction="top" offset={[0, -34]} permanent className="pin-name">
+                {label}
+              </Tooltip>
+            )}
           </Marker>
         )
       })}

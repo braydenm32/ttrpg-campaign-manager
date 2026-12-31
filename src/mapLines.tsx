@@ -3,9 +3,9 @@ import { Lock } from '@phosphor-icons/react'
 import { Ico } from './icons'
 import L from 'leaflet'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Marker, Polygon, Polyline, Tooltip } from 'react-leaflet'
+import { Marker, Polygon, Polyline, Tooltip, useMap } from 'react-leaflet'
 import type { Pin, WorldMap } from './db'
-import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmWeight, safeColour, smooth } from './mapLineKinds'
+import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmPath, realmWeight, safeColour, smooth } from './mapLineKinds'
 import { daysText, distanceText, pathPixels, scaleOf, toDistance, travelDays } from './mapMeasure'
 import { forDevice } from './onPhone'
 
@@ -58,7 +58,7 @@ export function PinLine({
   )
 }
 
-/** A realm: a region with a flowing dashed outline and a light wash of its colour. */
+/** A realm: a region with a dashed outline, flowing or straight, and a light wash of its colour. */
 export function PinRealm({
   pin,
   selected,
@@ -67,15 +67,15 @@ export function PinRealm({
   handlers,
   children,
 }: {
-  pin: Pick<Pin, 'points' | 'color' | 'width'>
+  pin: Pick<Pin, 'points' | 'color' | 'width' | 'straight'>
   selected?: boolean
   faint?: boolean
   interactive?: boolean
   handlers?: L.LeafletEventHandlerFnMap
   children?: ReactNode
 }) {
-  const { points } = pin
-  const path = useMemo(() => smooth(points ?? [], true), [points])
+  const { points, straight } = pin
+  const path = useMemo(() => realmPath({ points, straight }), [points, straight])
   const colour = safeColour(pin.color, '#e0b354')
   if (path.length < 3) return null
   return (
@@ -184,18 +184,22 @@ export function lineEnds(map: WorldMap, line: Pick<Pin, 'id' | 'points'>, pins: 
 }
 
 // the dot sits in a box big enough for a fingertip
+const ARROWS: Record<string, [number, number]> = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }
 const dot = (cls: string) => L.divIcon({ className: '', html: `<div class="${cls}"><i></i></div>`, iconSize: [28, 28], iconAnchor: [14, 14] })
 const BEND = dot('shape-bend')
 const ADD = dot('shape-bend add')
 
 /**
  * Reshaping a line or a region: a dot on every bend to drag, a small dot between each two to add a
- * bend, and a click on a bend takes it out (a line keeps two, a region three).
+ * bend, and a click on a bend takes it out (a line keeps two, a region three). The arrow keys move the
+ * bend in focus, 10 px of the screen at a time or 50 with Shift, as they do a pin (`exact`: a bend nudged
+ * off a pin isn't put back on it).
  */
-export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [number, number][]) => void }) {
+export function Reshape({ pin, onChange, onNudge }: { pin: Pin; onChange: (points: [number, number][]) => void; onNudge: (bend: number, by: [number, number]) => void }) {
   const pts = pin.points ?? []
+  const map = useMap()
   const closed = pin.kind === 'region'
-  const flowing = closed ? isRealm(pin) : !lineLook(pin.line).straight
+  const flowing = closed ? isRealm(pin) && !pin.straight : !lineLook(pin.line).straight
   const least = closed ? 3 : 2
   const [drag, setDrag] = useState<{ i: number; at: [number, number] }>()
   const spans = closed ? pts.length : pts.length - 1
@@ -230,6 +234,8 @@ export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [numbe
           title={pts.length > least ? forDevice('Drag to move this bend; click to take it out') : 'Drag to move this bend'}
           alt={`Bend ${i + 1}`}
           eventHandlers={{
+            // (`alt` only names a picture; the dot is a button, so its number is said this way)
+            add: (e) => (e.target as L.Marker).getElement()?.setAttribute('aria-label', `Bend ${i + 1}`),
             drag: (e) => {
               const ll = (e.target as L.Marker).getLatLng()
               setDrag({ i, at: [ll.lat, ll.lng] })
@@ -238,6 +244,16 @@ export function Reshape({ pin, onChange }: { pin: Pin; onChange: (points: [numbe
               const ll = (e.target as L.Marker).getLatLng()
               setDrag(undefined)
               onChange(pts.map((q, n) => (n === i ? [ll.lat, ll.lng] : q)))
+            },
+            keydown: (e) => {
+              const k = (e as L.LeafletKeyboardEvent).originalEvent
+              const by = ARROWS[k.key]
+              if (!by || k.ctrlKey || k.metaKey || k.altKey) return
+              k.preventDefault()
+              k.stopPropagation()
+              const step = (k.shiftKey ? 50 : 10) / 2 ** map.getZoom()
+              // (added to where the bend is saved, not to where it was drawn: quick presses all count)
+              onNudge(i, [by[0] * step, by[1] * step])
             },
             click: () => {
               if (pts.length > least) onChange(pts.filter((_, n) => n !== i))
@@ -265,7 +281,7 @@ export function PrintedLines({ pins, width, height }: { pins: Pin[]; width: numb
       {drawn.map((p) => {
         if (p.kind === 'region') {
           const c = safeColour(p.color, '#e0b354')
-          return <path key={p.id} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
+          return <path key={p.id} d={d(realmPath(p), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
         }
         const look = lineLook(p.line)
         const c = safeColour(p.color, look.colour)

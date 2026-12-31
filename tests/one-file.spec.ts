@@ -227,7 +227,7 @@ function madeWorld(): WorldRows {
 
   const pin = (id: string, mapId: string, more: Partial<Pin> = {}) => ({ id, worldId: 'w', mapId, label: `${O}-pin-${id}`, kind: 'point', position: [10, 10], color: '#fff', visibility: 'players', note: '', ...more }) as Pin
   const pins: Pin[] = [
-    pin('p1', 'm1', { entityId: 'hidden', childMapId: 'm2', note: `${O}-pin-note\n:::gm\n${S} pin secret\n:::`, category: `${O}-layer`, number: 3, width: 99 }),
+    pin('p1', 'm1', { entityId: 'hidden', childMapId: 'm2', note: `${O}-pin-note\n:::gm\n${S} pin secret\n:::`, category: `${O}-layer`, number: 3, width: 99, straight: true }),
     pin('p2', 'm1', { visibility: 'gm', label: `${S} gm pin`, category: `${S} gm layer` }),
     pin('p3', 'm2', { label: `${S} pin on a gm map` }),
     pin('p4', 'm3', { position: [90, 90], label: `${S} pin under the fog` }),
@@ -235,7 +235,7 @@ function madeWorld(): WorldRows {
     pin('p6', 'm1', { label: `${S} not founded yet`, since: { year: 5000 } }),
     // Long gone: a reader can step the map back to when it stood.
     pin('p7', 'm1', { until: { year: 1 } }),
-    pin('p8', 'm1', { entityId: 'friend', childMapId: 'm3', stages: [{ at: { year: 5000 }, position: [777, 777] }] }),
+    pin('p8', 'm1', { straight: `${S} not a yes or no` as never, entityId: 'friend', childMapId: 'm3', stages: [{ at: { year: 5000 }, position: [777, 777] }] }),
     pin('p9', 'm4', { label: `${S} pin on a map with no fog picture` }),
     // Its past goes out, its future doesn't: founded in 900, moved in 950, to move again in 5000 and be gone after 6000.
     pin('p10', 'm1', {
@@ -394,8 +394,10 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(rows.pins.find((p) => p.id === 'p8')!.stages).toBeUndefined()
   const p1 = rows.pins.find((p) => p.id === 'p1')!
   // (a line's own width goes with it, kept to what can be drawn)
-  expect(p1).toMatchObject({ note: `${O}-pin-note`, category: `${O}-layer`, number: 3, width: 4 })
+  expect(p1).toMatchObject({ note: `${O}-pin-note`, category: `${O}-layer`, number: 3, width: 4, straight: true })
   expect(rows.pins.find((p) => p.id === 'p8')).not.toHaveProperty('width')
+  // (whether a realm's border runs straight goes as a yes, and nothing else kept there does)
+  expect(rows.pins.find((p) => p.id === 'p8')).not.toHaveProperty('straight')
   expect(p1.entityId).toBeUndefined()
   expect(p1.childMapId).toBeUndefined()
   expect(rows.pins.find((p) => p.id === 'p8')).toMatchObject({ entityId: 'friend', childMapId: 'm3', position: [10, 10] })

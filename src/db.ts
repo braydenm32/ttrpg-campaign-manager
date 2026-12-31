@@ -1546,6 +1546,11 @@ export interface Pin {
    * not set; see `LINE_WIDTHS` in src/mapLineKinds.ts). Players get it with the pin.
    */
   width?: number
+  /**
+   * A realm's outline runs straight from corner to corner, as a region's does. Not set (every realm made
+   * before this choice), it is a flowing curve, which swells a little past its corners. Players get it with the pin.
+   */
+  straight?: boolean
   color: string
   visibility: Visibility
   entityId?: string

@@ -12,7 +12,7 @@ import { dressLink, isDressKey } from '../fashion'
 import { TypeIcon } from '../icons'
 import { linkWordsOnly } from '../links'
 import { layerOf, layersOf, NO_LAYER } from '../mapLayerList'
-import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmWeight, safeColour, smooth } from '../mapLineKinds'
+import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmPath, realmWeight, safeColour } from '../mapLineKinds'
 import { pinCentre } from '../mapKey'
 import { ownPictures } from '../mapPictures'
 import { agesOf, cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
@@ -46,6 +46,8 @@ export interface WikiOptions {
   words: Words
   /** Whether a picture from the world's files may go in (its id). */
   canEmbed: (assetId: string) => boolean
+  /** Whether a map's own picture writes this name where these readers can read it. */
+  writes?: (mapId: string, name: string) => boolean
   /** When it was made, in words. */
   madeOn: string
 }
@@ -119,7 +121,7 @@ function breather() {
   }
 }
 
-export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions): Promise<Wiki> {
+export async function buildWiki({ rows, whole, words, canEmbed, writes, madeOn }: WikiOptions): Promise<Wiki> {
   const breathe = breather()
   const { world } = rows
   const pages = [...rows.entities].sort((a, b) => nameOrder.compare(a.name, b.name))
@@ -876,7 +878,7 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
                   if (p.kind === 'region') {
                     const c = safeColour(p.color, '#e0b354')
                     return isRealm(p) ? (
-                      <path key={i} {...when} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
+                      <path key={i} {...when} d={d(realmPath(p), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
                     ) : (
                       <path key={i} {...when} d={d(p.points!, true)} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={2 * unit} strokeLinejoin="round" />
                     )
@@ -896,15 +898,17 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
             {lives.map(({ p: whose, shape: p, a, b }, i) => {
               if (p.kind === 'line') return null
               const name = pinName(p)
+              // (a pin whose name the picture writes keeps its dot and no tag: MAPSBUILD-4. An area's name is its link, so it stays, and so does any on a map with earlier pictures)
+              const twice = p.kind === 'point' && !thens.length && !!writes?.(m.id, name)
               // a realm's name is written clear of the pins inside it, as on the map in the app
-              const spot = isRealm(p) && p.points ? realmNameSpot(p.points, name || 'Realm', spots, m.width / 1000) : undefined
+              const spot = isRealm(p) && p.points ? realmNameSpot(p.points, name || 'Realm', spots, m.width / 1000, p.straight) : undefined
               const at = spot ? ([spot[1], m.height - spot[0]] as [number, number]) : pinCentre(p, m.height)
               if (!at) return null
               const style = { left: `${(at[0] / m.width) * 100}%`, top: `${(at[1] / m.height) * 100}%`, '--c': safeColour(p.color, '#e0b354') } as CSSProperties
               return (
-                <a key={i} {...marksOf(whose, a, b, startsOff(whose))} className={`pin ${p.kind === 'region' ? (isRealm(p) ? 'realm' : 'area') : 'spot'}${whole && p.visibility === 'gm' ? ' hidden-pin' : ''}`} href={target(whose)} style={style} title={name || undefined}>
+                <a key={i} {...marksOf(whose, a, b, startsOff(whose))} className={`pin ${p.kind === 'region' ? (isRealm(p) ? 'realm' : 'area') : 'spot'}${whole && p.visibility === 'gm' ? ' hidden-pin' : ''}`} href={target(whose)} style={style} title={name || undefined} aria-label={twice ? name : undefined}>
                   {p.kind === 'point' && <span className="dot">{m.numbers && p.number ? p.number : ''}</span>}
-                  {name && <span className="pin-name">{name}</span>}
+                  {name && !twice && <span className="pin-name">{name}</span>}
                 </a>
               )
             })}

@@ -2,9 +2,11 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { db, type LecternState, type TokenLoans, type WorldMap } from '../db'
 import { pinRevealed } from '../fog'
 import { foeSeenBy, isFoe, latticeOf, ownView, partyView } from '../mapSight'
+import { isRealm } from '../mapLineKinds'
 import { nowDay, pinAt, playersPin } from '../mapTime'
 import { lentTo, liveHealth, moversOf, namedForPage, nameNow, sideOf, speedOf, tokensFirst } from '../mapTokens.ts'
 import { readDoors, readPin, tokenOut, type LiveDoor, type LivePin } from './livePins'
+import { writtenOn } from '../paintedNames'
 import { sightNow } from '../sightNow'
 import { ownAfterJoin, ownAfterPart, ownAfterRules, ownMessage, type OwnHeard, type OwnKept, type OwnOut, type OwnPart } from '../ownView'
 import { listenLimit, readMove, readNo, readRules, readStop, type LiveRules, type MoveWhy, type StopWhy, type TokenMove } from '../tokenMoves'
@@ -146,6 +148,8 @@ export async function pinsForPlayers(
     return page && (pages.has(page.id) || (page.type === 'pc' && !!players?.get(page.id)?.some((u) => movers.includes(u)))) ? page : undefined
   }
   const campaigns = more.showNames && pins.some(isToken) ? await db.campaigns.where({ worldId: map.worldId }).toArray() : undefined
+  // (worked out from the picture players have: a name they can read on it needs no tag beside it)
+  const written = writtenOn(map, false)
   const out = tokensFirst(pins, isToken).map((q) => {
     const p = isToken(q) && more.showNames ? { ...q, label: nameNow(q, q.entityId ? byId.get(q.entityId) : undefined, { campaigns, fighters: more.fight?.combatants }) } : q
     const movers = isToken(p) ? moversOf(p, players, more.loans) : []
@@ -172,8 +176,10 @@ export async function pinsForPlayers(
       color: p.color,
       line: p.line,
       width: p.width,
+      straight: p.straight === true || undefined,
       number: map.numbers ? p.number : undefined,
       piece: !!p.pieceId || undefined,
+      written: (!isToken(p) && !p.party && p.kind !== 'line' && written(p.label || (p.entityId && pages.get(p.entityId)) || '', isRealm(p))) || undefined,
       party: (p.party && !!p.position) || undefined,
     }
   })

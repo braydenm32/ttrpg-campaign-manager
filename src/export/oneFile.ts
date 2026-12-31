@@ -6,6 +6,7 @@ import { buildWiki } from './wiki'
 import { loadArms } from '../arms/lib'
 import { lookOfWorld } from '../looks'
 import { fontFaces, wikiLooks, WIKI_SCRIPT } from './wikiShell'
+import { writtenOn } from '../paintedNames'
 import { saveFile } from '../saveFile'
 
 /**
@@ -136,7 +137,9 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   const madeAt = new Date()
   // The pages are drawn in one go, with no second look: the code that draws coats of arms has to be here first.
   if (rows.entities.some((e) => e.arms)) await loadArms()
-  const wiki = await buildWiki({ rows, whole, words, canEmbed, madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
+  // The names each map's picture writes itself, worked out here: the public rows have no drawing to ask.
+  const writes = new Map(all.maps.map((m) => [m.id, writtenOn(m, whole)]))
+  const wiki = await buildWiki({ rows, whole, words, canEmbed, writes: (mapId, name) => pictures && !!writes.get(mapId)?.(name), madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
 
   // Each picture, at each size it is shown, once.
   const urls = new Map<string, string>()
