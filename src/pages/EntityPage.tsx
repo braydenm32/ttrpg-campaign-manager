@@ -161,7 +161,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const tilesSheet = e.type === 'pc' ? phoneSheet(world, system) : []
   const ownSheet = !!world && isGM && !world.shared
   // A player's page keeps the sheet's headings too: the ones the GM hasn't kept Private (playersLayout).
-  const pageSheet = world && ownSheet ? sheetFor(world, sheetKindOf(e), system) : playersSheetFor(world, sheetKindOf(e), system)
+  const pageSheet = world && ownSheet ? (canBeCrew(e, system) ? crewBoxes(withHeadings(sheetFor(world, sheetKindOf(e), system)), e, system) : sheetFor(world, sheetKindOf(e), system)) : playersSheetFor(world, sheetKindOf(e), system)
   const pagesById = useMemo(() => new Map(entities.map((x) => [x.id, x])), [entities])
   const pagesByName = useMemo(() => nameIndex(entities), [entities])
   // As the server sends them: a player never gets a link to a page they can't see (here for "view as player").

@@ -332,8 +332,14 @@ export const canBeCrew = (e: Pick<Entity, 'type'>, system: string | undefined) =
  * written is lost sight of. Takes and gives a sheet with its headings as rows (withHeadings).
  */
 export function crewBoxes(sheet: SheetField[], e: Pick<Entity, 'type' | 'fields' | 'playersCrew'>, system: string | undefined): SheetField[] {
-  if (!canBeCrew(e, system) || e.playersCrew) return sheet
+  if (!canBeCrew(e, system)) return sheet
   const at = sheet.findIndex((x) => x.kind === 'heading' && x.name.trim().toLowerCase() === CREW.toLowerCase())
+  if (e.playersCrew) {
+    // (a sheet the GM set up before there was a crew hasn't got them: they come after its own)
+    if (at >= 0) return sheet
+    const more = FACTION_SHEETS.blades.filter((x) => x.group === CREW && !sheet.some((y) => isField(y, x.name)))
+    return more.length ? [...sheet, ...withHeadings(more)] : sheet
+  }
   if (at < 0) return sheet
   const next = sheet.findIndex((x, i) => i > at && x.kind === 'heading')
   const end = next < 0 ? sheet.length : next

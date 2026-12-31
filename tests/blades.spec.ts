@@ -2,11 +2,11 @@ import { expect, open, setView, test } from './fixtures'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { fakeRealtime } from './lib/realtime'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
-import type { Entity } from '../src/db'
+import type { Entity, SheetField } from '../src/db'
 import { dotsFor, ownDice, poolResult, readPool, withDots } from '../src/actionRoll'
 import { quickDice, roll, rollName, statRoll } from '../src/dice'
 import { callAdds, callBonus, callExpr, parseCall } from '../src/rollCall'
-import { starterSheet } from '../src/sheetSetup'
+import { crewBoxes, starterSheet, withHeadings } from '../src/sheetSetup'
 import { awardExample, foesExample, hasInspiration, rollExample } from '../src/gameWords'
 
 /**
@@ -97,6 +97,13 @@ test('its sheets and its words', () => {
   expect(pc.find((x) => x.name === 'Stress')).toMatchObject({ kind: 'ticks', boxes: 9, phone: true })
   // A page from before the three levels keeps its one line of harm.
   expect(pc.find((x) => x.name === 'Lesser harm')!.aka).toContain('Harm')
+  // The crew's own boxes: on the marked page only, what is filled in elsewhere stays, and a sheet the GM set up gets them too.
+  const page = (more: object) => ({ type: 'faction' as const, fields: [], ...more })
+  const names = (sheet: SheetField[], e: object) => crewBoxes(withHeadings(sheet), page(e), blades).map((x) => x.name)
+  expect(names(starterSheet(blades, 'faction'), {})).toEqual(['Tier', 'Hold', 'Status'])
+  expect(names(starterSheet(blades, 'faction'), { fields: [{ key: 'Lair', value: 'A crypt' }] })).toEqual(['Tier', 'Hold', 'Status', 'The crew', 'Lair'])
+  expect(names([{ name: 'Seat', kind: 'text' }], {})).toEqual(['Seat'])
+  expect(names([{ name: 'Seat', kind: 'text' }, { name: 'Coin', kind: 'number' }], { playersCrew: true })).toEqual(['Seat', 'Coin', 'The crew', 'Crew type', 'Reputation', 'Lair', 'Rep', 'Turf', 'Heat', 'Wanted level', 'Crew XP'])
   expect(starterSheet(blades, 'faction').map((x) => x.name)).toEqual(['Tier', 'Hold', 'Status', 'Crew type', 'Reputation', 'Lair', 'Rep', 'Turf', 'Heat', 'Wanted level', 'Coin', 'Crew XP'])
   expect(starterSheet('D&D 5e (2024)', 'faction')).toEqual([])
   expect(hasInspiration(blades)).toBe(false)
