@@ -1139,6 +1139,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 /* Party loot */
 .loot-list li { gap: .6em; flex-wrap: wrap; }
 .qty { width: 4.2em; display: inline-block; }
+.loot-carrier { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .4em; }
+.loot-how-many { flex: 1 1 100%; justify-content: flex-end; align-items: center; }
 .coin-purse .coin { display: inline-flex; align-items: center; gap: .3em; }
 .coin-purse .coin input { width: 6em; }
 .coin-purse .coin span { font-weight: 600; }
@@ -3062,8 +3064,8 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .loot-else > summary { cursor: pointer; }
 .loot-else > summary h2 { display: inline; font-size: 1.2rem; }
 .loot-else h3 { margin: .8em 0 .3em; font-size: 1rem; }
-.loot-list select { width: auto; min-width: 11em; max-width: 45%; flex: none; }
-@media (max-width: 800px) { .loot-list li { flex-wrap: wrap; } .loot-list select { width: 100%; max-width: 100%; } }
+.loot-list select { width: auto; min-width: 11em; max-width: 100%; flex: none; }
+@media (max-width: 800px) { .loot-list li { flex-wrap: wrap; } .loot-carrier { flex: 1 1 100%; } .loot-list select { width: 100%; max-width: 100%; } }
 
 /* Players' Now: the HP tile can be changed in place; the live stage has one column; the dice card at the foot. */
 .room-now.one { grid-template-columns: minmax(0, 1fr); }

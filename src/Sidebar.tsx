@@ -110,7 +110,7 @@ export function useFrame(world: World | null | undefined): Frame {
     pageCampaignId: campaigns.find((c) => c.id === openCampaign)?.id,
     sessionHome,
     handouts,
-    loot: partyLoot(entities, world).any,
+    loot: partyLoot(entities, world, viewer !== 'gm').any,
     reputation: hasReputation,
     clocks: tickingClocks(entities).length,
     links: entities.some((e) => e.relations?.some((r) => visibleIds.has(r.to))),

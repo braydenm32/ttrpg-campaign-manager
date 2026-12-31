@@ -522,7 +522,7 @@ function DoingCard({ ctx }: { ctx: RoomContext }) {
 
 /** After a game night: what the party carries now (the purse is on the Party tab). */
 function AfterLoot({ ctx }: { ctx: RoomContext }) {
-  const { items } = partyLoot(ctx.entities, ctx.world)
+  const { items } = partyLoot(ctx.entities, ctx.world, true)
   if (!items.length) return null
   const newest = [...items].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
   return (
@@ -1080,7 +1080,7 @@ function MyWants({ c, world }: { c: Entity; world: World }) {
 
 function PartyTab({ ctx }: { ctx: RoomContext }) {
   const { world, worldId, entities } = ctx
-  const loot = partyLoot(entities, world)
+  const loot = partyLoot(entities, world, true)
   const carried = new Map(loot.members.map((m) => [m.holder.id, m.items]))
   const fameOf = useCharacterFame(worldId, entities)
   return (
