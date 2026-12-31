@@ -74,6 +74,8 @@ async function tidy(page: Page, worldId: string, prefix: string) {
   await forget(page, 'assets', maps.map((m) => m.imageId as string))
   await forget(page, 'maps', [...mapIds])
   await forget(page, 'entities', (await rows(page, 'entities')).filter((e) => e.worldId === worldId && e.name?.startsWith(prefix)).map((e) => e.id))
+  // (what an undone import put in Recently deleted too, or the next test finds two of it)
+  await forget(page, 'bin', (await rows(page, 'bin')).filter((b) => b.worldId === worldId && String(b.label).startsWith(prefix)).map((b) => b.id))
 }
 
 test('a Foundry world’s folder brings its journals, scene, actor and table', async ({ page, world }) => {
