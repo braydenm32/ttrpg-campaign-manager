@@ -1,7 +1,7 @@
 import Dexie from 'dexie'
 import { told, type Told } from './mergeLectern'
 import { same, stableStringify, whoSees } from './mergeParts'
-import { answered, charactersIn, markOf, meet, meetFight, noteSend, refused, takeMark, type Meeting, type Sends, type Settled } from './ownSends'
+import { answered, charactersIn, letGo, markOf, meet, meetFight, noteSend, refused, stranger, takeMark, type Meeting, type Sends, type Settled } from './ownSends'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
@@ -278,6 +278,30 @@ const transcriptMetas = async (worldId: string, sessionId: string) =>
   ).filter((m) => m.worldId === TW(worldId))
 
 /**
+ * A row's sync note with the copy it starts from. A note written before notes kept one (and the one of a world just
+ * put down to be downloaded over) has only its fingerprint; that is the row itself, written out with its keys in
+ * order, so the copy is read back from it. Then “changed here since?” and a merge work for it as for any other.
+ * An older version of the app also kept a session with the mark that says whose sends are in it: set apart here.
+ * Never a file's (one that couldn't upload has the fingerprint of what is still to go up), nor a deleted row's.
+ */
+function fullNote<M extends SyncMeta | undefined>(meta: M): M {
+  if (!meta || meta.deleted || meta.failed || meta.key.startsWith('assets:') || meta.key.startsWith(`${TRANSCRIPTS}:`)) return meta
+  let base = meta.base
+  if (!base && meta.hash.startsWith('{'))
+    try {
+      base = JSON.parse(meta.hash) as Record<string, unknown>
+    } catch {
+      // Not a row written out: nothing to start from (keepNews keeps the other version then).
+    }
+  if (!base) return meta
+  if (meta.key.startsWith('sessions:') && 'sends' in base) {
+    const { data, sends } = takeMark(base)
+    return { ...meta, base: data, hash: meta.hash === fingerprint(base) ? fingerprint(data) : meta.hash, sends: meta.sends ?? sends }
+  }
+  return base === meta.base ? meta : { ...meta, base }
+}
+
+/**
  * A session's sync note as this version keeps it. One written by an older version (or by a tab
  * still running one) holds the session as it was last synced with its transcripts inside. They
  * become notes of their own, each starting from what was last synced of it (so an edit made here
@@ -285,7 +309,8 @@ const transcriptMetas = async (worldId: string, sessionId: string) =>
  * up as rows; the session's note keeps the session without them, so the rest of it is compared and
  * merged as before. One taken off here since that sync is marked to go up as deleted.
  */
-async function newStyleSessionMeta(worldId: string, meta: SyncMeta | undefined): Promise<{ meta: SyncMeta | undefined; made: SyncMeta[] }> {
+async function newStyleSessionMeta(worldId: string, note: SyncMeta | undefined): Promise<{ meta: SyncMeta | undefined; made: SyncMeta[] }> {
+  const meta = fullNote(note)
   if (!meta?.base || meta.deleted || meta.worldId !== worldId || !meta.key.startsWith('sessions:')) return { meta, made: [] }
   const base = sessionWithoutTranscripts(meta.base)
   if (base === meta.base) return { meta, made: [] }
@@ -307,11 +332,18 @@ async function newStyleSessionMeta(worldId: string, meta: SyncMeta | undefined):
   return { meta: next, made }
 }
 
+/** Whether a session's note holds its transcripts (an older version's: newStyleSessionMeta). */
+function holdsTranscripts(m: SyncMeta) {
+  if (!m.key.startsWith('sessions:') || m.deleted) return false
+  const { base } = fullNote(m)
+  return !!base && sessionWithoutTranscripts(base) !== base
+}
+
 /** Every session's note of a world as this version keeps it (newStyleSessionMeta), with the notes it made. */
 async function newStyleSessionMetas(worldId: string) {
   const old = await db.syncMeta
     .where({ worldId })
-    .filter((m) => m.key.startsWith('sessions:') && !!m.base && !m.deleted && sessionWithoutTranscripts(m.base) !== m.base)
+    .filter(holdsTranscripts)
     .toArray()
   const out: SyncMeta[] = []
   for (const m of old) {
@@ -323,12 +355,21 @@ async function newStyleSessionMetas(worldId: string) {
 
 const tableOf = (t: SyncedTable) => db[t] as unknown as Dexie.Table<Record<string, unknown>, string>
 
+/**
+ * An older version of the app kept a session with the mark it came down with (whose sends are in it). It belongs in
+ * the cloud alone: taken off here, so no backup holds it.
+ */
+async function takeMarksOff(ids: string[]) {
+  if (ids.length) await quietly(() => db.sessions.where('id').anyOf(ids).modify((s) => void delete (s as { sends?: Sends }).sends))
+}
+
 async function localRows(worldId: string): Promise<Row[]> {
   const out: Row[] = []
   const world = await db.worlds.get(worldId)
   if (world) out.push({ table: 'worlds', id: world.id, data: toData('worlds', world as never) })
   for (const table of ['campaigns', 'entities', 'maps', 'pins', 'sessions', 'boards', 'sounds', 'reputation'] as const) {
     const rows = await tableOf(table).where({ worldId }).toArray()
+    if (table === 'sessions') await takeMarksOff(rows.filter((r) => 'sends' in r).map((r) => r.id as string))
     for (const r of rows) {
       out.push({ table, id: r.id as string, data: toData(table, r) })
       if (table === 'sessions') out.push(...transcriptsOf(r))
@@ -452,18 +493,56 @@ async function pullWorld(worldId: string, later?: Pulled[]) {
   // Rows saved together share a time, so pages are ordered by time, then kind and id, and each page
   // carries on from the exact row the last one ended at.
   let after: { at: string; table: string; id: string } | undefined
+  // What waits, each row once: one changed again (or deleted) while the pull reads comes down twice, and the
+  // later copy is the one that counts, whichever of these it is for (`lay`).
+  const queue = () => new Map<string, Pulled>()
   // Fights and the pages of characters wait until everything is read, and are then kept together: a page
   // kept a moment before its fight would be copied onto it, and the hit would count twice (applyFights). A
   // pull cut off before that keeps none of them, and the next one starts from the same place.
-  const fights: Pulled[] = []
-  const withFights: Pulled[] = []
+  const fights = queue()
+  const withFights = queue()
   // Ordinary rows are kept a hundred to a write: one write each drew the open screen again for every one, and
   // a fight waited for all of them.
-  let plain: Pulled[] = []
-  const keepPlain = async () => {
-    const rows = plain
-    plain = []
-    await keepNews(worldId, rows.filter((r) => rowOf(worldId, r.table_name as SyncedTable, r.id, r.data) || !leftOut(r.table_name, r.id)).map((r) => newsOf(r.table_name as MergedTable, r.id, r.data!)))
+  const plain = queue()
+  // The maps and the world's own row (its list of pictures laid over maps) come after the pictures that go with
+  // them: a list that is here before its picture looks like a picture gone wrong (src/pictureSettle.ts).
+  const mapsAndWorld = queue()
+  // Files come last, one after another: a hit, or a page, never waits for a picture.
+  const files = queue()
+  const lay = (to: Map<string, Pulled> | undefined, key: string, rec: Pulled) => {
+    for (const q of [fights, withFights, plain, mapsAndWorld, files]) q.delete(key)
+    to?.set(key, rec)
+  }
+  const keepRows = async (from: Map<string, Pulled>) => {
+    const rows = [...from.values()]
+    from.clear()
+    for (let i = 0; i < rows.length; i += 100)
+      await keepNews(
+        worldId,
+        rows
+          .slice(i, i + 100)
+          .filter((r) => rowOf(worldId, r.table_name as SyncedTable, r.id, r.data) || !leftOut(r.table_name, r.id))
+          .map((r) => newsOf(r.table_name as MergedTable, r.id, r.data!)),
+      )
+  }
+  const keepFiles = async (recs: Pulled[]) => {
+    for (const rec of recs) {
+      const key = metaKey(rec.table_name, rec.id)
+      // One left for later (or already on its way), or one that couldn't be fetched, holds the next pull back to it.
+      const leave = fetchingLater.has(key) || (!!later && !(await db.assets.get(rec.id)))
+      if (leave && !fetchingLater.has(key)) later?.push(rec)
+      if (!leave) {
+        if (await applyRemote(worldId, rec.table_name, rec.id, rec.data, rec.deleted)) continue
+        const tries = (downloadTries.get(key) ?? 0) + 1
+        downloadTries.set(key, tries)
+        if (tries >= 5) {
+          // Given up for now. With no copy here at all, remember it, so it's counted and tried again next time.
+          if (!(await db.assets.get(rec.id))) await db.syncMeta.put({ key, worldId, hash: '', deleted: true, failed: DOWNLOAD_FAILED })
+          continue
+        }
+      }
+      if (!retryFrom || rec.updated_at < retryFrom) retryFrom = rec.updated_at
+    }
   }
   for (;;) {
     let query = supabase.from('records').select('table_name, id, data, deleted, updated_at').eq('world_id', worldId).gte('updated_at', since)
@@ -481,47 +560,54 @@ async function pullWorld(worldId: string, later?: Pulled[]) {
       after = { at: rec.updated_at, table: rec.table_name, id: rec.id }
       if (rec.updated_at > newest) newest = rec.updated_at
       if (rec.table_name === 'maps' || rec.table_name === 'assets') mapsCame.add(worldId)
-      if (ofFight(rec)) {
-        fights.push(rec)
-        continue
-      }
-      if (!rec.deleted && rec.data && PLAIN.has(rec.table_name)) {
-        plain.push(rec)
-        if (plain.length >= 100) await keepPlain()
-        continue
+      if (ofFight(rec)) lay(fights, key, rec)
+      else if (!rec.deleted && rec.data && (rec.table_name === 'maps' || rec.table_name === 'worlds')) lay(mapsAndWorld, key, rec)
+      else if (!rec.deleted && rec.data && rec.table_name === 'assets') lay(files, key, rec)
+      else if (!rec.deleted && rec.data && PLAIN.has(rec.table_name)) {
+        lay(plain, key, rec)
+        if (plain.size >= 100) await keepRows(plain)
       }
       // A transcript of a session that waits comes after it.
-      if (rec.table_name === TRANSCRIPTS && fights.some((f) => f.table_name === 'sessions' && rec.id.startsWith(`${f.id}/`))) {
-        withFights.push(rec)
-        continue
-      }
-      // A file left for later (or already on its way) holds the pull back to it, so it isn't skipped for good.
-      const leave = rec.table_name === 'assets' && !!rec.data && !rec.deleted && (fetchingLater.has(key) || (!!later && !(await db.assets.get(rec.id))))
-      if (leave && !fetchingLater.has(key)) later?.push(rec)
-      const ok = leave || (await applyRemote(worldId, rec.table_name, rec.id, rec.data, rec.deleted, removed))
-      if (leave && (!retryFrom || rec.updated_at < retryFrom)) retryFrom = rec.updated_at
-      if (!ok) {
-        const tries = (downloadTries.get(key) ?? 0) + 1
-        downloadTries.set(key, tries)
-        if (tries < 5) {
-          if (!retryFrom || rec.updated_at < retryFrom) retryFrom = rec.updated_at
-        }
-        // Given up for now. With no copy here at all, remember it, so it's counted and tried again next time.
-        else if (rec.table_name !== TRANSCRIPTS && !(await tableOf(rec.table_name).get(rec.id))) await db.syncMeta.put({ key, worldId, hash: '', deleted: true, failed: DOWNLOAD_FAILED })
+      else if (rec.table_name === TRANSCRIPTS && fights.has(metaKey('sessions', rec.id.slice(0, rec.id.indexOf('/'))))) lay(withFights, key, rec)
+      else {
+        lay(undefined, key, rec)
+        await applyRemote(worldId, rec.table_name, rec.id, rec.data, rec.deleted, removed)
       }
     }
     if (data.length < 500) break
   }
-  await keepPlain()
-  await applyFights(worldId, fights)
-  for (const rec of withFights) await applyRemote(worldId, rec.table_name, rec.id, rec.data, rec.deleted, removed)
+  await keepRows(plain)
+  await applyFights(worldId, [...fights.values()])
+  for (const rec of withFights.values()) await applyRemote(worldId, rec.table_name, rec.id, rec.data, rec.deleted, removed)
   if (removed.length) await binRemovedElsewhere(worldId, removed)
+  const ofMaps = filesOfMaps([...mapsAndWorld.values()])
+  const isOfMap = (rec: Pulled) => ofMaps.has(rec.id) || isPlayersPicture(rec.data!)
+  await keepFiles([...files.values()].filter(isOfMap))
+  await keepRows(mapsAndWorld)
+  const others = [...files.values()].filter((rec) => !isOfMap(rec))
+  // The rows are kept, so what clashed is told now: the app may be closed before the last picture is here.
+  if (others.length) toldInPull.set(worldId, [...(toldInPull.get(worldId) ?? []), ...(await tellClashes(worldId))])
+  await keepFiles(others)
   // A file that couldn't be fetched holds the next pull back to it, so it's tried again.
   const pulledTo = retryFrom ?? newest
   const latest = await db.worlds.get(worldId)
   // Only while still syncing: if the GM stopped syncing (or deleted the cloud copy) meanwhile, it stays off.
   if (latest?.cloud?.enabled && (latest.cloud.lastPulledAt !== pulledTo || latest.cloud.pullVersion !== PULL_VERSION || !latest.cloud.transcriptRows))
     await db.worlds.update(worldId, { cloud: { ...latest.cloud, lastPulledAt: pulledTo, pullVersion: PULL_VERSION, transcriptRows: true } })
+}
+
+/** The files these maps, and the pictures laid over maps in this world's row, are drawn from. */
+function filesOfMaps(rows: Pulled[]) {
+  const ids = new Set<unknown>()
+  for (const { table_name, data } of rows) {
+    if (table_name === 'maps') {
+      ids.add(data?.imageId).add(data?.playerImageId).add((data?.fog as { imageId?: string } | null | undefined)?.imageId)
+      continue
+    }
+    const over = (data?.gmScreen as { pictureLayers?: unknown } | null | undefined)?.pictureLayers
+    for (const list of over && typeof over === 'object' ? Object.values(over) : []) if (Array.isArray(list)) for (const l of list) ids.add((l as { imageId?: string } | null)?.imageId)
+  }
+  return ids as Set<string>
 }
 
 /** Files this device gave up downloading: tried once more each time the app opens (and syncs this world). */
@@ -546,6 +632,7 @@ const PART_NAMES: Record<string, string> = {
   notes: 'plan',
   happened: 'what happened',
   prep: 'prep',
+  lectern: 'Lectern',
   recap: 'recap',
   cards: 'cards',
   strings: 'strings',
@@ -849,7 +936,7 @@ const layersTold = new Map<string, Told['layers']>()
 const mapsCame = new Set<string>()
 
 /** The kinds of row that need nothing but to be merged and kept. */
-const PLAIN = new Set<string>(['campaigns', 'entities', 'maps', 'pins', 'boards', 'sounds', 'reputation'])
+const PLAIN = new Set<string>(['campaigns', 'entities', 'pins', 'boards', 'sounds', 'reputation'])
 /** Whether a row that came down waits for the end of the pull: a fight with characters in it, or a character's page. */
 const ofFight = (rec: Pulled) =>
   !rec.deleted && !!rec.data && ((rec.table_name === 'entities' && rec.data.type === 'pc') || (rec.table_name === 'sessions' && charactersIn(rec.data).length > 0))
@@ -863,6 +950,10 @@ const ofFight = (rec: Pulled) =>
 async function keepNews(worldId: string, news: News[]) {
   if (!news.length) return
   const tables = new Set<SyncedTable>(news.map((n) => n.table))
+  const firstPull = !(await db.worlds.get(worldId))?.cloud?.lastPulledAt
+  const by = thisDevice()
+  /** Another device goes by this one's made-up name. */
+  let twin = false
   const fight = news.some((n) => n.table === 'sessions' || (n.table === 'entities' && n.data.type === 'pc'))
   if (fight) (tables.add('sessions'), tables.add('entities'))
   const clashes: string[] = []
@@ -870,6 +961,7 @@ async function keepNews(worldId: string, news: News[]) {
   const say = told()
   await db.transaction('rw', [...[...tables].map(tableOf), db.syncMeta, db.history, db.bin], async () => {
     clashes.length = inHistory.length = 0
+    twin = false
     say.check.clear()
     say.layers.clear()
     /** A row as it is here and noted here, read once. */
@@ -879,12 +971,28 @@ async function keepNews(worldId: string, news: News[]) {
       const had = here.get(key)
       if (had) return had
       const raw = await tableOf(table).get(id)
-      const got = { raw, mine: raw && toData(table, raw), meta: await db.syncMeta.get(key), news: n }
+      const got = { raw, mine: raw && toData(table, raw), meta: fullNote(await db.syncMeta.get(key)), news: n }
       here.set(key, got)
       return got
     }
     const now = Date.now()
     const came: News[] = []
+    /**
+     * Changed here, or new here, with no copy to start from: nothing to put together with. This device's stands and
+     * goes up; the other is kept to go back to, once, and the GM is told. (Not at a world's very first sync, where
+     * a device sends its own copy over the cloud's because it was asked and said so: wouldOverwriteCloud.)
+     */
+    const nothingToStartFrom = async (n: News, mine: Record<string, unknown>, first: boolean) => {
+      if (first) return
+      const parts = [...new Set([...Object.keys(mine), ...Object.keys(n.data)])].filter((k) => k !== 'updatedAt' && !same(mine[k], n.data[k]))
+      if (parts.length && n.table === 'entities') {
+        await keepVersion({ ...(n.data as unknown as Entity) }, 'conflict')
+        inHistory.push(`“${String(n.data.name ?? 'A page')}”`)
+      } else if (parts.length) clashes.push(await keepTheirs(worldId, n.table, n.data, parts))
+      await db.syncMeta.put({ key: metaKey(n.table, n.id), worldId, hash: n.hash, base: n.data, sends: n.sends })
+      changes.again(n.table, n.id)
+      heardWhileQuiet = true
+    }
     for (const n of news) {
       const { raw, mine, meta } = await look(n.table, n.id)
       const at = here.get(metaKey(n.table, n.id))!
@@ -892,6 +1000,7 @@ async function keepNews(worldId: string, news: News[]) {
         leftOut(n.table, n.id)
         continue
       }
+      if (n.table === 'sessions' && stranger(meta, by, n.sends)) twin = true
       // Already seen (pulls overlap a little): nothing to do.
       if (!isNews(n, meta)) continue
       // Deleted here since the last sync: this device's delete wins, but their version of a page is kept in
@@ -900,9 +1009,10 @@ async function keepNews(worldId: string, news: News[]) {
         if (n.table === 'entities') await keepVersion({ ...(n.data as unknown as Entity) }, 'deleted')
         continue
       }
-      // No copy to start from: the same here as there is agreed; anything else, this device's stands and goes up.
+      // No copy to start from: the same here as there is agreed; anything else, this device's stands.
       if (mine && !meta?.base && !meta?.own?.length) {
         if (fingerprint(mine) === n.hash) await db.syncMeta.put({ key: metaKey(n.table, n.id), worldId, hash: n.hash, base: n.data, sends: n.sends })
+        else await nothingToStartFrom(n, mine, !meta && firstPull)
         continue
       }
       at.news = n
@@ -955,7 +1065,11 @@ async function keepNews(worldId: string, news: News[]) {
     for (const [key, got] of settled) {
       const table = key.slice(0, key.indexOf(':')) as MergedTable
       const { raw, mine, news: n } = here.get(key)!
-      if (got.apart) continue
+      if (got.apart) {
+        // Sent from here for the first time, never answered, and somebody else's row under the same name is there.
+        if (n && mine) await nothingToStartFrom(n, mine, false)
+        continue
+      }
       if (n && got.clashed.length) {
         // Where both changed the same part this device's edit wins; keep the other version to go back to
         // (a page's in its History, anything else in Recently deleted).
@@ -971,10 +1085,11 @@ async function keepNews(worldId: string, news: News[]) {
           // Never switches sync back on: a world row only arrives for a world that's syncing (or being downloaded).
           await db.worlds.put({ ...(got.row as unknown as World), cloud: (raw as unknown as World | undefined)?.cloud, ...(raw?.shared ? { shared: raw.shared as World['shared'] } : {}) })
         else await tableOf(table).put(table === 'sessions' ? keepTranscripts(got.row, raw) : got.row)
-      }
+      } else if (table === 'sessions' && raw && 'sends' in raw) await tableOf(table).put(takeMark(raw).data)
       if (n) await db.syncMeta.put({ key, worldId, hash: n.hash, ...got.note })
     }
   })
+  if (twin) newDeviceName()
   if (clashes.length) keptTheirs.set(worldId, [...(keptTheirs.get(worldId) ?? []), ...clashes])
   if (inHistory.length) keptInHistory.set(worldId, [...(keptInHistory.get(worldId) ?? []), ...inHistory])
   if (say.layers.size) layersTold.set(worldId, new Map([...(layersTold.get(worldId) ?? []), ...say.layers]))
@@ -982,9 +1097,7 @@ async function keepNews(worldId: string, news: News[]) {
 }
 
 /** Fights and characters' pages that came down, kept together (keepNews), each session with its transcripts after it. */
-async function applyFights(worldId: string, all: Pulled[]) {
-  // (A row saved again while the pull was reading comes twice: the later one counts.)
-  const recs = [...new Map(all.map((r) => [metaKey(r.table_name, r.id), r])).values()]
+async function applyFights(worldId: string, recs: Pulled[]) {
   const news: News[] = []
   const came: { id: string; inside: ReturnType<typeof transcriptRows>; wasHere: boolean }[] = []
   for (const r of recs) {
@@ -1247,9 +1360,17 @@ async function planPush(worldId: string, look?: Changes) {
     // Transcripts' notes are filed apart (see transcriptWorld).
     const all = await db.syncMeta.where('worldId').anyOf(worldId, TW(worldId)).toArray()
     metas = new Map(all.map((m) => [m.key, m]))
+    // What was sent more than ten minutes ago and is in the cloud is let go of (src/cloud/ownSends.ts): nothing else
+    // does it for a session nobody plays any more.
+    const now = Date.now()
+    const old = all.filter((m) => letGo(m, now) !== m).map((m) => m.key)
+    if (old.length)
+      await db.transaction('rw', db.syncMeta, async () => {
+        for (const m of await db.syncMeta.bulkGet(old)) if (m) (await db.syncMeta.put(letGo(m, now)), metas.set(m.key, letGo(m, now)))
+      })
     for (const m of all) {
-      if (m.worldId !== worldId || !m.key.startsWith('sessions:') || !m.base || m.deleted || sessionWithoutTranscripts(m.base) === m.base) continue
-      const { meta, made } = await newStyleSessionMeta(worldId, m)
+      if (m.worldId !== worldId || !holdsTranscripts(m)) continue
+      const { meta, made } = await newStyleSessionMeta(worldId, metas.get(m.key))
       for (const x of [meta!, ...made]) metas.set(x.key, x)
     }
     rows = await localRows(worldId)
@@ -1283,9 +1404,12 @@ async function planPush(worldId: string, look?: Changes) {
     const key = metaKey(r.table, r.id)
     const hash = fingerprint(r.data)
     // A file that arrived from the cloud between the two reads above (see fetchLater) has its note by now.
-    const meta = metas.get(key) ?? (r.table === 'assets' ? await db.syncMeta.get(key) : undefined)
+    const noted = metas.get(key) ?? (r.table === 'assets' ? await db.syncMeta.get(key) : undefined)
     metas.delete(key)
-    if (meta && !meta.deleted && !uploadFailed(meta) && meta.hash === hash) continue
+    const agreed = (m: SyncMeta | undefined) => !!m && !m.deleted && !uploadFailed(m) && m.hash === hash
+    if (agreed(noted)) continue
+    const meta = fullNote(noted)
+    if (agreed(meta)) continue
     if (holding && r.table === 'entities' && !onScreen?.has(r.id) && newlyRevealed(meta && !meta.deleted ? meta.base : undefined, r.data)) {
       // Looked at again by the sync that runs once the note has gone.
       changes.again(r.table, r.id)
@@ -1451,6 +1575,19 @@ function thisDevice() {
   return (deviceName ??= newId().slice(0, 13))
 }
 
+/**
+ * Another device has this one's name (a copied browser profile, a phone put back from a backup): from here on this
+ * one goes by another. What it sent before keeps the name it went under (src/cloud/ownSends.ts, `doubt`).
+ */
+function newDeviceName() {
+  deviceName = newId().slice(0, 13)
+  try {
+    localStorage.setItem(DEVICE, deviceName)
+  } catch {
+    // Storage blocked: for as long as the tab is open.
+  }
+}
+
 /** The fights a character's page takes along when it goes up: the ones being played that they are in, and that the cloud has. */
 async function fightsWith(worldId: string, chunk: Send[]) {
   const characters = chunk.filter((r) => fightRow(r) && r.upsert.table_name === 'entities').map((r) => r.upsert.id)
@@ -1475,7 +1612,7 @@ async function lookAgain(worldId: string, chunk: Send[], alone: boolean): Promis
   for (let round = 0; round < 3; round++) {
     const along = alone ? [] : await fightsWith(worldId, chunk)
     const ids = [...new Set([...chunk.filter((r) => mergedRow(r.upsert)).map((r) => r.meta.key), ...along.map((id) => metaKey('sessions', id))])]
-    const known = (await db.syncMeta.bulkGet(ids)).filter((m): m is SyncMeta => !!m && !!m.hash && !m.deleted)
+    const known = (await db.syncMeta.bulkGet(ids)).map(fullNote).filter((m): m is SyncMeta => !!m && !!m.hash && !m.deleted)
     if (!known.length) return chunk
     const at = Date.parse(((await db.worlds.get(worldId))?.cloud?.lastPulledAt ?? '').replace(/(\.\d{3})\d+/, '$1'))
     if (Number.isNaN(at)) return chunk
@@ -1524,7 +1661,7 @@ async function noteBefore(worldId: string, chunk: Send[], alone: boolean): Promi
   return db.transaction('rw', db.sessions, db.entities, db.syncMeta, async () => {
     const [sessions, pages] = [of('sessions'), of('entities')]
     const metas = new Map<string, SyncMeta | undefined>()
-    const metaOf = async (key: string) => (metas.has(key) ? metas.get(key) : (metas.set(key, await db.syncMeta.get(key)), metas.get(key)))
+    const metaOf = async (key: string) => (metas.has(key) ? metas.get(key) : (metas.set(key, fullNote(await db.syncMeta.get(key))), metas.get(key)))
     /** A row as it is this moment, to be sent, or nothing when it is gone. */
     const fresh = async (table: 'sessions' | 'entities', id: string): Promise<Send | undefined> => {
       const row = await tableOf(table).get(id)
@@ -2054,6 +2191,33 @@ async function layerNotes(worldId: string, name: string) {
   return out
 }
 
+/** Notes about clashes told while a pull still had files to fetch, for the message at the end of that sync. */
+const toldInPull = new Map<string, string[]>()
+/** Tells the GM what two devices changed in the same place since this was last asked, in notes that stay until they are closed. */
+async function tellClashes(worldId: string) {
+  const out: string[] = []
+  const name = (await db.worlds.get(worldId))?.name ?? 'A world'
+  const clashes = keptTheirs.get(worldId)
+  keptTheirs.delete(worldId)
+  if (clashes?.length)
+    out.push(
+      `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in Recently deleted (World settings › Data and backups), marked “changed on another device”, if you want it back.`,
+    )
+  out.push(...(await layerNotes(worldId, name)))
+  const check = toCheck.get(worldId)
+  toCheck.delete(worldId)
+  if (check?.size) {
+    const who = [...check].map((n) => `“${n}”`).join(', ')
+    out.push(`“${name}”: the hit points of ${who} were changed on two devices in a way that can’t be added up for certain. The lower number was kept, so please check ${check.size === 1 ? 'it' : 'them'}.`)
+  }
+  const pages = keptInHistory.get(worldId)
+  keptInHistory.delete(worldId)
+  if (pages?.length)
+    out.push(`“${name}”: ${pages.join(', ')} ${pages.length === 1 ? 'was' : 'were'} changed here and on another device in the same place. This device’s version was kept; the other is in the page’s History.`)
+  out.forEach(clashNote)
+  return out
+}
+
 async function syncAll() {
   const { data } = await supabase.auth.getSession()
   if (!data.session) {
@@ -2136,35 +2300,11 @@ async function syncAll() {
         const held = heldNotes(name, heldRows.get(id))
         notes.push(...held)
         if (failed.length || held.length) unsent.push(name)
-        const clashes = keptTheirs.get(id)
-        keptTheirs.delete(id)
-        if (clashes?.length) {
-          const note = `“${name}”: ${clashes.join('; ')} ${clashes.length === 1 ? 'was' : 'were'} changed here and on another device at the same time. This device’s version was kept; the other is in Recently deleted (World settings › Data and backups), marked “changed on another device”, if you want it back.`
-          notes.push(note)
-          clashNote(note)
-        }
-        for (const note of await layerNotes(id, name)) {
-          notes.push(note)
-          clashNote(note)
-        }
+        notes.push(...(await tellClashes(id)), ...(toldInPull.get(id) ?? []))
+        toldInPull.delete(id)
         // Said here for a world that isn't open; the open one says it itself (src/pictureLayersHost.tsx).
         const { troubles } = await pictureTroubles(id)
         if (troubles.length) notes.push(...troubles.map((t) => `“${name}”: ${troubleWords(t, false)}`))
-        const check = toCheck.get(id)
-        toCheck.delete(id)
-        if (check?.size) {
-          const who = [...check].map((n) => `“${n}”`).join(', ')
-          const note = `“${name}”: the hit points of ${who} were changed on two devices in a way that can’t be added up for certain. The lower number was kept, so please check ${check.size === 1 ? 'it' : 'them'}.`
-          notes.push(note)
-          clashNote(note)
-        }
-        const pages = keptInHistory.get(id)
-        keptInHistory.delete(id)
-        if (pages?.length) {
-          const note = `“${name}”: ${pages.join(', ')} ${pages.length === 1 ? 'was' : 'were'} changed here and on another device in the same place. This device’s version was kept; the other is in the page’s History.`
-          notes.push(note)
-          clashNote(note)
-        }
         if (missing) notes.push(`“${name}”: ${missing === 1 ? 'one file' : `${missing} files`} couldn’t be downloaded to this device; ${missing === 1 ? 'it’s' : 'they’re'} tried again next time the app opens.`)
         const full = noRoom.get(id)
         noRoom.delete(id)
@@ -2474,11 +2614,13 @@ export async function downloadCloudWorld(cw: CloudWorld) {
   const job = oneTabAtATime(async () => {
     if (!(await db.worlds.get(cw.id))) {
       const now = Date.now()
-      // Placeholder until the real world row arrives in the first pull. Marking it as already synced
-      // lets the cloud version replace it instead of being treated as a local edit.
-      const placeholder: World = { id: cw.id, name: cw.name, description: '', system: 'System agnostic', createdAt: now, updatedAt: now, cloud: { enabled: true, by } }
+      // Placeholder until the real world row arrives in the first pull. Noted as what was last synced, so the
+      // cloud's version replaces it, and something changed on it before that arrives (the line dropped, and the
+      // empty world was opened) goes onto the real one instead of the blank going over it. (With an empty list of
+      // the GM's own things, so those merge each kind on its own: mergeGmScreen needs a start.)
+      const placeholder: World = { id: cw.id, name: cw.name, description: '', system: 'System agnostic', createdAt: now, updatedAt: now, gmScreen: { pages: [], rolls: [] }, cloud: { enabled: true, by } }
       await db.worlds.add(placeholder)
-      await db.syncMeta.put({ key: metaKey('worlds', cw.id), worldId: cw.id, hash: fingerprint(toData('worlds', placeholder as never)) })
+      await db.syncMeta.put({ key: metaKey('worlds', cw.id), worldId: cw.id, hash: fingerprint(toData('worlds', placeholder as never)), base: toData('worlds', placeholder as never) })
     } else {
       await db.worlds.update(cw.id, { cloud: { enabled: true, by } })
     }

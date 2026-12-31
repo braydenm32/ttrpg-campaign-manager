@@ -89,6 +89,12 @@ export const backupStore = {
   },
 }
 
+/** A session without sync's own mark on it, which a device on an older version of the app may have kept. */
+function withoutMark(s: Session): Session {
+  const { sends: _sends, ...rest } = s as Session & { sends?: unknown }
+  return rest
+}
+
 /**
  * Downloads a backup of a world. The zip is built a piece at a time, so a world with hours of
  * recordings doesn't have to fit in memory two or three times over (which could crash a phone or
@@ -101,7 +107,8 @@ export async function exportWorld(worldId: string, onProgress?: (done: number, t
   const campaigns = await db.campaigns.where({ worldId }).toArray()
   const maps = await db.maps.where({ worldId }).toArray()
   const { cloud: _cloud, shared: _shared, ...plainWorld } = world
-  const sessions = await db.sessions.where({ worldId }).toArray()
+  // (An older version of the app kept a session with a mark that belongs in the cloud alone: src/cloud/ownSends.ts.)
+  const sessions = (await db.sessions.where({ worldId }).toArray()).map(withoutMark)
   const recorded = await recordingAssetIds(worldId, sessions)
   const all = await db.assets.where({ worldId }).toArray()
   const left = recordings ? [] : all.filter((a) => recorded.has(a.id))
@@ -439,7 +446,7 @@ export async function importWorld(
       b.pins.map(({ revealedTo: _r, secretForYou: _s, ...p }) => ({ ...p, id: id(p.id), worldId, mapId: id(p.mapId), entityId: opt(p.entityId), childMapId: opt(p.childMapId), note: pics(p.note) })),
     )
     await db.sessions.bulkAdd(
-      b.sessions.map((s) => ({
+      b.sessions.map(withoutMark).map((s) => ({
         ...s,
         id: id(s.id),
         worldId,
