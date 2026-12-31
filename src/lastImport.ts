@@ -22,6 +22,8 @@ export interface ImportMade {
   assets: string[]
   /** What each of them points at among the others (`importPoints`). None: kept by an older version, so everything counts as written since. */
   points?: number[][]
+  /** It was taken back: these are the ones that stayed, still found together, with nothing to undo any more. */
+  undone?: true
 }
 
 const key = (worldId: string) => `atlas.lastImport.${worldId}`
@@ -37,7 +39,7 @@ export function lastImport(worldId: string): ImportMade | undefined {
   try {
     const x = JSON.parse(localStorage.getItem(key(worldId)) ?? 'null') as ImportMade | null
     if (x && Array.isArray(x.pages) && Array.isArray(x.maps) && Array.isArray(x.assets))
-      made = { at: Number(x.at) || 0, pages: x.pages.filter((p) => isPair(p, 'number')), maps: x.maps.filter((m) => isPair(m, 'string')), assets: x.assets.filter((a) => typeof a === 'string'), ...(Array.isArray(x.points) && x.points.every(Array.isArray) ? { points: x.points } : {}) }
+      made = { at: Number(x.at) || 0, pages: x.pages.filter((p) => isPair(p, 'number')), maps: x.maps.filter((m) => isPair(m, 'string')), assets: x.assets.filter((a) => typeof a === 'string'), ...(Array.isArray(x.points) && x.points.every(Array.isArray) ? { points: x.points } : {}), ...(x.undone === true ? { undone: true as const } : {}) }
   } catch {
     // Storage blocked, or not something this app wrote: there is no last import to show.
   }
@@ -173,7 +175,7 @@ export async function planUndo(worldId: string, made: ImportMade): Promise<UndoP
 
 /** How long an import can be taken back: after a day its pages are the world's like any others, and deleted one by one. */
 const UNDO_FOR = 24 * 60 * 60_000
-export const canUndoImport = (made: ImportMade | undefined) => !!made && Date.now() - made.at < UNDO_FOR
+export const canUndoImport = (made: ImportMade | undefined) => !!made && !made.undone && Date.now() - made.at < UNDO_FOR
 
 /**
  * Takes the last import back: every page and map it made that nobody has changed since and nothing in
@@ -184,7 +186,7 @@ export const canUndoImport = (made: ImportMade | undefined) => !!made && Date.no
 export async function undoImport(worldId: string): Promise<{ pages: number; maps: number; changed: number; used: number; late?: true }> {
   const none = { pages: 0, maps: 0, changed: 0, used: 0 }
   const made = lastImport(worldId)
-  if (!made) return none
+  if (!made || made.undone) return none
   if (!canUndoImport(made)) return { ...none, late: true }
   // (read only now: it knows every screen that shows a picture, and the importer needs none of them)
   const { assetUses } = await import('./assetUses')
@@ -280,7 +282,12 @@ export async function undoImport(worldId: string): Promise<{ pages: number; maps
     }
     return said
   })
-  if (out.pages || out.maps) rememberImport(worldId, undefined)
+  if (out.pages || out.maps) {
+    // What stayed is still found together under Just brought in, for whoever wants the rest gone too.
+    const [pages, maps] = await Promise.all([db.entities.bulkGet(made.pages.map(([id]) => id)), db.maps.bulkGet(made.maps.map(([id]) => id))])
+    const stayed = { pages: made.pages.filter((_, i) => pages[i]), maps: made.maps.filter((_, i) => maps[i]) }
+    rememberImport(worldId, stayed.pages.length || stayed.maps.length ? { at: made.at, ...stayed, assets: [], undone: true } : undefined)
+  }
   return out
 }
 

@@ -446,6 +446,12 @@ test('undoing an import keeps what the world has come to use, and sends the rest
     await expect(page.locator('.undo-toast')).toContainText('Import undone: 2 pages taken out again. 1 changed since stays. 4 stay because something in this world uses them now.')
     expect((await ours()).map((e) => e.name!.replace('Import Test ', '')).sort()).toEqual(['Bell', 'Ferry', 'Mill', 'Toll', 'Weir'])
     expect((await getRecord(page, 'pins', pin.id))!.entityId).toBe(id.Ferry)
+    // The five that stayed are still found together, with nothing left to undo; also once the page is opened again (review-menders S4).
+    for (const again of [false, true]) {
+      if (again) await open(page, `${w}/everything?new=1`)
+      await expect(page.getByRole('region', { name: 'New pages as a table' }).getByRole('row')).toHaveCount(6)
+      await expect(page.getByRole('button', { name: 'Undo the import' })).toHaveCount(0)
+    }
 
     // The two that went can be restored.
     await open(page, `${w}/settings?tab=data`)
