@@ -33,6 +33,10 @@
 .desk-cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1em; align-items: start; }
 .desk-cols:empty { display: none; }
 .desk-cols > :only-child { grid-column: 1 / -1; }
+.desk-stack { display: flex; flex-direction: column; gap: 1em; min-width: 0; }
+.desk-stack > * { margin: 0; }
+.desk-stack:empty { display: none; }
+.desk-stacks:has(> .desk-stack:empty) { grid-template-columns: minmax(0, 1fr); }
 
 /* Needs you: one line per thing, chip · what · its one action. */
 .needs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -98,10 +102,15 @@
   .world-cover.compact p { display: none; }
   .world-cover.compact .world-cover-side { width: auto; flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; align-items: center; }
   .desk-cols { grid-template-columns: minmax(0, 1fr); }
+  .desk-stack { display: contents; }
+  .desk-stacks { gap: .8em; }
+  .desk-stacks .desk-clocks { order: 1; }
+  .desk-stacks :is(.keep-safe, .getting-started) { order: 2; }
+  .desk-stacks .desk-party { order: 3; }
+  .desk-stacks .coming-up { order: 4; }
   /* The session first, with its main button full width under the thumb. */
   .desk-strip { flex-direction: column; align-items: stretch; gap: .4em; }
   .desk-strip .grow { display: none; }
-  .desk-strip-actions { flex-direction: row-reverse; }
   .desk-strip-actions > * { flex: 1; justify-content: center; min-height: 48px; }
   .need { gap: .5em; }
   .need-chip { min-width: 0; padding: .25em .45em; }

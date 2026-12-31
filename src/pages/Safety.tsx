@@ -6,6 +6,7 @@ import { DraftText, Empty, Skeleton } from '../components'
 import { db, type Safety, type World } from '../db'
 import { Help } from '../help'
 import '../more.css'
+import { useReadsAsWiki } from '../building'
 import { useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
@@ -27,6 +28,7 @@ const blank = (): Safety => ({ lines: [], veils: [], notes: '' })
 export default function SafetyPage() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
+  const wiki = useReadsAsWiki(world)
   if (!world) return <Skeleton />
   const safety = { ...blank(), ...world.safety }
   // From what is saved, not from what is on screen: two lines added (or removed) quickly are both kept.
@@ -55,7 +57,7 @@ export default function SafetyPage() {
   const memberOf = world.shared?.memberOf
   const empty = !safety.lines.length && !safety.veils.length && !safety.notes.trim()
   // Lines and veils are for the people at the table, never for a public wiki link.
-  if (world.shared?.token) return <Empty>Table rules are for the players at the table.</Empty>
+  if (wiki) return <Empty>Table rules are for the players at the table.</Empty>
 
   return (
     <div className="page more-screen">

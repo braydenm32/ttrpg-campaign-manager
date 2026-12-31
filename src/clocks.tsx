@@ -6,6 +6,7 @@ import { db, newId, type Clock, type Entity } from './db'
 import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
 import { useVisibleEntities, useWorld } from './hooks'
+import { useReadsAsWiki } from './building'
 import { useViewMode } from './viewMode'
 import { Ico, TypeIcon } from './icons'
 import { ChartPieSlice } from '@phosphor-icons/react'
@@ -296,6 +297,7 @@ export function ClocksPanel({ worldId, entities }: { worldId: string; entities: 
 export default function ClocksPage() {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
+  const wiki = useReadsAsWiki(world)
   const entities = useVisibleEntities(worldId)
   const all = allClocks(entities)
   const [making, setMaking] = useState(false)
@@ -307,7 +309,7 @@ export default function ClocksPage() {
   const ticking = all.filter(({ clock }) => isTicking(clock) || seen.includes(clock.id))
   const done = all.filter(({ clock }) => !isTicking(clock) && !seen.includes(clock.id))
   // The party's clocks are the table's business, not a public wiki link's.
-  if (world?.shared?.token) return <Empty>Clocks are for the players at the table.</Empty>
+  if (wiki) return <Empty>Clocks are for the players at the table.</Empty>
   return (
     <div className="page clocks-page">
       <header className="page-header">

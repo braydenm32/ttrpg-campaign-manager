@@ -69,7 +69,7 @@ import { suggestedCampaignName } from '../firstRun'
 import { asListed, GamePicker } from '../gamePicker'
 import { KeepItSafe } from '../keepSafe'
 import { RestoredNote } from '../restoreOver'
-import { useBuilding } from '../building'
+import { useBuilding, useReadsAsWiki } from '../building'
 import { openNewPage } from '../pendingPages'
 import { typePath } from '../paths'
 import { gameSystemOf } from '../gameSystem'
@@ -94,11 +94,12 @@ export default function Dashboard() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
   const building = useBuilding(world)
+  const wiki = useReadsAsWiki(world)
   // Your first game (src/firstGame/): the walk or its one page, in place of the Desk while it is on.
   const firstGame = useFirstGame(isGM ? world : null)
   if (!world) return null
   // Opened from a public wiki link: a tidy front page for readers instead of the GM's overview.
-  if (world.shared?.token) return <WikiHome world={world} />
+  if (wiki) return <WikiHome world={world} />
   // Players (and the GM previewing as one) get the Common Room.
   if (!isGM) return <CommonRoom world={world} />
   // Waiting as one page, it is drawn on the Desk, under the Desk's own top, so nothing waiting on the GM is hidden (F8).
@@ -196,18 +197,22 @@ function Today({ world }: { world: World }) {
       <PausedCampaigns world={world} campaigns={campaigns} finishedToo={!inHand && !campaigns.some(isRunning)} />
       <OneShotDesk world={world} />
       <RecentlyOpenedRow world={world} entities={entities} />
-      <div className="desk-cols">
-        {/* What waits for you (claims, questions…) is about every campaign. */}
-        <NeedsYou world={world} entities={every} sessions={sessions} inHand={inHand} stage={stage} />
-        <DeskClocks world={world} entities={entities} />
-      </div>
-      {/* Kept only here, with no backup yet: said from the first day (SAFETY-3). */}
-      <KeepItSafe world={world} />
-      {/* After what's waiting: a new world can already have players writing in. */}
-      <GettingStarted world={world} entities={entities} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
-      <div className="desk-cols">
-        <DeskParty world={world} entities={entities} campaignId={inHand?.campaign.id ?? campaigns[0]?.id} />
-        <ComingUp world={world} campaigns={campaigns} sessions={sessions} playing={playing} inHand={inHand} onNewCampaign={() => setNewCampaign(true)} />
+      {/* Each column stacks on its own, so a long list on one side leaves no hole on the other (FRAME-41). A
+          phone reads them as one column, in the order src/desk.css gives. */}
+      <div className="desk-cols desk-stacks">
+        <div className="desk-stack">
+          {/* What waits for you (claims, questions…) is about every campaign. */}
+          <NeedsYou world={world} entities={every} sessions={sessions} inHand={inHand} stage={stage} />
+          {/* Kept only here, with no backup yet: said from the first day (SAFETY-3). */}
+          <KeepItSafe world={world} />
+          {/* After what's waiting: a new world can already have players writing in. */}
+          <GettingStarted world={world} entities={entities} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
+          <DeskParty world={world} entities={entities} campaignId={inHand?.campaign.id ?? campaigns[0]?.id} />
+        </div>
+        <div className="desk-stack">
+          <DeskClocks world={world} entities={entities} />
+          <ComingUp world={world} campaigns={campaigns} sessions={sessions} playing={playing} inHand={inHand} onNewCampaign={() => setNewCampaign(true)} />
+        </div>
       </div>
       <RecentlyChanged world={world} entities={entities} />
       <StatLine world={world} entities={entities} sessions={sessions} />
