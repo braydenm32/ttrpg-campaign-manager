@@ -123,7 +123,8 @@ test('a map covered from edge to edge says a word to players and nothing of what
   const secret = pins.find((p) => /Cold Captain/.test(p.label))!
   const pinWas = await patchRecord(page, 'pins', secret.id, { label: 'Quillfeather the hidden', visibility: 'players' })
   try {
-    await patchRecord(page, 'maps', map.id, { visibility: 'players' })
+    // (without Party's view, which this map has: what its characters see is uncovered again at once, and this is about a map all dark)
+    await patchRecord(page, 'maps', map.id, { visibility: 'players', fog: { ...(before.fog as object), uncover: undefined } })
     await open(page, url)
     await (await mapTool(page, 'What players see')).click()
     const bar = page.locator('.fog-bar')

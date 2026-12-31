@@ -378,14 +378,14 @@ test('the date in the top bar opens Date and time; a player sees no GM-only even
   // "This month" follows the date: moved on a month, the grid shows the new month (Undo puts both back).
   const beforeWorld = await getRecord(page, 'worlds', world.id)
   try {
-    const month = page.locator('.date-month .month-grid-wrap strong').first()
-    const was = (await month.innerText()).trim()
+    const month = page.locator('.date-month .month-pick').getByRole('combobox', { name: 'Month' })
+    const was = await month.inputValue()
     await expect(page.locator('.date-month .month-day.today')).toHaveCount(1)
     await page.getByRole('button', { name: '+1 month' }).click()
-    await expect(month).not.toHaveText(was)
+    await expect(month).not.toHaveValue(was)
     await expect(page.locator('.date-month .month-day.today')).toHaveCount(1)
     await toast(page).getByRole('button', { name: 'Undo' }).click()
-    await expect(month).toHaveText(was)
+    await expect(month).toHaveValue(was)
   } finally {
     await putBack(page, 'worlds', [[world.id, beforeWorld]])
   }

@@ -357,6 +357,42 @@ test('Shape fills an outline, drawn in one go or corner by corner, so an island 
   }
 })
 
+test('the strip for a shape and the word that this is the players’ copy never lie over each other (questions 12 and 24)', async ({ page, world, device }) => {
+  const name = `Test Strips (${device})`
+  const phone = device !== 'laptop'
+  const sheet = async () => {
+    if (phone) await page.locator('.sheet-handle').click()
+  }
+  try {
+    await newMap(page, world, name, /World or region/)
+    const { width: W, height: H } = (await mapNamed(page, name))!
+    await tool(page, 'Line').click()
+    await dragMap(page, [W * 0.2, H * 0.3], [W * 0.5, H * 0.55])
+    await tool(page, 'Select').click()
+    await clickMap(page, [W * 0.35, H * 0.425])
+    await sheet()
+    await panel(page).getByRole('checkbox', { name: /GM only/ }).check()
+    await panel(page).getByRole('checkbox', { name: /See the players’ copy/ }).check()
+    const copy = page.locator('.builder-copy')
+    await expect(copy).toBeVisible()
+    await panel(page).getByRole('button', { name: 'Close', exact: true }).click()
+    await tool(page, 'Land').click()
+    if (!(await panel(page).getByRole('button', { name: 'Shape', exact: true }).isVisible())) await sheet()
+    await panel(page).getByRole('button', { name: 'Shape', exact: true }).click()
+    await sheet()
+    for (const p of [[0.6, 0.4], [0.8, 0.4], [0.8, 0.6]] as Point[]) await clickMap(page, [W * p[0], H * p[1]])
+    const strip = page.getByRole('group', { name: 'The shape you are drawing' })
+    await expect(strip).toContainText('3 corners')
+    const [a, b] = [(await strip.boundingBox())!, (await copy.boundingBox())!]
+    expect(b.y).toBeGreaterThan(a.y + a.height)
+    // (on a phone clear of the folded sheet too: its button can be pressed)
+    await copy.getByRole('button', { name: 'Back to mine' }).click()
+    await expect(copy).toHaveCount(0)
+  } finally {
+    await removeMap(page, name)
+  }
+})
+
 test('a road is bent after it is drawn: by dragging a dot, by the arrows over the map, and by the keyboard alone', async ({ page, world, device, pageErrors }) => {
   const name = `Test Road (${device})`
   const phone = device !== 'laptop'

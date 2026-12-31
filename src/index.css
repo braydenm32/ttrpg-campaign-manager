@@ -686,6 +686,8 @@ details summary { cursor: pointer; color: var(--muted); margin: .5em 0; }
 .builder-art { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; max-width: none; }
 /* While the builder shows the players' copy: said on the map itself. */
 .builder-copy { position: absolute; z-index: 3; top: .6em; left: 50%; translate: -50% 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4em .7em; box-sizing: border-box; width: max-content; max-width: calc(100% - 1.2em); margin: 0; padding: .35em .5em .35em .9em; border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); font-size: .9rem; }
+/* (the strip for a shape or a bend stands in the same place: while it is up, this note stands at the foot) */
+.draw-bar ~ .builder-copy { top: auto; bottom: .6em; }
 .map-layers { margin-top: 1.2em; border-top: 1px solid var(--border); padding-top: .6em; }
 /* (one style for the panel's sections, open or folded: Layers reads as Drawing settings does, MAPSBUILD-31) */
 .map-layers h3 { margin: .5em 0; font: inherit; font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--muted); }

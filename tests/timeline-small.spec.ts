@@ -72,6 +72,8 @@ test('a month moved later takes its dates along, twice when pressed twice, and t
     const earlier = page.getByRole('button', { name: `Move ${name} earlier in the year` })
     await earlier.click()
     await expect.poll(async () => (await names()).indexOf(name)).toBe(10)
+    // (the focus goes with it this way too; the list on the screen is then the one that is saved)
+    await expect(earlier).toBeFocused()
     await earlier.click()
     await expect.poll(names).toEqual(all)
     expect(await getRecord(page, 'entities', event.id)).toMatchObject({ eventWhen: evBefore!.eventWhen, eventEnd: evBefore!.eventEnd })

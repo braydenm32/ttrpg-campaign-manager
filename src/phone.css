@@ -101,6 +101,8 @@
 }
 @media (min-width: 801px) and (max-width: 1000px) and (orientation: portrait) {
   .builder .phone-only.sheet-handle { display: flex; }
+  /* (clear of the folded sheet, while a shape's or a bend's strip has the top) */
+  .builder .draw-bar ~ .builder-copy { bottom: calc(50px + .6em); }
 }
 
 @media (max-width: 800px) {

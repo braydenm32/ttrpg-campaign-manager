@@ -178,10 +178,15 @@ test('two kinds of page never get one name (FRAME-44)', async ({ page, world }) 
 test('a key that doesn’t look like Anthropic’s says so (FRAME-44)', async ({ page, world }) => {
   await open(page, `/w/${world.slug}/settings?tab=device&at=ai-keys`)
   const box = page.getByLabel(/^Anthropic API key/)
-  await box.fill('not a key')
-  await expect(page.getByRole('alert').filter({ hasText: 'doesn’t look like an Anthropic key' })).toBeVisible()
-  await box.fill('sk-ant-made-up')
-  await expect(page.getByRole('alert').filter({ hasText: 'doesn’t look like' })).toHaveCount(0)
+  try {
+    await box.fill('not a key')
+    await expect(page.getByRole('alert').filter({ hasText: 'doesn’t look like an Anthropic key' })).toBeVisible()
+    await box.fill('sk-ant-made-up')
+    await expect(page.getByRole('alert').filter({ hasText: 'doesn’t look like' })).toHaveCount(0)
+  } finally {
+    // (the browser is shared: a key left in it brings Claude's boxes to every screen after this)
+    await box.fill('')
+  }
 })
 
 test('on the Desk each column stacks by itself, and a phone keeps its order (FRAME-41)', async ({ page, world, device }) => {
