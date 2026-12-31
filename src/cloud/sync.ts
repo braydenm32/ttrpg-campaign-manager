@@ -1,6 +1,6 @@
 import Dexie from 'dexie'
-import { told } from './mergeLectern'
-import { same, stableStringify } from './mergeParts'
+import { told, type Told } from './mergeLectern'
+import { same, stableStringify, whoSees } from './mergeParts'
 import { answered, charactersIn, markOf, meet, meetFight, noteSend, refused, takeMark, type Meeting, type Sends, type Settled } from './ownSends'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -29,6 +29,7 @@ import {
   transcriptWorld,
   transcriptsIn,
 } from './transcriptRows'
+import { isPlayersPicture, mayGo, pictureTroubles, settleWorld, troubleWords, unsafeInCloud } from '../pictureSettle'
 import { cloudLimit, heldNotes, type Held } from './cloudLimits'
 import { fullWhy, isFull, refusedUpload, waitsForRoom, worldStorage, type Space } from './storageSpace'
 
@@ -479,6 +480,7 @@ async function pullWorld(worldId: string, later?: Pulled[]) {
       const key = metaKey(rec.table_name, rec.id)
       after = { at: rec.updated_at, table: rec.table_name, id: rec.id }
       if (rec.updated_at > newest) newest = rec.updated_at
+      if (rec.table_name === 'maps' || rec.table_name === 'assets') mapsCame.add(worldId)
       if (ofFight(rec)) {
         fights.push(rec)
         continue
@@ -841,6 +843,10 @@ const isNews = (n: News, meta: SyncMeta | undefined) => !meta || meta.hash !== n
 
 /** Fighters whose hit points two devices left in a way no sum can settle, by world: the lower number stays, and the GM is told. */
 const toCheck = new Map<string, Set<string>>()
+/** Pictures over a map that two devices changed at once, by world: the GM is told who sees each now. */
+const layersTold = new Map<string, Told['layers']>()
+/** Worlds this sync read a map or a file of: every map's picture for players is looked at then (src/pictureSettle.ts). */
+const mapsCame = new Set<string>()
 
 /** The kinds of row that need nothing but to be merged and kept. */
 const PLAIN = new Set<string>(['campaigns', 'entities', 'maps', 'pins', 'boards', 'sounds', 'reputation'])
@@ -865,6 +871,7 @@ async function keepNews(worldId: string, news: News[]) {
   await db.transaction('rw', [...[...tables].map(tableOf), db.syncMeta, db.history, db.bin], async () => {
     clashes.length = inHistory.length = 0
     say.check.clear()
+    say.layers.clear()
     /** A row as it is here and noted here, read once. */
     const here = new Map<string, { raw?: Record<string, unknown>; mine?: Record<string, unknown>; meta?: SyncMeta; news?: News }>()
     const look = async (table: SyncedTable, id: string, n?: News) => {
@@ -934,6 +941,15 @@ async function keepNews(worldId: string, news: News[]) {
       if (settled.has(key)) continue
       const { mine, meta } = meeting(n.table, n.id)
       const m = mine && meet(n.table, meta ?? {}, mine, n.data, undefined, (s) => s.hash === n.hash, now, say)
+      if (m && n.table === 'worlds') {
+        // A picture over a map made GM only here, and shown again by a device that sent in the same moment: GM only still, and sent again.
+        const gmScreen = whoSees(mine.gmScreen, n.data.gmScreen, m.merged.gmScreen, say)
+        if (gmScreen !== m.merged.gmScreen) {
+          m.merged = { ...m.merged, gmScreen }
+          changes.again('worlds', n.id)
+          heardWhileQuiet = true
+        }
+      }
       settled.set(key, m ? { ...m, row: m.merged } : { row: n.data, clashed: [], note: { base: n.data } })
     }
     for (const [key, got] of settled) {
@@ -961,6 +977,7 @@ async function keepNews(worldId: string, news: News[]) {
   })
   if (clashes.length) keptTheirs.set(worldId, [...(keptTheirs.get(worldId) ?? []), ...clashes])
   if (inHistory.length) keptInHistory.set(worldId, [...(keptInHistory.get(worldId) ?? []), ...inHistory])
+  if (say.layers.size) layersTold.set(worldId, new Map([...(layersTold.get(worldId) ?? []), ...say.layers]))
   if (say.check.size) toCheck.set(worldId, new Set([...(toCheck.get(worldId) ?? []), ...say.check]))
 }
 
@@ -1175,6 +1192,8 @@ function mapFacesForPlayers(rows: Row[]) {
     const fog = d.fog as { on?: boolean; imageId?: string } | undefined
     const id = fog?.on ? fog.imageId : (d.playerImageId as string | undefined) || (d.imageId as string | undefined)
     if (id) ids.add(id)
+    // (the picture under the fog goes with the fogged one made from it, so another device never has the one without the other for long)
+    if (fog?.on && typeof d.playerImageId === 'string') ids.add(d.playerImageId)
   }
   return ids
 }
@@ -1275,7 +1294,7 @@ async function planPush(worldId: string, look?: Changes) {
     }
     if (r.table === 'assets' && (!meta || meta.deleted || meta.failed) && (await isRecording(r.id))) continue
     // A file that couldn't upload and hasn't changed since: tried again (see uploadTries), or named in the note.
-    if (uploadFailed(meta) && meta!.hash === hash && (meta!.failed === TOO_BIG || (uploadTries.get(key) ?? 0) >= UPLOAD_TRIES)) {
+    if (uploadFailed(meta) && meta!.hash === hash && (meta!.failed === TOO_BIG || ((uploadTries.get(key) ?? 0) >= UPLOAD_TRIES && !isPlayersPicture(r.data)))) {
       failed.set(key, `${labelOf(r.table, r.data, r.id)} (${meta!.failed})`)
       continue
     }
@@ -1356,6 +1375,8 @@ async function sendFiles(worldId: string, files: FileSend[]) {
   // A full account's files aren't even tried (one question, not an upload each). Not knowing (a cloud
   // without the update) means trying as before.
   let space = await worldStorage(worldId)
+  const unsafe = new Set<string>()
+  if (space && isFull(space)) for (const f of files) if (isPlayersPicture(f.upsert.data as Asset) && (await unsafeInCloud(worldId, f.upsert.id))) unsafe.add(f.upsert.id)
   const waitForRoom = async (f: FileSend, s: Space) => {
     const why = fullWhy(s)
     failures.set(f.meta.key, `${f.label} (${why})`)
@@ -1366,6 +1387,18 @@ async function sendFiles(worldId: string, files: FileSend[]) {
   for (const f of files) {
     await stillSyncing(worldId)
     gotSomewhere()
+    // A picture painted for players goes only while it is the newest here and fits the GM's list of layers as it
+    // stands this moment (src/pictureSettle.ts): one that doesn't is looked at again, and put right, by the next sync.
+    const forPlayers = isPlayersPicture(f.upsert.data as Asset)
+    if (forPlayers && !(await mayGo(worldId, f.upsert.id, f.upsert.data as Asset))) {
+      changes.again('assets', f.upsert.id)
+      continue
+    }
+    // No room for the new one: one players still have that holds something GM only now is taken down, which makes room too.
+    if (forPlayers && space && isFull(space) && unsafe.has(f.upsert.id)) {
+      await supabase.storage.from('assets').remove([storagePath(worldId, f.upsert.id)])
+      space = await worldStorage(worldId)
+    }
     if (space && isFull(space)) {
       await waitForRoom(f, space)
       continue
@@ -1705,6 +1738,7 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
   if (firsts.length && Date.now() - started > 2000) {
     // That took a while: catch up with changes made elsewhere meanwhile, so they're merged rather than sent over.
     await quietly(() => pullWorld(worldId))
+    if (await settlePictures(worldId, true)) look = undefined
     plan = await planPush(worldId, look)
     looked += plan.looked
     const more = plan.files.filter((f) => f.first)
@@ -1983,6 +2017,43 @@ export async function syncEverythingNow() {
   }
 }
 
+/** How long a picture from another device that doesn't fit the list here is given before the cloud is asked again (its list goes up after it), twice. */
+const PICTURE_MOMENTS = [1500, 3000]
+/**
+ * Puts right what players get of a world's maps with layers (src/pictureSettle.ts), before anything of it is
+ * sent. Answers whether anything was painted, so the send reads everything.
+ */
+async function settlePictures(worldId: string, all: boolean) {
+  let { changed, soon } = await settleWorld(worldId, all)
+  for (const wait of PICTURE_MOMENTS) {
+    if (!soon.length) break
+    await new Promise((r) => setTimeout(r, wait))
+    await quietly(() => pullWorld(worldId))
+    const next = await settleWorld(worldId, all)
+    changed ||= next.changed
+    soon = next.soon
+  }
+  if (soon.length) changed = (await settleWorld(worldId, all, true)).changed || changed
+  return changed
+}
+
+/** Notes for the pictures over maps that two devices changed at once: who sees each now. */
+async function layerNotes(worldId: string, name: string) {
+  const list = [...(layersTold.get(worldId)?.values() ?? [])]
+  layersTold.delete(worldId)
+  const out: string[] = []
+  for (const l of list) {
+    const map = await db.maps.get(l.mapId)
+    if (!map) continue
+    out.push(
+      `“${name}”: the picture layer “${l.name}” on the map “${map.name}” was changed on two devices at the same time. ${
+        l.players ? 'Players see it now. If they shouldn’t, open the map and hide it under Layers.' : 'It is GM only again, so players don’t see it. To show it to them, open the map’s Layers.'
+      }`,
+    )
+  }
+  return out
+}
+
 async function syncAll() {
   const { data } = await supabase.auth.getSession()
   if (!data.session) {
@@ -2035,11 +2106,14 @@ async function syncAll() {
         })
         notePulled(id)
         gotSomewhere()
+        // What players get of the maps with layers, put right before anything is sent: the list may have been merged just now.
+        const repainted = await settlePictures(id, whole || run.rows.has('maps') || mapsCame.has(id))
+        mapsCame.delete(id)
         const readAt = Date.now()
         // A file that couldn't upload is tried again on the next few syncs, and files are only found by reading everything.
         // (One waiting for room in the cloud is looked at again on the next whole read, not every sync.)
         const retrying = [...(failedBefore.get(id) ?? [])].some(([key, text]) => !text.includes(TOO_BIG) && !waitsForRoom(text) && (uploadTries.get(key) ?? 0) < UPLOAD_TRIES)
-        const look = whole || retrying || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
+        const look = whole || repainted || retrying || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
         const { forPlayers, shown, failed, missing, looked: rows } = await pushWorld(id, look)
         scanned.set(id, look ? last! : readAt)
         looked.rows += rows
@@ -2069,6 +2143,13 @@ async function syncAll() {
           notes.push(note)
           clashNote(note)
         }
+        for (const note of await layerNotes(id, name)) {
+          notes.push(note)
+          clashNote(note)
+        }
+        // Said here for a world that isn't open; the open one says it itself (src/pictureLayersHost.tsx).
+        const { troubles } = await pictureTroubles(id)
+        if (troubles.length) notes.push(...troubles.map((t) => `“${name}”: ${troubleWords(t, false)}`))
         const check = toCheck.get(id)
         toCheck.delete(id)
         if (check?.size) {

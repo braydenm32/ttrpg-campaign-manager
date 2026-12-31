@@ -8,7 +8,8 @@ import { lookOfWorld } from '../looks'
 import { fontFaces, wikiLooks, WIKI_SCRIPT } from './wikiShell'
 import { writtenOn } from '../paintedNames'
 import { saveFile } from '../saveFile'
-import { paintForGm, settlePictures } from '../pictureLayers'
+import { paintForGm } from '../pictureLayers'
+import { layeredMaps, settlePictures } from '../pictureSettle'
 import { picturesOver, shownPictures, visiblePictures } from '../pictureLayerList'
 
 /**
@@ -116,7 +117,7 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   if (!world) throw new Error('This world isn’t on this device any more.')
   if (world.shared) throw new Error('Only the world’s owner can save it as a file.')
   // (and each map's picture for readers has the layers shown to them on it as they are now: src/pictureLayers.ts)
-  if (!whole) for (const mapId of Object.keys(world.gmScreen?.pictureLayers ?? {})) await settlePictures(mapId).catch(() => {})
+  if (!whole) for (const mapId of await layeredMaps(worldId, true)) await settlePictures(mapId, true).catch(() => {})
   // A fogged map goes out as its fogged picture: make sure each one is there and up to date first.
   if (!whole) for (const m of await db.maps.where({ worldId }).toArray()) if (m.visibility === 'players' && m.fog?.on) await renderPlayerFog(m.id).catch(() => {})
   const everyPage = await db.entities.where({ worldId }).toArray()

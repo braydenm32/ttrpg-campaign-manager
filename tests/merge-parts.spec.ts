@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { mergeLines } from '../src/cloud/mergeLines'
-import { mergeGmScreen, mergeList } from '../src/cloud/mergeParts'
+import { told } from '../src/cloud/mergeLectern'
+import { mergeGmScreen, mergeList, whoSees } from '../src/cloud/mergeParts'
+import { mergeRows } from '../src/cloud/mergeRows'
 
 /**
  * The GM's own things on a world (World.gmScreen: stars, bookmarks, margin comments, secret wants,
@@ -64,6 +66,74 @@ test('a map’s picture layers merge layer by layer: one added there and one hid
   expect(value.pictureLayers.m1.find((l) => l.id === 'roof')).toEqual({ id: 'roof', name: 'Roof', imageId: 'a' })
   expect(value.pictureLayers.m1.map((l) => l.id).sort()).toEqual(['key', 'roof'])
   expect(value.pictureLayers.m2).toHaveLength(1)
+})
+
+test('one picture layer changed on both devices merges part by part: GM only on one and renamed on the other is both, and who sees it is told', () => {
+  type L = { id: string; name: string; imageId: string; players?: true; off?: true; opacity?: number }
+  const shown: L = { id: 'key', name: 'Key', imageId: 'a', players: true }
+  const hidden: L = { id: 'key', name: 'Key', imageId: 'a' }
+  /** The layer after a merge both ways round (they must agree), and what the GM is told. */
+  const merge = (b: L | undefined, m: L | undefined, t: L | undefined) => {
+    const world = (l: L | undefined) => ({ ...base, ...(l ? { pictureLayers: { m1: [l] } } : {}) })
+    const [one, other] = [
+      [m, t],
+      [t, m],
+    ].map(([x, y]) => {
+      const say = told()
+      const { value, clash } = mergeGmScreen(world(b), world(x), world(y), say) as { value: { pictureLayers?: { m1?: L[] } }; clash: boolean }
+      return { layer: value.pictureLayers?.m1?.[0], clash, said: [...say.layers.values()] }
+    })
+    expect(one.layer?.players).toBe(other.layer?.players)
+    expect(one.said.map((x) => x.players)).toEqual(other.said.map((x) => x.players))
+    return one
+  }
+  // The secret is never brought back by the other device's new name, order or paleness.
+  expect(merge(shown, hidden, { ...shown, name: 'Cellar key' })).toEqual({ layer: { ...hidden, name: 'Cellar key' }, clash: false, said: [{ mapId: 'm1', name: 'Cellar key', players: false }] })
+  expect(merge(shown, { ...shown, opacity: 0.5 }, hidden).layer).toEqual({ ...hidden, opacity: 0.5 })
+  // One shown on one device, through its review, and renamed on the other is shown, and told.
+  expect(merge(hidden, shown, { ...hidden, name: 'Roof' })).toEqual({ layer: { ...shown, name: 'Roof' }, clash: false, said: [{ mapId: 'm1', name: 'Roof', players: true }] })
+  // Nothing says who came later: GM only wins.
+  expect(merge(shown, undefined, { ...shown, name: 'Cellar key' })).toMatchObject({ layer: { ...hidden, name: 'Cellar key' }, said: [{ players: false }] })
+  expect(merge(undefined, hidden, shown)).toMatchObject({ layer: hidden, said: [{ players: false }] })
+  // The same part changed on both, and nothing about who sees it: this device's, and no note about players.
+  expect(merge(shown, { ...shown, name: 'One' }, { ...shown, name: 'Two' })).toEqual({ layer: { ...shown, name: 'One' }, clash: true, said: [] })
+})
+
+test('two devices that send in the same moment write over each other: a layer made GM only, or deleted, is not shown again by the one that hadn’t seen it', () => {
+  type L = { id: string; name: string; imageId: string; players?: true }
+  type G = { pictureLayers: { m1: L[] }; pictureTurns?: Record<string, { n: number; players: boolean }> }
+  const l = (players?: true, name = 'Key'): L => ({ id: 'key', name, imageId: 'a', ...(players ? { players } : {}) })
+  const g = (list: L[], n?: number, players = false): G => ({ pictureLayers: { m1: list }, ...(n ? { pictureTurns: { key: { n, players } } } : {}) })
+  /** What this device keeps when the other's world comes down whole, over what was sent from here. */
+  const after = (mine: G, theirs: G) => {
+    const say = told()
+    const out = whoSees(mine, theirs, theirs, say) as G
+    return { seen: !!out.pictureLayers.m1[0]?.players, name: out.pictureLayers.m1[0]?.name, said: [...say.layers.values()].map((x) => x.players), same: out === theirs }
+  }
+  // Hidden here, and sent over by a device that only renamed it: hidden, under its new name, and told.
+  expect(after(g([l()], 1), g([l(true, 'Cellar key')]))).toEqual({ seen: false, name: 'Cellar key', said: [false], same: false })
+  expect(after(g([], 1), g([l(true)])).seen, 'deleted here').toBe(false)
+  // Shown again there by somebody who had seen it hidden: shown, and nothing to say.
+  expect(after(g([l()], 1), g([l(true)], 2, true))).toMatchObject({ seen: true, said: [], same: true })
+  // Shown here, sent over: shown still. As many changes on both, and they differ: GM only.
+  expect(after(g([l(true)], 1, true), g([l()]))).toMatchObject({ seen: true, said: [true] })
+  expect(after(g([l(true)], 3, true), g([l()], 1))).toMatchObject({ seen: false })
+  // Nothing about it here, or nothing came of it: left as it came.
+  expect(after(g([l()]), g([l(true)]))).toMatchObject({ seen: true, same: true })
+  // The counts merge with no clash, the later one kept.
+  expect(mergeGmScreen({ ...base }, { ...base, ...g([l()], 2) }, { ...base, ...g([l()], 1, true) })).toMatchObject({ clash: false, value: { pictureTurns: { key: { n: 2, players: false } } } })
+})
+
+test('a map’s fog: a device that only painted the picture again takes the other’s fog, and paints once more; two that changed the fog clash as before', () => {
+  const fog = { on: true, shapes: [{ id: 's1', points: [] }], imageId: 'f', renderedFrom: 'p:1:9' }
+  const was = { id: 'm', fog }
+  const painted = { id: 'm', fog: { ...fog, renderedFrom: 'p:2:9' } }
+  const more = { id: 'm', fog: { ...fog, shapes: [...fog.shapes, { id: 's2', points: [] }], renderedFrom: 'p:1:9b' } }
+  // (a mark that names no picture, so it is made again from the merged fog before anything is sent)
+  expect(mergeRows(was, painted, more, 'maps')).toMatchObject({ merged: { fog: { shapes: more.fog.shapes, renderedFrom: 'merged' } }, clash: false })
+  expect(mergeRows(was, more, painted, 'maps')).toMatchObject({ merged: { fog: more.fog }, clash: false })
+  expect(mergeRows(was, painted, { id: 'm', fog: { ...fog, renderedFrom: 'p:3:9' } }, 'maps')).toMatchObject({ merged: { fog: { ...fog, renderedFrom: 'merged' } }, clash: false })
+  expect(mergeRows(was, { id: 'm', fog: { ...fog, on: false } }, more, 'maps')).toMatchObject({ merged: { fog: { on: false } }, clash: true, clashed: ['fog'] })
 })
 
 test('a first list with ids made on both devices keeps both entries', () => {

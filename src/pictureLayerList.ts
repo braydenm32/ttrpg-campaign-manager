@@ -1,4 +1,4 @@
-import type { PictureLayer, World, WorldMap } from './db'
+import type { GmScreen, PictureLayer, World, WorldMap } from './db'
 import { underlayOf } from './mapDrawing'
 
 /**
@@ -39,6 +39,16 @@ export const picturesOver = (world: Pick<World, 'gmScreen'> | null | undefined, 
 
 /** The ones painted into what players get, the top one first. */
 export const shownPictures = (list: readonly PictureLayer[]) => list.filter((l) => l.players)
+
+/** `GmScreen.pictureTurns` after a change of one map's list: one more for each layer shown, hidden, or deleted while it was shown. */
+export function turnsAfter(turns: GmScreen['pictureTurns'], was: readonly PictureLayer[], next: readonly PictureLayer[]): GmScreen['pictureTurns'] {
+  const out = { ...turns }
+  for (const id of new Set([...was, ...next].map((l) => l.id))) {
+    const now = !!next.find((l) => l.id === id)?.players
+    if (now !== !!was.find((l) => l.id === id)?.players) out[id] = { n: (out[id]?.n ?? 0) + 1, players: now }
+  }
+  return Object.keys(out).length ? out : turns
+}
 
 /** What a picture layer goes by in the address's `hide=`, beside the named layers: its id, never its name. */
 export const pictureKey = (l: Pick<PictureLayer, 'id'>) => `picture:${l.id}`

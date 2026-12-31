@@ -9,7 +9,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { db, type Entity, type Pin, type TokenLoans, type WorldMap } from './db'
 import { Help } from './help'
-import { darkFeetOf, eyesOf, eyeTokens, noWalls, SEES_MOST, seesOf, sightMeasure, uncoveringOf, type Uncovering } from './mapSight'
+import { darkFeetOf, eyesOf, eyeTokens, noWalls, SEES_MOST, seesOf, sightMeasure, squareFeet, uncoveringOf, type Uncovering } from './mapSight'
 import { lit } from './mapLight'
 import { wallsOf } from './mapWalls'
 import { sideOf } from './mapTokens.ts'
@@ -230,7 +230,7 @@ function TheySee({ map, unit }: { map: WorldMap; unit: string }) {
  */
 function DarkFeetBox({ map, token, page, name, label }: { map: WorldMap; token: Pin; page?: Entity; name: string; label: string }) {
   const mine = useLiveQuery(() => db.worlds.get(map.worldId).then((w) => w?.gmScreen?.tokenDark ?? null), [map.worldId])
-  const feet = mine === undefined ? undefined : darkFeetOf(mine ?? undefined, token.id, page)
+  const feet = mine === undefined ? undefined : darkFeetOf(mine ?? undefined, token.id, page, squareFeet(map))
   const [draft, setDraft] = useState<string>()
   const shown = draft ?? (feet ? String(feet) : '')
   const save = async () => {
@@ -295,7 +295,7 @@ export function DarkSight({ map, tokens, loans, pages }: { map: WorldMap; tokens
   if (!eyes.length || mine === undefined) return null
   const page = (p: Pin) => (p.entityId ? pages.get(p.entityId) : undefined)
   const name = (p: Pin) => page(p)?.name || p.label || 'A token'
-  const feet = eyes.map((p) => darkFeetOf(mine ?? undefined, p.id, page(p)))
+  const feet = eyes.map((p) => darkFeetOf(mine ?? undefined, p.id, page(p), squareFeet(map)))
   const seers = eyes.flatMap((p, i) => (feet[i] ? [`${name(p)} ${feet[i]} ft`] : []))
   return (
     <details className="dark-sight small">

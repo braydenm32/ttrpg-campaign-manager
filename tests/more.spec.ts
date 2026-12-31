@@ -1126,6 +1126,22 @@ test('“New” in the Toolbox marks only a tool that came after this device fir
   // A device opening the Toolbox for the first time: everything is new to it, so nothing says New.
   await open(page, `${w}/more`)
   await expect(page.locator('.tool-new')).toHaveCount(0)
+  // …and neither later that day, the day after, nor to one whose clock says a tool comes only next week.
+  await page.reload()
+  await expect(page.locator('.toolbox-card').first()).toBeVisible()
+  await expect(page.locator('.tool-new')).toHaveCount(0)
+  for (const day of ['2026-12-03T09:00:00', '2026-12-31T00:30:00Z', '2027-01-01T09:00:00']) {
+    await page.clock.setFixedTime(new Date(day))
+    await page.evaluate(() => localStorage.removeItem('atlas.toolbox.new'))
+    await page.reload()
+    await expect(page.locator('.toolbox-card').first()).toBeVisible()
+    await expect(page.locator('.tool-new'), day).toHaveCount(0)
+  }
+  // One that began on the day a tool came had it from the start too, whenever that day it was noted.
+  await page.evaluate(() => localStorage.setItem('atlas.toolbox.new', JSON.stringify({ since: Date.parse('2026-12-31T10:00:00Z'), first: {} })))
+  await page.reload()
+  await expect(page.locator('.toolbox-card').first()).toBeVisible()
+  await expect(page.locator('.tool-new')).toHaveCount(0)
   // A device that began before the tools of December came: they are New on it, for two weeks.
   await page.evaluate(() => localStorage.setItem('atlas.toolbox.new', JSON.stringify({ since: Date.parse('2026-11-01'), first: {} })))
   await page.reload()
@@ -1133,7 +1149,7 @@ test('“New” in the Toolbox marks only a tool that came after this device fir
   const first = await page.evaluate(() => JSON.parse(localStorage.getItem('atlas.toolbox.new')!).first as Record<string, number>)
   expect(Object.keys(first).length).toBeGreaterThan(0)
   // Two weeks after this device first listed them, they are just tools.
-  const long = Date.now() - 15 * 24 * 60 * 60 * 1000
+  const long = Date.parse('2027-01-01') - 15 * 24 * 60 * 60 * 1000
   await page.evaluate((long) => {
     const v = JSON.parse(localStorage.getItem('atlas.toolbox.new')!)
     for (const k of Object.keys(v.first)) v.first[k] = long

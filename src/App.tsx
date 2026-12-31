@@ -78,6 +78,7 @@ import { ShowingBanner, ShowingPopup } from './showing'
 import { LeaveTableScreen, PlayersScreen } from './tvScreen'
 import { LiveMapHost } from './liveMap'
 import { PartySightHost } from './partySightHost'
+import { PictureLayersHost } from './pictureLayersHost'
 import { GameClockWatcher } from './gameClock'
 import { LiveBadge, PlayerTableLink, TableHost, TableSignals, TimerWatcher } from './atTheTable'
 // (after Safety and the table's own parts, whose styles they bring: tests/style-order.spec.ts)
@@ -545,6 +546,12 @@ function WorldShell() {
           {!shared && (
             <Part>
               <PartySightHost world={world} />
+            </Part>
+          )}
+          {/* The picture players get of a map with layers, kept in step with the GM's list whatever screen is open (src/pictureSettle.ts). */}
+          {!shared && (
+            <Part>
+              <PictureLayersHost world={world} say={isGM} />
             </Part>
           )}
           {isGM && !shared && world.cloud?.enabled && (

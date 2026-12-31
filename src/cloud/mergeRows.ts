@@ -1,7 +1,7 @@
 import { isDetailList, mergeFields } from './mergeFields'
 import { mergeLectern, told, type Told } from './mergeLectern'
 import { mergeLines } from './mergeLines'
-import { mergeGmScreen, mergePart, same } from './mergeParts'
+import { mergeFog, mergeGmScreen, mergePart, same } from './mergeParts'
 
 /**
  * Parts of a row that are merged piece by piece rather than whole when both devices changed them:
@@ -15,10 +15,10 @@ const BY_PIECE: Partial<Record<string, string[]>> = { sessions: ['prep'], boards
  * both changed the same part, a session's prep and a board's cards are merged entry by entry, a
  * page's details detail by detail (src/cloud/mergeFields.ts), a session's Lectern combatant by combatant
  * (src/cloud/mergeLectern.ts), its What happened line by line (src/cloud/mergeLines.ts) and the GM's own things on a world (gmScreen) each kind on its own
- * (mergeGmScreen in src/cloud/mergeParts.ts);
+ * (mergeGmScreen in src/cloud/mergeParts.ts), a map's fog apart from the picture painted of it (mergeFog);
  * anything else keeps this device's value. Returns the merged row, whether both sides changed the
  * same part in a way that couldn't be merged, and which parts those were; `say` hears what the fight's
- * hit points have to tell.
+ * hit points and the pictures over a map have to tell.
  *
  * `base` must be the last thing both devices had: what this device sent and never heard back about is
  * worked out before this is asked (src/cloud/ownSends.ts).
@@ -51,9 +51,13 @@ export function mergeRows(base: Record<string, unknown>, mine: Record<string, un
         const both = mergeLines((base[k] ?? '') as string, mine[k] as string, theirs[k] as string)
         if (both === undefined) clashed.push(k)
         else value = both
+      } else if (table === 'maps' && k === 'fog') {
+        const m = mergeFog(base[k], mine[k], theirs[k])
+        value = m.value
+        if (m.clash) clashed.push(k)
       } else if (table === 'worlds' && k === 'gmScreen') {
         // The GM's own things, each kind on its own (a star on the phone, a margin comment on the laptop).
-        const m = mergeGmScreen(base[k], mine[k], theirs[k])
+        const m = mergeGmScreen(base[k], mine[k], theirs[k], say)
         value = m.value
         if (m.clash) clashed.push(k)
       } else if (!same(theirs[k], mine[k])) clashed.push(k)
