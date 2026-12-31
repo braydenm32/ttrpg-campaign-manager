@@ -32,6 +32,8 @@ import './liveMap.css'
 
 /** The map itself (Leaflet), only loaded when a map is on screen. */
 const LiveMapView = lazy(() => import('./liveMapView'))
+/** The wavering edge of lights that flicker, on the GM's own table screen (it draws on the map, so it loads with it). */
+const Flames = lazy(() => import('./flames').then((m) => ({ default: m.Flames })))
 
 /**
  * A map shown to players ("Show this map (live)" on a map): what players' screens draw, and the GM's side
@@ -858,7 +860,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const canOpen = !!map && (own || map.visibility === 'players')
   const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap']; extra?: PlayTools['extra'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} {...more} />
+      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} extra={big && own && map ? <Suspense fallback={null}><Flames map={map} forTable /></Suspense> : undefined} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).

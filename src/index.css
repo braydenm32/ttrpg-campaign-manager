@@ -3458,9 +3458,12 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .stat-block { margin-top: .4em; }
 .stat-block-body { max-height: 26em; overflow: auto; padding: .3em .2em; }
 .stat-block-body .tags { margin-bottom: .4em; }
-.light-marker { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #ffc46b; color: #4a2300; border: 2px solid #4a2300; box-shadow: 0 0 0 5px rgb(255 196 107 / .35), 0 2px 5px rgba(0,0,0,.5); cursor: grab; }
+.light-marker { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--lamp, var(--light-plain)); color: var(--light-mark-ink); border: 2px solid var(--light-mark-ink); box-shadow: 0 0 0 5px color-mix(in srgb, var(--lamp, var(--light-plain)) 35%, transparent), 0 2px 5px var(--pin-shadow); cursor: grab; }
 .light-marker.active { outline: 3px solid var(--text); outline-offset: 2px; }
 .leaflet-image-layer.dark-layer { pointer-events: none; }
+/* The colours the light gives (paintTint and paintGrey in src/mapLight.ts): only the hue is taken from them, the map below keeps its brightness; then a little of the tint deepens it. */
+.leaflet-image-layer.light-hue { pointer-events: none; mix-blend-mode: color; }
+.leaflet-image-layer.light-deep { pointer-events: none; mix-blend-mode: multiply; }
 
 /* Starred tools in the sidebar, under the areas (src/toolbox.tsx). */
 .sidebar-starred a .icon { color: var(--chrome-accent); }

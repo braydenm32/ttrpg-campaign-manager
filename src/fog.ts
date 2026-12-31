@@ -2,7 +2,9 @@ import { db, newId, type Asset, type FogShape, type MapFog, type Pin, type World
 import { freshRow, withFresh } from './keptFiles'
 import { underlayOf } from './mapDrawing'
 import { doorsText } from './mapDoors'
-import { allLights, carriedLights, carriedOf, lightKey, lit, paintDark } from './mapLight'
+import { isLightColour } from './lightColour'
+import { lookColour } from './looks'
+import { allLights, carriedLights, carriedOf, FLAME_EDGES, lightKey, lit, paintDark, paintFlameEdge, paintGrey, paintTint, TINT_DEEPENS } from './mapLight'
 import { darkPatches, listedFoes, partyView } from './mapSight'
 import { wallsOf } from './mapWalls'
 import { eyesNow } from './partyEyes'
@@ -174,13 +176,66 @@ export async function lightOn(map: WorldMap, load?: Parameters<typeof wallsOf>[1
   return { level: map.fog.light.level as 'dim' | 'dark', walls, lights: allLights(map, map.fog.light, party, pieces, carried), dim: darkPatches(eyes, walls) }
 }
 
-/** The GM's view of the dark: lighter than the players', to work under it. A picture to lay over the map, or undefined when the map isn't lit. */
-export async function darkOverlay(map: WorldMap) {
+/** A light's colour as a canvas takes it (#rrggbb): the look's variable for a named one, a colour of the GM's own as it is. */
+export const lightInk = (c: string) => (isLightColour(c) ? lookColour(`--light-${c}`) : c)
+
+type Light = NonNullable<Awaited<ReturnType<typeof lightOn>>>
+
+/** The tint coloured lights give a map's picture (paintTint), and the grey where someone sees only in the dark (paintGrey), each on a canvas of its own; neither when there is none. */
+function coloursOf(map: WorldMap, on: Light, max: number): { tint?: HTMLCanvasElement; grey?: HTMLCanvasElement } {
+  const made = (want: boolean, paint: (ctx: CanvasRenderingContext2D, scale: number) => boolean) => {
+    if (!want) return undefined
+    const { canvas, ctx, scale } = canvasFor(map, max)
+    return paint(ctx, scale) ? canvas : undefined
+  }
+  const tint = made(on.lights.some((l) => l.colour), (ctx, scale) => paintTint(ctx, on.lights, on.walls, scale, lightInk))
+  const grey = made(on.level === 'dark' && on.dim.length > 0, (ctx, scale) => paintGrey(ctx, on.level, on.lights, on.walls, scale, on.dim))
+  return { ...(tint ? { tint } : {}), ...(grey ? { grey } : {}) }
+}
+
+/**
+ * The GM's view of the light, as pictures to lay over the map: the dark (lighter than the players', to
+ * work under it), and the tint and the grey players' picture has (laid with the same blends by
+ * src/index.css), when there is any. Undefined when the map isn't lit.
+ */
+export async function darkOverlay(map: WorldMap): Promise<{ dark: Blob; tint?: Blob; grey?: Blob } | undefined> {
   const on = await lightOn(map)
   if (!on) return undefined
   const { canvas, ctx, scale } = canvasFor(map, OVERLAY_MAX)
   paintDark(ctx, on.level, on.lights, on.walls, scale, 1, on.dim)
-  return toBlob(canvas, 'image/png')
+  const { tint, grey } = coloursOf(map, on, OVERLAY_MAX)
+  return { dark: await toBlob(canvas, 'image/png'), ...(tint ? { tint: await toBlob(tint, 'image/png') } : {}), ...(grey ? { grey: await toBlob(grey, 'image/png') } : {}) }
+}
+
+/** Largest side of the pictures of the edges that waver: they are soft, so small is enough. */
+const FLAMES_MAX = 1024
+
+/**
+ * The pictures of the edges that waver round the lights that flicker (paintFlameEdge), to lay over a map
+ * on the GM's own device (src/flames.tsx): none when no light on it flickers. Made from the lights
+ * players get (lightOn), so a hidden token's or a hidden party marker's never shows. `forTable`: for a
+ * screen players look at, cut to the ground they have been shown (the fog taken out).
+ */
+export async function flameEdges(map: WorldMap, forTable: boolean): Promise<Blob[]> {
+  const on = await lightOn(map, undefined, false)
+  if (!on?.lights.some((l) => l.flicker)) return []
+  const out: Blob[] = []
+  let fog: HTMLCanvasElement | undefined
+  for (let lean = 0; lean < FLAME_EDGES; lean++) {
+    const { canvas, ctx, scale } = canvasFor(map, FLAMES_MAX)
+    paintFlameEdge(ctx, on.level, on.lights, on.walls, scale, lean)
+    if (forTable) {
+      if (!fog) {
+        const f = canvasFor(map, FLAMES_MAX)
+        paintFog(f.ctx, map, map.fog?.shapes ?? [], f.scale)
+        fog = f.canvas
+      }
+      ctx.globalCompositeOperation = 'destination-out'
+      ctx.drawImage(fog, 0, 0)
+    }
+    out.push(await toBlob(canvas, 'image/png'))
+  }
+  return out
 }
 
 /** The picture players get of a map right now: the fogged copy when fog is on (nothing until it's been made), else as playersImageId. */
@@ -390,6 +445,20 @@ async function renderFogNow(mapId: string) {
     // the dark goes on before the fog: what's in the dark never leaves this device either
     const light = await lightOn(map)
     if (light) {
+      // (the light's colours first; nothing at all is laid when no light has one and nobody sees in the dark)
+      const { tint, grey } = coloursOf(map, light, PLAYER_IMAGE_MAX)
+      const lay = (what: HTMLCanvasElement, blend: GlobalCompositeOperation, alpha = 1) => {
+        ctx.save()
+        ctx.globalCompositeOperation = blend
+        ctx.globalAlpha = alpha
+        ctx.drawImage(what, 0, 0)
+        ctx.restore()
+      }
+      if (grey) lay(grey, 'color')
+      if (tint) {
+        lay(tint, 'color')
+        lay(tint, 'multiply', TINT_DEEPENS)
+      }
       const dark = canvasFor(map, PLAYER_IMAGE_MAX)
       paintDark(dark.ctx, light.level, light.lights, light.walls, scale, 1, light.dim)
       ctx.drawImage(dark.canvas, 0, 0)

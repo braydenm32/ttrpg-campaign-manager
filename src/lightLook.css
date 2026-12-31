@@ -1,0 +1,10 @@
+/* A light's colour and flicker (src/lightLook.tsx), in What players see and on a token's card. */
+.light-look { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .35em; }
+.light-look-line { flex: 1 0 100%; display: flex; align-items: center; gap: .5em; }
+.light-look-colour { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .5em; }
+.light-look-colour > span { flex: none; }
+.light-look-colour select { flex: 1 1 6em; min-width: 0; max-width: 16em; }
+.light-swatch { flex: none; width: 1.1em; height: 1.1em; border-radius: 50%; border: 1px solid var(--control-line); }
+.light-own-colour { flex: none; width: 3em; height: 2em; padding: 2px; }
+.light-look-here, .light-look-still { flex: 1 0 100%; }
+@media (pointer: coarse) { .light-own-colour { flex: none; width: 60px; height: 44px; } }

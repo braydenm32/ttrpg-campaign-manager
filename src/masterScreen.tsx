@@ -50,6 +50,8 @@ import './masterScreen.css'
 
 /** The map itself (Leaflet), only loaded when a map is on screen. */
 const LiveMapView = lazy(() => import('./liveMapView'))
+/** The wavering edge of lights that flicker, on the GM's own table screen (it draws on the map, so it loads with it). */
+const Flames = lazy(() => import('./flames').then((m) => ({ default: m.Flames })))
 
 /**
  * The master screen: a touchscreen or TV in the middle of the table that everyone can reach (its own
@@ -942,6 +944,9 @@ function MasterMap({
             extra={
               <>
                 <GrabMap onMap={grab} />
+                <Suspense fallback={null}>
+                  <Flames map={map} forTable />
+                </Suspense>
                 <OneTokenAtATime />
                 <CirclePreview store={circle} />
                 {tool === 'shapes' && shapeStart && <CircleMarker center={shapeStart} radius={7} interactive={false} pathOptions={{ color: TABLE_COLOUR, weight: 3, fillOpacity: 0.6 }} />}

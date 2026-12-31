@@ -1507,7 +1507,7 @@ export interface MapLight {
   level: 'day' | 'dim' | 'dark'
   lights: LightSource[]
   /** The light the party carries, on the party marker. */
-  party?: { kind: string; bright: number; dim: number }
+  party?: { kind: string; bright: number; dim: number } & LightLook
   /**
    * What each token carries ("Carries" on its card, src/mapTokensPanel.tsx): token pin id → a kind of
    * light (a key of LIGHT_KINDS in src/mapLight.ts), its reach worked out on the map as it is. Kept here,
@@ -1515,12 +1515,29 @@ export interface MapLight {
    * carriedLights). None: the token carries nothing.
    */
   carried?: Record<string, string>
+  /**
+   * What each token's carried light looks like (its colour, whether it flickers), by pin id, beside
+   * `carried` (so an app of the version before, which knows only kinds, goes on reading `carried`). Read
+   * with carriedLooksOf (src/lightColour.ts). Kept here, in the fog, never on the pin.
+   */
+  carriedLook?: Record<string, LightLook>
   /** Fog was switched on only for the lighting: daylight switches it off again. */
   fogForLight?: boolean
 }
 
+/**
+ * How a light looks (src/lightColour.ts), both unset for a plain, steady one. `colour`: a named colour's id
+ * (LIGHT_COLOURS) or the GM's own as #rrggbb; it tints the ground the light reaches, in the players'
+ * painted picture too. `flicker`: its edge wavers on the GM's screens and the table screen; a show, never
+ * part of what is seen, and never sent.
+ */
+export interface LightLook {
+  colour?: string
+  flicker?: true
+}
+
 /** A light on a map: where it is (map point [y, x]) and how far its bright light and then its dim light reach, in picture pixels. */
-export interface LightSource {
+export interface LightSource extends LightLook {
   id: string
   kind: string
   at: [number, number]

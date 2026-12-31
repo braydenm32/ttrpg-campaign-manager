@@ -1,0 +1,27 @@
+/* Lights that flicker (src/flames.tsx): three soft rims of dark, each fading at its own uneven pace, so the edge of the light wavers.
+   Only how faint a picture is ever changes, which the browser does by itself with no work for the page. */
+.leaflet-image-layer.flame-edge { pointer-events: none; --most: 1; opacity: 0; animation: flame-a 2.3s linear infinite; }
+/* (the GM sees the dark lightly, to work under it, so its edge wavers as lightly) */
+.leaflet-image-layer.flame-edge.faint { --most: .6; }
+.leaflet-image-layer.flame-edge-1 { animation: flame-b 3.1s linear infinite; }
+.leaflet-image-layer.flame-edge-2 { animation: flame-a 3.7s linear -1.4s infinite reverse; }
+@keyframes flame-a {
+  0%, 100% { opacity: calc(var(--most) * .1); }
+  13% { opacity: calc(var(--most) * .7); }
+  22% { opacity: calc(var(--most) * .3); }
+  38% { opacity: calc(var(--most) * .95); }
+  51% { opacity: calc(var(--most) * .2); }
+  64% { opacity: calc(var(--most) * .55); }
+  72% { opacity: calc(var(--most) * .15); }
+  88% { opacity: calc(var(--most) * .8); }
+}
+@keyframes flame-b {
+  0%, 100% { opacity: calc(var(--most) * .5); }
+  17% { opacity: calc(var(--most) * .1); }
+  29% { opacity: calc(var(--most) * .75); }
+  45% { opacity: calc(var(--most) * .25); }
+  58% { opacity: calc(var(--most) * 1); }
+  70% { opacity: calc(var(--most) * .4); }
+  83% { opacity: calc(var(--most) * .05); }
+}
+@media (prefers-reduced-motion: reduce) { .leaflet-image-layer.flame-edge { animation: none; display: none; } }

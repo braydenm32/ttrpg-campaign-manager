@@ -104,9 +104,12 @@ import { ExportMap } from '../ExportMap'
 import { drawingOn, toClassic, underlayOf } from '../mapDrawing'
 import { addFogShapes as addFogShapesTo, roomShapesAt } from '../fogAt'
 import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
+import { DarkReach } from '../darkReach'
+import { Flames } from '../flames'
+import type { LightLook } from '../lightColour'
 import { addLight, DarkLayer, LightBar, LightMarkers, lightNote } from '../mapLightBar'
 import { MapSideSwitch, PlayersSeePanel, useMapSide, type MapSide } from '../mapToolbar'
-import { NobodyToLook, TheySeeBox, UncoverChoice } from '../partyView'
+import { DarkSight, NobodyToLook, TheySeeBox, UncoverChoice } from '../partyView'
 import { uncoveringOf } from '../mapSight'
 import { doorsOf, fileWallsOf } from '../mapDoors'
 import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
@@ -294,6 +297,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // "As players see it" in What players see: the map drawn as players get it, on this screen only (src/asPlayers.tsx).
   const [asPlayers, setAsPlayers] = useState(false)
   const [lightKind, setLightKind] = useState<LightKind>('torch')
+  const [lightLook, setLightLook] = useState<LightLook>({})
   const [pickedLight, setPickedLight] = useState<string>()
   // The Hexes tool: the hex picked (by its number), and whether a tap uncovers it too.
   const hx = useHexes(map)
@@ -1495,10 +1499,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             setPlacing={(on) => setTool(on ? 'light' : 'select')}
             kind={lightKind}
             setKind={setLightKind}
+            look={lightLook}
+            setLook={setLightLook}
             selected={pickedLight}
             setSelected={setPickedLight}
             hasParty={!!partyPin}
             partyTokens={partyTokensOf(tokenPins).length > 0}
+            darkSight={ownWorld && <DarkSight map={map} tokens={tokenPins} loans={ownWorld.gmScreen?.tokenLoans} pages={byId} />}
           />
         )
       }
@@ -1943,12 +1950,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
           {allDark && <p className="map-all-dark">{ALL_DARK}</p>}
           {isGM && <DarkLayer map={map} bounds={bounds} party={partyPin?.visibility === 'players' ? partyPin.position : undefined} />}
+          {isGM && <Flames map={map} />}
+          {isGM && !building && selectedToken && <DarkReach map={map} token={selectedToken} page={selectedToken.entityId ? byId.get(selectedToken.entityId) : undefined} />}
           {isGM && seeOpen && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
           <ClickHandler
             onClick={(pos) => {
               if (carry.carried) carry.drop(pos)
               else if (tool.startsWith('fog')) fogClick(pos)
-              else if (tool === 'light') void addLight(map, lightKind, pos).then(setPickedLight)
+              else if (tool === 'light') void addLight(map, lightKind, pos, lightLook).then(setPickedLight)
               else if (tool === 'measure') setMeasure((m) => [...m, pos])
               else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
               else if (tool === 'grid-mark') markSquare(pos)
