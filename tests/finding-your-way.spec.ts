@@ -28,6 +28,7 @@ test('a name nobody has can be made a page from search, never by one Enter (FRAM
   await expect(box).toBeVisible()
   await expect(box.locator('li.active')).toHaveText(/New NPC: Orlan Vetch/)
   await box.getByRole('textbox').fill('Orlan Vetchling')
+  await expect(box).toContainText('New NPC: Orlan Vetchling')
   await expect(box.locator('li.active')).toHaveCount(0)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
@@ -101,6 +102,7 @@ test('? opens the list of keys, but not while typing, not at the Lectern, and no
   await page.keyboard.press('Shift+?')
   await page.waitForTimeout(300)
   await expect(sheet).toHaveCount(0)
+  await page.evaluate(() => localStorage.removeItem('lectern.keys'))
 })
 
 test('a player’s list of keys has none of the GM’s', async ({ page, world, device }) => {

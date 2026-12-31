@@ -127,7 +127,7 @@ export default function ShortcutsSheet({ onClose }: { onClose: () => void }) {
             </section>
           ))}
         </div>
-        {!letters && <p className="muted small">Keys of one letter are switched off on this device, so “?” and the Lectern’s are left out. They are switched on again in World settings › This device.</p>}
+        {!letters && facts?.viewer === 'gm' && <p className="muted small">Keys of one letter are switched off on this device, so “?” and the Lectern’s are left out. They are switched on again in World settings › This device.</p>}
       </div>
     </div>
   )
