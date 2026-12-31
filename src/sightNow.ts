@@ -15,7 +15,7 @@
 import { db, type Pin, type TokenLoans, type WorldMap } from './db'
 import { lightOn } from './fog'
 import { carriedLights, carriesForPlayers, lit, litAt, type Segment } from './mapLight'
-import { eyesOf, indexWalls, latticeOf, noWalls, ownView, partyView, seenByLine, seesFar, seesOf, sightMeasure, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import { eyesOf, indexWalls, latticeOf, noWalls, ownView, partyView, seenByLine, seesFar, seesOf, sightMeasure, sightOf, squareFeet, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
 import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
 import { lightForSight } from './lightColour'
@@ -179,7 +179,7 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
   const pages = await pagesOf(pins, loans)
   const { walls, pieces } = await wallsOf(map)
   const bare = noWalls(walls)
-  const inputs = inputsKey(map, pins, darkFeet(pins, mine, pages, loans), loans, bare)
+  const inputs = inputsKey(map, pins, darkFeet(pins, mine, pages, loans, squareFeet(map)), loans, bare)
   const wk = wallsKeyOf(walls, pieces)
   const key = `${inputs}|${wk}`
   const had = kept.get(map.id)

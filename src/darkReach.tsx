@@ -8,13 +8,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { db, type Entity, type Pin, type WorldMap } from './db'
 import { pixelsPerFoot } from './mapLight'
-import { darkFeetOf, darkPatches, eyeAt, seesFar } from './mapSight'
+import { darkFeetOf, darkPatches, eyeAt, seesFar, squareFeet } from './mapSight'
 import { wallsOf } from './mapWalls'
 import { MarkLine } from './markLine'
 
 export function DarkReach({ map, token, page }: { map: WorldMap; token: Pin; page?: Entity }) {
   const dark = !!map.fog?.on && map.fog.light?.level === 'dark'
-  const feet = useLiveQuery(() => db.worlds.get(map.worldId).then((w) => darkFeetOf(w?.gmScreen?.tokenDark, token.id, page)), [map.worldId, token.id, page]) ?? 0
+  const feet = useLiveQuery(() => db.worlds.get(map.worldId).then((w) => darkFeetOf(w?.gmScreen?.tokenDark, token.id, page, squareFeet(map))), [map, token.id, page]) ?? 0
   const at = token.position
   const [line, setLine] = useState<[number, number][]>()
   useEffect(() => {
