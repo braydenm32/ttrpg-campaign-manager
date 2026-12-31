@@ -16,6 +16,7 @@ import { sameSpot, STOP_WORDS, WHY_WORDS, type LiveRules, type StopWhy } from '.
 import { ShareRulerSwitch, useLineCounts, useRulerDrag, useStrokeDrag, type CatchDrag, type DrawPlace } from './mapDrawings'
 import { CarryBar, CarryKeys, focusOn, MoveButton, tokenKeys, useCarry, type Movable } from './mapMove'
 import { insidePicture, lookOf, rulerShared, type DrawWay, type MarkBy, type MarkToken, type Pen } from './tableMarks'
+import { firstName } from './firstName'
 
 /**
  * A player moving their own tokens on the map their GM is showing (src/tokenMoves.ts has how a try
@@ -357,7 +358,6 @@ export function PlayableMap({
   const mine = pins.filter((p) => mineIds.has(p.id))
   // The token they tapped, while it is on the map with a health word.
   const tapped = looked ? pins.find((p) => p.id === looked && !mineIds.has(p.id) && healthIn(p.token?.health)) : undefined
-  const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
   const turnName = turn ? (characters.find((c) => gmIdOf(c.id) === turn.entityId)?.name ?? turn.name) : ''
   return (
     <div className="live-map-play">

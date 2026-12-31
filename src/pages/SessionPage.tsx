@@ -3,6 +3,7 @@ import { NothingHere } from '../NothingHere'
 import { DeleteSessionButton } from '../deleteAsk'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help, useTips } from '../help'
+import { HeldPicturesBar } from '../heldPicturesBar'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PrepHelper } from '../ai/PrepHelper'
@@ -242,6 +243,7 @@ function PrepareView({ session, campaign, world, entities }: ViewProps) {
       />
       {/* What this session brought from the last one, to keep or take off (the owner's 14a). */}
       <BroughtCard key={session.id} session={session} world={world} />
+      <HeldPicturesBar world={world} session={session} />
       <LastTime session={session} entities={entities} worldId={world.id} />
       <NewStartingPoint world={world} session={session} />
       <PrepSheet session={session} entities={entities} worldId={world.id} />
@@ -289,6 +291,7 @@ function WrapUpView({ session, campaign, world, entities, stage, focus, review }
         After the game, top to bottom: your notes, the recording, the write-up{stage === 'played' ? ' and the players’ recap' : ', the players’ recap, then mark it played'}. <Help topic="wrapUp" />
       </p>
       {stage !== 'preparing' && stage !== 'planned' && <WrapProgress world={world} session={session} campaign={campaign} entities={entities} />}
+      <HeldPicturesBar world={world} session={session} />
       <NotesCard session={session} entities={entities} worldId={worldId} id="notes" box="happened" />
       {(hadPlan || !!session.notes.trim()) && <NotesCard session={session} entities={entities} worldId={worldId} id="plan-notes" box="plan" />}
       <div id="recording">

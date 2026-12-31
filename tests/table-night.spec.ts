@@ -155,7 +155,7 @@ test('“Ask for initiative”: phones’ numbers land in the fight once each, t
     const l = await lecternOf(page, s1.id)
     await patchRecord(page, 'sessions', s1.id, { lectern: { ...l, combat: { ...l.combat, combatants: l.combat.combatants.map((c) => (c.entityId === first ? { ...c, conditions: ['Poisoned', 'Charmed by the Duke'] } : c)) } } })
     // The fight can start with numbers still missing (8.1a): those who haven't answered are still asked, until the first Next.
-    await panel.getByRole('button', { name: /Start combat/ }).click()
+    await panel.getByRole('button', { name: /Start the fight/ }).click()
     await expect.poll(() => !!lastTable(rt.sent)?.combat).toBe(true)
     expect(lastTable(rt.sent)!.call?.initiative).toBe(true)
     await panel.getByRole('button', { name: /^Next turn/ }).click()

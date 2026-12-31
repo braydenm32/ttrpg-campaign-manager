@@ -16,6 +16,7 @@ import { pagePath, resolvePage, worldPath } from '../paths'
 import { TextArea } from '../stretch'
 import { sure } from '../review'
 import { onePress } from '../onePress'
+import { firstName } from '../firstName'
 
 // The sheet importer (the readers for every kind of sheet) is fetched when a player opens it.
 const ImportSheet = lazy(() => import('../sheets/ImportSheet').then((m) => ({ default: m.ImportSheet })))
@@ -200,7 +201,7 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
               + Detail
             </button>
             <label>
-              About {firstName(entity.name)} (your GM and the whole table read this)
+              About {firstName(entity.name)} (your GM and the whole table read this, and so does anyone with the world’s public link, if your GM makes one)
               <TextArea rows={8} value={playerBody} onChange={(e) => setPlayerBody(e.target.value)} placeholder="Appearance, personality, backstory, what they’re after. Links like [[Page name]] work." />
             </label>
             <p className="muted small">Anything you’d rather keep to yourself goes in My notes on the Me tab: only you see those.</p>
@@ -236,7 +237,6 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
   )
 }
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
 
 /**
  * Notes a player wrote in the old second box on their character ("Your notes"), which the GM and

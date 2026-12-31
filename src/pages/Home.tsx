@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { importWorld } from '../backup'
 import { Modal, useMenu } from '../components'
 import '../desk.css'
-import { Help, useTips } from '../help'
+import { Help, loadHelpText, useTips } from '../help'
 import { coverColor, db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
 import { useAssetUrl } from '../hooks'
 import { exampleOf, exampleUpdated } from '../example/load'
@@ -43,7 +43,7 @@ export default function Home({ lost = false }: { lost?: boolean }) {
   const [memberships, setMemberships] = useState<{ cloudId: string; name: string }[]>([])
   const [downloading, setDownloading] = useState('')
   // What went wrong with the last import or download, said on the page, beside the button that did it.
-  const [problem, setProblem] = useState<{ text: string; at: 'import' | 'cloud' }>()
+  const [problem, setProblem] = useState<{ text: string; at: 'import' | 'cloud' | 'joined' }>()
   const navigate = useNavigate()
   // A world just left as a player (src/players/leaveWorld.tsx).
   const left = (useLocation().state as { left?: string } | null)?.left
@@ -173,7 +173,7 @@ export default function Home({ lost = false }: { lost?: boolean }) {
       {joinedNotHere.length > 0 && (
         <section className="waiting-worlds">
           <h2>Worlds you play in, not on this device</h2>
-          {problem?.at === 'cloud' && (
+          {problem?.at === 'joined' && (
             <p className="error" role="alert">
               {problem.text}
             </p>
@@ -191,7 +191,7 @@ export default function Home({ lost = false }: { lost?: boolean }) {
                     try {
                       navigate(`${worldPath(await loadMemberWorld(m.cloudId))}`)
                     } catch (err) {
-                      setProblem({ text: errorText(`Couldn’t open “${m.name || 'that world'}” on this device. Try again in a minute.`, err), at: 'cloud' })
+                      setProblem({ text: errorText(`Couldn’t open “${m.name || 'that world'}” on this device. Try again in a minute.`, err), at: 'joined' })
                     } finally {
                       setDownloading('')
                     }
@@ -265,7 +265,7 @@ export default function Home({ lost = false }: { lost?: boolean }) {
       )}
       {mine.length === 0 ? (
         <>
-          {!empty && (
+          {!empty && (notHere.length > 0 || joinedNotHere.length === 0) && (
             <p className="muted shelf-note">
               {notHere.length > 0
                 ? `None of your own worlds are on this device yet. ${notHere.length === 1 ? 'The one in your cloud is' : 'The ones in your cloud are'} just above: open ${notHere.length === 1 ? 'it' : 'one'} to carry on.`
@@ -565,6 +565,7 @@ function ExampleBook({ name, blurb, help, open }: { name: string; blurb: string;
       className="book book-example"
       disabled={!!loading}
       title={help}
+      onPointerEnter={() => void loadHelpText()}
       onClick={async () => {
         setLoading('Opening…')
         try {

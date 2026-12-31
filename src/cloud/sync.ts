@@ -5,7 +5,8 @@ import { mergeGmScreen, mergePart, same, stableStringify } from './mergeParts'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
-import { sendOnce } from './live'
+import { WORLD_GONE } from './gone'
+import { joinRoom, sendOnce } from './live'
 import { binRemovedElsewhere } from '../bin'
 import { dropWarning, onToastChange, undoHolds, warnUntilClosed } from '../undo'
 import { supabase, cloudErrorMessage, isDeviceFull } from './client'
@@ -540,10 +541,9 @@ export function mergeRows(base: Record<string, unknown>, mine: Record<string, un
         value = m.value
         if (m.clash) clashed.push(k)
       } else if (table === 'sessions' && k === 'lectern') {
-        // The fight and the rest of the Lectern, from both devices (src/cloud/mergeLectern.ts).
-        const m = mergeLectern(base[k], mine[k], theirs[k])
-        value = m.value
-        if (m.clash) clashed.push(k)
+        // The fight and the rest of the Lectern, from both devices (src/cloud/mergeLectern.ts). Never a clash to
+        // tell of: what couldn't be put together is play passing by, not worth keeping.
+        value = mergeLectern(base[k], mine[k], theirs[k])
       } else if (table === 'worlds' && k === 'gmScreen') {
         // The GM's own things, each kind on its own (a star on the phone, a margin comment on the laptop).
         const m = mergeGmScreen(base[k], mine[k], theirs[k])
@@ -557,8 +557,6 @@ export function mergeRows(base: Record<string, unknown>, mine: Record<string, un
   return { merged, clash: clashed.length > 0, clashed }
 }
 
-/** Parts that change all the time while playing (dice, timers): what couldn't be merged there isn't worth keeping. */
-const PASSING = new Set(['lectern', 'updatedAt'])
 /** Parts of a session, board or world in plain words, for the sync note. */
 const PART_NAMES: Record<string, string> = {
   notes: 'plan',
@@ -614,10 +612,9 @@ function clashName(table: SyncedTable, theirs: Record<string, unknown>) {
  * and bring it back. A page keeps the other version in its History instead (see applyRemote).
  */
 async function keepTheirs(worldId: string, table: SyncedTable, theirs: Record<string, unknown>, clashed: string[]) {
-  const parts = clashed.filter((k) => !PASSING.has(k))
-  if (!parts.length || table === 'entities' || table === 'assets') return
-  const label = `${clashName(table, theirs)} (${parts.map((k) => PART_NAMES[k] ?? k).join(', ')})`
-  await db.bin.add({ id: newId(), worldId, at: Date.now(), kind: 'conflict', label, rows: [{ table, rows: [theirs] }], fields: parts })
+  if (!clashed.length || table === 'entities' || table === 'assets') return
+  const label = `${clashName(table, theirs)} (${clashed.map((k) => PART_NAMES[k] ?? k).join(', ')})`
+  await db.bin.add({ id: newId(), worldId, at: Date.now(), kind: 'conflict', label, rows: [{ table, rows: [theirs] }], fields: clashed })
   keptTheirs.set(worldId, [...(keptTheirs.get(worldId) ?? []), label])
 }
 
@@ -896,7 +893,7 @@ async function applyRow(
       // (a page's in its History, anything else in Recently deleted).
       if (clash && table === 'entities') {
         await keepVersion({ ...(data as unknown as Entity) }, 'conflict')
-        if (clashed.some((k) => !PASSING.has(k))) keptInHistory.set(worldId, [...(keptInHistory.get(worldId) ?? []), `“${String(data.name ?? 'A page')}”`])
+        keptInHistory.set(worldId, [...(keptInHistory.get(worldId) ?? []), `“${String(data.name ?? 'A page')}”`])
       } else if (clash) await keepTheirs(worldId, table, data, clashed)
       if (table === 'worlds') await db.worlds.put({ ...(merged as unknown as World), cloud: (local as unknown as World).cloud, shared: (local as unknown as World).shared })
       else await putPulled(table, id, merged, local, meta.base, data)
@@ -1987,6 +1984,9 @@ export async function disableCloud(worldId: string, forget = false) {
 export async function deleteCloudCopy(worldId: string) {
   // No sync sends this world while its files are being removed (it would leave files behind).
   closing.add(worldId)
+  // The players' open apps are told once it is gone (LIVE-7): the room is entered first, while the server
+  // still knows whose world it is.
+  const table = joinRoom(`table:${worldId}`)
   try {
     await idle()
     // Files are listed a thousand at a time; keep going until none are left (or nothing more can be removed).
@@ -1999,8 +1999,10 @@ export async function deleteCloudCopy(worldId: string) {
     }
     const { error } = await supabase.from('cloud_worlds').delete().eq('id', worldId)
     if (error) throw error
+    await table.send(WORLD_GONE, {}, 2000)
     await disableCloud(worldId, true)
   } finally {
+    table.leave()
     closing.delete(worldId)
   }
 }

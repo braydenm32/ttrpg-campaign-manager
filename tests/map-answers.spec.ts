@@ -312,7 +312,7 @@ test('8.1a: a fight starts before everyone has a number, says who has none, and 
     const line = init.locator('.no-number-line')
     await expect(init).toBeVisible()
     await expect(line).toHaveCount(0)
-    await init.getByRole('button', { name: /Start combat/ }).click()
+    await init.getByRole('button', { name: /Start the fight/ }).click()
     await expect(line).toContainText('No number yet: Goblin and Wren.')
     expect((await combat()).activeId).toBe('c-ash')
     const box = (name: string) => init.locator('li, .combatant').filter({ hasText: name }).locator('input.init-box').first()

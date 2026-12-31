@@ -8,7 +8,8 @@ import { pagePath, worldPath } from './paths'
 import { DraftText, VisibilityBadge } from './components'
 import { useWordsHere } from './building'
 import { toast } from './undo'
-import { useReview, type Review } from './review'
+import { onePress } from './onePress'
+import { useReview } from './review'
 import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
 import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, shiftGmDates, weatherFollows } from './worldDate'
 import { useVisibleEntities } from './hooks'
@@ -434,30 +435,26 @@ export function calendarHolds(c: WorldCalendar) {
 }
 
 /**
- * Takes a month out of the calendar, after asking in the app's own dialog. Dates store the month's
- * place in the list, so everything dated after it is moved up to keep reading the same month; anything
- * dated inside it loses its calendar date (a date written by hand stays), and holidays in it go. Undo
- * puts back the calendar, the GM's own dates and every date it changed, in one go.
+ * Takes a month out of the calendar at once; the note says what went with it, and has the Undo
+ * (JOURNEYS-36). Dates store the month's place in the list, so everything dated after it is moved up to
+ * keep reading the same month; anything dated inside it loses its calendar date (a date written by hand
+ * stays), and holidays in it go. Undo puts back the calendar, the GM's own dates and every date it
+ * changed, in one go.
  */
-async function removeMonth(world: World, c: WorldCalendar, i: number, ask: (r: Review) => Promise<string | null>) {
+async function removeMonth(world: World, shown: WorldCalendar, i: number) {
+  // From the calendar as it is saved, and only the month that was pressed.
+  const c = (await db.worlds.get(world.id))?.calendar
+  if (!c || c.months.length < 2 || c.months[i]?.name !== shown.months[i]?.name) return
   const events = await db.entities.where({ worldId: world.id }).filter((e) => (!!e.eventWhen && e.eventWhen.month >= i) || (!!e.eventEnd && e.eventEnd.month >= i)).toArray()
   const sessions = await db.sessions.where({ worldId: world.id }).filter((x) => !!x.worldDate && x.worldDate.month >= i).toArray()
   const inside = events.filter((e) => e.eventWhen?.month === i).length + sessions.filter((x) => x.worldDate!.month === i).length
-  const later = events.length + sessions.length - inside
   const holidays = (c.holidays ?? []).filter((h) => h.month === i).length
-  const note = [
-    inside && `${inside} dated event${inside === 1 ? '' : 's'} or session${inside === 1 ? '' : 's'} in it will lose their calendar date`,
-    holidays && `${holidays} holiday${holidays === 1 ? '' : 's'} in it will be removed`,
-    later && `${later} later date${later === 1 ? '' : 's'} will be moved up so they keep their month`,
-    c.today?.month === i && 'today’s date is in it, so it moves to the first day of the month after',
+  const lost = [
+    inside && `${inside} dated event${inside === 1 ? '' : 's'} or session${inside === 1 ? '' : 's'} in it lost ${inside === 1 ? 'its' : 'their'} calendar date`,
+    holidays && `${holidays} holiday${holidays === 1 ? '' : 's'} in it went too`,
+    c.today?.month === i && 'today moved to the first day of the month after',
   ].filter(Boolean)
   const name = c.months[i].name
-  const answer = await ask({
-    title: `Remove the month “${name}”?`,
-    note: `${note.length ? `${note.join('; ')}. ` : ''}Undo puts it all back.`.replace(/^./, (x) => x.toUpperCase()),
-    confirm: 'Remove the month',
-  })
-  if (answer !== 'ok') return
   const up = (d: CalDate): CalDate => (d.month > i ? { ...d, month: d.month - 1 } : d)
   const last = c.months.length - 2
   // Dates on map pins (when a thing appears, is gone, moves) keep their month too; one inside the month keeps its year.
@@ -484,7 +481,7 @@ async function removeMonth(world: World, c: WorldCalendar, i: number, ask: (r: R
       await db.entities.update(e.id, { eventWhen: gone || !e.eventWhen ? undefined : up(e.eventWhen), eventEnd: gone || !e.eventEnd || e.eventEnd.month === i ? undefined : up(e.eventEnd) })
     }
     for (const x of sessions) await db.sessions.update(x.id, { worldDate: x.worldDate!.month === i ? undefined : up(x.worldDate!) })
-    // (the GM's own settings as they are saved now: this world was drawn before the question was asked)
+    // (the GM's own settings as they are saved now)
     const saved = await db.worlds.get(world.id)
     await db.worlds.update(world.id, {
       calendar: {
@@ -498,7 +495,7 @@ async function removeMonth(world: World, c: WorldCalendar, i: number, ask: (r: R
       updatedAt: Date.now(),
     })
   })
-  toast(`Month “${name}” removed.`, () =>
+  toast(`Month “${name}” removed.${lost.length ? ` ${lost.join('; ')}.`.replace(/^ ./, (x) => x.toUpperCase()) : ''}`, () =>
     db.transaction('rw', [db.worlds, db.entities, db.sessions, db.pins], async () => {
       const now = Date.now()
       for (const p of was.pins) await db.pins.update(p.id, { since: p.since, until: p.until, stages: p.stages })
@@ -770,7 +767,7 @@ export function CalendarEditor({ world }: { world: World }) {
                   />
                   festival
                 </label>
-                <button type="button" className="ghost" aria-label={`Remove month ${i + 1}`} disabled={c.months.length < 2} onClick={() => void removeMonth(world, c, i, ask)}>
+                <button type="button" className="ghost" aria-label={`Remove month ${i + 1}`} disabled={c.months.length < 2} onClick={() => void onePress(`month:${world.id}`, () => removeMonth(world, c, i))}>
                   ×
                 </button>
               </div>

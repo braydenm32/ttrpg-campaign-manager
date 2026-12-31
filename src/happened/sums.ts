@@ -8,6 +8,7 @@ import type { Detail, Entity, HappenedNote, Pin, Session } from '../db'
 import { nameIndex } from '../links'
 import { CLOSER, readOpener, splitSecrets } from '../secretText'
 import { isPlace, withBelow } from '../nesting'
+import { TITLES } from '../firstName'
 
 export type HappenedKind = HappenedNote['kind']
 
@@ -123,8 +124,6 @@ export interface Found {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const wholeWord = (name: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(name)}(?![\\p{L}\\p{N}])`, 'iu')
-
-const TITLES = new Set(['sir', 'dame', 'lord', 'lady', 'king', 'queen', 'prince', 'princess', 'duke', 'duchess', 'count', 'countess', 'baron', 'baroness', 'father', 'mother', 'brother', 'sister', 'captain', 'reeve', 'master', 'mistress', 'old', 'young', 'the', 'saint', 'st', 'doctor', 'dr', 'professor', 'magister', 'archmage', 'high', 'lady.', 'mr', 'mrs', 'ms'])
 
 /** A person's first name past titles, when no other page answers to it (per list of pages: a WeakMap). */
 const firstNames = new WeakMap<Entity[], { length: number; first: Map<string, string | null> }>()

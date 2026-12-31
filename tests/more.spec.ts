@@ -165,9 +165,9 @@ test.describe('the More page (the GM’s Toolbox)', () => {
   test('a player’s lists no GM tool, and is no tab of The World while it has nothing (18h)', async ({ page, world, device }) => {
     await setView(page, world, 'player')
     await open(page, `/w/${world.slug}/more`)
-    // Relationships went under People and Date and time under Timeline: nothing is left, so no tab, and an old address says where they went.
+    // Relationships went under People and Date and time under Timeline: nothing is left, so no page and no tab, and an old address opens the first screen (question 29).
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}`)
     await expect(page.locator('.more-item')).toHaveCount(0)
-    await expect(page.getByText('Relationships is under People')).toBeVisible()
     await open(page, `/w/${world.slug}/timeline`)
     await expect(page.locator('main').getByRole('link', { name: 'Date and time' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'The World', exact: true }).getByRole('link', { name: 'Timeline', exact: true })).toBeVisible()
@@ -177,7 +177,6 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     await expect(page.getByRole('heading', { name: 'At the table' })).toHaveCount(0)
     for (const t of GM_TOOLS) await expect(page.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(0)
     await expect(page.locator('.more-count:not(.more-item[data-id="handouts"] .more-count)')).toHaveCount(0)
-    await shot(page, `more-player-${device}`)
   })
 })
 
@@ -410,8 +409,6 @@ test.describe('Undo on the More area’s quick removes', () => {
       // A removed month, and Undo: the calendar and every date it moved are back.
       await page.locator('summary', { hasText: 'Months and festivals' }).click()
       await page.getByRole('button', { name: 'Remove month 1', exact: true }).click()
-      await expect(dialog).toContainText(`Remove the month “${months[0].name}”?`)
-      await dialog.getByRole('button', { name: 'Remove the month' }).click()
       await expect(toast(page)).toContainText(`Month “${months[0].name}” removed.`)
       await expect.poll(calendarNow).not.toBe(was)
       await undo(page).click()

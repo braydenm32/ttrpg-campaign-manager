@@ -22,6 +22,7 @@ import { Logo } from './logo'
 import { toast } from './undo'
 import { worldPath } from './paths'
 import './tvScreen.css'
+import { firstName } from './firstName'
 
 /**
  * The table screen (the TV at the table, or a player's own laptop) and the GM's control of it.
@@ -332,7 +333,7 @@ function ScreenParty({ world, info, hp }: { world: World; info: ScreenInfo; hp: 
         return (
           <li key={e.id}>
             <Face imageId={e.imageId} name={e.name} />
-            <span>{e.name.split(' ')[0]}</span>
+            <span>{firstName(e.name)}</span>
             {points && <span className="screen-party-hp">{points}</span>}
           </li>
         )

@@ -47,17 +47,18 @@ export function mergeCombatant(b: Combatant, m: Combatant, t: Combatant): Combat
     else out[k] = v
   }
   out.conditions = mergeWords(words(b.conditions), words(m.conditions), words(t.conditions), conditionKey)
-  // Hit points: both hits count, temporary ones first.
-  if (num(b.hp) && num(m.hp) && num(t.hp) && !same(m.hp, b.hp) && !same(t.hp, b.hp)) {
+  // Hit points: both hits count, temporary ones first. (With only the most typed in, that is what they start from, as in `hurt`.)
+  const had = b.hp ?? b.maxHp
+  if (num(had) && num(m.hp) && num(t.hp) && !same(m.hp, b.hp) && !same(t.hp, b.hp)) {
     const temp = (b.tempHp ?? 0) + ((m.tempHp ?? 0) - (b.tempHp ?? 0)) + ((t.tempHp ?? 0) - (b.tempHp ?? 0))
-    const most = Math.max(b.hp, m.hp, t.hp, num(out.maxHp) ? out.maxHp : 0)
-    const hp = Math.min(most, Math.max(0, m.hp + t.hp - b.hp + Math.min(0, temp)))
+    const most = Math.max(had, m.hp, t.hp, num(out.maxHp) ? out.maxHp : 0)
+    const hp = Math.min(most, Math.max(0, m.hp + t.hp - had + Math.min(0, temp)))
     out.hp = hp
     if (temp > 0) out.tempHp = temp
     else delete out.tempHp
     // Down for one of them, and healed by the other: not down. And two hits that only together bring a foe to 0 do.
     if (out.defeated && hp > 0 && (m.hp === 0 || t.hp === 0)) out.defeated = false
-    else if (hp === 0 && b.hp > 0 && m.side === 'foe') out.defeated = true
+    else if (hp === 0 && had > 0 && m.side === 'foe') out.defeated = true
   } else if (!same(m.tempHp, b.tempHp) && !same(t.tempHp, b.tempHp)) {
     const temp = (m.tempHp ?? 0) + (t.tempHp ?? 0) - (b.tempHp ?? 0)
     if (temp > 0) out.tempHp = temp
@@ -106,14 +107,25 @@ export function mergeCombat(base: Combat, mine: Combat, theirs: Combat): Combat 
   return out
 }
 
-/** What a session's Lectern holds (the scene, the fight, the dice, the timers…), changed on both devices. */
-export function mergeLectern(base: unknown, mine: unknown, theirs: unknown): { value: unknown; clash: boolean } {
-  if (same(mine, base)) return { value: theirs, clash: false }
-  if (same(theirs, base) || same(mine, theirs)) return { value: mine, clash: false }
-  if (!obj(mine) || !obj(theirs)) return { value: mine ?? theirs, clash: true }
+/** One countdown changed on both: its name, hidden or not, and the time (running to `endsAt`, or paused with `left`: one thing) each on their own. */
+function mergeTimer(b: Obj, m: Obj, t: Obj): Obj {
+  const { endsAt: _e, left: _l, ...rest } = mergePart(b, m, t).value as Obj
+  const time = (x: Obj) => ({ endsAt: x.endsAt, left: x.left })
+  const { endsAt, left } = pick(time(b), time(m), time(t))
+  return { ...rest, ...(endsAt === undefined ? {} : { endsAt }), ...(left === undefined ? {} : { left }) }
+}
+
+/**
+ * What a session's Lectern holds (the scene, the fight, the dice, the timers…), changed on both devices.
+ * Where both changed the very same thing in a way that can't be put together, this device's stays and
+ * nobody is asked: it is play passing by.
+ */
+export function mergeLectern(base: unknown, mine: unknown, theirs: unknown): unknown {
+  if (same(mine, base)) return theirs
+  if (same(theirs, base) || same(mine, theirs)) return mine
+  if (!obj(mine) || !obj(theirs)) return mine ?? theirs
   const B: Obj = obj(base) ? base : {}
   const out: Obj = {}
-  let clash = false
   // The scene being played is one thing: its place, its words and which planned scene it is.
   const scene = (l: Obj) => ({ sceneId: l.sceneId, sceneText: l.sceneText, planSceneId: l.planSceneId })
   const moved = (l: Obj) => !same(l.planSceneId, B.planSceneId) || !same(l.sceneId, B.sceneId)
@@ -131,22 +143,28 @@ export function mergeLectern(base: unknown, mine: unknown, theirs: unknown): { v
         const none = { round: 0, combatants: [] }
         return isCombat(m) && isCombat(t) ? mergeCombat(isCombat(b) ? b : none, m, t) : m
       }
-      if (k === 'presentIds') return mergeWords(words(b), words(m), words(t))
-      if (k === 'rolls' && idList(m) && idList(t)) {
-        const all = [...new Map([...t, ...m].map((r) => [r.id, r])).values()]
-        return all.sort((x, y) => Number(y.at ?? 0) - Number(x.at ?? 0)).slice(0, 30)
+      // Who is there belongs to the scene: somebody put in the old one doesn't walk into the new one.
+      if (k === 'presentIds') return moved(led) ? led[k] : mergeWords(words(b), words(m), words(t))
+      // Rolls cleared on one device stay cleared; what the other rolled meanwhile is there.
+      if (k === 'rolls' && idList(m) && idList(t)) return mergeList(idList(b) ? b : [], m, t).list.sort((x, y) => Number(y.at ?? 0) - Number(x.at ?? 0)).slice(0, 30)
+      if (k === 'timers' && idList(m) && idList(t)) {
+        const [was, here, there] = [idList(b) ? b : [], m, t].map((xs) => new Map(xs.map((x) => [x.id, x])))
+        return mergeList(idList(b) ? b : [], m, t).list.map((x) => {
+          const [bb, mm, tt] = [was.get(x.id), here.get(x.id), there.get(x.id)]
+          return bb && mm && tt ? mergeTimer(bb, mm, tt) : x
+        })
       }
+      // Two journeys to different places are never mixed.
+      if (k === 'journey' && obj(m) && obj(t) && !(m.to === t.to && m.toId === t.toId)) return m
       // The same call for a roll, answered in both places; another one asked meanwhile is the newer of the two.
       if (k === 'rollCall' && obj(m) && obj(t)) {
         if (m.id !== t.id) return Number(t.at ?? 0) > Number(m.at ?? 0) ? t : m
         return mergePart(obj(b) && b.id === m.id ? b : { ...m, answers: [] }, m, t).value
       }
       if (k === 'speaking' && obj(m) && obj(t)) return Number(t.at ?? 0) > Number(m.at ?? 0) ? t : m
-      const part = mergePart(b ?? (Array.isArray(m) ? [] : obj(m) ? {} : undefined), m, t)
-      clash ||= part.clash
-      return part.value
+      return mergePart(b ?? (Array.isArray(m) ? [] : obj(m) ? {} : undefined), m, t).value
     })()
     if (v !== undefined) out[k] = v
   }
-  return { value: out, clash }
+  return out
 }

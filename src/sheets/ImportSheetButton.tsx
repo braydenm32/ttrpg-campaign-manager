@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FileArrowUp } from '@phosphor-icons/react'
+import { importsNamed } from '../appKind'
 import type { Entity } from '../db'
 import { Ico } from '../icons'
 
@@ -27,7 +28,7 @@ export function ImportSheetButton({
       <button
         className={className}
         onClick={() => setOpen(true)}
-        title="Bring in a character from D&D Beyond, Hero Lab, Foundry VTT, Pathbuilder, Fantasy Grounds, a PDF or any sheet’s text"
+        title={importsNamed('Bring in a character from D&D Beyond, Hero Lab, Foundry VTT, Pathbuilder, Fantasy Grounds, a PDF or any sheet’s text')}
       >
         <Ico as={FileArrowUp} /> {label}
       </button>

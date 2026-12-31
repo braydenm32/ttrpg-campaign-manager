@@ -12,7 +12,8 @@ import { Ico } from '../icons'
 import { pagePath } from '../paths'
 import { applySheet, gearLine, gearOf } from './apply'
 import { sheetFromReply, sheetRequest } from './claude'
-import { ddbDataUrl, dicecloudDataUrl, parseSheetJson, pathbuilderDataUrl, secretsIn, withoutSecrets, type Sheet } from './parse'
+import { importsNamed, readsBeyond } from '../appKind'
+import { ddbDataUrl, dicecloudDataUrl, NO_BEYOND, parseSheetJson, pathbuilderDataUrl, secretsIn, withoutSecrets, type Sheet } from './parse'
 import { byName } from '../text'
 import { TextArea } from '../stretch'
 import { intoView } from '../intoView'
@@ -78,8 +79,10 @@ export function ImportSheet({
     })
 
   const readLink = () => {
-    const url = ddbDataUrl(link) || pathbuilderDataUrl(link) || dicecloudDataUrl(link)
-    if (!url) return setError('That isn’t a D&D Beyond, Pathbuilder or DiceCloud link. For Foundry, Hero Lab, Roll20 and others, use a file, or paste the sheet’s text under “Any other sheet”.')
+    // (in the iPhone and iPad app a D&D Beyond link isn't fetched: it says where to instead)
+    if (!readsBeyond() && /dndbeyond\.com/i.test(link)) return setError(NO_BEYOND)
+    const url = (readsBeyond() && ddbDataUrl(link)) || pathbuilderDataUrl(link) || dicecloudDataUrl(link)
+    if (!url) return setError(importsNamed('That isn’t a D&D Beyond, Pathbuilder or DiceCloud link. For Foundry, Hero Lab, Roll20 and others, use a file, or paste the sheet’s text under “Any other sheet”.'))
     attempt('Fetching the character…', async () => {
       let res: Response
       try {
@@ -141,7 +144,7 @@ export function ImportSheet({
                 <strong>Foundry VTT</strong> (any game): right-click the character in the Actors list, Export Data.
               </li>
               <li>
-                <strong>Fillable PDF</strong>: the official D&D sheet, D&D Beyond’s “Export to PDF”, and most publishers’ sheets.
+                <strong>Fillable PDF</strong>: the official D&D sheet{readsBeyond() ? ', D&D Beyond’s “Export to PDF”,' : ''} and most publishers’ sheets.
               </li>
               <li>
                 <strong>Hero Lab Classic</strong> (Pathfinder, Starfinder, D&D 5e and more): the portfolio file (.por), or File, Save Custom Output as XML.
@@ -153,7 +156,7 @@ export function ImportSheet({
                 <strong>Shadowdarklings</strong> (Shadowdark): Export JSON.
               </li>
               <li>
-                <strong>D&D Beyond</strong>, <strong>Pathbuilder</strong> or <strong>DiceCloud</strong> data saved from the link below.
+                {readsBeyond() && <><strong>D&D Beyond</strong>, </>}<strong>Pathbuilder</strong> or <strong>DiceCloud</strong> data saved from the link below.
               </li>
             </ul>
           </div>
@@ -169,11 +172,11 @@ export function ImportSheet({
                 readLink()
               }}
             >
-              <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="dndbeyond.com/characters/…, Pathbuilder’s JSON link or dicecloud.com/character/…" />
+              <input value={link} onChange={(e) => setLink(e.target.value)} placeholder={`${readsBeyond() ? 'dndbeyond.com/characters/…, ' : ''}Pathbuilder’s JSON link or dicecloud.com/character/…`} />
               <button disabled={!link.trim() || !!busy}>Fetch</button>
             </form>
             <p className="muted small">
-              D&D Beyond: the character must be public (its sharing setting). Pathbuilder: Menu, Export JSON, then copy the link it gives. DiceCloud: the
+              {readsBeyond() && 'D&D Beyond: the character must be public (its sharing setting). '}Pathbuilder: Menu, Export JSON, then copy the link it gives. DiceCloud: the
               character’s address, with its sharing set so anyone with the link can view it.
             </p>
             {blocked && (

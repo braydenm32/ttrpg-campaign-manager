@@ -78,6 +78,7 @@ import { OneShotDesk } from '../oneShotPanel'
 import { exampleOf } from '../example/load'
 import { hasHappened, StillSaysLines, type StillSaysLine } from '../happenedLater'
 import '../desk.css'
+import { firstName } from '../firstName'
 
 /**
  * The GM's Desk, Today tab (`/w/<world>`): what's next and what needs you, laptop first. One strip
@@ -498,7 +499,7 @@ function SessionStrip({
           </button>
         ) : (
           <button className="primary" data-next="campaign" onClick={onNewCampaign}>
-            <Ico as={Plus} /> Make a campaign
+            <Ico as={Plus} /> Start a campaign
           </button>
         )}
       </section>
@@ -840,7 +841,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
         key: 'unclaimed',
         chip: 'Players',
         icon: UsersThree,
-        text: <>Nobody plays {nobody.map((e) => e.name.split(' ')[0]).join(', ')} yet</>,
+        text: <>Nobody plays {nobody.map((e) => firstName(e.name)).join(', ')} yet</>,
         action: (
           <Link className="button small" to={players}>
             Invite
@@ -1112,12 +1113,6 @@ function DeskParty({ world, entities, campaignId }: { world: World; entities: En
   )
 }
 
-/** The first word of a character's name, past a leading “The” (“The Lantern” is Lantern). */
-const calledBy = (name: string) => {
-  const words = name.trim().split(/\s+/)
-  return words.length > 1 && /^the$/i.test(words[0]) ? words[1] : words[0]
-}
-
 function PartyMember({ world, pc }: { world: World; pc: Entity }) {
   const image = useAssetUrl(pc.imageId)
   const ac = detailOf(pc, 'AC')
@@ -1127,7 +1122,7 @@ function PartyMember({ world, pc }: { world: World; pc: Entity }) {
       <Link className="desk-pc" to={pagePath(world.id, pc.id)}>
         <span className="desk-pc-picture">{image ? <img src={image} alt="" /> : <span aria-hidden="true">{initials(pc.name)}</span>}</span>
         <span className="desk-pc-text">
-          <b>{calledBy(pc.name)}</b>
+          <b>{firstName(pc.name)}</b>
           <small className="muted">{[ac && `AC ${ac}`, hp && `HP ${hp}`].filter(Boolean).join(' · ') || typeLabel(pc, world).one}</small>
         </span>
       </Link>

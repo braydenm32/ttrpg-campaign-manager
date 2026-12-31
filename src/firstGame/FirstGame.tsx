@@ -20,6 +20,8 @@ import { capital, personWithLook } from '../saying'
 import { doneOf, STEPS, useMade, type Made } from './lead'
 import { makeCampaign, makePages, makeSession, type PageRow } from './make'
 import type { PlaceKind, TownKind } from './surprise'
+import { systemOf } from '../gameSystem'
+import { WrittenForDnd } from '../writtenForDnd'
 
 /**
  * Your first game (the owner's answers 11a to 15b, December 2026): a new game world asks six short
@@ -296,7 +298,7 @@ function GameStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
   const othersSee = !c && made.campaigns.some((x) => x.visibility !== 'gm')
   const game = system ? asListed(system) : GAME_SYSTEMS[0]
   const changed = !!c && (c.name !== name.trim() || c.system !== game)
-  useFoot(setFoot, c ? (changed ? 'Save and go on' : 'Next') : 'Make the campaign', !name.trim())
+  useFoot(setFoot, c ? (changed ? 'Save and go on' : 'Next') : 'Start the campaign', !name.trim())
   // The made campaign's own name and game, once it is made here or elsewhere.
   useEffect(() => {
     if (c) clear({ name: c.name, system: c.system === GAME_SYSTEMS[0] ? '' : c.system })
@@ -346,7 +348,7 @@ function PartyStep({ world, made, formId, onDone, setFoot }: StepProps) {
   const [text, setText, clear] = useDraft(world, 'party', () => '')
   const names = partyNames(text)
   const c = made.campaign
-  useFoot(setFoot, !c ? 'Make the campaign first' : names.length ? `Add ${names.length === 1 ? names[0] : `${names.length} characters`}` : made.party.length ? 'Next' : 'Skip for now', !c)
+  useFoot(setFoot, !c ? 'Start the campaign first' : names.length ? `Add ${names.length === 1 ? names[0] : `${names.length} characters`}` : made.party.length ? 'Next' : 'Skip for now', !c)
   const save = async () => {
     if (!c) return
     if (!names.length) return onDone()
@@ -711,7 +713,7 @@ function SessionStep({ world, walk, made, formId, onDone, setFoot }: StepProps) 
   const c = made.campaign
   const filled = d.scenes.filter((r) => r.text.trim())
   const foes = foesOf(d.fight.foes)
-  useFoot(setFoot, !c ? 'Make the campaign first' : has ? 'Next' : 'Make the session', !c)
+  useFoot(setFoot, !c ? 'Start the campaign first' : has ? 'Next' : 'Make the session', !c)
   const wheres = [...(made.town ? [made.town] : []), ...made.places]
   const setFight = (f: Partial<SessionDraft['fight']>) => setD((x) => ({ ...x, fight: { ...x.fight, ...f } }))
 
@@ -858,6 +860,7 @@ function SessionStep({ world, walk, made, formId, onDone, setFoot }: StepProps) 
           </label>
         </div>
         <span className="small muted">Who’s in it, a line each: how many, what, and HP and AC if you like.</span>
+        <WrittenForDnd what="The foes Suggest scenes puts here are" system={systemOf(world, c)} />
         {d.fight.foes.map((line, i) => {
           const f = foeOf(line)
           return (

@@ -12,6 +12,19 @@ const phoneOrTablet = () => /android|iphone|ipad/i.test(navigator.userAgent) || 
 /** The Android, iPhone or iPad app. */
 export const inPhoneApp = () => inApp() && phoneOrTablet()
 
+/** The iPhone or iPad app (not Android's, and not Safari on either). */
+export const inAppleApp = () => inPhoneApp() && !/android/i.test(navigator.userAgent)
+
+/**
+ * Whether characters come in from D&D Beyond here: everywhere but in the iPhone and iPad app (the owner's
+ * question 29, LAUNCH-13). They are read from an address the company doesn't publish for others, and
+ * Apple can ask for proof of permission. The website reads them on the same phone.
+ */
+export const readsBeyond = () => !inAppleApp()
+
+/** A line that lists where characters come from, without D&D Beyond where the app can't read it. */
+export const importsNamed = (text: string) => (readsBeyond() ? text : text.replace(/D&D Beyond(, | or )/g, ''))
+
 /** The Windows, Mac or Linux app. */
 export const inDesktopApp = () => inApp() && !phoneOrTablet()
 

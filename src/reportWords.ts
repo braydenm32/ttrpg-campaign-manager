@@ -29,7 +29,7 @@ const SCREEN_WORD = /^[a-z]{1,12}$/
  */
 export function screenOf(path: string, search = '') {
   const parts = path.split('/').filter(Boolean)
-  if (!parts.length) return 'the front page'
+  if (!parts.length) return 'Your worlds'
   const said = parts.map((p, i) => ((i === 0 || i === 2) && SCREEN_WORD.test(p) ? p : '…'))
   const tab = new URLSearchParams(search).get('tab') ?? ''
   return `/${said.join('/')}${/^[a-z]{1,12}$/.test(tab) ? `?tab=${tab}` : ''}`

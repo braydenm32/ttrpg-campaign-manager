@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Hourglass } from '@phosphor-icons/react'
 import { useAuthSession } from '../cloud/auth'
 import { cloudErrorMessage, supabase } from '../cloud/client'
+import { askAfresh, oneAnswer } from '../cloud/oneAnswer'
 import { tellPlayers } from '../cloud/sync'
 import { tellDowntime, useTable } from '../cloud/table'
 import { db, type Entity, type World } from '../db'
@@ -36,7 +37,9 @@ type Row = { id: string; user_id: string; character: string; body: string; answe
 const fromRow = (r: Row): DowntimeAction => ({ id: r.id, userId: r.user_id, character: r.character, body: r.body, answer: r.answer, answeredAt: r.answered_at, createdAt: r.created_at })
 
 /** The GM gets every player's; a player gets only their own (the server sees to that). */
-async function listDowntime(cloudId: string) {
+const listDowntime = (cloudId: string) => oneAnswer('downtime', cloudId, () => fetchDowntime(cloudId))
+
+async function fetchDowntime(cloudId: string) {
   const { data, error } = await supabase
     .from('downtime_actions')
     .select('id, user_id, character, body, answer, answered_at, created_at')
@@ -49,6 +52,7 @@ async function listDowntime(cloudId: string) {
 async function sendDowntime(cloudId: string, character: string, body: string) {
   const { error } = await supabase.rpc('send_downtime', { wid: cloudId, who: character, body })
   if (error) throw error
+  askAfresh(cloudId)
   void tellDowntime(cloudId)
 }
 
@@ -60,6 +64,7 @@ export async function answerDowntime(cloudId: string, id: string, answer: string
     .eq('world_id', cloudId)
     .eq('id', id)
   if (error) throw error
+  askAfresh(cloudId)
   void tellDowntime(cloudId)
   await tellPlayers(cloudId)
 }
@@ -67,6 +72,7 @@ export async function answerDowntime(cloudId: string, id: string, answer: string
 export async function deleteDowntime(cloudId: string, id: string) {
   const { error } = await supabase.from('downtime_actions').delete().eq('world_id', cloudId).eq('id', id)
   if (error) throw error
+  askAfresh(cloudId)
 }
 
 /** Downtime in a synced or joined world, refreshed every couple of minutes while open. */

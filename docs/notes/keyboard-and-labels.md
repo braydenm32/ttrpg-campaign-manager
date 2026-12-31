@@ -19,3 +19,4 @@ Working notes for Claude (`CLAUDE.md`'s index says when to read this file). From
 - Notes (A11Y-4): Alt+U goes to the note on screen, from anywhere but a box being typed in. With “Keep notes until I close them” a note stays, but holds back what waits for it for 30 seconds only (`undoHolds`, `src/undo.tsx`; see `sync.md`).
 - A key of one letter that acts by itself (the Lectern's) answers to `readLecternKeys` / `useLecternKeys`: a new one must too. Escape and the buttons work either way.
 - `public/accessibility.html` says in public what works and what doesn't yet. A change that makes a line of it untrue changes the line.
+- The help tips' words (`src/helpText.ts`) are fetched a quiet moment after a world opens (`useHelpTextSoon` in `src/App.tsx`) or by the first “?” pressed, never by the first screen or an invite alone (SPEED-10).

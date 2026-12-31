@@ -12,6 +12,7 @@ import { tokenForPlayers } from './fogReveal'
 import { TOKEN_SIZES, type TokenSize } from './tokenSizes'
 import { sightNow } from './sightNow'
 import { distanceText } from './travel'
+import { firstName } from './firstName'
 
 /**
  * Tokens on a map (round 1 of "tokens on shared maps"): someone standing on the map, drawn as a
@@ -619,7 +620,7 @@ export function playersName(f: { side: TokenSide; name: string; page?: Entity; e
 export function nameOnMap(t: { name: string; side: TokenSide }) {
   const name = t.name.trim().slice(0, 60)
   const words = name.split(/\s+/)
-  const first = words[0]
+  const first = firstName(name)
   if (words.length < 2 || /^\d+$/.test(words[words.length - 1])) return name
   return t.side === 'pc' && first.length >= 3 ? first : name
 }

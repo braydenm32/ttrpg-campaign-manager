@@ -120,6 +120,8 @@ export default function EntityList() {
   // pages under others of the same kind (a faction's smaller factions). A filter shows plain cards.
   const treeKind = t !== 'quest' && (t === 'location' || hasNesting(ofType))
   const showTree = !q && !tag && t !== 'quest' && (t === 'location' || hasNesting(filtered))
+  // An inn or a shop is a place to stand in too: it hangs in the tree of places, under the town it is in (JOURNEYS-36).
+  const inTree = t === 'location' ? [...filtered, ...camp.pick(pagesIn(all, world, 'shop'))] : filtered
   const byId = new Map(all.map((e) => [e.id, e]))
   // A person with no arms of their own shows their family's or faction's, from the pages this reader has.
   const bearer = armsBearers(all, world, !isGM)
@@ -231,7 +233,7 @@ export default function EntityList() {
       ) : filtered.length === 0 ? (
         ofKind.length === 0 ? <EmptyList world={world ?? undefined} type={t} customType={kind} isGM={isGM} building={words.building} /> : <Empty>Nothing matches.</Empty>
       ) : showTree ? (
-        <PageTree worldId={worldId} entities={filtered} isGM={isGM} />
+        <PageTree worldId={worldId} entities={inTree} isGM={isGM} />
       ) : t === 'quest' ? (
         <QuestGroups worldId={worldId} entities={filtered} isGM={isGM} tree={!q && !tag} byId={byId} />
       ) : (

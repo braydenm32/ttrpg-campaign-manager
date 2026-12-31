@@ -6,6 +6,7 @@ import { partyOf } from './sessions'
 import { partyLoot, quantityLabel } from './counts'
 import { tidyPurse } from './purse'
 import { onePress } from './onePress'
+import { firstName } from './firstName'
 
 /**
  * Giving the party something they found (CAMPAIGN-5, JOURNEYS-12): one small form, used by the
@@ -61,7 +62,7 @@ export function LootGive({ world, entities, campaignId }: { world: World; entiti
             </select>
           </label>
         )}
-        <button disabled={!item.trim()}>{holder ? `Give to ${holder.name.split(' ')[0]}` : 'Give to the party'}</button>
+        <button disabled={!item.trim()}>{holder ? `Give to ${firstName(holder.name)}` : 'Give to the party'}</button>
       </form>
       <label className="row small loot-secret">
         <input type="checkbox" checked={secret || hiddenHolder} disabled={hiddenHolder} onChange={(e) => setSecret(e.target.checked)} />

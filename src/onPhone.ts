@@ -6,6 +6,7 @@
  * the line is drawn; no React, so a note (a toast) and a help tip can both ask.
  */
 
+import { importsNamed, readsBeyond } from './appKind'
 import { inApp } from './saveFile'
 
 /** The app's phone layout: a window 800 px wide or less, the same line the styles draw. */
@@ -41,6 +42,7 @@ const IN_AN_APP: [RegExp, string][] = [
 
 /** A line written for a computer's browser (“Toolbox › Files”, “History › Timeline”, “click”, “in a new tab”), in this device's words. */
 export function forDevice(text: string) {
+  if (!readsBeyond() && text.startsWith('Bring a character in')) text = importsNamed(text)
   if (inApp()) text = IN_AN_APP.reduce((t, [find, put]) => t.replace(find, put), text)
   const placed = onPhone() ? ON_A_PHONE.reduce((t, [find, put]) => (typeof put === 'string' ? t.replace(find, put) : t.replace(find, put)), text) : text
   return onTouch() ? tapped(placed) : placed

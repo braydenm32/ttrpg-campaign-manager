@@ -41,6 +41,7 @@ import { stripForTable } from './Markdown'
 import { TableRoller } from './tableRoller'
 import { beep } from './gameClock'
 import { toast, warnUntilClosed } from './undo'
+import { firstName } from './firstName'
 
 /**
  * The live table, both ends: the GM's app tells players what's happening (TableHost) and hears
@@ -217,7 +218,7 @@ export function useMe(world: World) {
   return {
     characters,
     gmIds: new Set(characters.map((c) => gmIdOf(c.id))),
-    who: characters.map((c) => c.name.split(' ')[0]).join(' & ') || me?.name || 'A player',
+    who: characters.map((c) => firstName(c.name)).join(' & ') || me?.name || 'A player',
   }
 }
 
@@ -271,7 +272,7 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
       setError('')
       const sent = await answerCall(
         cloudId,
-        { callId: call.id, entityId: gmIdOf(c.id), who: c.name.split(' ')[0], expr: `${call.label}: ${r.typed ? 'real dice' : r.expr}`, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed },
+        { callId: call.id, entityId: gmIdOf(c.id), who: firstName(c.name), expr: `${call.label}: ${r.typed ? 'real dice' : r.expr}`, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed },
         !!call.secret,
       )
       // A secret roll that didn't reach the GM went nowhere else, so say so rather than "only your GM sees it".
@@ -303,7 +304,7 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
                 void go(c)
               }}
             >
-              {asked.length > 1 && <span>{c.name.split(' ')[0]}</span>}
+              {asked.length > 1 && <span>{firstName(c.name)}</span>}
               <span>
                 {rollName(call.dice)}{!call.way && ' +'}
               </span>
@@ -382,7 +383,7 @@ function YourTurn({ world, cloudId }: { world: World; cloudId: string }) {
   const name = characters.find((c) => gmIdOf(c.id) === turn!.entityId)?.name ?? turn!.name
   return (
     <div className="your-turn" role="alert">
-      <Ico as={Sword} /> <strong>Your turn, {name.split(' ')[0]}!</strong>
+      <Ico as={Sword} /> <strong>Your turn, {firstName(name)}!</strong>
       <span className="muted small">Round {combat!.round}</span>
       {/* A map is up: where the turn is played (LIVE-14). */}
       {!world.spread && isLiveMap(world.showing) && (

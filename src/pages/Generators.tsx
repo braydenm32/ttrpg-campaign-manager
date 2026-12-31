@@ -42,6 +42,7 @@ import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { TavernMenu } from '../menu/menuPanel'
 import { menuCoinsOf } from '../menu/menuSave'
 import { NotForPlayers } from '../NotForPlayers'
+import { WrittenForDnd } from '../writtenForDnd'
 
 type Kind = 'tavern' | 'shop' | 'npc'
 
@@ -64,13 +65,15 @@ export default function Generators() {
   return <Makers key={worldId} worldId={worldId} world={world} entities={entities} />
 }
 
-const Head = () => (
+/** (a world with no game at all is told nothing about D&D) */
+const Head = ({ game }: { game?: string }) => (
   <header className="page-header">
     <div>
       <h1>
         <Ico as={DiceFive} /> Generators and tables <Help topic="generators" />
       </h1>
       <p className="lead">Your own tables first, then a place, a person, names or treasure on the spot.</p>
+      {game !== undefined && <WrittenForDnd what="Prices, monsters and treasure are" system={game} />}
     </div>
   </header>
 )
@@ -156,7 +159,7 @@ function Makers({ worldId, world, entities }: { worldId: string; world: World; e
   const tables = entities.filter((e) => e.type === 'table')
   return (
     <div className="page more-screen">
-      <Head />
+      <Head game={words.building ? undefined : system} />
       {/* A long page (four screens on a laptop, eight on a phone): a row to jump to each maker (the owner's 9a). */}
       {(
         <JumpRow

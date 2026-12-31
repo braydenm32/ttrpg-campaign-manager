@@ -96,7 +96,7 @@ test('initiative the game’s own way, and monsters from the rules', async ({ pa
       expect((await sessionOf(page, s1.id)).lectern.combat.combatants[0].init).toBe(60)
     }).toPass()
     // Starting the fight keeps its way on it, for the players' phones and the battle map.
-    await panel.getByRole('button', { name: 'Start combat ▶' }).click()
+    await panel.getByRole('button', { name: 'Start the fight ▶' }).click()
     await expect.poll(async () => (await sessionOf(page, s1.id)).lectern.combat.rule).toBe('dex-order')
 
     // Daggerheart: the spotlight, no numbers.

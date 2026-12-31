@@ -111,7 +111,7 @@ export function TavernMenu({ world, entities, system, rollTavern }: { world: Wor
           <input type="checkbox" checked={picked.fishDay} onChange={(e) => choose({ fishDay: e.target.checked })} /> A fish day (no meat)
         </label>
         <button onClick={() => roll()}>
-          <Ico as={DiceFive} /> Roll again
+          <Ico as={DiceFive} /> Reroll
         </button>
       </div>
       <p className="row wrap small menu-ale">

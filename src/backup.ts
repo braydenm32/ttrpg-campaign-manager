@@ -11,6 +11,7 @@ import { ownView, withoutOwn } from './mapSight'
 import { carriedTo } from './mapLight'
 import { warnUntilClosed } from './undo'
 import { errorText } from './errorWords'
+import { eachText, holdPictures } from './heldPictures'
 
 /**
  * The newest backup format this app knows. Raise it (and write it below) the day a backup changes in a
@@ -281,6 +282,8 @@ export async function importWorld(
   b.world = cleanWorld(b.world)
   b.maps = b.maps.map(cleanMap)
   b.entities = (Array.isArray(b.entities) ? b.entities : []).filter((e) => !!e && typeof e === 'object').map(cleanEntity)
+  // A world that was never on this device may be someone else's: its pictures from other websites wait as links (LEAKS-10).
+  if (opts.kit || !(typeof b.world.id === 'string' && (await db.worlds.get(b.world.id)))) b = eachText(b, holdPictures)
   // Files written into the backup itself (older backups) are ready now; files in the zip are
   // unpacked after the world opens (see below), as they're the slow part.
   const blobs = new Map<string, Blob>()

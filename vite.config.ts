@@ -296,6 +296,8 @@ export default defineConfig({
           'assets/es-*.js',
           'assets/MapBuilder-*.js',
           'assets/art-*.js',
+          // The help tips' words: fetched when a world or a tip is first opened, then kept (src/help.tsx, SPEED-10).
+          'assets/helpText-*.js',
           // Vael Ardith's painted portraits: fetched once when the example loads, then kept in the world itself.
           'assets/portrait-*.webp',
           // The fonts' letters with bars and hooks (ō, ł, š): fetched the first time a page has one, then kept (below).
@@ -306,7 +308,7 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Their names change with every version, so a kept copy is always the right one.
-            urlPattern: /\/assets\/(?:content|sdk|device|es|MapBuilder|art)-[\w-]+\.js$/,
+            urlPattern: /\/assets\/(?:content|sdk|device|es|MapBuilder|art|helpText)-[\w-]+\.js$/,
             handler: 'CacheFirst',
             options: { cacheName: 'later-parts', expiration: { maxEntries: 30, purgeOnQuotaError: true } },
           },

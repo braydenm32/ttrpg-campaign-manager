@@ -46,54 +46,6 @@ export function heal(x: Combatant, n: number) {
   x.hp = Math.max(0, was, x.maxHp ? Math.min(now, x.maxHp) : now)
 }
 
-/**
- * Changes HP. A foe brought down to 0 leaves the turn order for the Down list at once, with Undo;
- * a player character or ally at 0 keeps their turn (they're down, not out: death saves, a healer).
- * The Table kit's −5 / −1 / +1 come here too (src/playingBar.tsx), so a hit from a map or a page is the same hit.
- */
-export async function changeHpOf(edit: EditL, c: Pick<Combatant, 'id' | 'name'>, fn: (x: Combatant) => void, quick = false) {
-  let was: { hp: Combatant['hp']; activeId?: string; round: number } | undefined
-  let start: { hp: Combatant['hp']; tempHp?: number } | undefined
-  let now: Combatant['hp']
-  await edit((l) => {
-    const x = l.combat.combatants.find((y) => y.id === c.id)
-    if (!x) return
-    const before = { hp: x.hp, activeId: l.combat.activeId, round: l.combat.round }
-    start = { hp: x.hp, tempHp: x.tempHp }
-    fn(x)
-    now = x.hp
-    if (x.side === 'foe' && x.hp === 0 && before.hp !== 0 && !x.defeated) {
-      was = before
-      removeFighter(l, x.id, 'down')
-    }
-  })
-  if (!start || (!was && !quick)) return
-  // −5, −1 and +1 pressed again and again on one fighter are one change: Undo goes back to before the first (SESSION-9).
-  const last = lastHpRun()
-  const run: HpRun = quick && last?.id === c.id && toastShowing(last.toast) ? last : { id: c.id, hp: start.hp, tempHp: start.tempHp, toast: 0 }
-  const down = was ?? run.down
-  const back = { hp: quick ? run.hp : start.hp, tempHp: quick ? run.tempHp : start.tempHp }
-  const undo = () =>
-    edit((l) => {
-      const x = l.combat.combatants.find((y) => y.id === c.id)
-      if (!x) return
-      x.hp = back.hp
-      if (quick) x.tempHp = back.tempHp
-      if (!down) return
-      x.defeated = false
-      // It was their turn: it comes back to them.
-      if (down.activeId === c.id) {
-        l.combat.activeId = down.activeId
-        l.combat.round = down.round
-      }
-    })
-  const id = toast(was ? `${c.name} is at 0 HP and down.` : `${c.name}: ${back.hp ?? '?'} → ${now ?? '?'} HP.`, undo)
-  keepHpRun(quick ? { ...run, toast: id, down } : undefined)
-}
-
-/** −5, −1 or +1 on one fighter: temporary hit points go first, and healing never passes the most. */
-export const nudgeHp = (edit: EditL, c: Pick<Combatant, 'id' | 'name'>, d: number) => changeHpOf(edit, c, (x) => (d < 0 ? hurt(x, -d) : heal(x, d)), true)
-
 export function HpControl({
   c,
   onChange,
@@ -346,8 +298,50 @@ export function Fighter({
 }) {
   const tracked = c.hp != null || c.maxHp != null
   const pct = c.maxHp ? Math.max(0, Math.min(1, (c.hp ?? 0) / c.maxHp)) : 1
-  const changeHp = (fn: (x: Combatant) => void, quick = false) => changeHpOf(edit, c, fn, quick)
-  const nudge = (d: number) => nudgeHp(edit, c, d)
+  /**
+   * Changes HP. A foe brought down to 0 leaves the turn order for the Down list at once, with Undo;
+   * a player character or ally at 0 keeps their turn (they're down, not out: death saves, a healer).
+   */
+  const changeHp = async (fn: (x: Combatant) => void, quick = false) => {
+    let was: { hp: Combatant['hp']; activeId?: string; round: number } | undefined
+    let start: { hp: Combatant['hp']; tempHp?: number } | undefined
+    let now: Combatant['hp']
+    await edit((l) => {
+      const x = l.combat.combatants.find((y) => y.id === c.id)
+      if (!x) return
+      const before = { hp: x.hp, activeId: l.combat.activeId, round: l.combat.round }
+      start = { hp: x.hp, tempHp: x.tempHp }
+      fn(x)
+      now = x.hp
+      if (x.side === 'foe' && x.hp === 0 && before.hp !== 0 && !x.defeated) {
+        was = before
+        removeFighter(l, x.id, 'down')
+      }
+    })
+    if (!start || (!was && !quick)) return
+    // −5, −1 and +1 pressed again and again on one fighter are one change: Undo goes back to before the first (SESSION-9).
+    const last = lastHpRun()
+    const run: HpRun = quick && last?.id === c.id && toastShowing(last.toast) ? last : { id: c.id, hp: start.hp, tempHp: start.tempHp, toast: 0 }
+    const down = was ?? run.down
+    const back = { hp: quick ? run.hp : start.hp, tempHp: quick ? run.tempHp : start.tempHp }
+    const undo = () =>
+      edit((l) => {
+        const x = l.combat.combatants.find((y) => y.id === c.id)
+        if (!x) return
+        x.hp = back.hp
+        if (quick) x.tempHp = back.tempHp
+        if (!down) return
+        x.defeated = false
+        // It was their turn: it comes back to them.
+        if (down.activeId === c.id) {
+          l.combat.activeId = down.activeId
+          l.combat.round = down.round
+        }
+      })
+    const id = toast(was ? `${c.name} is at 0 HP and down.` : `${c.name}: ${back.hp ?? '?'} → ${now ?? '?'} HP.`, undo)
+    keepHpRun(quick ? { ...run, toast: id, down } : undefined)
+  }
+  const nudge = (d: number) => changeHp((x) => (d < 0 ? hurt(x, -d) : heal(x, d)), true)
   return (
     <li className={`combatant side-${c.side} ${active ? 'active' : ''} ${c.hp === 0 || heldDown ? 'down' : ''} ${heldDown ? 'held-down' : ''}`} aria-current={active ? 'true' : undefined}>
       <div className="fighter-line">
@@ -565,11 +559,11 @@ export function Fighter({
  * healing. Foes brought to 0 go Down, as with one at a time. One Undo puts them all back.
  */
 export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'damage' | 'half' | 'heal', thresholdsOf?: (id: string) => { major: number; severe: number } | undefined) {
-  let before: { cs: Combatant[]; activeId?: string; round: number } | undefined
+  let before: { cs: Combatant[]; activeId?: string; round: number; after?: string } | undefined
   const names: string[] = []
   const untracked: string[] = []
   await edit((l) => {
-    before = { cs: structuredClone(l.combat.combatants), activeId: l.combat.activeId, round: l.combat.round }
+    before = { cs: structuredClone(l.combat.combatants.filter((x) => ids.includes(x.id))), activeId: l.combat.activeId, round: l.combat.round }
     names.length = 0
     untracked.length = 0
     for (const id of ids) {
@@ -590,6 +584,7 @@ export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'da
       }
       if (x.side === 'foe' && x.hp === 0 && was !== 0 && !x.defeated) removeFighter(l, x.id, 'down')
     }
+    before.after = l.combat.activeId
   })
   const skipped = untracked.length ? ` ${untracked.join(', ')} ${untracked.length > 1 ? 'have' : 'has'} no hit points here, so ${untracked.length > 1 ? 'they were' : 'it was'} left as ${untracked.length > 1 ? 'they are' : 'it is'}.` : ''
   if (!before || !names.length) return untracked.length ? void toast(skipped.trim()) : undefined
@@ -604,8 +599,11 @@ export async function hitSeveral(edit: EditL, ids: string[], n: number, how: 'da
         x.tempHp = old.tempHp
         x.defeated = old.defeated
       }
-      l.combat.activeId = back.activeId
-      l.combat.round = back.round
+      // Only who was hit goes back: a hit on somebody else since (another device's too) stays, and so does a turn that has moved on.
+      if (back.activeId !== back.after && l.combat.activeId === back.after) {
+        l.combat.activeId = back.activeId
+        l.combat.round = back.round
+      }
     }),
   )
 }
@@ -693,8 +691,9 @@ export function MapHitBox({ c, edit, thresholds }: { c: Combatant; edit: EditL; 
   const tracked = c.hp != null || c.maxHp != null
   const hit = async (how: 'damage' | 'heal') => {
     if (!(amount > 0)) return
-    await hitSeveral(edit, [c.id], amount, how, () => thresholds)
+    // Emptied first, so a double press hits once.
     setN('')
+    await hitSeveral(edit, [c.id], amount, how, () => thresholds)
   }
   if (!tracked) return <span className="muted small">{c.name}’s hit points aren’t kept here.</span>
   return (

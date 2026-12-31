@@ -6,6 +6,7 @@
  */
 import type { Entity } from '../db'
 import { kindsFor, otherNameAt, type HappenedKind } from './sums'
+import { TITLES } from '../firstName'
 
 /** Words that say what happened, first match wins (so “killed and burned” reads as died). */
 const VERBS: [RegExp, HappenedKind][] = [
@@ -17,7 +18,6 @@ const VERBS: [RegExp, HappenedKind][] = [
   [/\b(moved to|moves to|fled to|left for|went to|settled in)\b/i, 'moved'],
 ]
 
-const TITLES = new Set(['sir', 'dame', 'lord', 'lady', 'king', 'queen', 'prince', 'princess', 'duke', 'duchess', 'count', 'countess', 'baron', 'baroness', 'father', 'mother', 'brother', 'sister', 'captain', 'reeve', 'master', 'mistress', 'old', 'young', 'the', 'saint', 'doctor', 'professor'])
 
 interface Index {
   length: number

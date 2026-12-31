@@ -110,7 +110,8 @@ import {
   Wrench,
 } from '@phosphor-icons/react'
 import type { EntityType } from './db'
-import { canPrint, PRINT_ELSEWHERE, tableScreenOpens } from './appKind'
+import { canPrint, importsNamed, PRINT_ELSEWHERE, readsBeyond, tableScreenOpens } from './appKind'
+import { onPhone } from './onPhone'
 import { masterPath, screenPath, sectionType, worldPath } from './paths'
 
 /**
@@ -288,8 +289,8 @@ const worldTabs: NavTab[] = [
     when: (f) => !!f.stories,
     keywords: 'story book chapters novel read fiction tales',
   },
-  // Only while it has a tile (18h, PLAYERS-9): a reader's Handouts or Reputation. A player's tiles moved where they look.
-  { id: 'more', label: 'More', icon: DotsThreeOutline, to: (f) => w(f, 'more'), paths: ['more', 'handouts'], who: readers, when: (f) => moreFor(f).length > 0, keywords: 'campaigns' },
+  // A reader's Handouts or Reputation, and only while there is one (18h, PLAYERS-9). A player has no More: its tiles moved where they look.
+  { id: 'more', label: 'More', icon: DotsThreeOutline, to: (f) => w(f, 'more'), paths: ['more', 'handouts'], who: ['wiki'], when: (f) => moreFor(f).length > 0, keywords: 'campaigns' },
 ]
 
 export const AREAS: NavArea[] = [
@@ -502,7 +503,8 @@ export const AREAS: NavArea[] = [
     who: own,
     keywords: 'more tools',
     // The Toolbox itself; each item on it lights its own name in the top bar (see moreTabs).
-    tabs: [{ id: 'more', label: 'Toolbox', icon: Toolbox, to: (f) => w(f, 'more'), paths: ['more'], who: own, keywords: 'more tools settings workshop worldbuilding kit every tool all tools' }],
+    // On a phone the bar's button says More, so the tab under it says what it is instead (WORDS-17).
+    tabs: [{ id: 'more', get label() { return onPhone() ? 'All tools' : 'Toolbox' }, icon: Toolbox, to: (f) => w(f, 'more'), paths: ['more'], who: own, keywords: 'more tools settings workshop worldbuilding kit every tool all tools' }],
   },
 
   // ——— Players (and the GM previewing as one) ———
@@ -683,7 +685,7 @@ export const MORE_GROUPS: MoreGroup[] = [
       },
       { id: 'one-file', label: 'Save the world as one web page', icon: DownloadSimple, to: (f) => w(f, 'settings?tab=data&at=one-file'), who: own, searchOnly: true, searchNames: ['Export'], blurb: 'One file anyone can open in a browser: a wiki of the world, public or whole.', keywords: 'export html wiki static site share file web page publish offline one file single public copy' },
       { id: 'make-kit', game: true, label: 'Save as a starter world', icon: DownloadSimple, to: (f) => w(f, 'settings?tab=data&at=make-kit'), who: own, searchOnly: true, searchNames: ['Starter world', 'Starter world file', 'Starter kit'], blurb: 'Save this world as a starter world: a file a new world can start from, with its names to make your own.', keywords: 'starter world starter kit kit file make a kit share adventure template start from a kit make it yours' },
-      { id: 'import', label: 'Import pages and character sheets', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=import'), who: own, searchOnly: true, blurb: 'Bring in pages, or a character from D&D Beyond, Foundry and others.', keywords: 'import character sheet dndbeyond d&d beyond foundry pathbuilder obsidian kanka markdown world anvil' },
+      { id: 'import', label: 'Import pages and character sheets', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=import'), who: own, searchOnly: true, blurb: importsNamed('Bring in pages, or a character from D&D Beyond, Foundry and others.'), keywords: `import character sheet ${readsBeyond() ? 'dndbeyond d&d beyond ' : ''}foundry pathbuilder obsidian kanka markdown world anvil` },
       { id: 'update-notes', label: 'Update from Obsidian', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=update-notes'), who: own, searchOnly: true, blurb: 'Pick your vault again: changed notes update their pages.', keywords: 'obsidian vault update refresh sync notes markdown re-import reimport' },
       {
         id: 'oneshot',
@@ -760,12 +762,12 @@ export const MORE_GROUPS: MoreGroup[] = [
   },
 ]
 
-/** The players' More page (a tab of The World): what isn't on a tab of its own. */
+/** What players and readers have beside their tabs: found by search, and for a reader what is on More (a tab of The World). */
 export const PLAYER_MORE_GROUPS: MoreGroup[] = [
   {
     id: 'table',
     label: 'At the table',
-    blurb: 'For game night. Loot is on Party; leads, notes, handouts and questions are in the Journal.',
+    blurb: 'What was shown at the table.',
     items: [
       // 34a/b/c (Brayden, December 2026): Table rules is in the sidebar and at the foot of Now, the table
       // screen on Now, Look it up on Me, and Everything and Timeline are World tabs, so on More they would
@@ -780,6 +782,8 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
         icon: ProjectorScreen,
         to: (f) => screenPath(f.worldId),
         who: players,
+        // Not on a phone (the owner's question 29): it is for a TV or a laptop.
+        when: () => !onPhone(),
         external: true,
         searchOnly: true,
         blurb: `Opens ${tableScreenOpens()}: what your GM shows the table, full size, for a laptop or TV of your own.`,
@@ -867,7 +871,7 @@ export const CONTEXTUAL: { path: string; from: string }[] = [
   { path: '/', from: 'the world’s name in the top bar (your worlds)' },
   { path: '/join/:token', from: 'an invite link' },
   { path: '/shared/:token', from: 'a public wiki link' },
-  { path: '/screen/:worldId', from: 'More › Table screen (GM and players), “Table screen” while showing something, and on players’ Now while the GM is live' },
+  { path: '/screen/:worldId', from: 'More › Table screen (GM and players), “Table screen” while showing something, and on players’ Now on a computer while the GM is live' },
   { path: '/master/:worldId', from: 'the table screen with touch on: “Table screen” with “Usable with a touchscreen” ticked (Show players, while showing something, the Toolbox), the GM corner’s line in the Toolbox, and old bookmarks' },
   { path: '/w/:worldId/print/:kind/:id', from: 'Print on a page or a session' },
   { path: '/w/:worldId/p/:entityId', from: 'every link to a page; it lights the tab for its type (?edit=1 and ?new=1 from Edit and New)' },
@@ -1123,7 +1127,7 @@ export const TOOLS: NavTool[] = [
   { id: 'fog', label: 'Fog of war', icon: CloudFog, to: (f) => w(f, 'maps?for=fog'), who: own, game: true, ...onMap('What players see'), keywords: 'fog fog of war hide reveal uncover cover region regions room' },
   { id: 'gmcorner', label: 'GM corner (table screen with touch on)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the table screen usable with a touchscreen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen usable with a touchscreen table screen' },
   { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps?for=showmap'), who: own, game: true, ...onMap('Show this map (live)', 'open a map', 'Play'), keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
-  { id: 'printmap', label: 'Print a map', icon: Printer, to: (f) => w(f, 'maps?for=printmap'), who: own, when: canPrint, ...onMap('Print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
+  { id: 'printmap', label: 'Print a map', icon: Printer, to: (f) => w(f, 'maps?for=printmap'), who: own, when: canPrint, ...onMap('Export or print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps?for=ruler'), who: own, ...onMap('Ruler', 'open a map', 'Play'), keywords: 'ruler measure distance scale shared ruler everyone sees it' },
   { id: 'hideai', label: 'AI tools on or off', icon: Robot, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Features', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
   { id: 'calendar', label: 'Calendar', buildLabel: 'Edit the calendar', icon: CalendarDots, to: (f) => w(f, 'date?calendar=edit'), who: own, where: 'Date and time (Edit calendar)', keywords: 'calendar date dates months weeks seasons weather climate' },

@@ -20,7 +20,7 @@ import { MODELS, claudeCost, addUsage, noUsage } from '../src/ai/claude'
  *  - an invite opened signed out names its world, or says at once that it's dead (S13);
  *  - the players' Archivist offers the newest Claudes where the server takes them (S14);
  *  - a room the server refuses is not asked for again and again, and a player taken out of a world
- *    leaves the live table at once (G9, G14).
+ *    leaves the live table at once (G9, G14), and one whose world leaves the cloud is told so (LIVE-7).
  */
 
 test.skip(({ device }) => device !== 'laptop', 'laptop only')
@@ -364,6 +364,58 @@ test('a player taken out of the world leaves the live table at once, and only th
   const knocks = live.joins.length
   await page.waitForTimeout(8000)
   expect(live.joins.length).toBe(knocks)
+})
+
+test('a world taken out of the cloud says so on a player’s open app; a phone that wasn’t listening is told both things it may be (LIVE-7)', async ({ page }) => {
+  const live = await rooms(page, () => true)
+  const server = await memberServer(page, false)
+  let there = true
+  server.answers.member_world = () => ({ body: there ? memberPayload([hero], 'pc1') : null })
+  await open(page, `/w/${CLOUD_ID}?tab=me`)
+  await expect(page.locator('.room-me')).toContainText('Varra Quill', { timeout: 30_000 })
+  await expect.poll(() => live.inside.has(`table:${CLOUD_ID}`)).toBe(true)
+  const asks = () => server.asked.filter((a) => a.what === 'member_world').length
+  // The word alone is no proof: a world the server still sends stays open, and nothing is said.
+  let before = asks()
+  live.say(`table:${CLOUD_ID}`, 'world-gone', {})
+  await expect.poll(asks).toBeGreaterThan(before)
+  await expect(page.locator('.room-me')).toContainText('Varra Quill')
+  // A player saying it, in the room players may speak in, isn't even a reason to ask.
+  before = asks()
+  live.say(`members:${CLOUD_ID}`, 'world-gone', {})
+  await page.waitForTimeout(1000)
+  expect(asks()).toBe(before)
+  there = false
+  live.say(`table:${CLOUD_ID}`, 'world-gone', {})
+  await expect(page.getByText('Your GM has taken this world out of the cloud')).toBeVisible()
+  expect(await getRecord(page, 'worlds', MEMBER_WORLD)).toBeUndefined()
+  await expect(page.getByRole('button', { name: 'Go to your worlds' })).toBeVisible()
+  // Opened again in this tab it says the same.
+  await page.reload()
+  await expect(page.getByText('Your GM has taken this world out of the cloud')).toBeVisible()
+  // A phone that was away heard nothing, so it can't know which it was.
+  await page.evaluate(() => sessionStorage.clear())
+  await page.reload()
+  await expect(page.getByText('Your GM took it out of the cloud, or you’re no longer one of its players')).toBeVisible()
+})
+
+test('deleting the cloud copy tells the players’ open apps, once it is gone (LIVE-7)', async ({ browser, device }) => {
+  const context = await freshContext(browser, device)
+  try {
+    const state = cloud()
+    await fakeCloud(context, state)
+    const live = await rooms(context, () => true)
+    const { page, at, id } = await gmWorld(context, state)
+    await open(page, `${at}/settings?tab=players`)
+    await page.getByRole('button', { name: 'Delete cloud copy' }).click()
+    const ask = page.getByRole('dialog')
+    await ask.getByRole('textbox').fill('The Lantern Road')
+    await ask.getByRole('button', { name: 'Delete cloud copy' }).click()
+    await expect.poll(() => state.writes).toContain('DELETE cloud_worlds')
+    await expect.poll(() => live.sent.filter((s) => s.event === 'world-gone')).toEqual([{ topic: `table:${id}`, event: 'world-gone', payload: {} }])
+  } finally {
+    await context.close()
+  }
 })
 
 test('rooms the server refuses are left alone, not asked for every few seconds, and again when that may have changed (G9)', async ({ page }) => {

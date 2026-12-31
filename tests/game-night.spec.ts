@@ -244,21 +244,29 @@ test('music has a Stop on Tonight, on the playing bar and in the Table kit, unde
     await expect(bar.getByRole('button', { name: `Stop the music: ${long}` })).toBeVisible()
     expect(await sideways()).toBeLessThanOrEqual(0)
 
-    // The kit: −1 twice on the second in line, one note, one Undo.
+    // The kit: a fighter opens to the box a token's card has; a double press hits once, with an Undo.
     await bar.getByRole('button', { name: 'Pop up the table kit' }).click()
     const kit = page.getByRole('complementary', { name: 'Table kit' })
     await kit.locator('.kit-fighter', { hasText: 'ZZBravo' }).click()
-    await kit.getByRole('button', { name: 'Damage ZZBravo by 1' }).dblclick()
+    await kit.getByRole('textbox', { name: 'Damage or healing for ZZBravo' }).fill('2')
+    await kit.getByRole('button', { name: 'Damage', exact: true }).dblclick()
     await expect.poll(() => hp(1)).toBe(5)
-    await toast(page).filter({ hasText: 'ZZBravo: 7 → 5 HP' }).getByRole('button', { name: 'Undo' }).click()
+    await toast(page).filter({ hasText: 'Hit 1 for 2.' }).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(() => hp(1)).toBe(7)
     // One at the end of the round, out of the first three, brought down: out of the order, and back with Undo.
     await kit.getByRole('button', { name: 'Show all 4' }).click()
     await kit.locator('.kit-fighter', { hasText: 'ZZDelta' }).click()
-    await kit.getByRole('button', { name: 'Damage ZZDelta by 5' }).click()
+    await kit.getByRole('textbox', { name: 'Damage or healing for ZZDelta' }).fill('5')
+    await kit.getByRole('button', { name: 'Damage', exact: true }).click()
     await expect(kit.locator('.kit-fighter', { hasText: 'ZZDelta' })).toHaveCount(0)
-    await toast(page).filter({ hasText: 'ZZDelta is at 0 HP and down' }).getByRole('button', { name: 'Undo' }).click()
+    // (somebody else is hit on another device before the Undo: that hit stays)
+    await toast(page).filter({ hasText: 'Hit 1 for 5.' }).waitFor()
+    const mid = (await sess(page, s1.id)).lectern!
+    await patchRecord(page, 'sessions', s1.id, { lectern: { ...mid, combat: { ...mid.combat, combatants: mid.combat.combatants.map((c) => (c.id === 'mC' ? { ...c, hp: 4 } : c)) } } })
+    await toast(page).filter({ hasText: 'Hit 1 for 5.' }).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(() => hp(3)).toBe(1)
+    expect(await hp(2)).toBe(4)
+    await expect(kit.locator('.kit-fighter', { hasText: 'ZZDelta' })).toHaveCount(1)
 
     // Music from the kit; Stop on the bar is quiet everywhere.
     await expect(kit.locator('.kit-music').getByRole('button', { name: long })).toHaveClass(/primary/)

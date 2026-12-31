@@ -12,7 +12,7 @@ import 'leaflet/dist/leaflet.css'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { DraftText, Modal, VisibilityBadge } from '../components'
+import { DraftText, VisibilityBadge } from '../components'
 import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
 import { RoomForNames } from '../mapNames'
@@ -127,7 +127,8 @@ import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 import { fogOff, isSeen, outOfSight, sightWrite, useMapOpenHere } from '../partySight'
 import { sure } from '../review'
 import { forDevice } from '../onPhone'
-import { canPrint } from '../appKind'
+import { canPrint, PRINT_ELSEWHERE } from '../appKind'
+import { MapOutBox, MapOutMenu, mapOutName } from '../mapOut'
 import { PrintElsewhere } from '../printButton'
 
 type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens' | 'draw'
@@ -297,7 +298,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [uncoverOnTap, setUncoverOnTap] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [drawOn, setDrawOn] = useState(false)
-  const [printing, setPrinting] = useState(false)
+  const [takingOut, setTakingOut] = useState(false)
   const exportDrawing = useMemo(() => (map.drawing ? toClassic(map.drawing) : undefined), [map.drawing])
   // the names the picture writes itself: a linked piece's name shows with Names on unless it is one of them (17e)
   const painted = useMemo(() => paintedNames(exportDrawing, isGM), [exportDrawing, isGM])
@@ -1082,16 +1083,16 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               map.drawing
                 ? { id: 'edit', group: 'map', label: 'Edit map', icon: <Ico as={PencilSimple} />, to: `${worldPath(worldId)}/maps/${map.id}/draw`, title: 'Change this map in the map builder' }
                 : { id: 'edit', group: 'map', label: 'Draw on it', icon: <Ico as={PencilSimple} />, run: () => setDrawOn(true) },
-              { id: 'export', group: 'map', label: 'Export', icon: <Ico as={DownloadSimple} />, run: () => setExporting(true) },
-              ...(canPrint() ? [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, run: () => setPrinting(true) }] : []),
+              { id: 'print', group: 'map', label: mapOutName(), icon: <Ico as={DownloadSimple} />, run: () => setTakingOut(true) },
               { id: 'settings', group: 'map', label: 'Map settings', icon: <Ico as={SlidersHorizontal} />, on: showSettings, run: () => setShowSettings((x) => !x) },
             ] as MapTool[])
           : !canPrint()
-            ? []
+            ? // (a phone's app can't print: the tile says where to)
+              [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, run: () => toast(PRINT_ELSEWHERE) } as MapTool]
             : [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, to: `${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}` } as MapTool]),
       ]
     : []
-  const phoneBar = useMapBar(isGM ? 'gm' : 'player', phoneTools)
+  const phoneBar = useMapBar(phoneTools)
   // What the Party, Line and Region tools ask for while they are picked: beside them on a laptop, in their sheet on a phone.
   const markControls = (
     <>
@@ -1362,32 +1363,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
     </>
   )
+  // Print and Export, one menu on a laptop and one box on a phone (src/mapOut.tsx).
+  const mapOut = { map, building, fog: !!fog, day: atText ? { at: atText, words: dayText(calendar, t) } : undefined, onExport: () => setExporting(true) }
   const modals = (
     <>
-      {isGM && printing && (
-        <Modal title="Print this map" onClose={() => setPrinting(false)}>
-          <div className="print-choice">
-            <p className="small">
-              Which copy? <Help topic="printMap" />
-              {at && <span className="muted"> Either prints the map as it stood on {dayText(calendar, t)}.</span>}
-            </p>
-            <Link className="button primary" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`}>
-              <Ico as={Eye} />
-              <span>
-                {building ? 'Public copy' : 'Players’ copy'}
-                <small>What {building ? 'readers' : 'players'} may see: {fog ? 'the fog stays on, and ' : ''}{building ? 'private' : 'GM-only'} pins and pieces are left out.</small>
-              </span>
-            </Link>
-            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}${atText ? `?at=${atText}` : ''}`}>
-              <Ico as={Lock} />
-              <span>
-                Your copy
-                <small className="muted">Your own picture, with the secrets{map.numbers ? ', every numbered pin and the whole key' : ''}. Not for handing out.</small>
-              </span>
-            </Link>
-          </div>
-        </Modal>
-      )}
+      {isGM && takingOut && <MapOutBox {...mapOut} onClose={() => setTakingOut(false)} />}
       {isGM && drawOn && !map.drawing && <DrawOnPicture map={map} onClose={() => setDrawOn(false)} />}
       {isGM && exporting && (
         <ExportMap
@@ -1669,7 +1649,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   ) : (
     panel
   )
-  const allTools = (
+  const allTools = isGM && (
     <AllToolsSheet
       tools={phoneTools}
       bar={phoneBar.bar}
@@ -1750,15 +1730,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </>
           )
   )
-  const printTool = (
+  // (a player's: the GM's is in Export or print, on Build)
+  const printTool = !isGM && (
     !canPrint() ? (
-            !(isGM && sides) && <PrintElsewhere short />
-          ) : isGM ? (
-            !sides && (
-              <button type="button" onClick={() => setPrinting(true)} title={`Print this map, or save it as a PDF: your copy or the ${building ? 'public one' : 'players’'}`}>
-                <Ico as={Printer} /> Print
-              </button>
-            )
+            <PrintElsewhere short />
           ) : (
             <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`} title="Print this map, or save it as a PDF">
               <Ico as={Printer} /> Print
@@ -1766,7 +1741,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )
   )
   return (
-    <div className={`map-page${phone && shownNow ? ' live-now' : ''}`}>
+    <div className={`map-page${phone && shownNow ? ' live-now' : ''}${isGM ? '' : ' few-tools'}`}>
       <div className="map-toolbar">
         <Link className="map-back" to={`${worldPath(worldId)}/maps`} aria-label="All maps">
           ← <span>Maps</span>
@@ -1804,7 +1779,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={ListNumbers} /> Key
             </button>
           )}
-          {/* (Layers and Time are on Build, with the tools that set up the map) */}
+          {/* (Layers, Time and Map settings are on Build, with the tools that set up the map) */}
           {ownWorld && showBuild && !(phone && shownNow) && (
             <button
               type="button"
@@ -1817,6 +1792,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </button>
           )}
           {ownWorld && !phone && showBuild && timeToggle}
+          {/* (beside Names, Layers and Time, so the row of tools under them stays short: MAPSBUILD-23) */}
+          {isGM && !phone && showBuild && (
+            <button type="button" className={showSettings ? 'on' : ''} aria-pressed={showSettings} onClick={() => setShowSettings((s) => !s)} title="This map’s name, scale, grid, hexes and picture">
+              <Ico as={SlidersHorizontal} /> Map settings
+            </button>
+          )}
         </div>
         {!phone && <div className="row map-tools">
           {/* Build | Play (11c): the GM's tools one side at a time; a player, and a worldbuilding world, have every tool here at once */}
@@ -1828,8 +1809,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           {/* In a worldbuilding world the building tools come first, and these after them (17i) */}
           {!buildFirst && playTools}
-          {/* (the GM's Print is on Build, after What players see; with no switch it stays here) */}
-          {!buildFirst && printTool}
+          {printTool}
           {isGM && showBuild && (
             <>
             <div className="segmented">
@@ -1878,9 +1858,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 <Ico as={PencilSimple} /> Edit map
               </Link>
             )}
-            <button onClick={() => setExporting(true)} title="Download as a picture or a virtual tabletop file">
-              <Ico as={DownloadSimple} /> Export
-            </button>
             {hx && ownWorld && (
               <button className={tool === 'hex' ? 'on' : ''} aria-pressed={tool === 'hex'} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
                 <Ico as={Hexagon} /> Hexes
@@ -1894,19 +1871,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={Eye} /> {seeWord}
             </button>
           )}
-          {isGM && showBuild && (
-            <>
-              {sides && !canPrint() && <PrintElsewhere short />}
-              {sides && canPrint() && (
-                <button type="button" onClick={() => setPrinting(true)} title={`Print this map, or save it as a PDF: your copy or the ${building ? 'public one' : 'players’'}`}>
-                  <Ico as={Printer} /> Print
-                </button>
-              )}
-              <button onClick={() => setShowSettings((s) => !s)}><Ico as={SlidersHorizontal} /> Map settings</button>
-            </>
-          )}
+          {isGM && showBuild && <MapOutMenu {...mapOut} />}
           {buildFirst && playTools}
-          {buildFirst && printTool}
         </div>}
       </div>
       {!phone && toolBars}
@@ -2237,7 +2203,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         )}
       </div>
       {showTime && <TimeBar worldId={worldId} calendar={calendar} range={timeRangeNow} t={t} isNow={!at} changes={timeChanges} events={timeEvents} onPick={pickDay} onPlaying={setPlaying} canEdit={!!ownWorld} />}
-      {phone && <MapDock bar={phoneBar.bar} allOpen={allOpen} onAll={() => setAllOpen(!allOpen)} onPicked={() => setAllOpen(false)} toggle={phoneBar.toggle} />}
+      {phone && <MapDock bar={isGM ? phoneBar.bar : phoneTools} all={isGM ? { open: allOpen, onAll: () => setAllOpen(!allOpen), onPicked: () => setAllOpen(false), toggle: phoneBar.toggle } : undefined} />}
     </div>
   )
 }

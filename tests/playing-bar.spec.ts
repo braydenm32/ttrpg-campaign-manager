@@ -140,6 +140,16 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
     await expect(kit.getByRole('heading', { name: 'Bookmarks' })).toBeVisible()
     await expect(kit.getByRole('link', { name: /Dannic Rook/ })).toContainText('open now')
     await expect(kit.getByRole('link', { name: /Cinderford/ })).toBeVisible()
+    // A fighter opens to take damage or healing, with an Undo, without going back to the Lectern.
+    const borrin = kit.getByRole('button', { name: /ZZBorrin Halt/ })
+    await borrin.click()
+    await kit.getByRole('textbox', { name: 'Damage or healing for ZZBorrin Halt' }).fill('4')
+    await kit.getByRole('button', { name: 'Damage', exact: true }).click()
+    await expect(borrin).toContainText('5/13')
+    if (device === 'phone') expect(await smallIn(page, '.kit-fight')).toEqual([])
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(borrin).toContainText('9/13')
+    await borrin.click()
     if (device === 'laptop') {
       // On a laptop: the fight order from whoever's turn it is, and the notes so far, newest first.
       await expect(kit.getByRole('heading', { name: 'Fight · round 2' })).toBeVisible()
@@ -157,7 +167,7 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
       expect(content.x + content.width + pad).toBeGreaterThanOrEqual(kitBox.x + kitBox.width - 1)
       expect(pad).toBeGreaterThanOrEqual(300)
     } else {
-      // On a phone: one sheet with the quick note in it; the bar says whose turn it is, so no fight order.
+      // On a phone: one sheet with the quick note in it.
       await expect(kit.getByRole('heading', { name: 'Quick note' })).toBeVisible()
       // The fight is here on a phone too, for its hit points (SESSION-39).
       await expect(kit.locator('.kit-fight')).toBeVisible()
@@ -239,7 +249,7 @@ test('two foes of one name stay two: the bar cuts the name and keeps its number'
 })
 
 test('a long name in the kit’s fight list ends in “…”, and on a tablet the open kit leaves the editor’s Cancel and Save in reach', async ({ page, world, device }) => {
-  test.skip(device !== 'laptop', 'on a phone the kit has no fight list, and the bar steps aside while editing')
+  test.skip(device !== 'laptop', 'on a phone the bar steps aside while editing')
   const { s1, done } = await playing(page, world)
   try {
     const long = FIGHT.map((c) => ({ ...c, name: `${c.name} of the ash-drowned, half-made and wholly forgotten` }))

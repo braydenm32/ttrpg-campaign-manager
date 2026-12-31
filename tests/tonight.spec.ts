@@ -32,7 +32,7 @@ sums('the bar finds panels by name, pages by the one matcher, and questions for 
   expect(panelsFor('common room', true)[0].id).toBe('commonroom')
   expect(panelsFor('>loot', true)).toEqual([])
   expect(tonightPanel('journey')?.id).toBe('datetime')
-  expect(TONIGHT_BUTTONS.map((p) => p.label)).toEqual(['Show players', 'Dice', 'The party', 'Loot', 'Music', 'Date and time'])
+  expect(TONIGHT_BUTTONS.map((p) => p.label)).toEqual(['Show players', 'Dice', 'The party', 'Party loot', 'Music', 'Date and time'])
   const pages = [
     { name: 'Mother Hennet' },
     { name: 'Mother Hennet’s Soup-Pot' },
@@ -181,9 +181,9 @@ test('the bar finds a page in place, rolls into What happened, opens a panel by 
 
     // A panel by name: Enter opens it in the drawer.
     await bar.fill('loot')
-    await expect(page.locator('.tonight-answers')).toContainText('Open Loot')
+    await expect(page.locator('.tonight-answers')).toContainText('Open Party loot')
     await bar.press('Enter')
-    const drawer = page.getByRole('dialog', { name: 'Loot' })
+    const drawer = page.getByRole('dialog', { name: 'Party loot' })
     await expect(drawer.locator('#lectern-loot')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(drawer).toHaveCount(0)
@@ -218,7 +218,7 @@ test('each of the seven buttons opens the Lectern’s own panel in a drawer, and
     await onTonight(page)
     await open(page, lecternOf(world))
     const row = page.getByRole('navigation', { name: 'Open a panel beside the scene' })
-    const ids: Record<string, string> = { 'Show players': 'show', Dice: 'dice', 'The party': 'party', Loot: 'loot', Music: 'sound', 'Date and time': 'datetime' }
+    const ids: Record<string, string> = { 'Show players': 'show', Dice: 'dice', 'The party': 'party', 'Party loot': 'loot', Music: 'sound', 'Date and time': 'datetime' }
     const closeBy = ['×', 'Escape', 'button'] as const
     let i = 0
     for (const [label, id] of Object.entries(ids)) {
@@ -249,9 +249,9 @@ test('each of the seven buttons opens the Lectern’s own panel in a drawer, and
     }
     // One at a time: a second button swaps the panel in the drawer.
     await row.getByRole('button', { name: 'Dice', exact: true }).click()
-    await row.getByRole('button', { name: 'Loot', exact: true }).click()
+    await row.getByRole('button', { name: 'Party loot', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Dice' })).toHaveCount(0)
-    await expect(page.getByRole('dialog', { name: 'Loot' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Party loot' })).toBeVisible()
     await page.keyboard.press('Escape')
     // More…: every other panel by name.
     await row.locator('summary', { hasText: 'More…' }).click()
@@ -282,7 +282,7 @@ test('a fight from Fights ready: the turn order beside the scene, the turn bar, 
     // On a phone the turn order comes in above the scene, and the page goes to it (SESSION-21).
     await expect(toast(page)).toContainText(device === 'phone' ? 'above the scene' : 'beside the scene')
     await expect(side.getByRole('heading').first()).toBeInViewport()
-    await side.getByRole('button', { name: 'Start combat ▶' }).click()
+    await side.getByRole('button', { name: 'Start the fight ▶' }).click()
     const bar = page.getByRole('toolbar', { name: 'Combat' })
     await expect(bar).toContainText('Round 1')
     const first = await bar.locator('.fight-bar-turn b').textContent()

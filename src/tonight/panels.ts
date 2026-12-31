@@ -22,7 +22,7 @@ export const TONIGHT_BUTTONS: TonightPanel[] = [
   { id: 'show', label: 'Show players', words: 'curtain picture handout table screen tv scene art cards' },
   { id: 'dice', label: 'Dice', words: 'roll roller d20 saved rolls my rolls' },
   { id: 'party', label: 'The party', words: 'characters pcs inspiration ac who is here at the table tonight' },
-  { id: 'loot', label: 'Loot', words: 'party loot treasure coin gold purse item give found' },
+  { id: 'loot', label: 'Party loot', words: 'loot treasure coin gold purse item give found' },
   { id: 'sound', label: 'Music', words: 'sound soundboard ambience syrinscape mood audio' },
   { id: 'datetime', label: 'Date and time', words: 'clock time of day calendar travel journey rest weather' },
 ]

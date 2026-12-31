@@ -1,13 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Skeleton } from '../components'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Empty, Skeleton } from '../components'
 import { answerQuestion, type CharacterRequest, type PageSuggestion } from '../cloud/players'
 import { cloudErrorMessage } from '../cloud/client'
 import { changeEntity, db, saveEntity, type PlayerQuestion, type World } from '../db'
 import { Help } from '../help'
 import { useWorld } from '../hooks'
-import { AskForm, pageLink, QuestionList } from '../players/Questions'
+import { pageLink } from '../players/Questions'
 import { useViewMode } from '../viewMode'
 import { DowntimeItem } from '../players/Downtime'
 import { ClaimNameClash, ReviewCharacter } from '../players/NewCharacters'
@@ -15,8 +15,8 @@ import { ReviewSuggestion } from '../players/Suggestions'
 import { approveClaimLater, declineClaimLater, deleteDowntimeLater, deleteQuestionLater } from '../players/inboxActions'
 import { useInbox } from '../Sidebar'
 import { Ico } from '../icons'
-import { ChatCircleDots, EyeClosed, FilePlus, Hourglass, MaskHappy, NotePencil, Question, Tray, UserCirclePlus, UsersThree } from '@phosphor-icons/react'
-import { pagePath, storyPath, worldPath } from '../paths'
+import { ChatCircleDots, EyeClosed, FilePlus, Hourglass, MaskHappy, NotePencil, Tray, UserCirclePlus, UsersThree } from '@phosphor-icons/react'
+import { askGmPath, pagePath, storyPath, worldPath } from '../paths'
 import { pieceStory } from '../story'
 import { toast } from '../undo'
 import { askToReveal, useReview } from '../reveal'
@@ -25,57 +25,17 @@ import { FeedbackInInbox } from '../players/StarsWishes'
 import { TextArea } from '../stretch'
 import { useSoftWords } from '../softWords'
 
-/** Questions: the GM's Inbox (everything players sent), or a player's own questions and answers. */
+/**
+ * The Inbox: everything players sent. A player's own questions are in their Journal, under Ask your GM
+ * (the owner's question 29): they had a page here with the same boxes, so its address opens them there.
+ */
 export default function Questions() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
   if (!world) return null
-  if (world.shared?.memberOf) return <PlayerQuestions world={world} memberOf={world.shared.memberOf} />
-  if (!isGM)
-    return (
-      <div className="page questions-page more-screen">
-        <div className="calm-note card">
-          <Ico as={Question} size="2em" />
-          <h1>Questions for your GM</h1>
-          {world.shared?.token ? (
-            <p>Questions are for players who have joined this world with an invite.</p>
-          ) : (
-            <p>Players ask you things here from their own copy of the world, and read your answers. Switch back to the GM view to read your Inbox.</p>
-          )}
-        </div>
-      </div>
-    )
+  if (world.shared?.token) return <Empty>Questions are for players who have joined this world with an invite.</Empty>
+  if (!isGM || world.shared?.memberOf) return <Navigate to={askGmPath(world.id)} replace />
   return <GmInbox world={world} />
-}
-
-/** A joined player's questions: ask something new, then what they asked, with the GM's answers. */
-function PlayerQuestions({ world, memberOf }: { world: World; memberOf: string }) {
-  const names = useLiveQuery(async () => new Map((await db.entities.where({ worldId: world.id }).toArray()).map((e) => [e.id, e.name])), [world.id])
-  const asked = world.shared?.questions ?? []
-  const waiting = asked.filter((q) => !q.answer).length
-  return (
-    <div className="page questions-page more-screen">
-      <header className="page-header">
-        <div>
-          <h1>
-            <Ico as={Question} /> Questions for your GM <Help topic="questions" />
-          </h1>
-          <p className="lead">Ask your GM anything. Only you see the answer.</p>
-        </div>
-      </header>
-      <div className="card ask-card">
-        <AskForm memberOf={memberOf} entityId="" placeholder="What do you want to ask your GM?" />
-      </div>
-      <h2>
-        Your questions{asked.length > 0 && <span className="muted small"> · {waiting ? `${waiting} waiting for an answer` : 'all answered'}</span>}
-      </h2>
-      {asked.length ? (
-        <QuestionList questions={asked} memberOf={memberOf} pageName={(q) => pageLink(world.id, q.entityId, names?.get(q.entityId))} />
-      ) : (
-        <p className="muted">Nothing asked yet. You can also ask about one page from the foot of that page.</p>
-      )}
-    </div>
-  )
 }
 
 /** "Tue 28 Oct, 19:40": when something arrived. */

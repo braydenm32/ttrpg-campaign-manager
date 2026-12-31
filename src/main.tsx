@@ -12,7 +12,6 @@ import { watchDeviceChoices } from './deviceChoices'
 import { startPaths, upgradeHashLink } from './paths'
 import { db, settleDbVersion } from './db'
 import { watchStart } from './startNote'
-import { loadHelpText } from './help'
 
 watchSystemTheme()
 watchDeviceChoices()
@@ -49,9 +48,5 @@ async function boot() {
   startOffline()
   startAppUpdates()
   keepData()
-  // The help tips' words aren't needed to draw the first screen: fetched once the browser has a quiet moment.
-  const later = () => void loadHelpText()
-  if ('requestIdleCallback' in window) requestIdleCallback(later, { timeout: 3000 })
-  else setTimeout(later, 800)
 }
 void boot()

@@ -4,6 +4,7 @@ import type { Table } from 'dexie'
 import { blankEntity, blankPrep, db, keepVersion, newId, type BinItem, type Entity, type OneShot, type Session, type StartingPoint, type World } from './db'
 import { stableStringify, syncNow, tellPlayers } from './cloud/sync'
 import { supabase } from './cloud/client'
+import { askAfresh } from './cloud/oneAnswer'
 import { setLiveSession } from './cloud/table'
 import { listPlayers, removePlayer, UNNAMED, type Claim, type Member } from './cloud/players'
 import { notesFromPlay } from './sessions'
@@ -407,6 +408,7 @@ export async function resetToStart(worldId: string, choices: ResetChoices): Prom
       if (claims.error) server('The characters couldn’t be freed up')(claims.error)
       const questions = await supabase.from('player_questions').delete().eq('world_id', worldId)
       if (questions.error) server('The players’ questions couldn’t be cleared')(questions.error)
+      askAfresh(worldId)
     }
     if (choices.clearNotes) {
       const { error } = await supabase.rpc('clear_group_notes', { wid: worldId })

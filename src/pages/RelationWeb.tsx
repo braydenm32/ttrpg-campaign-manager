@@ -76,9 +76,17 @@ export default function RelationWeb() {
   const most = (pick: (e: Entity) => boolean) => [...linked.entries()].filter(([id]) => byId.get(id) && pick(byId.get(id)!)).sort((a, b) => b[1] - a[1])[0]?.[0]
   const focus = asked === 'all' ? '' : asked && byId.has(asked) ? asked : (mine?.id ?? (linked.size > 12 ? (most((e) => e.type === 'pc') ?? most(() => true) ?? '') : ''))
 
+  // Everyone, in a big world, is a tangle that takes a while to set out: the web draws the best-connected
+  // first, with a button for all (the owner's question 29). A family tree is read whole, so it always is.
+  const everyone = params.get('everyone') === '1'
+  const many = mode === 'web' && !focus && linked.size > FIRST_FEW
   const [shownEdges, reach] = useMemo((): [Edge[], number] => {
     const list = mode === 'family' ? edges.filter((x) => familyOf(x.kind)) : edges
-    if (!focus) return [list, 0]
+    if (!focus) {
+      if (!many || everyone) return [list, 0]
+      const few = new Set([...linked].sort((a, b) => b[1] - a[1]).slice(0, FIRST_FEW).map(([id]) => id))
+      return [list.filter((x) => few.has(x.from) && few.has(x.to)), 0]
+    }
     // Around one person: everyone within two steps (the whole family, for the tree). When two steps
     // is most of the world, one step: a web you can read beats one with everybody in it.
     const around = (steps: number) => {
@@ -99,7 +107,7 @@ export default function RelationWeb() {
       return [list.filter((x) => x.from === focus || x.to === focus), steps]
     }
     return [list.filter((x) => near.has(x.from) && near.has(x.to)), steps]
-  }, [edges, focus, mode])
+  }, [edges, focus, mode, linked, many, everyone])
   const nodeIds = useMemo(() => [...new Set(shownEdges.flatMap((x) => [x.from, x.to]))], [shownEdges])
 
   const focused = focus ? byId.get(focus) : undefined
@@ -147,6 +155,17 @@ export default function RelationWeb() {
                 : 'Your GM hasn’t shared any relationships yet.'}
         </Empty>
       ) : (
+        <>
+        {many && (
+          <p className="row wrap web-few">
+            <span className="muted">
+              {everyone ? `All ${linked.size.toLocaleString()} are drawn.` : `The ${nodeIds.length} with the most links are drawn, of ${linked.size.toLocaleString()}.`}
+            </span>
+            <button className="small" onClick={() => setParam('everyone', everyone ? '' : '1')}>
+              {everyone ? 'Show the best-connected' : `Show all ${linked.size.toLocaleString()}`}
+            </button>
+          </p>
+        )}
         <div className="web-layout">
           {mode === 'web' ? (
             <WebGraph key={nodeIds.join(',')} nodeIds={nodeIds} edges={shownEdges} byId={byId} focus={focus} onPick={(id) => setParam('focus', id)} />
@@ -196,6 +215,7 @@ export default function RelationWeb() {
             </aside>
           )}
         </div>
+        </>
       )}
     </div>
   )
@@ -225,6 +245,9 @@ const SHOW: Record<string, { label: string; types?: Entity['type'][] }> = {
   people: { label: 'People and factions', types: ['npc', 'pc', 'faction', 'deity'] },
   all: { label: 'Every kind of page' },
 }
+
+/** How many the web of everyone draws before “Show all” is pressed. */
+const FIRST_FEW = 150
 
 const NODE_W = 150
 const NODE_H = 34

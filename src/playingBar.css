@@ -57,13 +57,11 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 .kit-label-row a { white-space: nowrap; }
 .kit-empty { margin: 0; }
 .kit-order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.kit-fighter { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; color: inherit; font-weight: 400; text-align: left; height: 34px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; background: var(--panel-2); border: var(--line-w) solid var(--border); border-left: var(--fighter-w) solid var(--border); font-size: .93rem; }
+.kit-fighter { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 34px; margin: 0; padding: 0 8px; box-sizing: border-box; color: var(--text); font-weight: 400; text-align: left; border-radius: 8px; background: var(--panel-2); border: var(--line-w) solid var(--border); border-left: var(--fighter-w) solid var(--border); font-size: .93rem; }
 .kit-fighter.side-pc { border-left-style: var(--pc-side); border-left-color: var(--side-pc); }
 .kit-fighter.side-ally { border-left-style: var(--ally-side); border-left-color: var(--good); }
 .kit-fighter.side-foe { border-left-style: var(--foe-side); border-left-color: var(--danger); }
 .kit-fighter.now { border-color: var(--accent); border-left-color: var(--accent); box-shadow: 0 0 0 2px var(--turn-glow); font-weight: 600; }
-.kit-hit { display: flex; gap: 6px; margin: 4px 0 2px; }
-.kit-hit button { flex: 1; min-width: 0; min-height: 34px; padding: 0 8px; justify-content: center; }
 .kit-open { flex: none; color: var(--muted); font-size: .8rem; }
 .kit-every { align-self: flex-start; }
 .kit-show { justify-content: center; flex: none; }
@@ -77,6 +75,9 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 .kit-hp-bar span { background: var(--good); }
 .kit-hp-bar span.mid { background: var(--accent); }
 .kit-hp-bar span.low { background: var(--danger); }
+@media (pointer: coarse) { .kit-fighter, .kit-hit :is(input, button) { min-height: 44px; } }
+.kit-hit { padding: 6px 2px 2px; }
+.kit-hit .map-hit { gap: 6px; }
 .kit-hp { flex: none; min-width: 2.8em; text-align: right; font-size: max(.8rem, .87em); font-weight: 400; }
 .kit-roller .dice-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .kit-roller .dice-buttons button { flex: 1 0 auto; width: auto; max-width: none; min-width: 3.2em; margin: 0; padding: 0 8px; min-height: 32px; justify-content: center; white-space: nowrap; }
@@ -133,12 +134,13 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
   .kit-part.phone-only { display: flex; }
   .kit-part:first-of-type { border-top: 1px solid var(--border); }
   .kit-roller .dice-buttons { gap: 8px; }
-  .kit-roller .dice-buttons button, .kit-roller :is(input, button), .kit-note :is(input, button), .kit-show-roll { min-height: 44px; height: 44px; }
+  .kit-roller .dice-buttons button, .kit-roller :is(input, button), .kit-note :is(input, button), .kit-hit :is(input, button), .kit-show-roll { min-height: 44px; height: 44px; }
+  .kit-label-row a { display: inline-flex; align-items: center; min-height: 44px; }
   .kit-show-roll { width: 44px; }
   .kit-label-row { align-items: center; }
   .kit-roller .dice-buttons button { min-width: 44px; }
   .kit-label-row a, .kit-music p a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; justify-content: flex-end; }
-  .kit-music button, .kit-fighter, .kit-hit button, .kit-every, .kit-show { min-height: 44px; }
+  .kit-music button, .kit-fighter, .kit-every, .kit-show { min-height: 44px; }
   .kit-roller :is(.type-in-open, .type-in button) { min-height: 44px; }
   .kit-roller .type-in button[aria-label="Close"] { min-width: 44px; }
   .kit-note .play-note { flex: none; flex-wrap: wrap; }

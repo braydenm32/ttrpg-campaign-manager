@@ -27,6 +27,8 @@
 .print-choice { display: flex; flex-direction: column; gap: .6em; }
 .print-choice .button, .print-choice button { justify-content: flex-start; text-align: left; white-space: normal; min-height: 44px; }
 .print-choice small { display: block; font-weight: 400; }
+.print-choice hr { width: 100%; margin: .2em 0; border: 0; border-top: 1px solid var(--border); }
+.print-choice .map-out-head { padding: 0; }
 
 /* Turn order and timers on the players' screen (src/screenTable.tsx): beside what's shown, big enough to read across a room. */
 .screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: var(--glass); color: var(--glass-ink); font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; border: var(--glass-edge); box-shadow: 0 6px 24px var(--glass-shadow); }

@@ -34,7 +34,9 @@ import {
 import { listenLimit } from '../tokenMoves'
 import { supabase } from './client'
 import { joinRoom, JOINED, postOnce, sendOnce, type LiveRoom } from './live'
+import { noteGone, WORLD_GONE, type Gone } from './gone'
 import { listPlayers, loadMemberWorld, memberWorldId, soundsLikeGM } from './players'
+import { firstName } from '../firstName'
 
 /**
  * The live link between the GM's Lectern and the players' Common Room. Nothing here is saved
@@ -663,7 +665,7 @@ const rosters = new Map<string, Roster>()
 
 /** A member's name at the table: their characters' first names ("Wren & Bram"), else the name they joined with. Like useMe's. */
 const tableName = (joinedAs: string, characters: string[]) =>
-  characters.map((n) => n.trim().split(/\s+/)[0]).filter(Boolean).join(' & ') || joinedAs.trim() || 'A player'
+  characters.map(firstName).filter(Boolean).join(' & ') || joinedAs.trim() || 'A player'
 
 const isGM = (role: string | undefined) => role === 'owner' || role === 'gm'
 
@@ -1376,7 +1378,13 @@ export function linkAsPlayer(cloudId: string) {
   table.on('downtime', () => update(cloudId, (s) => ({ ...s, downtime: Date.now() })))
   // The GM took someone out of the world. If it's this person, the server says so to this fetch, and the
   // copy and the live table go at once, in a hidden tab too (tellRemoved, loadMemberWorld).
-  table.on('left', (p) => void myUserId().then((me) => (me && p.uid === me ? loadMemberWorld(cloudId).catch(() => undefined) : undefined)))
+  // Either word is only a reason to ask: a world the server still sends stays, and the note of why goes again.
+  const askWhether = (why: Gone) => {
+    noteGone(memberWorldId(cloudId), why)
+    void loadMemberWorld(cloudId).catch(() => undefined)
+  }
+  table.on('left', (p) => void myUserId().then((me) => me && p.uid === me && askWhether('removed')))
+  table.on(WORLD_GONE, () => askWhether('cloud'))
   table.on<{ id?: unknown }>('signal-seen', (p) => {
     const id = text(p.id)
     update(cloudId, (s) => (s.sent[id] ? { ...s, sent: { ...s.sent, [id]: 'seen' } } : s))

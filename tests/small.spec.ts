@@ -343,16 +343,22 @@ test.describe('a joined player and a wiki reader (pretend player copies)', () =>
   // Screenshots of the long wiki page (SHOTS_DIR) can take a while to save.
   test.describe.configure({ timeout: 120_000 })
 
-  test('a joined player’s Questions: ask, then what they asked with the answers', async ({ page, world, device }) => {
+  test('a joined player’s old Questions address opens Ask your GM in the Journal: ask, then what they asked with the answers', async ({ page, world, device }) => {
     await offline(page)
     await page.goto('/')
     const copy = await makePlayerCopy(page, world, 'member')
     try {
       await open(page, `/w/${copy.id}/questions`)
       await expect(page.getByRole('heading', { name: /Questions for your GM/ })).toBeVisible()
-      await expect(page.getByPlaceholder('What do you want to ask your GM?')).toBeVisible()
-      await expect(page.getByRole('heading', { name: /Your questions/ })).toContainText('1 waiting for an answer')
-      await expect(page.getByText('Not yet. Ask around the docks.')).toBeVisible()
+      expect(new URL(page.url()).search).toBe('?tab=journal&at=questions')
+      const box = page.locator('#questions')
+      await expect(box).toBeInViewport()
+      await expect(box.getByPlaceholder(/^Ask your GM anything/)).toBeVisible()
+      // Everything they asked is there, answered or not.
+      await expect(box.getByText('Did we ever learn who hired the thugs?')).toBeVisible()
+      await expect(box.getByText('Not yet. Ask around the docks.')).toBeVisible()
+      await expect(box.getByText('Can my character spend the week studying the old map?')).toBeVisible()
+      await expect(box.getByText('Waiting for an answer.')).toBeVisible()
       await expect(page.getByRole('button', { name: 'Take it back' })).toBeVisible()
       await tidy(page, device)
       await shot(page, `questions-player-${device}`)

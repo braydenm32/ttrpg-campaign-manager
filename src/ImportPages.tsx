@@ -13,8 +13,10 @@ import { ImportSheetButton } from './sheets/ImportSheetButton'
 import { ImportNotesButton } from './notes/ImportNotes'
 import { alsoOnNextNote, outOfRoom, toast } from './undo'
 import { inApp } from './saveFile'
+import { importsNamed } from './appKind'
 import { ZipError } from './zipSafe'
 import { ownWords } from './errorWords'
+import { heldNote } from './heldPictures'
 
 const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; folder?: boolean }[] = [
   { id: 'markdown', label: 'Obsidian or Markdown', hint: 'Pick your vault folder, a .zip of it, or some .md files.', accept: '.md,.markdown,.zip', folder: true },
@@ -147,7 +149,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
               onClick={async () => {
                 setBusy('Importing…')
                 try {
-                  const counts: { maps: number; made?: ImportMade } = { maps: 0 }
+                  const counts: { maps: number; pictures?: number; made?: ImportMade } = { maps: 0 }
                   const n = await applyImport(worldId, plan, skipExisting, counts)
                   // Getting started's first step ticks on a real import.
                   if (n > 0 || counts.maps > 0) markImported(worldId)
@@ -162,7 +164,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
                   if (counts.made) rememberImport(worldId, counts.made)
                   setAdded(true)
                   const here = plan.pages.length - n
-                  setDone(`✓ Added ${nPages(n)}${maps ? ` and ${nMaps(maps)} (in Atlas › Maps)` : ''}.${here > 0 ? ` ${here} ${here === 1 ? 'was' : 'were'} left out, because this world has a page of that name.` : ''}`)
+                  setDone(`✓ Added ${nPages(n)}${maps ? ` and ${nMaps(maps)} (in Atlas › Maps)` : ''}.${here > 0 ? ` ${here} ${here === 1 ? 'was' : 'were'} left out, because this world has a page of that name.` : ''}${heldNote(counts.pictures ?? 0)}`)
                   // In Getting started the importer may be folded away afterwards, so say it where it stays on screen too.
                   if (compact) {
                     const said = `Added ${nPages(n)}. ${n === 1 ? 'It’s' : 'They’re'} ${words.hidden} until you ${words.building ? 'make' : 'reveal'} ${n === 1 ? 'it' : 'them'}${words.building ? ' Public' : ''}.`
@@ -235,7 +237,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
       </h3>
       <div className="row wrap">
         <ImportSheetButton worldId={worldId} system={system} />
-        <span className="muted small">From D&D Beyond, Foundry VTT, Pathbuilder, a fillable PDF, or any sheet’s text.</span>
+        <span className="muted small">{importsNamed('From D&D Beyond, Foundry VTT, Pathbuilder, a fillable PDF, or any sheet’s text.')}</span>
       </div>
       <h3 className="data-heading">
         <Ico as={Export} /> Export as Markdown <Help topic="exportMarkdown" />

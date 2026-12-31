@@ -87,7 +87,7 @@ test('a map’s hexes moved with quick presses move that many times', async ({ p
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
     await mapSide(page, 'Build')
-    await page.locator('.map-tools').getByRole('button', { name: 'Map settings', exact: true }).click()
+    await page.locator('.map-quick').getByRole('button', { name: 'Map settings', exact: true }).click()
     const right = 'button[aria-label="Move the hexes right"]'
     await expect(page.locator(right)).toBeVisible()
     await pressAll(page, [right, right, right])

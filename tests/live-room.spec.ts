@@ -103,6 +103,8 @@ test('during a game: “Playing now” first; every other screen has the way to 
     await expect(page.getByRole('heading', { level: 1, name: /Playing now/ })).toBeVisible()
     await expect(page.locator('.live-now-bar')).toHaveCount(0)
     const table = (await page.locator('main').getByText('Session 2: The Drowned Bell').first().boundingBox())!.y
+    // The table screen is for a TV or a laptop: no button for it on a phone (question 29).
+    await expect(page.locator('.room-live').getByRole('link', { name: 'Table screen' })).toHaveCount(device === 'phone' ? 0 : 1)
     expect(table).toBeLessThan((await page.getByRole('region', { name: /Welcome to/ }).boundingBox())!.y)
 
     await page.goto(`/w/${CLOUD_ID}/p/n1`)
