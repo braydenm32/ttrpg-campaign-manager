@@ -11,12 +11,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createRoot, type Root } from 'react-dom/client'
 import { Help } from '../help'
 import { saveFileAsAsset } from '../hooks'
-import { Ico, TypeIcon } from '../icons'
+import { Ico } from '../icons'
 import { findLinkPages, shortNames, useLinkPages, type LinkPage } from '../linkPages'
 import { forNames } from '../secretText'
 import { showTextPicture } from '../textPictures'
 import { saveFailed, toast } from '../undo'
 import { placeCaret } from './caretPlace'
+import { LinkSuggestions } from '../linkSuggestions'
 import {
   addColumn,
   addRow,
@@ -660,19 +661,6 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
           />
         </div>
       )}
-      {hits.length > 0 && (
-        <div className="name-suggestions page-suggestions" role="listbox" id={hitsId} aria-label="Link to a page">
-          <span className="small muted">Link to:</span>
-          {hits.map((p, i) => (
-            <button key={p.id} id={`${hitsId}-${i}`} type="button" role="option" aria-selected={i === Math.min(active, hits.length - 1)} className={`chip ${i === Math.min(active, hits.length - 1) ? 'on' : ''}`} {...keep} onClick={() => suggest.current?.pick(p.link)}>
-              <TypeIcon type={p.type} /> {p.name}
-              {/* Found by another name: say which. */}
-              {p.alias && <span className="muted"> ({p.alias})</span>}
-            </button>
-          ))}
-          <span className="small muted">↑↓ to choose, Enter to link, Esc to close</span>
-        </div>
-      )}
       </div>
       <div ref={sheet} className="pm-page" style={{ minHeight: `${rows * 1.5 + 1.2}em` }} onMouseDown={(ev) => ev.target === ev.currentTarget && (ev.preventDefault(), view.current?.focus())}>
         {empty && placeholder && (
@@ -682,6 +670,18 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         )}
         <div ref={host} className="pm-host" />
       </div>
+      {hits.length > 0 && (
+        <LinkSuggestions
+          id={hitsId}
+          hits={hits}
+          active={active}
+          onPick={(name) => suggest.current?.pick(name)}
+          caret={() => {
+            const at = suggest.current
+            return at && view.current ? view.current.coordsAtPos(at.from) : null
+          }}
+        />
+      )}
       <Grip target={sheet} name={label} fit="auto" />
     </div>
   )

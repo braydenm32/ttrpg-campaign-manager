@@ -3,6 +3,7 @@ import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Drawing } from './mapDrawing'
 import type { TokenSize } from './tokenSizes'
 import { above, newHome } from './nesting'
+import { isSummaryPrompt } from './summaryPrompt'
 import { transcriptWorld } from './cloud/transcriptRows'
 
 /** Who can see a piece of content. GM-only content never appears in the player view. */
@@ -2669,9 +2670,10 @@ export function templateOf(t: Entity): Entity {
   }
 }
 
-/** A new page that starts as a copy of a template. */
-export function fromTemplate(t: Entity, name = `New ${t.name}`): Entity {
-  return { ...templateOf(t), name }
+/** A new page that starts as a copy of a template. A prompt in the template's summary stays a prompt (PAGES-43). */
+export function fromTemplate(t: Entity, name: string): Entity {
+  const e = { ...templateOf(t), name }
+  return isSummaryPrompt(e.summary) ? { ...e, summary: '' } : e
 }
 
 export async function deleteWorld(worldId: string) {

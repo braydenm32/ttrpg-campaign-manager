@@ -15,7 +15,7 @@ import { pagePath } from '../paths'
 import { textWidth } from '../textWidth'
 import { useCharacterOwners } from '../players/owners'
 import { useNoCampaign, useWordsHere } from '../building'
-import { forDevice } from '../onPhone'
+import { forDevice, onPhone } from '../onPhone'
 
 interface Edge {
   id: string
@@ -890,7 +890,8 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     const y = Math.min(...at.map((p) => p.y)) - NODE_H / 2 - 30
     return { x, y, w: Math.max(...at.map((p) => p.right)) + 16 - x, h: Math.max(...at.map((p) => p.y)) + NODE_H / 2 + 30 - y }
   }, [pos, byId])
-  const scale = Math.min(1, Math.max(TREE_LEAST, frameW / box.w))
+  // (a phone's names are never smaller than drawn, 13 px: it slides sideways sooner instead, PAGES-22)
+  const scale = Math.min(1, Math.max(onPhone() ? 1 : TREE_LEAST, frameW / box.w))
   const wide = frameW > 0 && Math.ceil(box.w * scale) > frameW
   useLayoutEffect(() => {
     const el = wrap.current

@@ -142,7 +142,7 @@ export function PageTree({ worldId, entities, isGM, roots: given }: { worldId: s
                   <Ico as={shut ? CaretRight : CaretDown} />
                 </button>
               )}
-              {places && e.type === 'shop' && <TypeIcon type="shop" />} <Link to={pagePath(worldId, e.id)}>{e.name}</Link> {isGM && <SeenMark entity={e} />}
+              {places && e.type === 'shop' && <><TypeIcon type="shop" />{' '}</>}<Link to={pagePath(worldId, e.id)}>{e.name}</Link> {isGM && <SeenMark entity={e} />}
               {e.summary && <span className="muted"> · {e.summary}</span>}
               {shut && <span className="muted small"> · {kids.length} under it</span>}
               {!shut && render(kids, depth + 1)}

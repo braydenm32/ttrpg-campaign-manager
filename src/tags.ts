@@ -11,7 +11,10 @@ import type { Entity } from './db'
 export type TagList = 'tags' | 'gmTags'
 
 /** A tag as it is kept: no spaces at the ends, one space inside, no "#" in front. */
-export const cleanTag = (t: string) => t.replace(/\s+/g, ' ').trim().replace(/^#+\s*/, '').slice(0, 60)
+export const cleanTag = (t: string) => wholeTag(t).slice(0, 60)
+const wholeTag = (t: string) => t.replace(/\s+/g, ' ').trim().replace(/^#+\s*/, '')
+/** Said after a tag too long to keep whole; empty for any other (PAGES-44). */
+export const cutTag = (t: string) => (wholeTag(t).length > 60 ? ' A tag has room for 60 letters, so the end was left off.' : '')
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 

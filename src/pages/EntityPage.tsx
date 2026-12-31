@@ -20,7 +20,7 @@ import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState } from '
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Skeleton, TagInput } from '../components'
 import { playersPin } from '../mapTime'
-import { db, isStoryPage, type CalDate, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PERSON_LABEL, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
+import { changeEntity, db, isStoryPage, type CalDate, kindLabel, lowerKind, readerLabel, ENTITY_TYPES, HAS_STATUS, LIFE_STATUS, PERSON_LABEL, PICKER_TYPES, saveEntity, templateOf, QUEST_STAGE, QUEST_STAGES, stageOf, typeLabel, type Entity, type EntityType, type LifeStatus, type SheetField, type QuestStage, type World, type Detail } from '../db'
 import { HistoryButton } from '../History'
 import { numberedLines } from '../tables'
 import { TableRoller } from '../tableRoller'
@@ -49,14 +49,16 @@ import { AskGmBox } from '../players/Questions'
 import { ShowToSome, ShowButton } from '../showing'
 import { CalDateInput, cleanCalendar, formatDate, formatSpan, toDays } from '../calendar'
 import { ageOfDate, justAYear } from '../timelineScale'
-import { RelationsBox } from '../relations'
+import { GrowBox, ValueBox } from '../growBox'
+import { summaryHint } from '../summaryPrompt'
+import { linksOf, RelationsBox } from '../relations'
 import { SessionMentions } from '../sessionMentions'
 import { ClocksBox } from '../clocks'
 import { CharacterFame } from '../reputation'
 import { QuestBox, questProgress } from '../quests'
 import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
-import { markSaved, saveFailed, toast, warnUntilClosed } from '../undo'
+import { markSaved, SavedMark, saveFailed, toast, warnUntilClosed } from '../undo'
 import { DeletePageButton } from '../pageDelete'
 import { Bank, Blueprint, BookOpen, Check, DotsThreeOutline, Eye, Flag, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
 import { isExampleGuide } from '../firstRun'
@@ -123,11 +125,21 @@ export default function EntityPage() {
    * opened straight from a link (a new page) swaps itself for the page.
    */
   const done = () => ((location.state as { fromPage?: boolean } | null)?.fromPage ? navigate(-1) : setParams({}, { replace: true }))
+  // A new page just saved gets its own address (its name) at once, in place of the long code it was written
+  // under (PAGES-44), and keeps whatever the screen is doing (Ctrl+S goes on writing).
+  const [justMade, setJustMade] = useState<string>()
+  const proper = justMade === entityId && param === entityId ? pagePath(worldId, entityId) : undefined
+  useEffect(() => {
+    if (!proper || proper.endsWith(`/${entityId}`)) return
+    const rest = new URLSearchParams(location.search)
+    rest.delete('new')
+    navigate(`${proper}${rest.size ? `?${rest}` : ''}`, { replace: true, state: location.state })
+  }, [proper, entityId, location, navigate])
   // A new page that isn't saved yet (see pendingPages.ts) opens straight in the editor.
   const held = editing && stored === null ? heldPage(entityId) : undefined
 
   if (stored === undefined) return <Skeleton />
-  if (held && held.worldId === worldId) return <EntityEditor key={held.id} entity={held} fresh held onDone={done} />
+  if (held && held.worldId === worldId) return <EntityEditor key={held.id} entity={held} fresh held onDone={done} onMade={setJustMade} />
   if (stored === null || stored.worldId !== worldId || stored.template && !isGM || !canSeeEntity(stored))
     return <NothingHere what="page" />
   // A story or a chapter is a page too, but it opens where stories are written and read.
@@ -135,10 +147,21 @@ export default function EntityPage() {
   const entity = isGM ? stored : asPlayerSees(stored)
 
   return editing ? (
-    <EntityEditor key={entity.id} entity={entity} fresh={params.get('new') === '1' && entity.createdAt === entity.updatedAt} onDone={done} />
+    <EntityEditor key={entity.id} entity={entity} fresh={params.get('new') === '1' && entity.createdAt === entity.updatedAt} onDone={done} onMade={setJustMade} />
   ) : (
     <EntityView entity={entity} onEdit={(at) => setParams({ edit: '1', ...(at ? { at } : {}) }, { state: { fromPage: true } })} />
   )
+}
+
+/** A coat of arms made or changed from the page itself (More, or its shield): saved at once, with Undo. */
+async function saveArms(page: Entity, arms: Entity['arms']) {
+  const was = (await db.entities.get(page.id))?.arms
+  try {
+    await changeEntity(page.id, (now) => ({ ...now, arms }))
+  } catch (err) {
+    return saveFailed(`the arms of “${page.name}”`, err)
+  }
+  toast(arms ? `“${page.name}” bears its new arms.` : `“${page.name}” has no arms now.`, () => changeEntity(page.id, (now) => ({ ...now, arms: was })))
 }
 
 function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: string) => void }) {
@@ -213,9 +236,10 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const jumps = [
     { id: 'page-top', label: 'Summary' },
     { id: 'page-details', label: 'Details' },
+    ...(isGM && !e.template && linksOf(e, entities).length ? [{ id: 'page-relations', label: 'Relationships' }] : []),
     ...(gmNotes ? [{ id: 'page-gm-notes', label: words.notes }] : []),
     ...(backlinks.length ? [{ id: 'page-mentioned', label: 'Mentioned in' }] : []),
-    ...(e.type === 'shop' && entities.some((x) => x.type === 'item' && x.heldBy === e.id) ? [{ id: 'page-stock', label: 'Stock' }] : []),
+    ...(e.type === 'shop' && !e.template && (isGM || entities.some((x) => x.type === 'item' && x.heldBy === e.id)) ? [{ id: 'page-stock', label: 'Stock' }] : []),
   ]
   // A shop players can buy in shows them its stock first, above the description (PLAYERS-4, 18c); on a
   // phone above its picture and details too, so Buy is on the first screen (JOURNEYS-36).
@@ -223,6 +247,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const stockFirst = !isGM && e.type === 'shop' && !!e.shopOpen && !!world?.shared?.memberOf && !e.template
   const [allMentions, setAllMentions] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [makeArms, setMakeArms] = useState(false)
   // The More menu closes on Escape, or a click away from it (not while one of its own dialogs is up).
   const moreMenu = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -306,7 +331,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               world={world}
               name={e.name}
               of={borne?.from?.name}
-              onChange={isGM ? () => onEdit(EDIT_ARMS) : undefined}
+              onChange={isGM ? () => setMakeArms(true) : undefined}
               note={
                 borne?.from && (
                   <>
@@ -320,6 +345,8 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               {isGM && <Help topic="entityPage" />}
             </h1>
           </div>
+          {/* The GM's alone, as the names themselves are: the server never sends a player a page's other names. */}
+          {isGM && !!e.aliases?.length && <p className="muted small also-called">Also called {e.aliases.join(', ')}</p>}
           {e.summary && <p className="lead">{e.summary}</p>}
         </div>
       </header>
@@ -391,10 +418,17 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               <ShowToSome worldId={worldId} what={{ kind: 'page', title: e.name, entityId: e.id }} only={e.visibility === 'players' ? undefined : e.revealedTo} preset={e.visibility === 'players' ? undefined : e.revealedTo} />
             )}
             {isGM && e.type === 'pc' && !e.template && world && <ImportSheetButton worldId={worldId} system={world.system} into={e} label="Update from sheet" />}
-            {/* A faction, person, place or family with no arms of its own: the editor, at its coat of arms (the owner's 10a). */}
-            {isGM && world && bearsArms(e, world) && !readArms(e.arms) && (
-              <button type="button" className="ghost" onClick={() => onEdit(EDIT_ARMS)}>
-                <Ico as={ShieldChevron} /> Coat of arms…
+            {/* A faction, person, place or family, or any page that has arms: the maker itself, which saves from here (PAGES-26). */}
+            {isGM && world && (bearsArms(e, world) || !!readArms(e.arms)) && (
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  setMoreOpen(false)
+                  setMakeArms(true)
+                }}
+              >
+                <Ico as={ShieldChevron} /> {readArms(e.arms) ? 'Change the coat of arms…' : 'Coat of arms…'}
               </button>
             )}
             {isGM && <HistoryButton entity={e} />}
@@ -416,6 +450,20 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           </span>
         </div>
       </div>
+      {makeArms && isGM && world && (
+        <Suspense fallback={null}>
+          <ArmsMaker
+            world={world}
+            name={e.name}
+            value={e.arms}
+            onSave={(arms) => {
+              setMakeArms(false)
+              void saveArms(e, arms)
+            }}
+            onClose={() => setMakeArms(false)}
+          />
+        </Suspense>
+      )}
       {!isGM && world && <MySuggestions world={world} entityId={e.id} entities={entities} />}
       {long && (
         <JumpRow targets={jumps} label="Parts of this page" className="page-jumps" help="pageJumps" />
@@ -535,7 +583,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {image ? (
               <img className="portrait" src={image} alt={e.name} />
             ) : armsInBox ? (
-              <ArmsPortrait borne={borne} world={world} worldId={worldId} name={e.name} onAdd={isGM && !e.template ? () => onEdit(EDIT_IMAGE) : undefined} onChange={isGM ? () => onEdit(EDIT_ARMS) : undefined} />
+              <ArmsPortrait borne={borne} world={world} worldId={worldId} name={e.name} onAdd={isGM && !e.template ? () => onEdit(EDIT_IMAGE) : undefined} onChange={isGM ? () => setMakeArms(true) : undefined} />
             ) : guide ? null : isGM && !e.template ? (
               <button className="portrait-placeholder" onClick={() => onEdit(EDIT_IMAGE)} title="Add a picture">
                 <span aria-hidden="true">{lettered ? initials(e.name) : <PageIcon page={e} world={world} size="1em" />}</span>
@@ -841,8 +889,6 @@ function sayMoved(merged: Entity, under: { id: string; from?: string }[], world:
 
 /** The editor's Image part: “Add a picture” on a page opens the editor there (`?edit=1&at=edit-image`). */
 const EDIT_IMAGE = 'edit-image'
-/** Its coat of arms, under the picture: the shield's “Change the coat of arms” and More's “Coat of arms…” open the editor there. */
-const EDIT_ARMS = 'edit-arms'
 /** The editor's parts, for its jump row (the owner's 10a: Text · Details · Picture and arms · Tags) and for opening it at one. */
 const EDIT_PARTS = [
   { id: 'edit-text', label: 'Text' },
@@ -856,17 +902,17 @@ const EDIT_PARTS = [
  * another screen) saves it too, with Undo; closing the tab asks first, and the draft is also kept on
  * this device. A new page (`held`) is only added to the world once there's something to keep.
  */
-function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity; fresh: boolean; held?: boolean; onDone: () => void }) {
+function EntityEditor({ entity, fresh, held = false, onDone, onMade }: { entity: Entity; fresh: boolean; held?: boolean; onDone: () => void; /** A new page has been saved for the first time. */ onMade: (id: string) => void }) {
   const { worldId, world } = useWorld()
   const words = useWords()
   const { ask: askReview, dialog: reviewDialog } = useReview()
   const navigate = useNavigate()
-  // Opened at one of its parts (“Add a picture” names the Image part, a long way down the form, the
-  // shield its coat of arms): go there, and once more when the text boxes above it have settled.
+  // Opened at one of its parts (“Add a picture” names the Image part, a long way down the
+  // form): go there, and once more when the text boxes above it have settled.
   const [search] = useSearchParams()
   const [arrive] = useState(() => search.get('at'))
   useEffect(() => {
-    if (!arrive || !(arrive === EDIT_ARMS || EDIT_PARTS.some((p) => p.id === arrive))) return
+    if (!arrive || !EDIT_PARTS.some((p) => p.id === arrive)) return
     const frame = requestAnimationFrame(() => jumpTo(arrive))
     const later = setTimeout(() => jumpTo(arrive), 250)
     return () => {
@@ -876,7 +922,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   }, [arrive])
   // The page as it was when the editor opened. Saving writes only what you changed from this, on top of
   // the page as it is now, so edits that arrived meanwhile (a player, a co-GM, another device) survive.
-  const [opened] = useState(entity)
+  // Ctrl+S saves and stays (PAGES-47): what was saved is then what the rest is measured from.
+  const [opened, setOpened] = useState(entity)
   const [d, setD] = useState<Entity>(entity)
   const entities = useVisibleEntities(worldId)
   // "As players see it" knows only the pages players can see: a link to any other is drawn as they get it.
@@ -907,7 +954,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   const dayChanged = !!picked && !sameDay(picked.day, storedDay)
   const pageChanged = JSON.stringify(d) !== JSON.stringify(opened)
   const dirty = pageChanged || dayChanged
-  const changedElsewhere = entity.updatedAt !== opened.updatedAt
+  const [saving, setSaving] = useState(false)
+  const changedElsewhere = !saving && entity.updatedAt > opened.updatedAt
   const [kept, setKept] = useState(() => {
     const k = readDraft(entity.id)
     return k && Object.keys(changes(k.base, k.d)).length ? k : null
@@ -932,17 +980,18 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
   }, [dirty, d, entity.id, opened])
 
   // What leaving saves: kept up to date for the moment the editor closes.
-  const leaving = useRef({ d, dirty, closed: false, day: undefined as { day: CalDate | undefined; was: CalDate | undefined } | undefined })
+  const leaving = useRef({ d, dirty, opened, closed: false, day: undefined as { day: CalDate | undefined; was: CalDate | undefined } | undefined })
   useEffect(() => {
     leaving.current.d = d
+    leaving.current.opened = opened
     leaving.current.dirty = pageChanged
     leaving.current.day = dayChanged ? { day: picked!.day, was: storedDay } : undefined
-  }, [d, pageChanged, dayChanged, picked, storedDay])
+  }, [d, opened, pageChanged, dayChanged, picked, storedDay])
   useEffect(() => {
     const keep = () => {
       if (!leaving.current.dirty) return
       try {
-        localStorage.setItem(draftKey(entity.id), JSON.stringify({ base: opened, d: leaving.current.d, at: Date.now() }))
+        localStorage.setItem(draftKey(entity.id), JSON.stringify({ base: leaving.current.opened, d: leaving.current.d, at: Date.now() }))
       } catch {
         // As below.
       }
@@ -950,7 +999,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
     window.addEventListener('pagehide', keep)
     return () => {
       window.removeEventListener('pagehide', keep)
-      const { d: typed, dirty: changed, closed, day: pickedDay } = leaving.current
+      const { d: typed, dirty: changed, closed, day: pickedDay, opened } = leaving.current
       if (closed) return
       // A date to reveal it on is never set unasked either (the review comes with Save): a real date
       // newly picked is left as the page had it, a day in the world isn't written, and the note says so.
@@ -1009,11 +1058,11 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
         },
       )
     }
-    // Once per editor: `opened` and `world` are what it opened with.
+    // Once per editor: `world` is what it opened with, and the page as it was last saved is in `leaving`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const save = async () => {
+  const save = async (stay = false) => {
     // Switched from GM only to players: the same review a reveal gets everywhere else (src/reveal.tsx),
     // then a note with Undo. Cancel goes back to the editor with nothing saved.
     let toSave = d
@@ -1099,6 +1148,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
     }
     leaving.current.closed = true
     let renamed: string
+    if (stay) setSaving(true)
     try {
       let merged: Entity, under: { id: string; from?: string }[], before: Entity | null, pins: string[]
       ;({ renamed, merged, under, before, pins } = await writeChanges(opened, toSave, world))
@@ -1129,17 +1179,55 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           pins.length === 1 ? 'Keep the old label' : 'Keep the old labels',
         )
       } else sayMoved(merged, under, world)
+      if (fresh) onMade(merged.id)
+      if (stay) {
+        // Read again: a rename keeps the old name as a nickname, and a link typed as a name is now a link.
+        const saved = (await db.entities.get(merged.id)) ?? merged
+        setOpened(saved)
+        setD((now) => {
+          const mine = changes(d, now)
+          // (a row of details still being filled in isn't on the saved page: it stays in its place)
+          const rows = now.fields.some((f) => !f.key.trim() && !f.value.trim()) ? { fields: now.fields } : {}
+          // A name or a line with a space just typed after it stays as it is in the box.
+          const name = now.name.trim() === saved.name ? { name: now.name } : {}
+          return { ...saved, ...rows, ...name, ...mine }
+        })
+        setPicked(null)
+        setKept(null)
+        leaving.current.closed = false
+      }
     } catch (err) {
       // Still open, with what was typed, so Save can be pressed again once there's room.
       leaving.current.closed = false
       saveFailed(`“${d.name.trim() || 'this page'}”`, err)
       return
+    } finally {
+      if (stay) setSaving(false)
     }
     // Links left as they were: a note that stays until it is closed, above the Undo note rather than in its place.
     if (renamed) warnUntilClosed(renamed)
     markSaved()
-    onDone()
+    if (!stay) onDone()
   }
+  // Ctrl+S (⌘S on a Mac) saves and keeps you writing. One save at a time; a question over the page has the keys to itself.
+  const keySave = useRef<{ save: () => Promise<void>; unsaved: boolean; busy: boolean }>({ save: async () => {}, unsaved: false, busy: false })
+  useEffect(() => {
+    keySave.current.save = () => save(true)
+    keySave.current.unsaved = dirty || held
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return
+      e.preventDefault()
+      const k = keySave.current
+      if (k.busy || e.repeat || document.querySelector('[role="dialog"]')) return
+      if (!k.unsaved) return markSaved()
+      k.busy = true
+      void k.save().finally(() => (k.busy = false))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const cancel = async () => {
     if (
       dirty &&
@@ -1520,7 +1608,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
         )}
         <label id="edit-text">
           Summary
-          <input value={d.summary} onChange={(ev) => set('summary', ev.target.value)} placeholder="One line shown in lists and on map pins" />
+          <GrowBox value={d.summary} onText={(t) => set('summary', t)} placeholder={summaryHint(d, world?.customTypes)} />
         </label>
         {/* Not a <label>: a click in the formatted text would count as a click on the first button in it. */}
         <div className="text-field">
@@ -1557,7 +1645,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             <SheetSlots details={d.fields} sheet={sheet} onChange={(next) => set('fields', next)} pages={entities} calendar={world?.calendar} building={words.building} />
             {sheet.length > 0 && d.fields.some((_, i) => !onSheet.has(i)) && <div className="label small muted">Other details</div>}
             {d.fields.map((f, i) => onSheet.has(i) ? null : (
-              <div key={i} className={`row field-row ${f.gm ? 'gm-field' : ''}`}>
+              <div key={i} className={`row field-row detail-row ${f.gm ? 'gm-field' : ''}`}>
                 <input
                   value={f.key}
                   placeholder="Detail"
@@ -1566,14 +1654,13 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                   onKeyDown={noEnter}
                   onChange={(ev) => set('fields', d.fields.map((x, j) => (j === i ? { ...x, key: ev.target.value } : x)))}
                 />
-                <input
+                <ValueBox
                   value={f.value}
                   placeholder="Value"
                   autoFocus={added?.i === i && added.part === 'value'}
                   aria-label={`${f.key || 'Detail'}: value`}
-                  list={isDressKey(f.key) ? 'dress-ideas' : undefined}
-                  onKeyDown={noEnter}
-                  onChange={(ev) => set('fields', d.fields.map((x, j) => (j === i ? withValue(x, ev.target.value) : x)))}
+                  dress={isDressKey(f.key)}
+                  onText={(t) => set('fields', d.fields.map((x, j) => (j === i ? withValue(x, t) : x)))}
                 />
                 <button
                   type="button"
@@ -1665,7 +1752,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             </div>
             {/* Factions, people, places and families get the maker; a page of another kind that has arms can still change them or take them off. */}
             {(bearsArms(d, world) || readArms(d.arms)) && world && (
-              <div className="arms-edit" id={EDIT_ARMS}>
+              <div className="arms-edit">
                 <span className="label">
                   Coat of arms <Help topic="arms" />
                 </span>
@@ -1747,6 +1834,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
         {/* Save stays in reach at the foot of the screen, however long the page. */}
         <div className="editor-bar">
           <Help topic="pageDrafts" keep />
+          <SavedMark />
           <button type="button" onClick={cancel}>
             Cancel
           </button>

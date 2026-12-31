@@ -195,8 +195,9 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
   const [rolls, setRolls] = useState(1)
   const look = worldLook(world)
   const free = !!world.gmScreen?.armsFree
-  // Escape, the cross or a click outside asks once before work is thrown away; the Cancel button is its own answer.
-  const leave = () => (leaving || sameArms(arms, first) ? onClose() : setLeaving(true))
+  // Escape, the cross or a click outside asks before work is thrown away, and pressed again means Keep working
+  // (PAGES-26: a second Escape threw the arms away). Only the button that says so throws them away.
+  const leave = () => (sameArms(arms, first) ? onClose() : setLeaving(!leaving))
   const put = (fn: (a: Arms) => void) =>
     setArms((cur) => {
       const next = structuredClone(cur)
@@ -262,7 +263,7 @@ export function ArmsMaker({ world, name, value, onSave, onClose }: { world: Worl
               ))}
             </ul>
           )}
-          {!free && !advice.length && <p className="muted small arms-fine">Nothing a herald would quarrel with. {complexity(arms)} of 8 for how much is going on.</p>}
+          {!free && !advice.length && <p className="muted small arms-fine">Nothing a herald would quarrel with. How busy: {complexity(arms)} of 8.</p>}
           <div className="arms-settings">
             <ArmsSettings world={world} />
             <p className="muted small">

@@ -146,7 +146,7 @@ export function MoreKinds({ world, close, go }: { world: World; close: () => voi
     close()
     const { kind, added, undo } = await adding()
     const template = await db.entities.where({ worldId: world.id }).filter((e) => !!e.template && e.customType === kind.id).first()
-    const page = template ? fromTemplate(template) : { ...blankEntity(world.id, 'custom', `New ${kind.one}`), customType: kind.id }
+    const page = template ? fromTemplate(template, `New ${kind.one}`) : { ...blankEntity(world.id, 'custom', `New ${kind.one}`), customType: kind.id }
     const from = `${window.location.pathname}${window.location.search}${window.location.hash}`
     openNewPage(navigate, page)
     if (added)
