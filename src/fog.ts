@@ -386,6 +386,7 @@ async function renderFogNow(mapId: string) {
   const img = await loadImage(base.blob)
   try {
     const { canvas, ctx, scale } = canvasFor(map, PLAYER_IMAGE_MAX)
+    // (not read with createImageBitmap first, though that would hold the page still for less long: a big JPEG comes out a shade different)
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     // the dark goes on before the fog: what's in the dark never leaves this device either
     const light = await lightOn(map)
@@ -393,6 +394,8 @@ async function renderFogNow(mapId: string) {
       const dark = canvasFor(map, PLAYER_IMAGE_MAX)
       paintDark(dark.ctx, light.level, light.lights, light.walls, scale, 1, light.dim)
       ctx.drawImage(dark.canvas, 0, 0)
+      // (let go of at once, as the fog's below: on a big map each is 64 MB, and a phone holds only so much canvas)
+      dark.canvas.width = dark.canvas.height = 0
     }
     // what the party sees in the dark counts as shapes for the part of the picture a live map sends
     // (one moved: where it was and where it is now)
@@ -403,6 +406,7 @@ async function renderFogNow(mapId: string) {
     const fog = canvasFor(map, PLAYER_IMAGE_MAX)
     paintFog(fog.ctx, map, map.fog.shapes, scale)
     ctx.drawImage(fog.canvas, 0, 0)
+    fog.canvas.width = fog.canvas.height = 0
     const blob = await toBlob(canvas, 'image/jpeg', 0.85)
     // Each copy is newer than the last, even on a clock that was put back.
     const now = Math.max(Date.now(), (had?.updatedAt ?? 0) + 1)

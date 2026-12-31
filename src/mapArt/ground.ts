@@ -4,7 +4,7 @@
  * ripples and darker deep water. Everything is drawn from brush strokes, so it can be repainted.
  */
 import { Atlas, type InkStyle, type Point, type Rng, type Tint } from './atlas'
-import { loopArea, makeNoise, roughen, traceLoops } from './geometry'
+import { allAtOnce, loopArea, makeNoise, roughen, traceLoops } from './geometry'
 import { drawUnit, isPackGround, type Drawing, type GroundId, type Terrain } from '../mapDrawing'
 import { laidGround, packGroundColour, paintPackGround } from '../packs/tiles'
 
@@ -136,7 +136,10 @@ const EDGE = (g: GroundId) => (isLaid(g) ? { r: 3, half: 0.12, amp: 0.08 } : { r
  * Work out where each ground is. Only the painted grounds get masks, and only around their strokes
  * (the base is whatever's left), so a stroke costs about as much as the area it touches.
  */
-export function buildGround(d: Drawing, W: number, H: number, key: string, rooms?: Path2D): GroundMap {
+export const buildGround = (d: Drawing, W: number, H: number, key: string, rooms?: Path2D): GroundMap => allAtOnce(groundSteps(d, W, H, key, rooms))
+
+/** The same, able to pause (renderClassicSoon in ./classic.ts). */
+export function* groundSteps(d: Drawing, W: number, H: number, key: string, rooms?: Path2D): Generator<void, GroundMap> {
   const u = drawUnit(d)
   const ms = Math.min(0.5, 900 / Math.max(W, H))
   const mw = Math.max(2, Math.ceil(W * ms))
@@ -227,6 +230,7 @@ export function buildGround(d: Drawing, W: number, H: number, key: string, rooms
         a[y * mw + x] = v
       }
     if (any) raw.set(g, a)
+    yield
   }
   /** Blur one ground's mask, working only in the part of the map it can reach. */
   const blurred = (g: GroundId, radius: number): [Float32Array, MBox] => {
@@ -259,6 +263,7 @@ export function buildGround(d: Drawing, W: number, H: number, key: string, rooms
     const [b, box] = blurred(g, EDGE(g).r * u * ms)
     soft.set(g, b)
     boxes.set(g, box)
+    yield
   }
   // the base is what's left over once everything painted is taken away
   const all = [...boxes.values()]
@@ -271,12 +276,14 @@ export function buildGround(d: Drawing, W: number, H: number, key: string, rooms
     return s
   })
   weight.set(base, baseW)
+  yield
   const order: GroundId[] = [...BLEND, ...new Set([...(d.ground ?? []).map((x) => x.ground), base].filter(isPackGround))]
   for (const g of order)
     if (g !== base && soft.has(g)) {
       const a = new Float32Array(soft.get(g)!)
       sharpen(g, a, boxes.get(g)!)
       weight.set(g, a)
+      yield
     }
   const blended = [...weight.keys()]
   const ws = blended.map((g) => weight.get(g)!)
@@ -302,14 +309,17 @@ export function buildGround(d: Drawing, W: number, H: number, key: string, rooms
       ws[best][i] = 1
     }
 
+  yield
   let water: GroundMap['water']
   if (raw.has('water')) {
     const [wb, box] = blurred('water', 2 * u * ms)
     const mask = new Float32Array(n)
     for (let y = box[1]; y < box[3]; y++)
       for (let i = y * mw + box[0], end = y * mw + box[2]; i < end; i++) mask[i] = smoothstep(0.42, 0.58, wb[i] + noise[i] * 0.1)
+    yield
     const [deep] = blurred('water', 32 * u * ms)
     for (let i = 0; i < n; i++) deep[i] = smoothstep(0.62, 0.95, deep[i]) * mask[i]
+    yield
     const rgba = new Uint8ClampedArray(n * 4)
     for (let i = 0; i < n; i++) rgba[i * 4 + 3] = mask[i] * 255
     const bank = makeNoise((d.seed ?? 1) + 5)
@@ -783,7 +793,7 @@ export const freeGroundSheet = () => {
  * The whole ground of a battle map at `scale`: the base ground everywhere, each painted ground over
  * it, then water on top, then the banks. Returns a full-size canvas.
  */
-export function drawGround(gm: GroundMap, d: Drawing, W: number, H: number, scale: number, st: InkStyle, r: Rng): HTMLCanvasElement {
+export function* drawGround(gm: GroundMap, d: Drawing, W: number, H: number, scale: number, st: InkStyle, r: Rng): Generator<void, HTMLCanvasElement> {
   const u = drawUnit(d)
   const out = document.createElement('canvas')
   out.width = Math.max(1, Math.round(W * scale))
@@ -840,7 +850,9 @@ export function drawGround(gm: GroundMap, d: Drawing, W: number, H: number, scal
 
   const baseAt = sample(gm.weight.get(gm.base)!)
   texture(ctx, gm.base, [0, 0, W, H], st, Atlas.rng(seed + numberOf(gm.base)), u, (x, y) => baseAt(x, y) > r() * 0.9)
+  yield
   for (const L of layersOf(gm)) {
+    yield
     const weightAt = sample(gm.weight.get(L.g)!)
     overlay(L.box, L.alpha, () => texture(sc, L.g, worldBox(L.box, 4), st, Atlas.rng(seed + numberOf(L.g)), u, (x, y) => weightAt(x, y) > r() * 0.9))
   }
@@ -853,6 +865,7 @@ export function drawGround(gm: GroundMap, d: Drawing, W: number, H: number, scal
     ctx.restore()
   }
 
+  yield
   const wt = gm.water
   if (wt && wt.loops.length) {
     const colour = st.mode === 'colour'
@@ -896,6 +909,7 @@ export function drawGround(gm: GroundMap, d: Drawing, W: number, H: number, scal
       ctx.globalAlpha = 1
     }
     ctx.restore()
+    yield
     // ripples, drawn on a canvas just big enough for the water
     const [dx, dy, dw, dh] = device(wt.box)
     if (dw > 0 && dh > 0) {
@@ -916,6 +930,7 @@ export function drawGround(gm: GroundMap, d: Drawing, W: number, H: number, scal
       ctx.drawImage(rip, dx, dy)
       ctx.restore()
     }
+    yield
     const isWater = sample(wt.mask)
     let perimeter = 0
     for (const l of wt.loops) for (let i = 0; i < l.length; i++) perimeter += Math.hypot(l[(i + 1) % l.length][0] - l[i][0], l[(i + 1) % l.length][1] - l[i][1])

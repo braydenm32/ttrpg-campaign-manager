@@ -2,6 +2,7 @@
  * Exporting a drawn map: a PNG at a chosen size, with or without its grid, its roads and realms, or a Universal VTT file
  * (.dd2vtt) with the picture and its walls, doors and lights inside.
  */
+import { canvasMost } from '../canvasMost'
 import { loadMapFonts, renderClassicOnce } from './classic'
 import { ensurePackArt } from '../packs/art'
 import { vttFile } from './vtt'
@@ -50,9 +51,13 @@ export function withKey(art: HTMLCanvasElement, key: KeyEntry[], scale: number) 
   }
   const keyH = rows.length ? pad * 2 + font * 1.6 + rows.length * line : 0
   const out = document.createElement('canvas')
-  out.width = W
-  out.height = art.height + Math.ceil(keyH)
+  const H = art.height + Math.ceil(keyH)
+  // (with a long key under it a big map can be more than the device allows: all of it a little smaller, then, never blank)
+  const fit = Math.min(1, Math.sqrt(canvasMost() / (W * H)))
+  out.width = Math.floor(W * fit)
+  out.height = Math.floor(H * fit)
   const g = out.getContext('2d')!
+  if (fit < 1) g.scale(fit, fit)
   g.drawImage(art, 0, 0)
   // The numbers, on the picture.
   const r = Math.round(font * 0.85)

@@ -4,9 +4,9 @@
  * curved labels, then saved as the map's picture, so pins, fog and the player view work as usual.
  */
 import { Atlas, type InkStyle, type Point, type Rng, type Tint } from './atlas'
-import { hashId, loopArea, makeNoise, roughen, scaleOf, smoothLine, traceLoops } from './geometry'
+import { allAtOnce, hashId, loopArea, makeNoise, roughen, scaleOf, smoothLine, traceLoops } from './geometry'
 import { drawTiles, groundsReady } from '../packs/tiles'
-import { buildGround, drawGround, freeGroundSheet, groundColour, type GroundMap } from './ground'
+import { drawGround, groundSteps, freeGroundSheet, groundColour, type GroundMap } from './ground'
 import { buildRooms, doorGaps, drawRock, walledWith, type RoomMap } from './rooms'
 import { underlayPicture } from './underlay'
 import { drawUnit, forPlayers, fromAbove, gmOnly, hexColour, LAYERS, layerOf, mapColours, pathFor, type Drawing, type GroundId, type LayerId, type LabelFont, type Look, type Shape, type StampKind, type Terrain } from '../mapDrawing'
@@ -906,7 +906,7 @@ export interface Piece {
   state?: string
 }
 
-const pieceOf = (s: Shape, battle = false): Piece | undefined =>
+export const pieceOf = (s: Shape, battle = false): Piece | undefined =>
   s.kind === 'asset'
     ? { id: s.id, asset: s.asset, at: s.at, size: s.size, seed: s.seed, variant: s.variant, flip: !!s.flip, turn: s.turn, ...(s.tint ? { tint: true } : {}), ...(s.state ? { state: s.state } : {}) }
     : s.kind === 'stamp'
@@ -1293,6 +1293,19 @@ function keep2<T extends { key: string }>(slots: T[], key: string, make: () => T
   return hit
 }
 
+/** The same for what is made a little at a time. */
+function* keepSoon<T extends { key: string }>(slots: T[], key: string, make: () => Generator<void, T>): Generator<void, T> {
+  if (!slots.some((x) => x.key === key)) {
+    const made = yield* make()
+    // (made by someone else while this one was: theirs will do)
+    return keep2(slots, key, () => made)
+  }
+  return keep2(slots, key, () => slots[0])
+}
+
+/** A box of the map in whole pixels, [x0, y0, x1, y1), its far edges left out. */
+export type Part = [number, number, number, number]
+
 const baseCache: { key: string; canvas: HTMLCanvasElement }[] = []
 const roomCache: RoomMap[] = []
 const rockCache: { key: string; canvas: HTMLCanvasElement }[] = []
@@ -1363,13 +1376,14 @@ function landFor(d: Drawing, W: number, H: number): LandShape & { key: string } 
 const groundCache: GroundMap[] = []
 
 /** A battle map's ground only changes when its strokes, old area shapes, starting ground or seed change. */
-function groundFor(d: Drawing, W: number, H: number): GroundMap {
+const groundFor = (d: Drawing, W: number, H: number): GroundMap => allAtOnce(groundSoon(d, W, H))
+function* groundSoon(d: Drawing, W: number, H: number): Generator<void, GroundMap> {
   const areas = d.shapes.filter((s) => s.kind === 'area').map((s) => `${s.id}:${s.kind === 'area' ? s.terrain + s.points.length + s.points[0] : ''}`)
   const strokes = (d.ground ?? []).map((s) => `${s.id}${s.ground}${s.inside ? 'i' : ''}${s.points[0]}`)
   // floors painted inside the rooms change when the rooms do
   const rooms = d.ground?.some((s) => s.inside) ? roomsFor(d, W, H) : undefined
   const key = `${W}x${H}|${d.groundBase}|${d.gridSize}|${d.seed}|${d.hidden?.includes('land') ? 'h' : ''}|${areas.join(',')}|${strokes.join(',')}|${rooms?.key ?? ''}`
-  return keep2(groundCache, key, () => buildGround(d, W, H, key, rooms?.path))
+  return yield* keepSoon(groundCache, key, () => groundSteps(d, W, H, key, rooms?.path))
 }
 
 /** Whether a point is on land, so the scatter brush can keep trees ashore and ships at sea. */
@@ -1388,7 +1402,7 @@ export const landTest = (d: Drawing, W: number, H: number): ((x: number, y: numb
 /** What a battle map's ground is at a point. */
 export const groundAt = (d: Drawing, W: number, H: number): ((x: number, y: number) => GroundId) => groundFor(d, W, H).at
 
-function drawBase(d: Drawing, W: number, H: number, scale: number, st: InkStyle, land: LandShape, landPaper: string, r: Rng) {
+function* drawBase(d: Drawing, W: number, H: number, scale: number, st: InkStyle, land: LandShape, landPaper: string, r: Rng): Generator<void, HTMLCanvasElement> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(W * scale))
   canvas.height = Math.max(1, Math.round(H * scale))
@@ -1417,10 +1431,12 @@ function drawBase(d: Drawing, W: number, H: number, scale: number, st: InkStyle,
   if (land.loops.length) {
     // T.ripples draws through an offscreen canvas in device pixels, so it follows our scale.
     T.ripples(ctx, land.path, W, H, st, { rings: [6 * k, 12 * k, 19 * k], alpha: colour ? 0.35 : 0.5, lw: 0.9 * st.line })
+    yield
     ctx.fillStyle = landPaper
     ctx.fill(land.path, 'evenodd')
     const coastLen = land.loops.reduce((n, l) => n + l.length, 0)
     T.coastStipple(ctx, land.loops, land.isLand, r, st, { n: Math.round(coastLen * 1.6), spread: 22 * k, size: 0.7 * st.line })
+    yield
     for (const l of land.loops) Atlas.inkStroke(ctx, [...l, l[0]], r, { w: 2.2 * st.line, wob: 0.3, taper: 0.15, color: st.ink })
   } else if (d.background !== 'sea') {
     ctx.fillStyle = landPaper
@@ -1434,8 +1450,8 @@ function drawBase(d: Drawing, W: number, H: number, scale: number, st: InkStyle,
  * A town's ground with its coast: the sea and its ripples as on a world map, and the painted ground
  * wherever there's land, with the coast inked over the top.
  */
-function drawCityBase(gm: GroundMap, coast: LandShape, d: Drawing, W: number, H: number, scale: number, st: InkStyle, r: Rng) {
-  const ground = drawGround(gm, d, W, H, scale, st, r)
+function* drawCityBase(gm: GroundMap, coast: LandShape, d: Drawing, W: number, H: number, scale: number, st: InkStyle, r: Rng): Generator<void, HTMLCanvasElement> {
+  const ground = yield* drawGround(gm, d, W, H, scale, st, r)
   if (!coast.loops.length && d.background !== 'sea') return ground
   const canvas = document.createElement('canvas')
   canvas.width = ground.width
@@ -1450,6 +1466,7 @@ function drawCityBase(gm: GroundMap, coast: LandShape, d: Drawing, W: number, H:
   ctx.fillStyle = colour ? st.tint.water : st.paper
   ctx.fillRect(0, 0, W, H)
   if (!coast.loops.length) return canvas
+  yield
   T.ripples(ctx, coast.path, W, H, st, { rings: [6 * k, 12 * k, 19 * k], alpha: colour ? 0.35 : 0.5, lw: 0.9 * st.line })
   ctx.save()
   ctx.clip(coast.path, 'evenodd')
@@ -1462,14 +1479,136 @@ function drawCityBase(gm: GroundMap, coast: LandShape, d: Drawing, W: number, H:
   return canvas
 }
 
-/**
- * Draw a classic map at full size. `scale` < 1 renders a smaller copy (same look) for quick previews.
- */
+/** How far from its middle a piece can draw, for its size: its shadow, and a house or tree standing up. (Every piece in every version was measured: none goes past 1.1, but for these.) */
+const REACH = 1.3
+const FAR: Record<string, number> = { hill: 2.3, downs: 2.3, volcano: 1.9, 'mountain-small': 1.8, 'mountain-soft': 1.7 }
+/** Pieces as tall as the town wall they stand in, and which move its towers along. */
+export const IN_A_WALL = ['ct-gatehouse', 'ct-wall-tower']
+/** Whether a piece can touch any of these parts of the map. */
+const reaches = (parts: Part[] | undefined, [x, y]: Point, r: number) => !parts || parts.some((b) => x + r > b[0] && x - r < b[2] && y + r > b[1] && y - r < b[3])
+/** How far round its middle a piece draws, in map pixels (one of the GM's own from a pack can be a tall or a wide picture). */
+export const pieceReach = (p: Piece) => {
+  if (IN_A_WALL.includes(p.asset)) return Infinity
+  const tall = Atlas.assets[p.asset]?.aspect?.(p.variant) || 1
+  return p.size * (FAR[p.asset] ?? REACH) * Math.max(tall, 1 / tall) + 8
+}
+
+/** Draw a classic map at full size. `scale` < 1 renders a smaller copy (same look) for quick previews. */
 export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTMLCanvasElement {
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(W * scale))
-  canvas.height = Math.max(1, Math.round(H * scale))
+  return allAtOnce(classicSteps(d, W, H, scale))
+}
+
+/**
+ * Draws only these parts of the map again on a canvas that holds the rest of it as it should be (what
+ * changed: changedParts in ./parts.ts). Everything that touches a part is drawn whole on `beside`, a
+ * canvas as big as the map, and only the part is copied over: a shape cut off at the part's own edge
+ * would have a rim a shade different from the same shape drawn whole, and this way it is dot for dot
+ * what drawing all of the map gives.
+ */
+export function renderParts(d: Drawing, W: number, H: number, shown: HTMLCanvasElement, parts: Part[], beside: HTMLCanvasElement) {
+  if (!parts.length) return
+  if (beside.width !== W || beside.height !== H) {
+    beside.width = W
+    beside.height = H
+  }
+  allAtOnce(classicSteps(d, W, H, 1, { canvas: beside, parts }))
+  const ctx = shown.getContext('2d')!
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  for (const [x0, y0, x1, y1] of parts) {
+    ctx.clearRect(x0, y0, x1 - x0, y1 - y0)
+    ctx.drawImage(beside, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0)
+  }
+  ctx.restore()
+}
+
+/** Lets the browser do what is waiting (a finger, a frame), then carries on, sooner than a timer would. */
+const breathe = () =>
+  new Promise<void>((go) => {
+    const ch = new MessageChannel()
+    ch.port1.onmessage = () => {
+      ch.port1.close()
+      go()
+    }
+    ch.port2.postMessage(0)
+  })
+/** How long the map is drawn before the browser gets a turn, in ms: short while someone is doing something, longer when nobody is (every turn costs a little, and on a phone short ones took twice as long in all). */
+const SLICE = 10
+const LONG_SLICE = 45
+let lastTouched = -1000
+if (typeof window !== 'undefined') for (const what of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(what, () => (lastTouched = performance.now()), { capture: true, passive: true })
+const MOST_WAIT = 5000
+
+/**
+ * The same picture as renderClassic, drawn a little at a time so the screen never stands still for it: a
+ * big map takes seconds to draw whole (tens of seconds on a phone). `stop` is asked between turns; true
+ * lets go of it half way, and nothing is given back. While `busy` (a finger is drawing) it waits, so the
+ * stroke has the machine to itself, though never for longer than MOST_WAIT in all.
+ */
+export async function renderClassicSoon(d: Drawing, W: number, H: number, stop: () => boolean = () => false, busy: () => boolean = () => false): Promise<HTMLCanvasElement | undefined> {
+  const steps = classicSteps(d, W, H, 1)
+  let waited = 0
+  for (;;) {
+    const now = performance.now()
+    const until = now + (now - lastTouched < 500 ? SLICE : LONG_SLICE)
+    do {
+      const s = steps.next()
+      if (s.done) return s.value
+    } while (performance.now() < until)
+    await breathe()
+    while (busy() && waited < MOST_WAIT && !stop()) {
+      const t = performance.now()
+      await new Promise((go) => setTimeout(go, 50))
+      waited += performance.now() - t
+    }
+    if (stop()) return undefined
+  }
+}
+
+/** Something standing up on a bird's-eye town map is drawn with the art library told so, and only while it is drawn (the drawing can pause between any two). */
+function asBird(d: Drawing, draw: () => void) {
+  Atlas.bird = 1
+  Atlas.wallHeight = townWallHeight(d)
+  try {
+    draw()
+  } finally {
+    Atlas.bird = Atlas.up = Atlas.sideLight = Atlas.wallHeight = undefined
+  }
+}
+
+/** The drawing itself, pausing (`yield`) wherever it can be left for a moment. Between two pauses nothing of the art library's own is left set. */
+function* classicSteps(d: Drawing, W: number, H: number, scale: number, only?: { canvas: HTMLCanvasElement; parts: Part[] }): Generator<void, HTMLCanvasElement> {
+  const canvas = only?.canvas ?? document.createElement('canvas')
+  if (!only) {
+    canvas.width = Math.max(1, Math.round(W * scale))
+    canvas.height = Math.max(1, Math.round(H * scale))
+  }
   const ctx = canvas.getContext('2d')!
+  const parts = only?.parts
+  if (only) {
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+  }
+  /** Keeps to the parts that are wanted and a good way round them, so what is cut off there has no rim inside them. */
+  const near = () => {
+    if (!parts) return
+    ctx.beginPath()
+    for (const [x0, y0, x1, y1] of parts) ctx.rect(x0 - 48, y0 - 48, x1 - x0 + 96, y1 - y0 + 96)
+    ctx.clip()
+  }
+  /** A picture as big as the canvas, or only the parts of it that are wanted. */
+  const lay = (from: HTMLCanvasElement) => {
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    if (parts) {
+      ctx.beginPath()
+      for (const [x0, y0, x1, y1] of parts) ctx.rect(x0, y0, x1 - x0, y1 - y0)
+      ctx.clip()
+    }
+    ctx.drawImage(from, 0, 0)
+    ctx.restore()
+  }
   ctx.scale(scale, scale)
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
@@ -1500,38 +1639,42 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
     if (under) ctx.drawImage(under, 0, 0, W, H)
   } else if (land) {
     const baseKey = `${land.key}|${look}|${d.biome}${coloursKey(d)}|${scale}|${canvas.width}x${canvas.height}`
-    base = keep2(baseCache, baseKey, () => ({ key: baseKey, canvas: drawBase(d, W, H, scale, st, land, landPaper, r) })).canvas
+    yield
+    base = (yield* keepSoon(baseCache, baseKey, function* () {
+      return { key: baseKey, canvas: yield* drawBase(d, W, H, scale, st, land, landPaper, r) }
+    })).canvas
   } else {
-    const gm = groundFor(d, W, H)
+    const gm = yield* groundSoon(d, W, H)
+    yield
     const coast = city ? landFor(d, W, H) : undefined
     if (coast?.loops.length) shore = coast.path
     const baseKey = `${gm.key}|${coast?.key ?? ''}|${look}|${d.biome}${coloursKey(d)}|${scale}|${canvas.width}x${canvas.height}|${groundsReady(d)}`
-    base = keep2(baseCache, baseKey, () => ({ key: baseKey, canvas: coast ? drawCityBase(gm, coast, d, W, H, scale, st, r) : drawGround(gm, d, W, H, scale, st, r) })).canvas
+    base = (yield* keepSoon(baseCache, baseKey, function* () {
+      return { key: baseKey, canvas: yield* coast ? drawCityBase(gm, coast, d, W, H, scale, st, r) : drawGround(gm, d, W, H, scale, st, r) }
+    })).canvas
   }
-  if (base) {
-    ctx.save()
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.drawImage(base, 0, 0)
-    ctx.restore()
-  }
+  yield
+  if (base) lay(base)
 
   const visible = (s: Shape) => !hidden.has(layerOf(s))
   // rooms: underground, the rock round them and the grid on their floors, then their walls
   const rooms = battle && !hidden.has('paths') ? roomsFor(d, W, H) : undefined
   const rock = !!rooms && d.outside === 'rock'
+  yield
   if (rooms && rock) {
     const rockKey = `${rooms.key}|${look}|${d.biome}${coloursKey(d)}|${scale}|${canvas.width}x${canvas.height}`
-    const rockArt = keep2(rockCache, rockKey, () => ({ key: rockKey, canvas: drawRock(rooms, d, W, H, scale, st) })).canvas
-    ctx.save()
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.drawImage(rockArt, 0, 0)
-    ctx.restore()
+    const rockArt = (yield* keepSoon(rockCache, rockKey, function* () {
+      return { key: rockKey, canvas: yield* drawRock(rooms, d, W, H, scale, st) }
+    })).canvas
+    yield
+    lay(rockArt)
     ctx.save()
     ctx.clip(rooms.path, 'evenodd')
     drawGrid(ctx, d, W, H, st)
     ctx.restore()
   }
   if (rooms) drawRoomWalls(ctx, rooms, d, W, H, st, rock)
+  yield
   // on maps seen from above old areas became ground, so only rooms keep an outline
   for (const s of d.shapes) if (s.kind === 'area' && visible(s) && (top ? !s.smooth : marked(s))) drawArea(ctx, s, st, k)
 
@@ -1545,6 +1688,7 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
   const gaps = battle ? { dwall: doorGaps(d, W, H, 0.2 * u * 70), wall: doorGaps(d, W, H, 30 * u) } : undefined
   for (const s of lines.filter((s) => s.style !== 'river' && s.style !== 'street' && s.style !== 'townwall')) {
     const gap = s.style === 'dwall' || s.style === 'wall' ? gaps?.[s.style] : undefined
+    yield
     if (!gap) drawLine(ctx, s, st, k, bu)
     else {
       ctx.save()
@@ -1569,19 +1713,23 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
   const pieces = all.filter((p) => !p.asset.startsWith('gm-'))
   if (!top) pieces.sort((a, b) => a.at[1] - b.at[1])
   if (standing) {
-    for (const p of pieces) standing.push({ at: depthOf(p), draw: () => drawPiece(ctx, p, stLand) })
+    for (const p of pieces) if (reaches(parts, p.at, pieceReach(p))) standing.push({ at: depthOf(p), draw: () => drawPiece(ctx, p, stLand) })
     standing.sort((a, b) => a.at - b.at)
-    Atlas.bird = 1
-    Atlas.wallHeight = townWallHeight(d)
-    try {
-      standing.forEach((s) => s.draw())
-    } finally {
-      Atlas.bird = Atlas.up = Atlas.sideLight = Atlas.wallHeight = undefined
+    for (const s of standing) {
+      yield
+      asBird(d, s.draw)
     }
-  } else pieces.forEach((p) => drawPiece(ctx, p, stLand))
+  } else
+    for (const p of pieces)
+      if (reaches(parts, p.at, pieceReach(p))) {
+        yield
+        drawPiece(ctx, p, stLand)
+      }
+  yield
 
   // colour washes over the land keep the ink lines
-  if (colour && land && land.loops.length) {
+  // (they only run along the coast: a part with no coast near it does without)
+  if (colour && land && land.loops.length && (!parts || onCoast(land.loops, parts, 10 * k))) {
     ctx.save()
     ctx.clip(land.path, 'evenodd')
     ctx.globalCompositeOperation = 'multiply'
@@ -1596,16 +1744,40 @@ export function renderClassic(d: Drawing, W: number, H: number, scale = 1): HTML
 
   if (!rock) drawGrid(ctx, d, W, H, st)
 
-  if (!hidden.has('labels')) for (const s of d.shapes) if (s.kind === 'label') drawLabel(ctx, s, st, top && colour ? '#efe6cc' : landPaper, k, [W, H])
+  if (!hidden.has('labels')) for (const s of d.shapes) if (s.kind === 'label' && (!parts || labelTouches(ctx, s, [W, H], parts))) drawLabel(ctx, s, st, top && colour ? '#efe6cc' : landPaper, k, [W, H])
 
   // battle maps in colour stay clean for the table and virtual tabletops; ink ones get the old paper
   // (an uploaded picture is left as it is)
+  ctx.save()
+  near()
   if ((!battle || !colour) && !d.underlay) agePaper(ctx, W, H, look, Atlas.rng((d.seed ?? 1) + 99), battle ? u : k)
+  ctx.restore()
   // what only the GM sees: secret rooms washed red, other GM-only things ringed in red, then the GM's marks
   drawSecretHints(ctx, d, W, H, st, k, battle && !hidden.has('paths') ? rooms : undefined, visible)
-  marks.forEach((p) => drawPiece(ctx, p, stLand))
+  for (const p of marks) if (reaches(parts, p.at, pieceReach(p))) drawPiece(ctx, p, stLand)
   if (d.frame !== false) drawFrame(ctx, W, H, st, k)
+  if (only) ctx.restore()
   return canvas
+}
+
+/** Whether any stretch of these coasts comes this near to any of the parts. */
+const onCoast = (loops: Point[][], parts: Part[], pad: number) =>
+  loops.some((l) =>
+    l.some(([x, y], i) => {
+      const [a, b] = l[i ? i - 1 : l.length - 1]
+      return parts.some((p) => Math.max(x, a) + pad > p[0] && Math.min(x, a) - pad < p[2] && Math.max(y, b) + pad > p[1] && Math.min(y, b) - pad < p[3])
+    }),
+  )
+
+/** The box a label is written in with its halo, a good way round it. */
+export function labelReach(ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind: 'label' }>, room: [number, number]): Part {
+  const [x, y, w, h] = labelBox(ctx, s, room)
+  const pad = s.size * 1.2 + 8
+  return [Math.floor(x - pad), Math.floor(y - pad), Math.ceil(x + w + pad), Math.ceil(y + h + pad)]
+}
+const labelTouches = (ctx: CanvasRenderingContext2D, s: Extract<Shape, { kind: 'label' }>, room: [number, number], parts: Part[]) => {
+  const [x0, y0, x1, y1] = labelReach(ctx, s, room)
+  return parts.some((b) => x1 > b[0] && x0 < b[2] && y1 > b[1] && y0 < b[3])
 }
 
 /** The red the GM's own marks and hints are in, like the notes in a published adventure. */
@@ -1664,17 +1836,13 @@ export function drawPiecesAlone(ctx: CanvasRenderingContext2D, d: Drawing, shape
   ctx.save()
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
-  const bird = d.scene === 'city' && !!d.birdsEye
-  if (bird) {
-    Atlas.bird = 1
-    Atlas.wallHeight = townWallHeight(d)
-  }
+  const draw = () => pieces.forEach((p) => drawPiece(ctx, p, stLand))
   try {
-    pieces.forEach((p) => drawPiece(ctx, p, stLand))
+    if (d.scene === 'city' && d.birdsEye) asBird(d, draw)
+    else draw()
     // labels go over the pieces, as on the whole map
     for (const s of shapes) if (s.kind === 'label') drawLabel(ctx, s, st, top && st.mode === 'colour' ? '#efe6cc' : stLand.paper, scaleOf(W, H), [W, H])
   } finally {
-    if (bird) Atlas.bird = Atlas.up = Atlas.sideLight = Atlas.wallHeight = undefined
     ctx.restore()
   }
 }
@@ -1699,10 +1867,11 @@ const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;'
  * Invisible click targets for the editor (the picture itself is a bitmap). Locked and hidden
  * layers get none, so they can't be picked, moved or erased. Ids come from the drawing, which can
  * come from someone else's backup or another device, so they're escaped; everything else is a number.
+ * One string for each, from the bottom one up (./hits.tsx puts them on the page).
  */
-export function classicHitSvg(d: Drawing, room?: [number, number]): string {
+export function classicHits(d: Drawing, room: [number, number]): string[] {
   const off = new Set<LayerId>([...(d.hidden ?? []), ...(d.locked ?? [])])
-  const measure = document.createElement('canvas').getContext('2d')!
+  let measure: CanvasRenderingContext2D | undefined
   const f = (n: number) => Math.round(n * 10) / 10
   const out: string[] = []
   // areas first, so pieces, lines and labels sit on top of them
@@ -1730,17 +1899,26 @@ export function classicHitSvg(d: Drawing, room?: [number, number]): string {
     }
   for (const s of d.shapes) {
     if (s.kind === 'area' || off.has(layerOf(s))) continue
+    // A shape is never changed in place, so what was worked out for it holds until it is another one. (Not
+    // for a label, measured in a typeface that may still be on its way, or a piece from one of the GM's packs.)
+    const holds = s.kind !== 'label' && !(s.kind === 'asset' && s.asset.startsWith('pack:'))
+    const hit = (holds && hitOf.get(s)) || one(s)
+    if (holds) hitOf.set(s, hit)
+    if (hit) out.push(hit)
+  }
+  return out
+
+  function one(s: Exclude<Shape, { kind: 'area' }>): string {
     if (s.kind === 'line') {
       const w = s.style === 'wall' ? 20 : 16
-      out.push(`<path data-id="${esc(s.id)}" class="hit-line" d="${pathFor(s.points, false, s.smooth)}" fill="none" stroke="transparent" stroke-width="${w}" vector-effect="non-scaling-stroke"/>`)
-      continue
+      return `<path data-id="${esc(s.id)}" class="hit-line" d="${pathFor(s.points, false, s.smooth)}" fill="none" stroke="transparent" stroke-width="${w}" vector-effect="non-scaling-stroke"/>`
     }
     const p = pieceOf(s)
-    const box = p ? pieceBox(p) : s.kind === 'label' ? labelBox(measure, s, room) : undefined
+    const box = p ? pieceBox(p) : s.kind === 'label' ? labelBox((measure ??= document.createElement('canvas').getContext('2d')!), s, room) : undefined
     const turn = p && turnOf(p) ? ` transform="rotate(${f(p.turn!)} ${f(box![0] + box![2] / 2)} ${f(box![1] + box![3] / 2)})"` : ''
-    if (box) out.push(`<rect data-id="${esc(s.id)}" class="hit-box" x="${f(box[0])}" y="${f(box[1])}" width="${f(box[2])}" height="${f(box[3])}" fill="transparent"${turn}/>`)
+    return box ? `<rect data-id="${esc(s.id)}" class="hit-box" x="${f(box[0])}" y="${f(box[1])}" width="${f(box[2])}" height="${f(box[3])}" fill="transparent"${turn}/>` : ''
   }
-  return out.join('')
 }
+const hitOf = new WeakMap<Shape, string>()
 
 export { LAYERS }

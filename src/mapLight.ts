@@ -223,6 +223,8 @@ function wallsPrint(walls: Segment[]) {
 /** Light shapes already worked out, by the light (spot and reach) and the walls' fingerprint: the last SHAPES_KEPT asked for. */
 const shapesKept = new Map<string, XY[]>()
 const SHAPES_KEPT = 64
+/** The same, by the fingerprint of only the walls within the light's reach. */
+const shapesAround = new Map<string, XY[]>()
 
 /**
  * What a light at (x, y) reaches out to r, stopped by the walls: a polygon in picture pixels. Rays go
@@ -240,16 +242,23 @@ export function lightShape(x: number, y: number, r: number, walls: Segment[]): X
     shapesKept.set(key, had)
     return had
   }
-  const shape = shapeOf(x, y, r, walls)
+  // One door opened changes the walls as a whole, but only the lights within reach of it: a light whose own
+  // walls are the same, one by one and in the same order, reaches exactly as far as it did.
+  const around = walls.filter((s) => near(s, x, y, r))
+  const its = `${wallsPrint(around)}|${x}|${y}|${r}`
+  const shape = shapesAround.get(its) ?? shapeOf(x, y, around, r)
+  shapesAround.delete(its)
+  shapesAround.set(its, shape)
+  if (shapesAround.size > SHAPES_KEPT) shapesAround.delete(shapesAround.keys().next().value!)
   shapesKept.set(key, shape)
   if (shapesKept.size > SHAPES_KEPT) shapesKept.delete(shapesKept.keys().next().value!)
   return shape
 }
 
-function shapeOf(x: number, y: number, r: number, walls: Segment[]): XY[] {
+/** (`around`: the walls within r of the light.) */
+function shapeOf(x: number, y: number, around: Segment[], r: number): XY[] {
   // the walls that matter, nearest first, and no more than can be worked through quickly (a huge map's far walls are shadowed by near ones)
-  const close = walls
-    .filter((s) => near(s, x, y, r))
+  const close = around
     .map((s) => ({ s, d: Math.min(Math.hypot(s[0] - x, s[1] - y), Math.hypot(s[2] - x, s[3] - y)) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, MOST_WALLS)
@@ -347,6 +356,7 @@ export function paintDark(
   ctx.clearRect(0, 0, w, h)
   ctx.drawImage(off, 0, 0)
   ctx.restore()
+  off.width = off.height = 0
 }
 
 function paintLevel(

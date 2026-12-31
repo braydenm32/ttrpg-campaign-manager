@@ -42,6 +42,9 @@ import {
   type Terrain,
 } from '../mapDrawing'
 import { ASSET_GROUPS, Atlas, assetNamesIn, BATTLE_GROUPS, CITY_GROUPS } from '../mapArt/atlas'
+import { changedParts, eachOnce, onlyNewer, shareOf } from '../mapArt/parts'
+import { HitLayer } from '../mapArt/hits'
+import { newMarks, Waiting } from '../mapArt/waiting'
 import { ensurePackArt, isPackAsset } from '../packs/art'
 import { underlayPicture } from '../mapArt/underlay'
 import { drawsOverItself } from '../drawOnPicture'
@@ -52,7 +55,7 @@ import { kitOf } from '../packs/art'
 import { BUILTIN_PACK, loadBuiltinPack, packFetch } from '../packs/builtin'
 import { PackTrouble } from '../packs/PackTrouble'
 import { worldPacks } from '../packs/store'
-import { canTurn, classicBlob, classicHitSvg, drawPiece, drawPiecesAlone, floorTest, FONTS, labelBox, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
+import { canTurn, classicBlob, drawPiece, drawPiecesAlone, floorTest, FONTS, labelBox, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassicSoon, renderParts, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf, type Part } from '../mapArt/classic'
 import { asGroup, copiesOf, GROUPS_MOST, groupOnto, groupsOf, isOn, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
 import { LabelInk, layersFor, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
 import { BuilderMenuButton } from '../builderWide'
@@ -360,6 +363,20 @@ const isBehind = (mapId: string) => {
     return false
   }
 }
+/** Does this with the next frame, or soon in a tab that isn't in front (which gets none). Gives back a timer for clearTimeout, which only calls off the second. */
+const nextFrame = (fn: () => void) => {
+  let done = false
+  const go = () => {
+    if (done) return
+    done = true
+    window.clearTimeout(timer)
+    cancelAnimationFrame(frame)
+    fn()
+  }
+  const frame = requestAnimationFrame(go)
+  const timer = window.setTimeout(go, 150)
+  return timer
+}
 /** Whether the picture a drawing is drawn on (if it is) is loaded, so the map can be drawn whole. */
 const wholeArt = (d: Drawing) => !d.underlay || !!underlayPicture(d.underlay.imageId)
 function markBehind(mapId: string, on: boolean) {
@@ -606,13 +623,30 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
 
   // Classic maps are painted on a canvas under the editor. It's redrawn shortly after each change,
   // and at a steady pace while changes keep coming (the scatter brush), always with the latest drawing.
-  const lastArt = useRef<{ drawing: Drawing; canvas: HTMLCanvasElement; players: boolean; whole: boolean }>(undefined)
+  // Where only pieces, labels or lines changed, only those parts of it are drawn (src/mapArt/parts.ts);
+  // anything else draws the whole map, a little at a time beside the shown one, so the screen never stands still.
+  /** What the shown canvas holds; `whole`: exactly this drawing, with everything it needs (the save only uses a picture that is), but for the parts in `rough`, where new pieces were only put on top (`loose`: those pieces). */
+  const lastArt = useRef<{ drawing: Drawing; canvas: HTMLCanvasElement; players: boolean; whole: boolean; loose?: Set<Shape>; rough?: Part[] }>(undefined)
+  /** Goes up each time anything is drawn on the shown canvas. */
+  const artTurn = useRef(0)
+  /** Where parts of the map are drawn before they're copied onto the shown canvas. */
+  const besideRef = useRef<HTMLCanvasElement>(undefined)
+  /** The whole map being drawn just now. */
+  const wholeArtJob = useRef<{ drawing: Drawing; players: boolean; stop: boolean; done: Promise<void> }>(undefined)
+  /** The drawing whose strokes, rooms and lines are on the canvas: newer ones are shown lightly over it. */
+  const [drawnTo, setDrawnTo] = useState(drawing)
+  const waiting = useMemo(() => newMarks(drawnTo, drawing), [drawnTo, drawing])
+  const drawnRef = useRef(drawing)
+  const isWaiting = useRef(false)
+  useEffect(() => {
+    isWaiting.current = !!waiting
+  }, [waiting])
   // the picture under a map drawn on an upload can reach this device after the map does: drawn again once it's here
   const underId = drawing.underlay?.imageId
   const underHere = useLiveQuery(async () => (underId ? !!(await db.assets.get(underId)) : true), [underId])
   /** Puts the map's saved picture on the canvas, if it is the map's own size; false if it can't. */
   const showSaved = useCallback(
-    async (el: HTMLCanvasElement, still: () => boolean) => {
+    async (el: HTMLCanvasElement, d: Drawing, still: () => boolean) => {
       const blob = (await db.assets.get(map.imageId))?.blob
       const pic = blob ? await createImageBitmap(blob).catch(() => undefined) : undefined
       if (!pic || pic.width !== W || pic.height !== H) return false
@@ -622,6 +656,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       el.height = H
       el.getContext('2d')!.drawImage(pic, 0, 0)
       pic.close()
+      artTurn.current++
+      lastArt.current = { drawing: d, canvas: el, players: false, whole: false }
       return true
     },
     [map.imageId, W, H],
@@ -677,40 +713,165 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     dragNow.current = undefined
     if (dragRef.current) dragRef.current.width = dragRef.current.height = 0
   }
-  useEffect(() => {
-    nextArt.current = drawing
-    if (artTimer.current !== undefined) return
-    artTimer.current = window.setTimeout(async () => {
-      await loadMapFonts()
-      // the GM's own pack pieces need their pictures before they can be drawn
-      const missing = await ensurePackArt(nextArt.current)
-      artTimer.current = undefined
-      const d = nextArt.current
-      const el = artRef.current
-      if (!d || !el) return
-      const t0 = performance.now()
-      const players = playersView.current
-      if (d === savedPicture.current && !players && (await showSaved(el, () => nextArt.current === d && artTimer.current === undefined))) return
-      savedPicture.current = undefined
+  /** The canvas holds this drawing now. */
+  const artShown = useCallback((art: NonNullable<typeof lastArt.current>) => {
+    lastArt.current = art
+    // the pieces dragged alone are drawn in the map now (unless they are in hand again)
+    const over = dragRef.current
+    if (over && gesture.current?.kind !== 'move') over.width = over.height = 0
+    const was = drawnRef.current
+    if (isWaiting.current || was.land !== art.drawing.land || was.ground !== art.drawing.ground || was.rooms !== art.drawing.rooms) setDrawnTo((drawnRef.current = art.drawing))
+  }, [])
+  /** The whole map, drawn beside the shown one a little at a time and put in its place when it's done. */
+  const drawWhole = useCallback(
+    (d: Drawing, players: boolean, ready: boolean) => {
+      const job = { drawing: d, players, stop: false, done: Promise.resolve() }
+      job.done = (async () => {
+        const t0 = performance.now()
+        const art = await renderClassicSoon(players ? playersCopy(d, W, H) : d, W, H, () => job.stop, () => !!gesture.current).finally(() => {
+          if (wholeArtJob.current === job) wholeArtJob.current = undefined
+        })
+        if (!art || job.stop) return
+        if (import.meta.env.DEV) console.debug(`map drawn in ${Math.round(performance.now() - t0)} ms`)
+        const el = artRef.current ?? lastArt.current?.canvas ?? art
+        if (el !== art) {
+          if (el.width !== W || el.height !== H) {
+            el.width = W
+            el.height = H
+          }
+          const ctx = el.getContext('2d')!
+          artTurn.current++
+          ctx.clearRect(0, 0, W, H)
+          ctx.drawImage(art, 0, 0)
+          // (let go of at once: a phone holds only so much canvas)
+          art.width = art.height = 0
+        }
+        artShown({ drawing: d, canvas: el, players, whole: ready && wholeArt(d) })
+      })()
+      wholeArtJob.current = job
+      return job
+    },
+    [W, H, artShown],
+  )
+  /** New and moved pieces are drawn on top of the map as it is, until it has been drawn with them. */
+  const drawLoose = useCallback(
+    (d: Drawing, el: HTMLCanvasElement, rough?: Part[]) => {
+      const at = lastArt.current
+      if (!at || at.players || at.canvas !== el || el.width !== W || el.height !== H) return
+      const had = new Set(at.drawing.shapes)
+      const fresh = d.shapes.filter((s) => s.kind !== 'line' && s.kind !== 'area' && !had.has(s) && !at.loose?.has(s))
+      if (!fresh.length || fresh.length > 200) return
+      at.loose = new Set([...(at.loose ?? []), ...fresh])
+      if (rough) at.rough = eachOnce([...(at.rough ?? []), ...rough])
+      else at.whole = false
+      artTurn.current++
+      drawPiecesAlone(el.getContext('2d')!, d, fresh, W, H)
       const over = dragRef.current
-      // the pieces dragged alone are drawn in the map now
-      if (over) over.width = over.height = 0
-      const art = renderClassic(players ? playersCopy(d, W, H) : d, W, H)
-      if (import.meta.env.DEV) console.debug(`map drawn in ${Math.round(performance.now() - t0)} ms`)
-      // drawn with everything it needs (the save only reuses a picture that was)
-      lastArt.current = { drawing: d, canvas: art, players, whole: !missing.length && wholeArt(d) }
-      el.width = art.width
-      el.height = art.height
-      el.getContext('2d')!.drawImage(art, 0, 0)
-    }, 40)
-  }, [drawing, W, H, seePlayers, underHere, showSaved])
+      if (over && gesture.current?.kind !== 'move') over.width = over.height = 0
+    },
+    [W, H],
+  )
+  const drawNext = useCallback(async () => {
+    await loadMapFonts()
+    // the GM's own pack pieces need their pictures before they can be drawn
+    const missing = await ensurePackArt(nextArt.current)
+    artTimer.current = undefined
+    const d = nextArt.current
+    const el = artRef.current
+    if (!d || !el) return
+    const players = playersView.current
+    if (d === savedPicture.current && !players && (await showSaved(el, d, () => nextArt.current === d && artTimer.current === undefined))) return
+    savedPicture.current = undefined
+    const at = lastArt.current
+    const ready = !missing.length && wholeArt(d)
+    // pieces, labels or lines alone: drawn where they are, on the map as it is
+    const changed = ready && !players && at?.whole && !at.players && at.canvas === el ? changedParts(at.drawing, d, W, H) : undefined
+    const parts = changed && at?.rough ? eachOnce([...changed, ...at.rough]) : changed
+    if (parts && shareOf(parts, W, H) < 0.4) {
+      if (wholeArtJob.current) wholeArtJob.current.stop = true
+      // Pieces put down one after another: each only goes on top, which is quick even on a phone, and what
+      // stands round them is drawn properly once there is a moment's pause.
+      const [last, before] = changes.current
+      if (last - before < 400 && performance.now() - last < 200 && onlyNewer(at!.drawing, d)) {
+        drawLoose(d, el, changed)
+        artTimer.current = window.setTimeout(() => void drawNext(), 250)
+        return
+      }
+      artTurn.current++
+      renderParts(d, W, H, el, parts, (besideRef.current ??= document.createElement('canvas')))
+      artShown({ drawing: d, canvas: el, players, whole: true })
+      return
+    }
+    const now = wholeArtJob.current
+    // (one that only draws what the canvas shows already, begun as a tool was picked up, makes way)
+    if (now && now.players === players && ready && now.drawing !== lastArt.current?.drawing) {
+      // one is on its way: what is new in this one is put on top meanwhile, and its turn comes after
+      if (!players) drawLoose(d, el)
+      await now.done
+      if (nextArt.current && !wholeArtJob.current && artTimer.current === undefined && lastArt.current?.drawing !== nextArt.current) artTimer.current = window.setTimeout(() => void drawNext(), 0)
+      return
+    }
+    if (now) now.stop = true
+    if (!players) drawLoose(d, el)
+    const job = drawWhole(d, players, ready)
+    await job.done
+    if (!job.stop && nextArt.current !== d && artTimer.current === undefined) artTimer.current = window.setTimeout(() => void drawNext(), 0)
+  }, [W, H, showSaved, artShown, drawWhole, drawLoose])
+  /** When the drawing last changed, and the time before that. */
+  const changes = useRef<[number, number]>([0, -1000])
+  useEffect(() => {
+    if (nextArt.current !== drawing) changes.current = [performance.now(), changes.current[0]]
+    nextArt.current = drawing
+    // (waiting for a pause in the presses: this one goes on top first)
+    if (artTimer.current !== undefined && lastArt.current?.rough) {
+      window.clearTimeout(artTimer.current)
+      artTimer.current = undefined
+    }
+    if (artTimer.current !== undefined) return
+    // (with the next frame when only a part of it may need drawing, so presses that come faster than that are drawn together)
+    artTimer.current = lastArt.current?.whole ? nextFrame(() => void drawNext()) : window.setTimeout(() => void drawNext(), 40)
+  }, [drawing, W, H, seePlayers, underHere, drawNext])
   useEffect(
     () => () => {
       window.clearTimeout(artTimer.current)
       artTimer.current = undefined
+      // (one a save is waiting for is drawn to its end)
+      if (wholeArtJob.current && !unsaved.current && !inFlight.current) wholeArtJob.current.stop = true
     },
     [],
   )
+  /** The picture of this drawing for saving: the shown one if it is this drawing exactly, else drawn now, a little at a time. */
+  const savedArt = useCallback(
+    async (d: Drawing) => {
+      const job = wholeArtJob.current
+      if (job?.drawing === d && !job.players) await job.done
+      const shown = lastArt.current
+      if (shown?.drawing === d && !shown.players && shown.whole && !shown.rough) {
+        // The canvas is copied as this is asked, so what is drawn on it from now on isn't in it. Only a browser
+        // that can't make WebP asks twice: if anything was drawn in between (something GM only, perhaps, on a
+        // map whose picture players get), it is drawn again from this drawing instead.
+        const turn = artTurn.current
+        const blob = await classicBlob(shown.canvas)
+        if (blob.type === 'image/webp' || turn === artTurn.current) return blob
+      }
+      return classicBlob((await renderClassicSoon(d, W, H))!)
+    },
+    [W, H],
+  )
+  // Picking up a tool, or a piece: the map is drawn from its drawing once, behind the saved picture that is
+  // shown, so the first mark can be drawn on it at once.
+  const toolAtFirst = useRef(tool)
+  useEffect(() => {
+    if (tool === toolAtFirst.current && !selectedId) return
+    toolAtFirst.current = 'hand'
+    if ((tool === 'select' || tool === 'hand') && !selectedId) return
+    const t = window.setTimeout(() => {
+      if (lastArt.current?.whole || wholeArtJob.current || artTimer.current !== undefined || playersView.current) return
+      savedPicture.current = undefined
+      void drawNext()
+    }, 250)
+    return () => window.clearTimeout(t)
+  }, [tool, selectedId, drawNext])
 
   // Pieces linked to a page are pins on the map (so players see them by the usual rules). Their
   // outlines follow the pieces; a removed piece takes its pin with it, and Undo brings both back.
@@ -805,11 +966,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         setBehind(true)
         return
       }
-      const art = lastArt.current?.drawing === d && !lastArt.current.players && lastArt.current.whole ? lastArt.current.canvas : renderClassic(d, W, H)
+      const blob = await savedArt(d)
       const whole = wholeArt(d)
-      const blob = await classicBlob(art)
       // with secrets on it, the players get a picture of their own without them
-      const forThem = hasSecrets(d) ? await classicBlob(renderClassic(playersCopy(d, W, H), W, H)) : undefined
+      const forThem = hasSecrets(d) ? await classicBlob((await renderClassicSoon(playersCopy(d, W, H), W, H))!) : undefined
       // the picture under the drawing was let go of meanwhile: drawn without it, so not saved (it waits, as for a missing pack piece)
       if (!whole || !wholeArt(d)) {
         ours.current = [...ours.current.slice(-30), fingerprint(d)]
@@ -855,7 +1015,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       markBehind(map.id, false)
       setBehind(false)
     },
-    [map.id, map.imageId, map.name, worldId, W, H, syncPiecePins],
+    [map.id, map.imageId, map.name, worldId, W, H, syncPiecePins, savedArt],
   )
   // Saves run one after another, so an older one finishing late can't say "Saved" over newer strokes.
   const latest = useRef(drawing)
@@ -1738,7 +1898,6 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const zoomBy = (k: number) => zoomAt(view.x + view.w / 2, view.y + view.h / 2, k)
 
   const fit = () => fitView(canvas.w, canvas.h)
-  const html = useMemo(() => classicHitSvg(drawing, [W, H]), [drawing, W, H])
   const selected = drawing.shapes.find((s) => s.id === selectedId)
   const selectedStroke: Stroke | undefined = selectedId
     ? (drawing.rooms?.find((r) => r.id === selectedId) ?? drawing.ground?.find((g) => g.id === selectedId) ?? drawing.land?.find((l) => l.id === selectedId))
@@ -1891,7 +2050,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             }}
             onWheel={onWheel}
           >
-            <g dangerouslySetInnerHTML={{ __html: html }} />
+            <HitLayer drawing={drawing} W={W} H={H} />
             {selectionStyle && <style>{selectionStyle}</style>}
             {box && (
               <rect className="pick-box" x={Math.min(box.a[0], box.b[0])} y={Math.min(box.a[1], box.b[1])} width={Math.abs(box.b[0] - box.a[0])} height={Math.abs(box.b[1] - box.a[1])} fill="color-mix(in srgb, var(--pick) 10%, transparent)" stroke="var(--pick)" strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
@@ -1903,6 +2062,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             {tool === 'stamp' && (
               <path ref={ghostRef} className="snap-ghost" fill="color-mix(in srgb, var(--gm-mark) 30%, transparent)" stroke="var(--gm-mark)" strokeWidth={1.5 * upp} strokeDasharray={`${4 * upp} ${3 * upp}`} pointerEvents="none" style={{ display: 'none' }} />
             )}
+            {waiting && !seePlayers && <Waiting marks={waiting} drawing={drawing} upp={upp} room={(r) => <RoomPreview room={r} upp={upp} />} />}
             {roomDraft && <RoomPreview room={roomDraft} upp={upp} />}
             {outline.length > 0 && <OutlinePreview points={outline} corners={corners} mode={brush.mode} upp={upp} />}
             <BendDots b={bending} />
