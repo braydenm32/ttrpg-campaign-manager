@@ -434,6 +434,9 @@ a.card:hover, button.card:hover { border-color: var(--accent); text-decoration: 
 .entity-side { display: flex; flex-direction: column; gap: 1em; }
 .side-box { background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); padding: .9em; }
 .side-box h3 { font-size: .95rem; }
+/* Played sessions the keepsake leaves out, each with its way to be in it (the campaign page: keepsake.css comes with the book only). */
+.keepsake-left-out { list-style: none; margin: 0 0 .8em; padding: 0; display: grid; gap: .5em; }
+.keepsake-left-out > li > span { margin-inline-end: .5em; }
 .wants-list { list-style: none; padding: 0; margin: .4em 0; display: grid; gap: .35em; }
 .wants-list li { display: flex; align-items: baseline; gap: .4em; flex-wrap: wrap; }
 .wants-list li.done .wants-text, .wants-list li.done { opacity: max(.7, var(--least-seen)); }
