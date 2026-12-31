@@ -85,3 +85,52 @@ async function reportOn(page: Page, picture: Locator, assetId?: string) {
     { src, state, assetId },
   )
 }
+
+/**
+ * What this browser does with a picture read from its database and put back, in a line for the run's output: as it
+ * was read, and made afresh from its bytes (what the app does, src/keptFiles.ts). It checks nothing and touches
+ * nothing of the app's. Safari's engine only runs on GitHub, so this is how a run there tells whether its fault
+ * (WebKit bug 235687, or a like one) is still in it.
+ */
+export function keepingAgain(page: Page) {
+  return page.evaluate(async () => {
+    const NAME = 'smoke-keeping-again'
+    const answer = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => ((r.onsuccess = () => ok(r.result)), (r.onerror = () => no(r.error))))
+    const opening = indexedDB.open(NAME, 1)
+    opening.onupgradeneeded = () => opening.result.createObjectStore('files')
+    const box = await answer(opening)
+    const read = async (key: string) => (await answer(box.transaction('files').objectStore('files').get(key))) as { blob: Blob }
+    const put = async (key: string, blob: Blob) => {
+      const tx = box.transaction('files', 'readwrite')
+      const over = new Promise<void>((ok, no) => ((tx.oncomplete = () => ok()), (tx.onabort = () => no(tx.error))))
+      over.catch(() => {})
+      await answer(tx.objectStore('files').put({ blob }, key))
+      await over
+    }
+    const run = async (key: string, afresh: boolean) => {
+      const said: string[] = []
+      await put(key, new Blob([crypto.getRandomValues(new Uint8Array(60_000))], { type: 'image/webp' }))
+      for (let i = 1; i <= 3; i++) {
+        try {
+          const { blob } = await read(key)
+          await put(key, afresh ? new Blob([await blob.arrayBuffer()], { type: blob.type }) : blob)
+          said.push(`save ${i} went through`)
+        } catch (e) {
+          said.push(`save ${i} failed (${(e as Error).name}: ${(e as Error).message})`)
+        }
+        try {
+          said.push(`${(await (await read(key)).blob.arrayBuffer()).byteLength} bytes read after it`)
+        } catch (e) {
+          said.push(`unreadable after it (${(e as Error).name}: ${(e as Error).message})`)
+        }
+      }
+      return said.join(', ')
+    }
+    try {
+      return [`put back as it was read: ${await run('as', false)}`, `made afresh from its bytes: ${await run('fresh', true)}`]
+    } finally {
+      box.close()
+      indexedDB.deleteDatabase(NAME)
+    }
+  })
+}

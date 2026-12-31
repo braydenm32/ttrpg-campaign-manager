@@ -6,7 +6,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
 import { sendOnce } from './live'
 import { binRemovedElsewhere } from '../bin'
-import { dropWarning, onToastChange, undoShowing, warnUntilClosed } from '../undo'
+import { freshBlob, freshRow } from '../keptFiles'
+import { dropWarning, fileRefused, onToastChange, undoShowing, warnUntilClosed } from '../undo'
 import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
@@ -890,7 +891,7 @@ async function applyRow(
 
   if (deleted || !data) {
     if (local) {
-      if (BINNED.has(table)) removed?.push({ table: table as Removed[number]['table'], row: local })
+      if (BINNED.has(table)) removed?.push({ table: table as Removed[number]['table'], row: await freshRow(local) })
       await tableOf(table).delete(id)
     }
     await db.syncMeta.put({ key, worldId, hash: '', deleted: true })
@@ -899,21 +900,29 @@ async function applyRow(
   if (table === 'assets') {
     // Only the details changed (a new name or tags): keep the file already here instead of downloading it again.
     const have = local as unknown as Asset | undefined
+    // (made afresh from its bytes, src/keptFiles.ts; one that can't be read is downloaded again)
+    let file: Blob | null | undefined
     if (have?.blob && have.size === data.size && have.updatedAt === data.updatedAt) {
-      await db.assets.put({ ...(data as unknown as Asset), blob: have.blob })
-    } else {
+      file = await freshBlob(have.blob).catch(() => undefined)
+      // Changed here while it was being read: that edit stays, and this one is looked at again by the next pull.
+      const now = await tableOf(table).get(id)
+      if (!now || fingerprint(toData(table, now)) !== localHash) return false
+    }
+    if (!file) {
       gotSomewhere()
-      const { data: file, error } = await supabase.storage.from('assets').download(storagePath(worldId, id))
-      if (error || !file) return false
-      try {
-        await db.assets.put({ ...(data as unknown as Asset), blob: file })
-      } catch (err) {
-        // No room on this device for the file: like a failed download, it's tried again later, and the
-        // rest of the sync (this device's own edits included) carries on.
-        if (!isDeviceFull(err)) throw err
-        noRoom.set(worldId, (noRoom.get(worldId) ?? 0) + 1)
-        return false
-      }
+      const { data: got, error } = await supabase.storage.from('assets').download(storagePath(worldId, id))
+      if (error || !got) return false
+      file = got
+    }
+    try {
+      await db.assets.put({ ...(data as unknown as Asset), blob: file })
+    } catch (err) {
+      // No room on this device for the file, or the browser refused the picture: like a failed download, it's
+      // tried again later, and the rest of the sync (this device's own edits included) carries on. The row
+      // that was here is as it was.
+      if (isDeviceFull(err)) noRoom.set(worldId, (noRoom.get(worldId) ?? 0) + 1)
+      else if (!fileRefused(err)) throw err
+      return false
     }
   } else if (table === 'worlds') {
     // Never switches sync back on: a world row only arrives for a world that's syncing (or being downloaded).

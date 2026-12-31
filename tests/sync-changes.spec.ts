@@ -1,6 +1,7 @@
 import type { Browser, Request } from '@playwright/test'
 import { expect, test, type Device, type Page } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { KEPT, refuseKeptBlobs } from './lib/keptBlobs'
 import { PORT } from './lib/server'
 import { changeCollector } from '../src/cloud/changes'
 
@@ -328,6 +329,72 @@ test('two devices changed the same thing: the note stays until it is closed, thr
     await expect(badge).toHaveText(/Synced/, { timeout: 20_000 })
     await page.waitForTimeout(1000)
     await expect(note).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a file renamed on another device keeps the picture this one has, and one deleted there goes in Recently deleted with it (src/keptFiles.ts)', async ({ browser, device }) => {
+  test.skip(device === 'phone', 'the same sync on a phone')
+  test.setTimeout(120_000)
+  const context = await freshContext(browser, device)
+  // As strict as Safari: a picture read from the device can't be put back as it was.
+  await refuseKeptBlobs(context)
+  try {
+    const { page, w, worldId, worldRow, served } = await syncedWorld(context)
+    const refused: string[] = []
+    page.on('console', (m) => m.text().startsWith(KEPT) && refused.push(m.text()))
+    const file = { id: 'sync-kept-file', worldId, name: 'As uploaded.png', mime: 'image/png', size: 5000, tags: [], visibility: 'gm', createdAt: 1 }
+    await page.evaluate(
+      ({ db, file }) =>
+        new Promise<void>((ok, no) => {
+          const req = indexedDB.open(db)
+          req.onsuccess = () => {
+            const tx = req.result.transaction('assets', 'readwrite')
+            tx.objectStore('assets').put({ ...file, blob: new Blob([new Uint8Array(5000).fill(7)], { type: 'image/png' }) })
+            tx.oncomplete = () => (req.result.close(), ok())
+            tx.onerror = () => no(tx.error)
+          }
+        }),
+      { db: DB, file },
+    )
+    await putRows(page, 'worlds', [{ ...worldRow, cloud: { enabled: true } }])
+    await page.goto(`${w}/settings?tab=world`)
+    const badge = page.locator('.sync-badge')
+    await expect(badge).toHaveText(/Synced/, { timeout: 20_000 })
+    await expect.poll(async () => (await looked(page)).whole).toBe(1)
+
+    /** The file's name and its bytes: where it lives, or (`bin`) where a deleted one is kept. */
+    const kept = (bin = false) =>
+      page.evaluate(
+        ({ db, id, bin }) =>
+          new Promise<string>((ok) => {
+            const req = indexedDB.open(db)
+            req.onsuccess = () => {
+              const get = req.result.transaction(bin ? 'bin' : 'assets').objectStore(bin ? 'bin' : 'assets').getAll()
+              get.onsuccess = async () => {
+                req.result.close()
+                const all = bin ? (get.result as { rows: { table: string; rows: { id: string }[] }[] }[]).flatMap((b) => b.rows.filter((r) => r.table === 'assets').flatMap((r) => r.rows)) : (get.result as { id: string }[])
+                const row = all.find((a) => a.id === id) as { name: string; blob: Blob } | undefined
+                if (!row) return ok('gone')
+                const bytes = new Uint8Array(await row.blob.arrayBuffer())
+                ok(`${row.name}: ${bytes.filter((b) => b === 7).length} of ${row.blob.type}`)
+              }
+            }
+          }),
+        { db: DB, id: file.id, bin },
+      )
+    const later = (n: number) => new Date(Date.now() + n * 60_000).toISOString()
+    for (const [i, name] of ['Renamed there.png', 'And again.png'].entries()) {
+      served.splice(0, served.length, { table_name: 'assets', id: file.id, data: { ...file, name }, deleted: false, updated_at: later(i + 1) })
+      await badge.click()
+      await expect.poll(() => kept(), { timeout: 20_000 }).toBe(`${name}: 5000 of image/png`)
+    }
+    served.splice(0, served.length, { table_name: 'assets', id: file.id, data: null, deleted: true, updated_at: later(3) })
+    await badge.click()
+    await expect.poll(() => kept(), { timeout: 20_000 }).toBe('gone')
+    await expect.poll(() => kept(true)).toBe('And again.png: 5000 of image/png')
+    expect(refused).toEqual([])
   } finally {
     await context.close()
   }

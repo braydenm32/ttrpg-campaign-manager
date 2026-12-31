@@ -312,24 +312,42 @@ export const outOfRoom = (err: unknown): boolean => {
 }
 
 /**
+ * True when a save failed because the browser wouldn't keep, or couldn't read, a picture or another file
+ * (Safari's "Error preparing Blob/File data…"). The save is taken back whole, so what was there is still there.
+ */
+export const fileRefused = (err: unknown): boolean => {
+  const e = err as { name?: unknown; message?: unknown; inner?: unknown; failures?: unknown } | null
+  if (!e || typeof e !== 'object') return false
+  if (e.name === 'NotReadableError' || /\bblobs?\b/i.test(String(e.message))) return true
+  return (!!e.inner && e.inner !== e && fileRefused(e.inner)) || (Array.isArray(e.failures) && e.failures.some((f) => f !== e && fileRefused(f)))
+}
+
+/** Failures a screen has already said in its own words, so the net below doesn't say them again. */
+const said = new WeakSet<object>()
+
+/**
  * Says plainly that a save failed (the same words as the map builder's): `what` is what wasn't
  * saved, e.g. “your changes to Ilse Marrow”.
  */
 export function saveFailed(what: string, err: unknown) {
+  if (err && typeof err === 'object') said.add(err)
   console.warn('Save failed', err)
   // It stays until it is closed: the one message that must not be missed (an Undo note after it doesn't take it away).
   warnUntilClosed(
     outOfRoom(err)
       ? `Couldn’t save ${what}: this device has run out of room. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.`
-      : `Couldn’t save ${what}. Try again in a moment.`,
+      : fileRefused(err)
+        ? `Couldn’t save ${what}: this browser didn’t take the picture or file that goes with it. What was there before is still here. Try again in a moment.`
+        : `Couldn’t save ${what}. Try again in a moment.`,
   )
 }
 
-// The net under every save (DATASAFE-6): one that failed for want of room, and that no screen caught,
-// still says so. Without it a quick note, a new hook or a found item looked saved and was not.
+// The net under every save (DATASAFE-6): one that failed for want of room, or because the browser refused a
+// picture, and that no screen caught, still says so. Without it a quick note, a new hook or a found item looked saved and was not.
 if (typeof window !== 'undefined')
   window.addEventListener('unhandledrejection', (e) => {
-    if (outOfRoom(e.reason)) saveFailed('that', e.reason)
+    if (e.reason && typeof e.reason === 'object' && said.has(e.reason)) return
+    if (outOfRoom(e.reason) || fileRefused(e.reason)) saveFailed('that', e.reason)
   })
 
 /**

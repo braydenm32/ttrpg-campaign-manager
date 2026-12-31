@@ -1,11 +1,12 @@
 import { refuseNewer } from './backup'
 import { strFromU8 } from 'fflate'
 import type { Table } from 'dexie'
-import { blankEntity, blankPrep, db, keepVersion, newId, type BinItem, type Entity, type OneShot, type Session, type StartingPoint, type World } from './db'
+import { blankEntity, blankPrep, db, keepVersion, newId, type Asset, type BinItem, type Entity, type OneShot, type Session, type StartingPoint, type World } from './db'
 import { stableStringify, syncNow, tellPlayers } from './cloud/sync'
 import { supabase } from './cloud/client'
 import { setLiveSession } from './cloud/table'
 import { listPlayers, removePlayer, UNNAMED, type Claim, type Member } from './cloud/players'
+import { freshRows, withFresh } from './keptFiles'
 import { notesFromPlay } from './sessions'
 import { BACKUP_ZIP, openZip, ZipError } from './zipSafe'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
@@ -75,7 +76,8 @@ const plainWorld = (w: World): World => {
 export async function saveStartingPoint(worldId: string) {
   const world = await db.worlds.get(worldId)
   if (!world) throw new Error('This world isn’t on this device any more.')
-  const sp: StartingPoint = { worldId, savedAt: Date.now(), world: plainWorld(world), ...withoutRecordings(await rowsOf(worldId)) }
+  const rows = withoutRecordings(await rowsOf(worldId))
+  const sp: StartingPoint = { worldId, savedAt: Date.now(), world: plainWorld(world), ...rows, assets: await freshRows(rows.assets) }
   await db.startingPoints.put(sp)
   return sp
 }
@@ -129,6 +131,12 @@ export async function startingPointFromBackup(worldId: string, file: File) {
   const sp: StartingPoint = { worldId, savedAt: Date.parse(b.exportedAt ?? '') || Date.now(), world: plainWorld(cleanWorld(b.world)), ...withoutRecordings(rows) }
   await db.startingPoints.put(sp)
   return sp
+}
+
+/** The starting point as saved now, its files read out of it, for an Undo to put back once another has taken its place. */
+export async function startingPointKept(worldId: string): Promise<StartingPoint | undefined> {
+  const sp = await db.startingPoints.get(worldId)
+  return sp && { ...sp, assets: await freshRows(sp.assets) }
 }
 
 /** How much the starting point's copies of the world's files take on this device. */
@@ -304,6 +312,23 @@ function runRecord(run: number, now: Rows, sp: StartingPoint, players?: { member
 const LOG_SUMMARY = 'A short record of each time this one-shot was played. The reset leaves this page alone.'
 
 /**
+ * The files a reset saves again, made afresh before it begins (src/keptFiles.ts): the starting point's own,
+ * and those of the world that have changed since or came after it (they go in the bin, or stay with a page
+ * that is kept). Answers with a way to swap each row's picture for the fresh one, inside the reset's write.
+ */
+async function filesForReset(worldId: string) {
+  const sp = await db.startingPoints.get(worldId)
+  const now = await db.assets.where({ worldId }).toArray()
+  const start = new Map((sp?.assets ?? []).map((a) => [a.id, a]))
+  const own = new Map((await freshRows(sp?.assets ?? [])).map((a) => [a.id, a]))
+  const sinces = new Map((await freshRows(now.filter((a) => !start.has(a.id) || withFresh(a, own.get(a.id)) === a))).map((a) => [a.id, a]))
+  return (a: Asset): Asset => {
+    const as = withFresh(a, own.get(a.id))
+    return as === a ? withFresh(a, sinces.get(a.id)) : as
+  }
+}
+
+/**
  * Puts the world back to its starting point (see the top of this file). What it replaces is kept:
  * every page's version from before goes into its history (pages made during the run show in
  * Recently deleted), and everything else goes into one "replaced by the one-shot reset" item in the
@@ -319,13 +344,16 @@ export async function resetToStart(worldId: string, choices: ResetChoices): Prom
   const players = cloud ? await listPlayers(worldId).catch(() => undefined) : undefined
   const problems: string[] = []
   let run = 0
+  const fresh = await filesForReset(worldId)
 
   await db.transaction('rw', [db.worlds, ...PARTS.map(table), db.bin, db.history, db.startingPoints], async () => {
     const world = await db.worlds.get(worldId)
-    const sp = await db.startingPoints.get(worldId)
+    const saved = await db.startingPoints.get(worldId)
     if (!world) throw new Error('This world isn’t on this device any more.')
-    if (!sp) throw new Error('There’s no starting point saved on this device.')
-    const now = await rowsOf(worldId)
+    if (!saved) throw new Error('There’s no starting point saved on this device.')
+    const sp: StartingPoint = { ...saved, assets: saved.assets.map(fresh) }
+    const here = await rowsOf(worldId)
+    const now: Rows = { ...here, assets: here.assets.map(fresh) }
     const keep = new Set(choices.keep)
     const os: OneShot = world.gmScreen?.oneShot ?? { on: true, since: Date.now() }
     run = (os.runs ?? 0) + 1

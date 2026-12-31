@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, open, setView, settle, test } from './fixtures'
-import { expectPicture, hear } from './lib/pictures'
+import { expectPicture, hear, keepingAgain } from './lib/pictures'
 import { getRecord, patchRecord } from './lib/records'
 
 /**
@@ -57,12 +57,15 @@ test('a map shows its picture and its pins', async ({ page, world, pageErrors })
   expect(pageErrors).toEqual([])
 })
 
-test('a page shows its picture, also after the picture’s file was changed and saved again', async ({ page, world, atlas }) => {
+test('a page shows its picture, also after the picture’s file was changed and saved again', async ({ page, world, atlas, browserName }) => {
   // Safari has lost pictures that were read from the device and saved again (WebKit bug 235687), and that is what
   // renaming a file, tagging it or showing it to players does: the whole row is written once more, picture and all.
   const person = world.dump.entities.find((e) => e.type === 'npc' && e.imageId && !e.template)!
   const file = person.imageId!
+  const said = hear(page)
   await open(page, `/w/${world.slug}/assets`)
+  const again = await keepingAgain(page).catch((e: Error) => [`(couldn’t be tried: ${e.message})`])
+  console.log([`A picture read from the device and saved again, in ${browserName}:`, ...again].join('\n  '))
   const name = String((await getRecord(page, 'assets', file))!.name)
   const seen = async () => {
     const tab = await atlas.context.newPage()
@@ -76,15 +79,29 @@ test('a page shows its picture, also after the picture’s file was changed and 
   await page.locator('.asset-tile-open').first().click()
   const box = page.getByRole('dialog').getByLabel('File name')
   await expect(box).toHaveValue(name)
-  try {
-    await box.fill('Saved again.webp')
-    await expect.poll(async () => (await getRecord(page, 'assets', file))?.name).toBe('Saved again.webp')
-    await seen()
-  } finally {
-    // On the screen, not with patchRecord: a picture doesn't survive the trip out of the page and back.
-    await box.fill(name)
-    await expect.poll(async () => (await getRecord(page, 'assets', file))?.name).toBe(name)
+  const renamed = async (to: string) => {
+    await box.fill(to)
+    try {
+      await expect.poll(async () => (await getRecord(page, 'assets', file))?.name).toBe(to)
+    } catch (e) {
+      // The box still holding the new name with the record on the old one: the typing arrived and the save didn't.
+      // The box back on the old name: the save was refused (the app's note says so), or the typing never counted.
+      const row = await getRecord(page, 'assets', file).catch(() => undefined)
+      const notes = await page.locator('.save-warning').allInnerTexts()
+      throw new Error([(e as Error).message, '', `The name box reads: ${await box.inputValue().catch(() => '(gone)')}`, `The record: name ${row?.name}, updatedAt ${row?.updatedAt}, ${row?.size} bytes`, `The app’s notes: ${notes.join(' | ') || 'none'}`, ...(said.length ? said : ['nothing in the console'])].join('\n  '), { cause: e })
+    }
   }
+  // Both are told: a picture lost by the first save must not be hidden by the second one failing after it.
+  const wrong: unknown[] = []
+  try {
+    await renamed('Saved again.webp')
+    await seen()
+  } catch (e) {
+    wrong.push(e)
+  }
+  // On the screen, not with patchRecord: a picture doesn't survive the trip out of the page and back.
+  await renamed(name).catch((e: unknown) => wrong.push(e))
+  if (wrong.length) throw wrong.length > 1 ? new Error(wrong.map((e, i) => `${i + 1}. ${(e as Error).message}`).join('\n\n'), { cause: wrong[0] }) : wrong[0]
 })
 
 test('search opens from the keyboard and goes to a page', async ({ page, world }) => {

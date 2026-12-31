@@ -1,5 +1,6 @@
 import { asQuest, db, PARTY, QUEST_STAGE, stageOf, type Asset, type Campaign, type Entity, type Pin, type Reputation, type Session, type SharedInfo, type World, type WorldMap } from '../db'
 import { worldLoading } from '../worldLoading'
+import { freshBlob } from '../keptFiles'
 import { appLink, supabase, SUPABASE_URL } from './client'
 import { askRoomsAgain, JOINED, joinRoom, REFUSED, sendOnce } from './live'
 import { stableStringify } from './sync'
@@ -227,7 +228,16 @@ export async function storePlayerCopy(
     const { blob: _a, ...now } = a
     return stableStringify(was) === stableStringify(now)
   }
-  const changedAssets = assets.filter((a) => !sameFile(a))
+  // One whose details alone changed is saved again with the picture already here, made afresh (src/keptFiles.ts);
+  // where that picture can't be read, it is downloaded like a changed one.
+  const changedAssets: Asset[] = []
+  for (const a of assets.filter((a) => !sameFile(a))) {
+    try {
+      changedAssets.push({ ...a, blob: await freshBlob(a.blob) })
+    } catch {
+      toFetch.push(...p.assets.filter((x) => id(x.id) === a.id))
+    }
+  }
   const goneAssets = [...existing.keys()].filter((x) => !keepIds.has(x))
 
   await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.reputation], async () => {
@@ -247,7 +257,7 @@ export async function storePlayerCopy(
       id: worldId,
       updatedAt: now,
       cloud: undefined,
-      shared: { ...info, claims, notes, questions, news, fetchedAt: now, hash: assets.length === p.assets.length ? hash : undefined },
+      shared: { ...info, claims, notes, questions, news, fetchedAt: now, hash: toFetch.length ? undefined : hash },
     } as World)
     await db.assets.bulkPut(changedAssets)
     await db.campaigns.bulkPut(p.campaigns.map((c) => ({ ...c, id: id(c.id), worldId })))
