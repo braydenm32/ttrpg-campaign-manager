@@ -127,6 +127,16 @@ test('a Foundry world’s folder brings its journals, scene, actor and table', a
     // The map opens with its pins.
     await open(page, `/w/${world.slug}/maps/${map.id}`)
     await expect(page.locator('.leaflet-container')).toBeVisible()
+
+    // Undo the import: the map goes with its pins and its picture, and the pages with it (question 22).
+    await open(page, `/w/${world.slug}/everything?new=1`)
+    await page.getByRole('button', { name: 'Undo the import' }).click()
+    await page.getByRole('dialog', { name: 'Undo the import?' }).getByRole('button', { name: 'Undo the import' }).click()
+    await expect(page.locator('.undo-toast')).toContainText('Import undone: 4 pages and 1 map taken out again.')
+    expect((await rows(page, 'maps')).some((m) => m.id === map.id)).toBe(false)
+    expect((await rows(page, 'pins')).some((p) => p.mapId === map.id)).toBe(false)
+    expect((await rows(page, 'assets')).some((x) => x.id === map.imageId)).toBe(false)
+    expect((await rows(page, 'entities')).some((e) => e.worldId === world.id && e.name?.startsWith('Foundry Test'))).toBe(false)
   } finally {
     await tidy(page, world.id, 'Foundry Test')
   }

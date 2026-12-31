@@ -3,6 +3,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { deflateRawSync } from 'node:zlib'
 import { expect, open, setView, test, type Page } from './fixtures'
 import { getRecord, putBack } from './lib/records'
+import { planMarkdown } from '../src/importers'
 
 /**
  * Files coming into the app, on a laptop: a ZIP made to freeze or fill the app (a world backup,
@@ -11,7 +12,9 @@ import { getRecord, putBack } from './lib/records'
  * an import that runs out of room adds nothing and says so; the Files page says when the device is
  * full and carries on with the rest; a backup can't file map-pack pictures under a made-up account
  * or as another kind of file; and a character sheet's portrait is only fetched from the sites sheets
- * come from. Each test puts back what it changed.
+ * come from. An import can be looked at as one list (“See them”) and taken back, all but what was
+ * changed since; and Obsidian's marks come in tidy without ever uncovering a secret (question 22). Each
+ * test puts back what it changed.
  */
 
 // ---------- ZIPs, written by hand so a test can make one say what it likes ----------
@@ -253,6 +256,140 @@ test('an Obsidian secret callout stays hidden from players once its page is reve
     for (const secret of secrets) await expect(page.locator('body')).not.toContainText(secret)
   } finally {
     await forget(page, 'entities', [made.id])
+  }
+})
+
+test('Obsidian’s marks come in tidy: boxes as quotes with a bold heading, no highlight signs, no title said twice, and nothing secret comes loose (FIRSTRUN-16)', async () => {
+  const read = async (name: string, lines: string[]) => (await planMarkdown(new Map([[`${name}.md`, new Blob([lines.join('\n')])]]))).pages[0].body
+  expect(
+    await read('The Low Quay', [
+      '# The Low Quay',
+      '',
+      'Boats ==from the south== land here, ==[[Fees|a coin]] each==.',
+      '',
+      '> [!note] The bridge',
+      '> It is ==old==.',
+      '',
+      '> [!warning]',
+      '> Mind the step.',
+      '',
+      '> [!tip]- Written loosely',
+      'with no mark on its second line',
+      '',
+      'Sums: a == b == c, `==kept==`, [map](https://a.example/?q==1==).',
+      '```',
+      '> [!note] ==code==',
+      '```',
+    ]),
+  ).toBe(
+    [
+      'Boats from the south land here, [[Fees|a coin]] each.',
+      '',
+      '> **The bridge**',
+      '>',
+      '> It is old.',
+      '',
+      '> **Warning**',
+      '>',
+      '> Mind the step.',
+      '',
+      '> **Written loosely**',
+      '>',
+      '> with no mark on its second line',
+      '',
+      'Sums: a == b == c, `==kept==`, [map](https://a.example/?q==1==).',
+      '```',
+      '> [!note] ==code==',
+      '```',
+    ].join('\n'),
+  )
+  // Another heading at the top is the writer's own, and a name in the front matter is the page's name.
+  expect(await read('Quay', ['# A place of boats', 'x'])).toBe('# A place of boats\nx')
+  expect(await read('Quay', ['---', 'title: The Quay', '---', '## The Quay', 'x'])).toBe('x')
+
+  // Secrets keep their boxes: marks taken off can't end one early, and a box inside a secret stays inside.
+  const { stripSecrets } = await import('../src/Markdown')
+  for (const lines of [
+    ['Open.', ':::gm', 'The heir', '==:::==', 'is Varekson', ':::', 'Also open.'],
+    ['Open.', '', '> [!secret] ==The heir==', '> > [!note] Who', '> > is Varekson', 'still Varekson', '> ==:::==', '> and Varekson again', '', 'Also open.'],
+    ['Open.', '%%The heir', '> [!note] is', '==:::==', 'Varekson%%', 'Also open.'],
+    ['Open.', '', '> [!note] ==GM only==', '> Varekson', '', 'Also open.'],
+  ]) {
+    const body = await read('Heir', lines)
+    expect(body).toContain('Varekson')
+    expect(stripSecrets(body)).not.toContain('Varekson')
+    expect(stripSecrets(body)).toContain('Also open.')
+  }
+})
+
+test('after an import: See them lists the new pages in one table where kinds are put right, and Undo takes back all but what was changed since (FIRSTRUN-17, 34)', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  const w = `/w/${world.slug}`
+  const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  const vault = zip([
+    { name: 'Vault/Places/Import Test Combe.md', data: Buffer.from('A village.\n\n![[combe.png]]') },
+    { name: 'Vault/combe.png', data: picture },
+    { name: 'Vault/Odds/Import Test Smith.md', data: Buffer.from('---\nlocation: "[[Import Test Combe]]"\n---\nShe shoes horses.') },
+    { name: 'Vault/Odds/Import Test Reeve.md', data: Buffer.from('Keeps the tallies.') },
+    // Already in the example: left out, and said.
+    { name: 'Vault/Odds/The Sleepless.md', data: Buffer.from('Another.') },
+  ])
+  const ours = async () => (await rows(page, 'entities')).filter((e) => e.worldId === world.id && e.name?.startsWith('Import Test '))
+  const pictures = async () => (await rows(page, 'assets')).filter((a) => a.name === 'combe.png').length
+  await open(page, `${w}/settings?tab=data`)
+  const before = await getRecord(page, 'worlds', world.id)
+  try {
+    await source(page, 'Obsidian').setInputFiles({ name: 'vault.zip', mimeType: 'application/zip', buffer: vault })
+    await importArea(page).getByRole('button', { name: 'Import 4 pages' }).click()
+    await expect(importArea(page)).toContainText('✓ Added 3 pages. 1 was left out, because this world has a page of that name.')
+    expect(await pictures()).toBe(1)
+
+    // Undone straight away: nothing is left, not even the picture.
+    await importArea(page).getByRole('button', { name: 'Undo the import' }).click()
+    await expect(importArea(page)).toContainText('Import undone: 3 pages taken out again.')
+    await expect(importArea(page).getByRole('link', { name: 'See them' })).toHaveCount(0)
+    expect(await ours()).toEqual([])
+    expect(await pictures()).toBe(0)
+
+    // Again, and See them: every kind in one table, with its kind.
+    await source(page, 'Obsidian').setInputFiles({ name: 'vault.zip', mimeType: 'application/zip', buffer: vault })
+    await importArea(page).getByRole('button', { name: 'Import 4 pages' }).click()
+    await importArea(page).getByRole('link', { name: 'See them' }).click()
+    await expect(page).toHaveURL(/\/everything\?new=1$/)
+    const table = page.getByRole('region', { name: 'New pages as a table' })
+    await expect(table.getByRole('row')).toHaveCount(4)
+    await expect(table.getByRole('row', { name: /^Tick Import Test Combe/ })).toContainText('Place')
+    await expect(table.getByRole('row', { name: /^Tick Import Test Smith/ })).toContainText('Legend')
+    // The guess put right for one of them.
+    await table.getByRole('checkbox', { name: 'Tick Import Test Smith' }).check()
+    const bar = page.getByRole('group', { name: 'The ticked pages' })
+    await bar.getByRole('button', { name: 'Kind', exact: true }).click()
+    await bar.getByLabel('The new kind for the ticked pages').selectOption({ label: 'NPC' })
+    await bar.getByRole('button', { name: 'Change kind' }).click()
+    await expect(page.locator('.undo-toast')).toContainText('“Import Test Smith” is an NPC now.')
+    await expect(table.getByRole('row', { name: /^Tick Import Test Smith/ })).toContainText('NPC')
+    expect((await ours()).every((e) => e.visibility === 'gm')).toBe(true)
+
+    // Undo from here asks first. The page put right stays, and lets go of the place that goes.
+    await page.getByRole('button', { name: 'Undo the import' }).click()
+    await page.getByRole('dialog', { name: 'Undo the import?' }).getByRole('button', { name: 'Undo the import' }).click()
+    await expect(page.locator('.undo-toast')).toContainText('Import undone: 2 pages taken out again. 1 changed since stays.')
+    const left = await ours()
+    expect(left.map((e) => e.name)).toEqual(['Import Test Smith'])
+    expect(left[0].parentId).toBeUndefined()
+    expect(await pictures()).toBe(0)
+
+    // Players opening the address get the ordinary list.
+    await setView(page, world, 'player')
+    await open(page, `${w}/everything?new=1`)
+    await expect(page.locator('.everything-grid')).toBeVisible()
+    await expect(page.locator('body')).not.toContainText('Import Test Smith')
+  } finally {
+    await setView(page, world, 'gm')
+    await forget(page, 'entities', (await ours()).map((e) => e.id))
+    await forget(page, 'assets', (await rows(page, 'assets')).filter((a) => a.name === 'combe.png').map((a) => a.id))
+    await page.evaluate((id) => localStorage.removeItem(`atlas.lastImport.${id}`), world.id)
+    await putBack(page, 'worlds', [[world.id, before]])
   }
 })
 

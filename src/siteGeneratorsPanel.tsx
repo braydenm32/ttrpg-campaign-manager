@@ -86,14 +86,16 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
   const home = blankEntity(worldId, 'location', site.name)
   home.summary = site.summary
   home.body = site.body
-  home.tags = ['generated', as]
+  home.tags = [as]
+  // (“generated” is for the GM: players would read how the page was made, FIRSTRUN-26)
+  home.gmTags = ['generated']
   if (inside) home.parentId = inside.id
   const made = new Map<string, Entity>()
   const pages = site.pages.map((p) => {
     const e = blankEntity(worldId, p.type, p.name)
     e.summary = p.summary
     e.body = p.body
-    e.tags = ['generated']
+    e.gmTags = ['generated']
     if (p.fields) e.fields = p.fields
     if (p.price) e.fields = [{ key: 'Price', value: p.price }]
     made.set(p.key, e)

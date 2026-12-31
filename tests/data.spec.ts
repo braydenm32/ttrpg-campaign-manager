@@ -93,6 +93,9 @@ test('deleting a page after typing in its editor deletes it, says what moves, an
     // Recently deleted (World settings › Data and backups) brings it back, with the place inside it.
     await go(page, `${w}/settings?tab=data&at=deleted`)
     await page.locator('li', { hasText: 'Data Test Hollow' }).getByRole('button', { name: 'Restore' }).click()
+    // It says so, with the way to it (FIRSTRUN-30).
+    await expect(page.locator('.undo-toast')).toContainText('“Data Test Hollow” is back.')
+    await expect(page.locator('.undo-toast').getByRole('button', { name: 'Open it' })).toBeVisible()
     await expect.poll(async () => (await getRecord(page, 'entities', hollow.id))?.name).toBe('Data Test Hollow')
     await expect.poll(async () => (await getRecord(page, 'entities', cellar.id))?.parentId).toBe(hollow.id)
 

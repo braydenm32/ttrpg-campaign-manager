@@ -151,7 +151,7 @@ function firstNameOf(e: Entity, pages: Entity[]) {
 /** What a line is looked for by: the page's name (or its old name), and the other names it goes by. */
 export interface Needles {
   name: string
-  /** Other names (folded away, never proposed by default): nicknames of four letters or more. */
+  /** Other names (folded away, never proposed by default): nicknames of four letters or more, a one-word one only written as a name (`otherNameAt`). */
   others: string[]
   /** A person's first name when no other page answers to it, counted only written with a capital. */
   first?: string
@@ -170,11 +170,49 @@ function linksTo(text: string, subjectId: string, index: Map<string, Entity>) {
   return false
 }
 
+/** What may stand between a sentence's start and its first word: opening quotes and brackets, and Markdown's own marks. */
+const OPENING = /[\s*_~=`"“‘'([{>#|]+$/u
+/** After one of these (or at the very start) a new sentence begins: its first word has a capital whatever it is. */
+const NEW_SENTENCE = /[.!?…:]["”’')\]*_]*$/u
+/** Not a sentence's end, though it has a full stop. */
+const SHORTENED = /(?<!\p{L})(?:mr|mrs|ms|dr|st|prof|capt|lt|sgt)\.$/iu
+
+/**
+ * Where another name stands in a piece, as a name. Two words or more (“the Reeve”) are found as they
+ * are, in any capitals. One word alone may be an everyday word (“Still”), so it counts only written
+ * with its capital inside a sentence, never as the sentence's first word, in a heading or in a link
+ * to another page, where a capital says nothing; or standing alone, as the whole of a detail, a
+ * table's cell or a quotation (known as “Still”). In letters that have no capitals it counts as it is.
+ */
+export function otherNameAt(piece: string, name: string): { at: number; end: number } | undefined {
+  const word = name.trim()
+  if (/\s/.test(word) || word.charAt(0).toLowerCase() === word.charAt(0).toUpperCase()) {
+    const m = wholeWord(word).exec(piece)
+    return m ? { at: m.index, end: m.index + m[0].length } : undefined
+  }
+  const heading = /^\s*#/.test(piece)
+  for (const m of piece.matchAll(new RegExp(wholeWord(word).source, 'giu'))) {
+    if (m[0].charAt(0) !== m[0].charAt(0).toUpperCase()) continue
+    const found = { at: m.index, end: m.index + m[0].length }
+    const before = piece.slice(0, found.at).replace(/^\s*(?:#+|[-*+]|\d+[.)])\s+/, '')
+    const after = piece.slice(found.end)
+    if (before.lastIndexOf('[[') > before.lastIndexOf(']]')) continue
+    if (/(?:^|[|;])[\s*_]*$/.test(before) && /^[\s*_]*(?:[|;]|$)/.test(after)) return found
+    if (/[“"‘][*_]*$/.test(before) && /^[*_]*[,.]?[*_]*[”"’]/.test(after)) return found
+    const opened = before.match(OPENING)?.[0] ?? ''
+    const rest = before.slice(0, before.length - opened.length)
+    // A quotation opened in the middle of a sentence begins one of its own (He said, “Still here.”), and so does a table's cell.
+    if (heading || !rest || /["“‘|]/.test(opened) || (NEW_SENTENCE.test(rest) && !SHORTENED.test(rest))) continue
+    return found
+  }
+  return undefined
+}
+
 /** How a piece names the page: by name (or a link), by another name, or not at all. */
 function namedBy(piece: string, n: Needles, linked: boolean): { by: 'name' } | { by: 'other'; word: string } | undefined {
   if (linked || wholeWord(n.name).test(piece)) return { by: 'name' }
+  for (const o of n.others) if (otherNameAt(piece, o)) return { by: 'other', word: o }
   // A first name counts only written with a capital (“Odile”, never “odile”).
-  for (const o of n.others) if (wholeWord(o).test(piece)) return { by: 'other', word: o }
   if (n.first) {
     const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(n.first)}(?![\\p{L}\\p{N}])`, 'gu')
     for (const m of piece.matchAll(re)) if (/\p{Lu}/u.test(m[0][0])) return { by: 'other', word: n.first }
@@ -312,14 +350,14 @@ function nameSpot(piece: string, w: Wording, subjectIds: { index: Map<string, En
     for (const m of piece.matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g))
       if (subjectIds.index.get(m[1].trim().toLowerCase())?.id === subjectIds.id) return { at: m.index!, end: m.index! + m[0].length }
   for (const n of [w.needles.name, ...w.needles.others, ...(w.needles.first ? [w.needles.first] : [])]) {
-    const m = wholeWord(n).exec(piece)
-    if (!m) continue
-    let end = m.index + m[0].length
+    const m = w.needles.others.includes(n) ? undefined : wholeWord(n).exec(piece)
+    const spot = m ? { at: m.index, end: m.index + m[0].length } : w.needles.others.includes(n) ? otherNameAt(piece, n) : undefined
+    if (!spot) continue
     // Inside a [[link]] that names it some other way: after the link.
-    const open = piece.lastIndexOf('[[', m.index)
-    const close = piece.indexOf(']]', m.index)
-    if (open >= 0 && close >= 0 && piece.lastIndexOf(']]', m.index) < open) end = close + 2
-    return { at: m.index, end }
+    const open = piece.lastIndexOf('[[', spot.at)
+    const close = piece.indexOf(']]', spot.at)
+    if (open >= 0 && close >= 0 && piece.lastIndexOf(']]', spot.at) < open) spot.end = close + 2
+    return spot
   }
   return undefined
 }

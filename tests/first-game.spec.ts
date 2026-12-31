@@ -254,7 +254,7 @@ for (const device of ['laptop', 'phone'] as Device[]) {
         await walk(page).getByRole('button', { name: /5\. What players will see/ }).click()
         await foot(page).getByRole('button', { name: /Reveal 2 things|Review and reveal 2 things/ }).click()
         await page.getByRole('dialog', { name: 'Reveal 2 things to players?' }).getByRole('button', { name: 'Reveal to players' }).click()
-        await expect(walk(page).getByRole('heading', { name: /Start playing/ })).toBeVisible()
+        await expect(walk(page).getByRole('heading', { name: /When do you play\?/ })).toBeVisible()
         // After step 5: the town and the inn too, never the people, the session or its plan.
         d = await dump(page, name)
         expect(d.sessions[0].visibility).toBe('gm')
@@ -262,8 +262,18 @@ for (const device of ['laptop', 'phone'] as Device[]) {
         await playerViewShows(page, w, d.worldId, ['Thornham', 'The Prancing Lantern', 'Brannoc the Bold'], ['Wren Ravensworth', 'Aldric Oakhart'])
         await page.goto(w)
 
-        // 6. Start playing waits; Go to the Desk ends the walk, and Getting started shows only what is left.
-        await expect(walk(page).getByRole('button', { name: 'Start playing', exact: true })).toBeVisible()
+        // 6. When do you play? The day is kept as it is picked, players of a visible campaign read it, and Start prep
+        // is the way on (JOURNEYS-33); Start playing is there for a game tonight. Go to the Desk ends the walk, and
+        // Getting started shows only what is left.
+        const day = walk(page).getByLabel('The day you play')
+        await expect(day).toHaveValue('')
+        const soon = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('en-CA')
+        await day.fill(soon)
+        await expect(walk(page)).toContainText('Players see this date as their next game.')
+        await expect.poll(async () => (await dump(page, name)).sessions[0].date).toBe(soon)
+        await expect(walk(page).getByRole('link', { name: 'Start prep' })).toHaveClass(/primary/)
+        await expect(walk(page).getByRole('link', { name: 'Start prep' })).toHaveAttribute('href', /\/s\/[^/]+\?tab=prep$/)
+        await expect(walk(page).getByRole('button', { name: 'Start playing', exact: true })).not.toHaveClass(/primary/)
         await walk(page).getByRole('button', { name: 'Go to the Desk' }).click()
         await expect(walk(page)).toHaveCount(0)
         const card = page.locator('.getting-started')
@@ -306,6 +316,9 @@ for (const device of ['laptop', 'phone'] as Device[]) {
         expect(people.length).toBeGreaterThanOrEqual(3)
         for (const p of people) {
           expect(p.visibility).toBe('gm')
+          // How a page was made is for the GM: “generated” is one of their own tags, never one players read (FIRSTRUN-26).
+          expect(p.tags).not.toContain('generated')
+          expect(p.gmTags).toEqual(['generated'])
           expect(p.body).toContain(':::gm\n**Secret:**')
         }
         expect(d.pages.find((e) => e.name === 'My Own Shop')!.body).toBe('')
@@ -327,7 +340,11 @@ for (const device of ['laptop', 'phone'] as Device[]) {
         expect(prep.scenes.some((x) => x.encounterId === prep.encounters[0].id)).toBe(true)
         // Not yet: nothing more is revealed, and the walk goes on.
         await foot(page).getByRole('button', { name: 'Not yet' }).click()
-        await expect(walk(page).getByRole('heading', { name: /Start playing/ })).toBeVisible()
+        await expect(walk(page).getByRole('heading', { name: /When do you play\?/ })).toBeVisible()
+        // No game was picked in step 1: said here, with the way back to it.
+        await expect(walk(page)).toContainText('no game picked, so no rules in particular')
+        await walk(page).getByRole('button', { name: 'Pick a game' }).click()
+        await expect(walk(page).getByLabel('Which game?')).toBeVisible()
         expect((await playersGet(page, name)).pages).toEqual([])
       } finally {
         await context.close()

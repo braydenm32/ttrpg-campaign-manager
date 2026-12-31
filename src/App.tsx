@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BrowserRouter, HashRouter, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, HashRouter, Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useBuilding } from './building'
 import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
@@ -90,6 +90,7 @@ import SessionLanding from './pages/SessionLanding'
 import { finishExampleWorld } from './example/load'
 import { WorldLoadingNote } from './WorldLoadingNote'
 import { NothingHere } from './NothingHere'
+import { PasswordInput } from './passwordInput'
 import './small.css'
 import { hashRouting, setPages, tidyPath, usePathsVersion } from './paths'
 import { ClaudeJobChips, LeaveGuard } from './ai/LeaveGuard'
@@ -177,7 +178,7 @@ export default function App() {
             <Route path="session" element={<SessionLanding />} />
             <Route path="*" element={<NothingHere />} />
           </Route>
-          <Route path="*" element={<Home />} />
+          <Route path="*" element={<Home lost />} />
         </Routes>
       </Router>
     </ViewModeProvider>
@@ -245,7 +246,7 @@ function CloudBoot() {
       >
         <label>
           New password
-          <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput label="New password" autoComplete="new-password" minLength={PASSWORD_MIN} required value={password} onChange={(e) => setPassword(e.target.value)} />
           <small>{PASSWORD_RULE}</small>
         </label>
         {error && <p className="error" role="alert">{error}</p>}
@@ -312,6 +313,9 @@ function ScreenRoute() {
         <div className="players-screen-idle" role="status">
           <h1>World not found.</h1>
           <p className="muted">This world isn’t on this device. Open the table screen from the GM’s own copy of the world.</p>
+          <Link className="button" to="/">
+            Go to your worlds
+          </Link>
         </div>
       </div>
     ) : (

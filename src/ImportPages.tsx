@@ -1,14 +1,17 @@
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { markImported } from './importedMark'
 import { kindLabel, lowerKind, type EntityType } from './db'
 import { Help } from './help'
 import { useWords } from './building'
 import { applyImport, exportMarkdown, planImport, planNotesUpdate, readFiles, updateFromNotes, type ImportPlan, type ImportSource, type NotesUpdate } from './importers'
+import { nMaps, nPages, rememberImport, takeImportBack, useLastImport, type ImportMade } from './lastImport'
+import { newPagesPath } from './paths'
 import { Ico } from './icons'
-import { ArrowsClockwise, DownloadSimple, Export, Folder, Lock, NotePencil, Shield, UploadSimple } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, ArrowsClockwise, DownloadSimple, Export, Folder, Lock, NotePencil, Shield, UploadSimple } from '@phosphor-icons/react'
 import { ImportSheetButton } from './sheets/ImportSheetButton'
 import { ImportNotesButton } from './notes/ImportNotes'
-import { outOfRoom, toast } from './undo'
+import { alsoOnNextNote, outOfRoom, toast } from './undo'
 import { inApp } from './saveFile'
 import { ZipError } from './zipSafe'
 import { ownWords } from './errorWords'
@@ -40,6 +43,10 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
   const [picked, setPicked] = useState<{ source: ImportSource; files: Map<string, Blob> }>()
   const [busy, setBusy] = useState('')
   const [done, setDone] = useState('')
+  // Set while what the line says was added can still be looked at or taken back.
+  const [added, setAdded] = useState(false)
+  const last = useLastImport(worldId)
+  const navigate = useNavigate()
   const [error, setError] = useState('')
   const [skipExisting, setSkipExisting] = useState(true)
 
@@ -48,6 +55,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
     setBusy('Reading files…')
     setError('')
     setDone('')
+    setAdded(false)
     try {
       const files = await readFiles([...list])
       const p = await planImport(source, files)
@@ -139,7 +147,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
               onClick={async () => {
                 setBusy('Importing…')
                 try {
-                  const counts = { maps: 0 }
+                  const counts: { maps: number; made?: ImportMade } = { maps: 0 }
                   const n = await applyImport(worldId, plan, skipExisting, counts)
                   // Getting started's first step ticks on a real import.
                   if (n > 0 || counts.maps > 0) markImported(worldId)
@@ -151,9 +159,20 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
                     if (compact) toast(none)
                     return setPlan(undefined)
                   }
-                  setDone(`✓ Added ${n} page${n === 1 ? '' : 's'}${maps ? ` and ${maps} map${maps === 1 ? '' : 's'} (in Atlas › Maps)` : ''}.`)
+                  if (counts.made) rememberImport(worldId, counts.made)
+                  setAdded(true)
+                  const here = plan.pages.length - n
+                  setDone(`✓ Added ${nPages(n)}${maps ? ` and ${nMaps(maps)} (in Atlas › Maps)` : ''}.${here > 0 ? ` ${here} ${here === 1 ? 'was' : 'were'} left out, because this world has a page of that name.` : ''}`)
                   // In Getting started the importer may be folded away afterwards, so say it where it stays on screen too.
-                  if (compact) toast(`Added ${n} page${n === 1 ? '' : 's'}. ${n === 1 ? 'It’s' : 'They’re'} ${words.hidden} until you ${words.building ? 'make' : 'reveal'} ${n === 1 ? 'it' : 'them'}${words.building ? ' Public' : ''}.`)
+                  if (compact) {
+                    const said = `Added ${nPages(n)}. ${n === 1 ? 'It’s' : 'They’re'} ${words.hidden} until you ${words.building ? 'make' : 'reveal'} ${n === 1 ? 'it' : 'them'}${words.building ? ' Public' : ''}.`
+                    if (n > 0) alsoOnNextNote({ label: 'See them', run: async () => void navigate(newPagesPath(worldId)) }, said)
+                    toast(said, async () => {
+                      const back = await takeImportBack(worldId)
+                      setAdded(false)
+                      setDone(back)
+                    })
+                  }
                   setPlan(undefined)
                 } catch (e) {
                   console.warn('Import failed', e)
@@ -175,7 +194,31 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
         </div>
       )}
       {busy && <p className="muted small">{busy}</p>}
-      {done && <p className="small">{done}</p>}
+      {done && (
+        <p className="small import-done" role="status">
+          {done}{' '}
+          {added && !!last && (
+            <span className="row wrap import-after">
+              {last.pages.length > 0 && (
+                <Link className="button small" to={newPagesPath(worldId)}>
+                  See {last.pages.length === 1 ? 'it' : 'them'}
+                </Link>
+              )}
+              <button
+                type="button"
+                className="small"
+                onClick={async () => {
+                  const said = await takeImportBack(worldId)
+                  setAdded(false)
+                  setDone(said)
+                }}
+              >
+                <Ico as={ArrowCounterClockwise} /> Undo the import
+              </button>
+            </span>
+          )}
+        </p>
+      )}
       {error && <p className="error small" role="alert">{error}</p>}
       {!compact && (
         <>
@@ -217,6 +260,8 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
   const [replace, setReplace] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState('')
   const [said, setSaid] = useState('')
+  // New pages came in with the update: they can be seen together, as after an import.
+  const [fresh, setFresh] = useState(false)
   const [error, setError] = useState('')
   const read = async (list: FileList | null) => {
     if (!list?.length) return
@@ -252,7 +297,9 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
     if (!u) return
     setBusy('Updating…')
     try {
-      const { updated, added } = await updateFromNotes(worldId, u, replace)
+      const { updated, added, made } = await updateFromNotes(worldId, u, replace)
+      if (added && made) rememberImport(worldId, made)
+      setFresh(!!added)
       setSaid(`✓ ${plural(updated, 'page')} updated, ${plural(added, 'new page')} added (${words.hidden}).`)
       setU(undefined)
     } catch (e) {
@@ -325,7 +372,11 @@ function UpdateFromNotes({ worldId }: { worldId: string }) {
         </div>
       )}
       {busy && <p className="muted small">{busy}</p>}
-      {said && <p className="small">{said}</p>}
+      {said && (
+        <p className="small" role="status">
+          {said} {fresh && <Link to={newPagesPath(worldId)}>See the new pages</Link>}
+        </p>
+      )}
       {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )

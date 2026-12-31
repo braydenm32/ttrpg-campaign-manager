@@ -567,12 +567,12 @@ test('a new password needs 10 characters with letters and numbers, said under th
     await page.getByRole('button', { name: 'Sign in to sync' }).click()
     // Signing in doesn't ask for it, so older, shorter passwords still work.
     const signIn = page.getByRole('dialog', { name: 'Sign in' })
-    await expect(signIn.getByLabel('Password')).toHaveAttribute('minlength', '8')
+    await expect(signIn.getByLabel('Password', { exact: true })).toHaveAttribute('minlength', '8')
     await expect(signIn).not.toContainText('At least 10 characters')
 
     await signIn.getByRole('button', { name: 'Create account' }).click()
     const signUp = page.getByRole('dialog', { name: 'Create an account' })
-    const box = signUp.getByLabel('Password')
+    const box = signUp.getByLabel('Password', { exact: true })
     await expect(signUp).toContainText('At least 10 characters, with letters and numbers.')
     await expect(box).toHaveAttribute('minlength', '10')
     await signUp.getByLabel('Email').fill('new@example.com')

@@ -73,12 +73,11 @@ async function onThisDevice(worldId: string) {
   return lines
 }
 
-/** World settings › Danger zone: delete this world, after the dialog. */
-export function DeleteWorldButton({ world }: { world: World }) {
+/** Deleting a world, after the dialog: from World settings › Danger zone, and from its book on the front page (src/bookOptions.tsx). */
+export function useDeleteWorld(world: World) {
   const navigate = useNavigate()
   const { ask, dialog } = useDeleteCheck()
   const [busy, setBusy] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
   const worldId = world.id
   // A recording still running would go on writing into a world that's gone.
   const recording = useLiveRecording()?.worldId === worldId
@@ -139,6 +138,19 @@ export function DeleteWorldButton({ world }: { world: World }) {
       navigate('/')
     } finally {
       setBusy(false)
+    }
+  }
+  return { go, busy, recording, dialog }
+}
+
+/** World settings › Danger zone: delete this world, after the dialog. */
+export function DeleteWorldButton({ world }: { world: World }) {
+  const { go, busy, recording, dialog } = useDeleteWorld(world)
+  const button = useRef<HTMLButtonElement>(null)
+  const press = async () => {
+    try {
+      await go()
+    } finally {
       // Cancelled: the button was off while it asked, so it couldn't take the keyboard back by itself (FRAME-29).
       setTimeout(() => {
         const at = document.activeElement
@@ -148,7 +160,7 @@ export function DeleteWorldButton({ world }: { world: World }) {
   }
   return (
     <>
-      <button ref={button} className="danger" disabled={busy || recording} title={recording ? 'Stop the recording first' : undefined} onClick={go}>
+      <button ref={button} className="danger" disabled={busy || recording} title={recording ? 'Stop the recording first' : undefined} onClick={press}>
         Delete this world
       </button>
       {recording && <span className="muted small"> Stop the recording first.</span>}

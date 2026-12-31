@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import type { Icon } from '@phosphor-icons/react'
 import type { Entity, World } from './db'
+import { StatusBadge } from './status'
 
 /**
  * Something happened… (src/happened/) as the first screens reach it: the Desk and a page load with the
@@ -10,6 +11,7 @@ import type { Entity, World } from './db'
  */
 const Button = lazy(() => import('./happened/HappenedBox').then((m) => ({ default: m.HappenedButton })))
 const Cards = lazy(() => import('./happened/StillSays').then((m) => ({ default: m.StillSaysCards })))
+const NotTold = lazy(() => import('./happened/StillSays').then((m) => ({ default: m.NotToldChip })))
 const Feed = lazy(() => import('./happenedFeed'))
 
 /** Whether the world has any note of something that happened (raw: `notesOf` cleans them once loaded). */
@@ -33,6 +35,20 @@ export function StillSaysLater({ page, world }: { page: Entity; world: World }) 
   return (
     <Suspense fallback={null}>
       <Cards page={page} world={world} />
+    </Suspense>
+  )
+}
+
+/**
+ * A page's status in its strip of facts: as everyone has it, or for the GM “Dead · players not told”
+ * with a Tell players button while something that happened to it waits (the owner's 21a).
+ */
+export function StatusOrNotTold({ page, world, isGM }: { page: Entity; world?: World | null; isGM: boolean }) {
+  const now = <StatusBadge entity={page} showAlive />
+  if (!isGM || !world || page.template || !world.gmScreen?.happened?.[page.id]) return now
+  return (
+    <Suspense fallback={now}>
+      <NotTold page={page} world={world} />
     </Suspense>
   )
 }

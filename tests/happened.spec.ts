@@ -3,7 +3,7 @@ import { getRecord, putBack, type Row } from './lib/records'
 import type { Entity, HappenedNote } from '../src/db'
 import { splitSecrets } from '../src/secretText'
 import { readHappening } from '../src/happened/fromNote'
-import { kindsFor, lineHash, linesNaming, moveHappened, needlesOf, placesFor, proposeFor, replaceAside, swapAsideIn, theirsOf, withAside, type Wording } from '../src/happened/sums'
+import { kindsFor, lineHash, linesNaming, moveHappened, needlesOf, otherNameAt, placesFor, proposeFor, replaceAside, swapAsideIn, theirsOf, withAside, type Wording } from '../src/happened/sums'
 import { secretNamesInPlain } from '../src/links'
 
 /**
@@ -66,6 +66,37 @@ sums('a quick note is read for who and what happened, or for nothing', () => {
   expect(readHappening('Odile died', [...people, pg({ id: 'o2', name: 'Odile Brask' })])).toBeUndefined()
   expect(kindsFor(pg({ type: 'quest' }))).toEqual([])
   expect(kindsFor(pg({ type: 'item' }))).toContain('hands')
+})
+
+sums('a one-word other name counts only written as a name: with its capital, inside a sentence (PAGES-12)', () => {
+  const at = (piece: string, name = 'Still') => {
+    const f = otherNameAt(piece, name)
+    return f && piece.slice(0, f.at) + '^' + piece.slice(f.at)
+  }
+  // The everyday word, in any place it can have a capital by chance.
+  for (const plain of ['he is still alive', 'Still, the door held.', '**Still** waters run deep.', '- Still no news', '> Still here', 'It held. Still, she went.', 'She waited… Still nothing.', 'He said, “Still here.”', 'Mind this: Still nothing.', '## What the Still Keep', '| Varra | Still waiting |', 'Ask at [[The Still House]].', 'a distillery'])
+    expect(at(plain), plain).toBeUndefined()
+  // The name.
+  expect(at('a girl called Still who draws')).toBe('a girl called ^Still who draws')
+  expect(at('still, it was Still who drew it')).toBe('still, it was ^Still who drew it')
+  expect(at('Dr. Still draws')).toBe('Dr. ^Still draws')
+  expect(at('known to everyone as “Still”.')).toBe('known to everyone as “^Still”.')
+  expect(at("that's Still's")).toBe("that's ^Still's")
+  expect(at('Varra; Still')).toBe('Varra; ^Still')
+  // The whole of a detail, or of a table's cell, is a name too.
+  expect(at('Still')).toBe('^Still')
+  expect(at('| Varra | Still |')).toBe('| Varra | ^Still |')
+  // Two words or more are found as they always were.
+  expect(at('The reeve holds court.', 'the Reeve')).toBe('^The reeve holds court.')
+  // The new words go after the name, never after the everyday word before it.
+  const sabe = pg({ id: 's', name: 'Sabe Hallows', aliases: ['Still'] })
+  const w: Wording = { kind: 'died', date: '', needles: needlesOf(sabe, [sabe], 'died') }
+  expect(proposeFor({ piece: 'We still ask what Still drew.', part: 'body' }, w)).toBe('We still ask what Still (died) drew.')
+  // The quick note reads it the same way, and at the start of a note when what it did comes right after it.
+  expect(readHappening('The guard is dead and the gate is still shut', [sabe])).toBeUndefined()
+  expect(readHappening('Still, the guard died', [sabe])).toBeUndefined()
+  expect(readHappening('They found Still, killed in the night', [sabe])).toMatchObject({ page: { id: 's' }, kind: 'died' })
+  expect(readHappening('Still was killed in the night', [sabe])).toMatchObject({ page: { id: 's' }, kind: 'died' })
 })
 
 sums('the lines that name a page, who reads each, and the new wording changes only what is now untrue', () => {
@@ -228,6 +259,12 @@ function theirs(rows: Row[], worldId: string) {
 
 const toast = (page: Page) => page.locator('.undo-toast')
 const card = (page: Page) => page.getByRole('region', { name: 'Still says' })
+/** A long card is one line until “Go through them” is pressed (21a). */
+const unfold = async (page: Page) => {
+  await expect(card(page).first()).toBeVisible()
+  const go = card(page).getByRole('button', { name: 'Go through them' })
+  if (await go.count()) await go.first().click()
+}
 
 async function openBox(page: Page, slug: string, pageSlug: string, name: string) {
   await open(page, `/w/${slug}/p/${pageSlug}`)
@@ -277,6 +314,16 @@ test('Odile dies from her page: one box, one Undo, a card on her page and on Cin
     // Her page's card lists the lines elsewhere; the other names are folded away.
     await open(page, `/w/${world.slug}/p/${world.pageSlug('Odile Fairweather')}`)
     const mine = card(page)
+    // A long card is one line, and what players weren't told stands in the page's own strip of facts (PAGES-20, JOURNEYS-21).
+    const lines = Number((await mine.locator('header p').innerText()).match(/^(\d+) lines on \d+ pages still read as before\.$/)![1])
+    expect(lines).toBeGreaterThan(3)
+    expect((await mine.boundingBox())!.height).toBeLessThan(device === 'phone' ? 140 : 70)
+    await expect(mine.locator('.hap-line')).toHaveCount(0)
+    await expect(page.locator('.page-facts')).toContainText('Dead · players not told')
+    await expect(page.locator('.page-facts')).not.toContainText('Alive')
+    if (device === 'phone') expect((await page.locator('.page-facts').getByRole('button', { name: 'Tell players' }).boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+    await mine.getByRole('button', { name: 'Go through them' }).press('Enter')
+    await expect(mine.getByRole('button', { name: 'Fold them away' })).toBeFocused()
     await expect(mine).toContainText('Odile Fairweather: died')
     await expect(mine.getByRole('link', { name: 'Cinderford', exact: true }).first()).toBeVisible()
     await expect(mine.getByRole('button', { name: /lines? that use another name/ })).toHaveAttribute('aria-expanded', 'false')
@@ -301,6 +348,7 @@ test('Odile dies from her page: one box, one Undo, a card on her page and on Cin
     // On Cinderford, a page players read: the Ruler detail waits for players; the description gets a GM-only passage beside it.
     await open(page, `/w/${world.slug}/p/${world.pageSlug('Cinderford')}`)
     const tc = card(page)
+    await unfold(page)
     await expect(tc).toContainText('This page still reads as before')
     const ruler = tc.locator('.hap-line').filter({ hasText: 'Detail · Ruler' })
     await expect(ruler).toContainText('waits until you tell them')
@@ -331,6 +379,10 @@ test('Odile dies from her page: one box, one Undo, a card on her page and on Cin
     await expect(asPlayer.locator('main')).toContainText('runs the town')
     await expect(asPlayer.locator('main')).not.toContainText('died 14')
     await expect(asPlayer.getByRole('region', { name: 'Still says' })).toHaveCount(0)
+    // Her own page keeps the status players know, with no word that something waits.
+    await open(asPlayer, `/w/${world.slug}/p/${world.pageSlug('Odile Fairweather')}`)
+    await expect(asPlayer.locator('.page-facts')).toContainText('Alive')
+    await expect(asPlayer.locator('body')).not.toContainText(/not told|Tell players|\bDead\b/)
     await asPlayer.close()
 
     // The Desk counts the pages, quietly, and opens the first.
@@ -341,7 +393,8 @@ test('Odile dies from her page: one box, one Undo, a card on her page and on Cin
 
     // Tell players now: the review says what goes; status, event and the waiting words go out, and one Undo takes them back.
     await open(page, `/w/${world.slug}/p/${world.pageSlug('Odile Fairweather')}`)
-    await card(page).getByRole('button', { name: 'Tell players now' }).click()
+    // From the strip of facts, the same review as the card's own button.
+    await page.locator('.page-facts').getByRole('button', { name: 'Tell players' }).click()
     const review = page.getByRole('dialog').filter({ hasText: 'Tell players' })
     await expect(review).toContainText('Odile Fairweather’s page shows Dead')
     await expect(review).toContainText('On the timeline: “Odile Fairweather dies”')

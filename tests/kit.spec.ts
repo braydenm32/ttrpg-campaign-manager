@@ -78,7 +78,7 @@ async function startKit(page: Page, name: string) {
   await page.goto('/')
   await page.locator('.welcome-actions').getByRole('button', { name: 'Starter worlds' }).click()
   const chooser = page.getByRole('dialog', { name: 'Starter worlds' })
-  await expect(chooser.locator('.kit-choice')).toHaveCount(3)
+  await expect(chooser.locator('.kit-choice:not(.kit-file)')).toHaveCount(3)
   await chooser.locator('.kit-choice', { hasText: name }).click()
   await page.waitForURL(/\/w\/[^/]+\/?$/, { timeout: 60_000 })
   const card = page.locator('.kit-card')

@@ -242,6 +242,7 @@
 
 /* At another device's address, or a player's: one calm line. */
 .master-away { min-height: 100vh; display: grid; place-items: center; padding: 2em; background: var(--stage); color: var(--glass-ink); text-align: center; font-size: 1.2rem; }
+.master-away .button { color: var(--text); font-size: 1rem; }
 
 /* A small screen (a tablet held upright): the dock's buttons a little narrower, still 64 px tall. */
 @media (max-width: 860px) {
