@@ -13,7 +13,7 @@ import { useReview } from './review'
 import { CLIMATES, FEELS, seasonIcon, seasonOn, usualSeasons } from './weather'
 import { aheadInWorld, dayKey, inDaysText, moveWorldDate, setTodaysWeather, shiftGmDates, weatherFollows } from './worldDate'
 import { useVisibleEntities } from './hooks'
-import { hasTime, shiftWhen } from './mapTime'
+import { dayAfter, hasTime, shiftWhen } from './mapTime'
 import { DayList } from './monthDay'
 
 /**
@@ -474,6 +474,8 @@ async function removeMonth(world: World, shown: WorldCalendar, i: number) {
         p.since = shiftWhen(p.since, i)
         p.until = shiftWhen(p.until, i)
         p.stages = p.stages?.map((s) => ({ ...s, at: shiftWhen(s.at, i) ?? s.at }))
+        // (an earlier picture players have is theirs from the day after its last, whatever that day is now: src/mapPictures.ts)
+        if (p.picture && p.until) p.since = dayAfter({ ...c, months: c.months.filter((_, j) => j !== i) }, p.until)
       })
     // An event that loses its date loses its end with it; an end inside the month goes by itself.
     for (const e of events) {
@@ -505,7 +507,7 @@ async function removeMonth(world: World, shown: WorldCalendar, i: number) {
       const cur = await db.worlds.get(world.id)
       if (was.world && cur) {
         const g = was.world.gmScreen
-        const gmScreen = cur.gmScreen || g ? { pages: [], rolls: [], ...cur.gmScreen, revealOn: g?.revealOn, clockFills: g?.clockFills, weatherDays: g?.weatherDays } : cur.gmScreen
+        const gmScreen = cur.gmScreen || g ? { pages: [], rolls: [], ...cur.gmScreen, revealOn: g?.revealOn, clockFills: g?.clockFills, weatherDays: g?.weatherDays, mapAges: g?.mapAges } : cur.gmScreen
         await db.worlds.update(world.id, { calendar: was.world.calendar, gmScreen, updatedAt: now })
       }
     }),

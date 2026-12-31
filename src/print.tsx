@@ -1,6 +1,6 @@
 import { PrintedLines } from './mapLines'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { blankPrep, db, typeLabel, type Entity, type Session, type World } from './db'
 import { foeCount } from './encounters'
@@ -23,9 +23,10 @@ import { Skeleton } from './components'
 import { Highlights } from './highlights'
 import { showDay } from './text'
 import { useWords } from './building'
-import { pagePath, storyPath, worldPath } from './paths'
+import { copyTail, idHere, pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
+import { neverForPlayers, ownPictures, picturesOn } from './mapPictures'
 import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf } from './mapTime'
 import { asPlayersRead } from './sessions'
 import { PrintedNames } from './printMapNames'
@@ -371,7 +372,8 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   const [params, setParams] = useSearchParams()
   const map = useLiveQuery(async () => (await db.maps.get(id)) ?? null, [id])
   // (tokens are table play, never on a printed map: src/mapTokens.ts)
-  const pins = useLiveQuery(() => db.pins.where({ mapId: id }).filter((p) => !p.token).toArray(), [id])
+  const stored = useLiveQuery(() => db.pins.where({ mapId: id }).filter((p) => !p.token).toArray(), [id])
+  const pins = useMemo(() => stored?.filter((p) => !p.picture), [stored])
   const entities = useVisibleEntities(world.id)
   const fog = map?.fog?.on ? map.fog : undefined
   // The players' copy of a fogged map is made now if it hasn't been: never the picture without its fog.
@@ -379,10 +381,13 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   useEffect(() => {
     if (!isGM && foggedId && !world.shared) void renderPlayerFog(foggedId).catch(() => {})
   }, [isGM, foggedId, world.shared])
-  // Your own copy at an earlier date is printed on the picture the map had then (src/mapAges.tsx).
-  const then = isGM && map ? readAt(params.get('at')) : undefined
-  const age = then && map ? ageAt(world.gmScreen?.mapAges?.[map.id], world.calendar, startOf(world.calendar, then)) : undefined
-  const imageId = !map ? undefined : isGM ? (age?.imageId ?? map.imageId) : playersCopyId(map)
+  // At an earlier date a map is printed on the picture it had then (src/mapAges.tsx): your own copy on any of
+  // them, the players' copy only on one players have (src/mapPictures.ts; under fog they have none).
+  const then = map ? readAt(params.get('at')) : undefined
+  const never = useLiveQuery(async () => (isGM ? undefined : neverForPlayers(await db.maps.where({ worldId: world.id }).toArray())), [isGM, world.id])
+  const theirAges = isGM || !map || map.visibility !== 'players' || fog ? [] : picturesOn((stored ?? []).flatMap((p) => (p.picture ? (playersPin(p, world.calendar) ?? []) : []))).filter((a) => never && !never.has(a.imageId))
+  const age = then && map ? ageAt(isGM ? ownPictures(world.gmScreen?.mapAges?.[map.id], stored ?? [], world.calendar) : theirAges, world.calendar, startOf(world.calendar, then)) : undefined
+  const imageId = !map ? undefined : isGM ? (age?.imageId ?? map.imageId) : age ? idHere(age.imageId, copyTail(world.shared)) : playersCopyId(map)
   const image = useAssetUrl(imageId)
   if (map === undefined || !pins) return null
   if (!map || map.worldId !== world.id) return <Missing world={world}>Map not found. It may have been deleted.</Missing>

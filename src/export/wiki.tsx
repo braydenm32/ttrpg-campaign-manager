@@ -14,7 +14,8 @@ import { linkWordsOnly } from '../links'
 import { layerOf, layersOf, NO_LAYER } from '../mapLayerList'
 import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmWeight, safeColour, smooth } from '../mapLineKinds'
 import { pinCentre } from '../mapKey'
-import { cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
+import { ownPictures } from '../mapPictures'
+import { agesOf, cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
 import { renderMarkdown } from '../Markdown'
 import { above, isPartOf, isPlace } from '../nesting'
 import { slugify } from '../paths'
@@ -265,7 +266,8 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
   // Which maps each page is pinned on, found once (SPEED-6: looking through every pin for every page and map was most of the wait).
   const pinnedOn = new Map<string, Set<string>>()
   for (const p of rows.pins) if (p.entityId) pinnedOn.set(p.entityId, (pinnedOn.get(p.entityId) ?? new Set()).add(p.mapId))
-  const pinsOf = (mapId: string) => rows.pins.filter((p) => p.mapId === mapId)
+  // (an earlier picture of the map travels as a pin, and is never one of its pins: src/mapPictures.ts)
+  const pinsOf = (mapId: string) => rows.pins.filter((p) => p.mapId === mapId && !p.picture)
   const sessions = [...rows.sessions].sort((a, b) => a.number - b.number || a.createdAt - b.createdAt)
   const sessionAnchor = (s: Session) => `s-${rows.campaigns.findIndex((c) => c.id === s.campaignId) + 1}-${s.number}`
   const showStory = !world.hideGame && rows.campaigns.length > 0 && (sessions.length > 0 || rows.campaigns.some((c) => c.storySoFar?.trim()))
@@ -750,6 +752,11 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
     const cuts = [lo, ...new Set(stagesOf(p, cal).map((s) => s.t).filter((t) => t > lo && t < hi))]
     return cuts.map((a, i) => ({ shape: shapeAt(p, cal, a), a, b: cuts[i + 1] ?? hi }))
   }
+  /** The map's earlier pictures, each with the days it held (the public copy has only the ones the GM has shown, as pins). From today on it is always the map's own. */
+  const thensOf = (mapId: string) => {
+    const ages = agesOf(ownPictures(whole ? world.gmScreen?.mapAges?.[mapId] : undefined, rows.pins.filter((p) => p.mapId === mapId), cal), cal)
+    return ages.map(({ age, last }, i) => ({ imageId: age.imageId, a: i ? ages[i - 1].last + 1 : -Infinity, b: Math.min(last + 1, today) })).filter(({ a, b }) => a < b)
+  }
   const MapView = ({ m }: { m: WorldMap }) => {
     const slug = mapSlug.get(m.id)!
     const pins = pinsOf(m.id)
@@ -771,6 +778,11 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
         if (i === all.length - 1 && Number.isFinite(b)) said.set(b, [...(said.get(b) ?? []), `${name} is gone`])
       })
     }
+    const thens = thensOf(m.id).flatMap((x) => {
+      const src = picture(x.imageId, MAP)
+      return src ? [{ ...x, src }] : []
+    })
+    for (const { b } of thens) said.set(b, ['The map’s picture changes', ...(said.get(b) ?? [])])
     const changes = [...said.entries()].sort((x, y) => x[0] - y[0]).map(([t, list]) => ({ t, text: list.length > 3 ? `${list.slice(0, 3).join('; ')} and ${list.length - 3} more` : list.join('; ') }))
     const nowValue = Number.isFinite(today) ? today : 1e15
     const nowWords = Number.isFinite(today) ? `Today, ${dayText(cal, today)}` : 'Now'
@@ -854,6 +866,9 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
                 This map’s picture isn’t in this file.
               </div>
             )}
+            {thens.map(({ src: then, a, b }) => (
+              <img key={b} className="map-then" data-pin="" {...(Number.isFinite(a) ? { 'data-a': a } : {})} data-b={b} hidden src={then} alt={`${m.name}, as it was before ${dayText(cal, b)}`} />
+            ))}
             {shapes.length > 0 && (
               <svg className="map-lines" viewBox={`0 0 ${m.width} ${m.height}`} preserveAspectRatio="none" aria-hidden="true">
                 {shapes.map(({ p: whose, shape: p, a, b }, i) => {

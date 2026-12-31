@@ -120,6 +120,7 @@ import { hiddenLayers, layerOf, layersElsewhere, layersOf, NO_LAYER } from '../m
 import { useWords } from '../building'
 import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, keptBack, movePatch, nowDay, pinAt, playersPin, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
 import { AgesSetting } from '../mapAges'
+import { neverForPlayers, ownPictures, picturesOn } from '../mapPictures'
 import { PinTimes, TimeBar } from '../mapTimeBar'
 import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
@@ -239,7 +240,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     },
     [map.id, isGM, fog, today, asId],
   )
-  const everyPin = useMemo(() => stored ?? [], [stored])
+  // (an earlier picture of the map players have travels as a pin with no place, and is never one of the map's pins: src/mapPictures.ts)
+  const everyPin = useMemo(() => (stored ?? []).filter((p) => !p.picture), [stored])
   // Tokens (src/mapTokens.ts) are table play, drawn by a layer of their own: never one of the map's
   // own pins (its key and numbers, layers, the time bar, trips, "What is here?", the pin editor).
   const allPins = useMemo(() => everyPin.filter((p) => !p.token), [everyPin])
@@ -372,7 +374,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const layerNames = useMemo(() => layers.filter((l) => l.name !== NO_LAYER).map((l) => l.name), [layers])
   // One set of layer names for the world: the layers of its other maps are offered here too (the owner's own screen only).
   const ownId = ownWorld?.id
-  const worldPins = useLiveQuery(() => (ownId ? db.pins.where({ worldId: ownId }).toArray() : []), [ownId])
+  const worldPins = useLiveQuery(() => (ownId ? db.pins.where({ worldId: ownId }).filter((p) => !p.picture).toArray() : []), [ownId])
   const elsewhere = useMemo(() => (ownWorld && worldPins ? layersElsewhere(worldPins, ownWorld.gmScreen?.mapLayers, map.id) : []), [ownWorld, worldPins, map.id])
   const [showLayers, setShowLayers] = useState(false)
   // Through time: the date the map shows (nothing: today). It lives in the address like the layers do,
@@ -407,10 +409,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     return () => clearTimeout(id)
     // (looked at again whenever the address's own date changes, so one that was dropped is put back)
   }, [atText, urlAt])
-  // The map's earlier pictures (the owner's own): the land as it was up to a date.
-  const ageList = ownWorld?.gmScreen?.mapAges?.[map.id]
+  // The map's earlier pictures, the land as it was up to a date: all of them for the owner, for a player (and
+  // the view as one) the ones the GM has shown, under every rule a pin is under (src/mapPictures.ts).
+  const ownAges = ownWorld?.gmScreen?.mapAges?.[map.id]
+  const never = useLiveQuery(async () => (isGM ? undefined : neverForPlayers(await db.maps.where({ worldId }).toArray())), [isGM, worldId])
+  const ageList = useMemo(() => (isGM ? (ownWorld ? ownPictures(ownAges, stored ?? [], calendar) : []) : picturesOn(stored ?? []).filter((a) => never && !never.has(a.imageId))), [isGM, ownWorld, ownAges, stored, calendar, never])
   const ages = useMemo(() => agesOf(ageList, calendar), [ageList, calendar])
-  const ageUrl = useAssetUrl(at ? ageAt(ageList, calendar, t)?.imageId : undefined)
+  const agePicture = at ? ageAt(ageList, calendar, t)?.imageId : undefined
+  const ageUrl = useAssetUrl(agePicture && (isGM ? agePicture : idHere(agePicture, copyTail(world?.shared))))
   // While Play runs, a pin that moves glides to its next spot.
   const [playing, setPlaying] = useState(false)
   const timed = useMemo(() => allPins.some(hasTime) || ages.length > 0, [allPins, ages])
@@ -3436,8 +3442,9 @@ const fogNote = (pin: Pin) =>
 function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   const all = useLiveQuery(() => db.pins.where({ mapId: map.id }).toArray(), [map.id]) ?? []
   // (tokens counted as tokens, not as pins: JOURNEYS-17)
-  const pins = all.filter((p) => !p.token)
+  const pins = all.filter((p) => !p.token && !p.picture)
   const tokens = all.filter((p) => p.token)
+  const earlier = map.fog?.on ? 0 : all.filter((p) => p.picture).length
   const shown = pins.filter((p) => p.visibility === 'players').length
   // (under the fog a token players may see still waits for its ground: only those standing in the open are counted, MAPSPLAY-11)
   const mayBeSeen = tokens.filter((p) => p.visibility === 'players')
@@ -3459,6 +3466,7 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
       see={[
         map.fog?.on ? 'The picture, under the fog: only what you’ve uncovered' : map.playerImageId ? `The picture, without the pieces you marked ${words.hidden}` : 'The whole picture',
         `${shown} ${words.building ? 'public' : 'revealed'} ${shown === 1 ? 'pin' : 'pins'}${map.fog?.on ? ' (those you’ve uncovered)' : ''}`,
+        ...(earlier ? [`${earlier} earlier ${earlier === 1 ? 'picture' : 'pictures'} you’ve ${words.building ? 'made public' : 'shown them'}, with ${earlier === 1 ? 'its date' : 'their dates'}`] : []),
         ...(tokens.length ? [`${shownTokens} ${shownTokens === 1 ? 'token' : 'tokens'} they can see${map.fog?.on ? ' (those on uncovered ground)' : ''}`] : []),
       ]}
       kept={[...keptPins(pins.length - shown), ...keptTokens]}

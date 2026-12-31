@@ -355,6 +355,18 @@ export function shiftGmDates(g: GmScreen | undefined, up: (d: CalDate) => CalDat
         return d ? [[dayKey(d), v]] : []
       }),
     )
+  // A map's earlier pictures: the last day of one that fell in a month that is gone keeps its year.
+  if (g.mapAges)
+    out.mapAges = Object.fromEntries(
+      Object.entries(g.mapAges).map(([k, list]) => [
+        k,
+        (list ?? []).map((a) => {
+          if (a?.until?.month === undefined) return a
+          const d = up({ year: a.until.year, month: a.until.month, day: a.until.day ?? 1 })
+          return { ...a, until: !d ? { year: a.until.year } : a.until.day === undefined ? { year: d.year, month: d.month } : d }
+        }),
+      ]),
+    )
   return out
 }
 

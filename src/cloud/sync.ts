@@ -592,7 +592,7 @@ function clashName(table: SyncedTable, theirs: Record<string, unknown>) {
     case 'maps':
       return `The map “${named('Untitled')}”`
     case 'pins':
-      return `A pin (${named('no name')})`
+      return theirs.picture ? 'An earlier picture of a map, as players have it' : `A pin (${named('no name')})`
     case 'campaigns':
       return `The campaign “${named('Untitled')}”`
     case 'boards':

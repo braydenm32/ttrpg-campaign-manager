@@ -545,8 +545,9 @@ export interface GmScreen {
   mapLayers?: Record<string, MapLayer[]>
   /**
    * Each map's earlier pictures, by map id (src/mapAges.tsx): how the land itself looked up to a date,
-   * shown when the time bar is on a date that far back. Only the owner sees them: kept here, and not
-   * on the map, because public.player_view sends a map whole and players get today's picture only.
+   * shown when the time bar is on a date that far back. The owner's own list: kept here, and not on the
+   * map, because public.player_view sends a map whole. One shown to players is a pin with no place on
+   * the map as well (`Pin.picture`, src/mapPictures.ts).
    */
   mapAges?: Record<string, MapAge[]>
   /**
@@ -1594,6 +1595,11 @@ export interface Pin {
    * point pin in every other way, so players get it by the usual rules (Players see it, the fog).
    */
   party?: boolean
+  /**
+   * Not a pin at all: an earlier picture of the map that the GM shows to players (src/mapPictures.ts),
+   * with no place on it. `note` is only the picture, `since` and `until` its days. Never listed or drawn as a pin.
+   */
+  picture?: boolean
   /**
    * A token: someone standing on the map (src/mapTokens.ts). Everything in here goes to players with
    * the pin, so it never holds anything GM only. Its `label` is the name players see ("Enemy 1" for

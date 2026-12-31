@@ -4,6 +4,7 @@ import { isStoryPage, type Campaign, type Detail, type Entity, type Pin, type Pi
 import { roll } from '../dice'
 import { withoutEmptyHeadings } from '../emptyHeadings'
 import { pinRevealed } from '../fog'
+import { neverForPlayers, picturePin, picturesOn } from '../mapPictures'
 import { cleanWhen, playersPin, shapeAt, stagesOf } from '../mapTime'
 import { lookOfWorld } from '../looks'
 import { widthOf } from '../mapLineKinds'
@@ -217,8 +218,15 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   // be gone, a later spot. (With no calendar, or no today set in it, nothing counts as later, as on
   // the players' own time bar.) The fog is the fog of today: a pin that stands under it now, or ever
   // stood under it as far as a reader can tell, is left out whole.
-  // A token (src/mapTokens.ts) is table play, not part of the map: never in the file.
+  // A token (src/mapTokens.ts) is table play, not part of the map: never in the file. An earlier picture of
+  // the map the GM has shown (src/mapPictures.ts) is made again from its picture and its date, nothing else.
+  const never = neverForPlayers(rows.maps)
   const pins: Pin[] = rows.pins.flatMap((p) => {
+    if (p.picture) {
+      const [age] = fogOf.has(p.mapId) && pinRevealed(fogOf.get(p.mapId), p) && playersPin(p, world.calendar) ? picturesOn([p]) : []
+      const made = age && !never.has(age.imageId) ? picturePin({ id: p.mapId, worldId: p.worldId }, age, world.calendar) : undefined
+      return made && playersPin(made, world.calendar) ? [made] : []
+    }
     if (p.token || p.visibility !== 'players' || !fogOf.has(p.mapId)) return []
     const fog = fogOf.get(p.mapId)
     if (!pinRevealed(fog, p)) return []
@@ -332,7 +340,7 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
       // A story and each of its chapters count as pages here, as they do for their writer.
       pages: real.length - entities.length + (tales.length - stories.length),
       maps: rows.maps.length - maps.length,
-      pins: rows.pins.filter((p) => fogOf.has(p.mapId) && !p.token).length - pins.length,
+      pins: rows.pins.filter((p) => fogOf.has(p.mapId) && !p.token && !p.picture).length - pins.filter((p) => !p.picture).length,
       sessions: rows.sessions.length - sessions.length,
     },
   }
@@ -348,6 +356,9 @@ export function privateIds(all: WorldRows, open: WorldRows): Set<string> {
   // The cover of a story left out, unless something the copy keeps shows the same picture.
   const shown = new Set([...open.entities, ...(open.stories ?? [])].map((e) => e.imageId).concat(open.world.coverId))
   for (const e of all.stories ?? []) if (e.imageId && !kept.has(e.id) && !shown.has(e.imageId)) out.add(e.imageId)
+  // A map's earlier picture readers don't get, unless something else they get shows the same picture.
+  const elsewhere = JSON.stringify([open.world, open.entities, open.stories, open.maps, open.sessions, open.pins])
+  for (const list of Object.values(all.world.gmScreen?.mapAges ?? {})) for (const a of list ?? []) if (a?.imageId && !elsewhere.includes(a.imageId)) out.add(a.imageId)
   out.delete('')
   return out
 }

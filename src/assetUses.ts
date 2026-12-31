@@ -49,7 +49,8 @@ export async function assetUses(worldId: string) {
   const mapName = new Map(maps.map((m) => [m.id, m.name]))
   // a map's earlier pictures (the owner's own list); those of a map since deleted count as unused
   for (const [mapId, list] of Object.entries(world?.gmScreen?.mapAges ?? {})) if (mapName.has(mapId)) for (const a of list ?? []) add(a?.imageId, `Map: ${mapName.get(mapId)} (an earlier picture)`)
-  for (const p of pins) inText(p.note, `Pin on ${mapName.get(p.mapId) ?? 'a map'}`)
+  // (one players have is a pin as well, which is no use of its own: src/mapPictures.ts)
+  for (const p of pins) if (!p.picture) inText(p.note, `Pin on ${mapName.get(p.mapId) ?? 'a map'}`)
   for (const s of sounds) add(s.assetId, `Sound: ${s.name}`)
   for (const s of sessions) {
     const name = `Session ${s.number}: ${s.title}`
@@ -143,7 +144,7 @@ export async function filesForPlayers(worldId: string) {
   }
   for (const p of pins) {
     const m = shownMaps.get(p.mapId)
-    if (m && p.visibility === 'players' && pinRevealed(m.fog, p)) inText(p.note, `it’s in a pin’s note on “${m.name}”`, `it’s in a secret for some characters in a pin on “${m.name}”`)
+    if (m && p.visibility === 'players' && pinRevealed(m.fog, p)) inText(p.note, p.picture ? `it’s an earlier picture of “${m.name}”, a map they can see` : `it’s in a pin’s note on “${m.name}”`, `it’s in a secret for some characters in a pin on “${m.name}”`)
   }
   const openCampaigns = new Set(campaigns.filter((c) => (c.visibility ?? 'players') === 'players').map((c) => c.id))
   for (const s of sessions)
