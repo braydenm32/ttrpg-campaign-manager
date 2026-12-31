@@ -73,6 +73,8 @@ export async function paintOver(canvas: HTMLCanvasElement, layers: readonly Pict
     }
     const img = await readPicture(file.blob)
     ctx.save()
+    // (the map drawer leaves its own scale on the canvas: a layer lies over the whole of it whatever the size asked for)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.globalAlpha = solidOf(l)
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     ctx.restore()

@@ -25,7 +25,7 @@ const MAX_SIDE = 16_000
 const FOR: Record<number, string> = { 70: 'Roll20', 100: 'Foundry', 140: 'printing', 200: 'big prints' }
 
 /** Sizes to offer: on battle maps, pixels to a square, the way virtual tabletops count; otherwise times as big. */
-function sizesFor(d: Drawing, W: number, H: number) {
+export function sizesFor(d: Drawing, W: number, H: number) {
   const g = d.gridSize || 70
   const list =
     d.scene === 'battle'
@@ -33,10 +33,21 @@ function sizesFor(d: Drawing, W: number, H: number) {
           .sort((a, b) => a - b)
           .map((ppg) => ({ scale: ppg / g, label: `${ppg} px a square`, note: [FOR[ppg], ppg === g && 'as drawn'].filter(Boolean).join(', ') }))
       : [1, 2, 3].map((k) => ({ scale: k, label: k === 1 ? 'As drawn' : `${k} times as big`, note: '' }))
-  return list.map((s) => {
-    const [w, h] = [Math.round(W * s.scale), Math.round(H * s.scale)]
-    return { ...s, w, h, fits: w * h <= canvasMost() && Math.max(w, h) <= MAX_SIDE }
-  })
+  const at = (scale: number) => {
+    const [w, h] = [Math.round(W * scale), Math.round(H * scale)]
+    return { w, h, fits: w * h <= canvasMost() && Math.max(w, h) <= MAX_SIDE }
+  }
+  const sized = list.map((s) => ({ ...s, ...at(s.scale) }))
+  // A map too big for this device at every size (over 16.7 million dots on an iPhone or iPad, whose browser
+  // hands back a blank picture without a word) is offered at the biggest it can make: whole pixels to a
+  // square on a battle map, as a tabletop counts them.
+  if (sized.some((s) => s.fits)) return sized
+  const most = Math.min(1, Math.sqrt(canvasMost() / (W * H)), MAX_SIDE / Math.max(W, H))
+  const ppg = d.scene === 'battle' ? Math.max(1, Math.floor(g * most)) : 0
+  let scale = ppg ? ppg / g : most
+  // (a side rounded up can come out a line over)
+  while (!at(scale).fits && scale > 0.001) scale *= 0.999
+  return [{ scale, label: ppg ? `${ppg} px a square` : 'Smaller than drawn', note: 'the most this device can make', ...at(scale) }, ...sized]
 }
 
 /** The players' copy also leaves out what stands in secret rooms (worked out by the map drawer, loaded only when needed). */
@@ -151,7 +162,8 @@ export function ExportMap({
   const chosen = useMemo(() => (copy === 'gm' ? drawing : forPlayers(drawing)), [copy, drawing])
   const [found, setParts] = useState<Parts>()
   const parts = found?.from === chosen ? found : undefined
-  const size = sizes.find((s) => s.scale === scale) ?? sizes[0]
+  // the size asked for if this device can make it, else the biggest it can: never one that comes out blank
+  const size = sizes.find((s) => s.fits && s.scale === scale) ?? sizes.findLast((s) => s.fits) ?? sizes[0]
 
   useEffect(() => {
     if (format !== 'vtt') return

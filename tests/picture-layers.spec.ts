@@ -576,6 +576,8 @@ test.describe('what players get', () => {
       const theirs = await png('Players’ copy')
       expect(theirs.name).toBe('Test_layers_export.png')
       expect(theirs.seen).toEqual(FOR_PLAYERS)
+      // At any size the roof lies where it does on the map, over the room.
+      expect((await png('Players’ copy', '2 times as big')).seen).toEqual(FOR_PLAYERS)
       for (const no of [S, 'Roof', ...(await layersNow(page, world, id)).flatMap((l) => [l.id, l.imageId])]) expect(theirs.bytes, no).not.toContain(no)
       expect((await png('Your copy')).seen).toMatchObject({ blue: 0, red: 0.1, pink: 0.04 })
 
@@ -592,6 +594,42 @@ test.describe('what players get', () => {
       await open(page, url)
       expect((await png('Players’ copy')).seen).toMatchObject({ blue: 0, red: 0.1, pink: 0 })
       expect((await png('Your copy')).seen).toMatchObject({ blue: 0, red: 0.1, pink: 0.04 })
+    } finally {
+      await tidy()
+    }
+  })
+
+  test('on an iPhone or iPad a map too big for its browser at every size is offered at the biggest that fits, picked by itself, and comes out whole', async ({ page, world }) => {
+    test.setTimeout(240_000)
+    const { id, tidy, url } = await layered(page, world, 'Test layers big', { visible: true })
+    try {
+      await showRoof(page)
+      // 23.5 million dots, over the 16.7 million a canvas may have there (Chromium allows more: as on Safari, a bigger one comes out blank).
+      await patchRecord(page, 'maps', id, { width: 5600, height: 4200 })
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' })
+        const real = HTMLCanvasElement.prototype.toBlob
+        HTMLCanvasElement.prototype.toBlob = function (...a) {
+          if (this.width * this.height > 16_777_216) this.getContext('2d')!.clearRect(0, 0, this.width, this.height)
+          return real.apply(this, a)
+        }
+      })
+      await open(page, url)
+      await mapSide(page, 'Build')
+      await page.getByRole('button', { name: /^Export/ }).first().click()
+      await page.getByRole('button', { name: 'Export a file…' }).or(page.getByRole('menuitem', { name: 'Export a file…' })).click()
+      const box = page.getByRole('dialog', { name: 'Export map' })
+      const size = box.getByRole('combobox')
+      await expect(size.locator('option:checked')).toHaveText(/the most this device can make/)
+      await expect(size.locator('option:not([disabled])')).toHaveCount(1)
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), box.getByRole('button', { name: 'Download' }).click()])
+      const path = test.info().outputPath('big.png')
+      await file.saveAs(path)
+      const bytes = readFileSync(path)
+      const [w, h] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
+      expect(w * h).toBeLessThanOrEqual(16_777_216)
+      expect(w * h, 'and not much smaller').toBeGreaterThan(16_000_000)
+      expect(await colours(page, { url: `data:image/png;base64,${bytes.toString('base64')}` })).toEqual(FOR_PLAYERS)
     } finally {
       await tidy()
     }
