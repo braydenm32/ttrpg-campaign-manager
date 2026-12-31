@@ -740,7 +740,7 @@ export const HELP = {
   starterTables:
     'Ready-made random tables (rumours, plot hooks, road and wilderness encounters, dungeon dressing, trinkets, NPC quirks, town events) to get you rolling. Four more are for making up a beast (a strange habit, what it stands for, what its parts are good for, its one weakness), which start unticked. They start as GM only, and you can change, add or remove any line.',
   objectives:
-    'The steps to finish this quest. Players see the ones with an open eye and can follow the ticks as you make them. A step with a closed eye is GM only (a hidden goal, a twist) until you click the eye to reveal it.',
+    'The steps to finish this quest. Players see the ones with an open eye and can follow the ticks as you make them. A step with a closed eye is GM only (a hidden goal, a twist) until you click the eye to reveal it. The pencil changes a step’s words or moves it up and down. When every step is ticked, the page asks whether the quest is done.',
   rewards:
     'What finishing the quest is worth. A reward is GM only until you click its eye to reveal it. “Give to the party” puts any coins in its text (like “200 gp”) into the party’s purse and its item into the party stash, and reveals it to players.',
   downtime:
@@ -804,7 +804,7 @@ export const HELP = {
   storySoFar:
     'A catch-up of the whole campaign, for players before a session and for anyone joining late. Write it yourself, or have Claude write it from the player recaps (never from your GM notes), as one piece or arc by arc. Players also get every session’s recap underneath, in order.',
   campaignSummary:
-    'The whole campaign in one place: a written summary, the campaign at a glance, every session in a line, the loose ends, the cast and the best bits. Tick the parts you want, and Print and Copy take just those (the ticks are kept on this device). “Everything” is yours alone, with your notes and secrets. The “Players’ version” shows only what players can see, with The story so far as its written part, and it is what players read when they open Summary from the campaign’s page.',
+    'The whole campaign in one place: a written summary, the campaign at a glance, every session in a line, the loose ends, the cast and the best bits. Tick the parts you want, and Print and Copy take just those (the ticks are kept on this device). People met and places visited are those that came up after you pressed Start playing; in a session you never started that way, every page linked to it counts. “Everything” is yours alone, with your notes and secrets. The “Players’ version” shows only what players can see, with The story so far as its written part, and it is what players read when they open Summary from the campaign’s page.',
   summaryWritten:
     'Your own summary of the whole campaign, secrets and all: players never get it. Write it yourself, or have Claude write it from every session played (the recaps, What happened and the highlights) as one piece or arc by arc, ending with what’s still hanging. You read the draft before it replaces anything. It says when sessions have been played since it was written.',
   lecternNotes:

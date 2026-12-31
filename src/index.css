@@ -2141,6 +2141,11 @@ button.portrait-placeholder:hover { border: none; filter: brightness(1.08); }
 
 /* Quest objectives and rewards */
 .quest-box h2 { display: flex; align-items: baseline; gap: .4em; }
+.quest-stage { margin: 0 0 .6em; align-items: center; }
+.quest-stage > strong { margin-inline-end: .3em; }
+.quest-all-done { margin: 0 0 .8em; }
+.quest-reword { flex: 1; }
+.quest-reword > input { flex: 1 1 14em; min-width: 0; }
 .objective-list { list-style: none; padding: 0; margin: .3em 0 .6em; display: flex; flex-direction: column; gap: .2em; }
 .objective-list li { display: flex; align-items: center; justify-content: space-between; gap: .5em; padding: .15em .3em; border-radius: 6px; }
 .objective-list li.done > label span, .objective-list li.done > span:first-child { text-decoration: line-through; color: var(--muted); }

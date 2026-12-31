@@ -128,12 +128,15 @@ export function ShowToPlayers({
   campaign,
   entities,
   startOpen = false,
+  onNotYet,
 }: {
   session: Session
   campaign: Campaign | null | undefined
   entities: Entity[]
   /** Open with the review already showing (the Desk's "Reveal to players…" lands here). */
   startOpen?: boolean
+  /** What “Not yet” does where the review was opened by another button (the keepsake's). */
+  onNotYet?: () => void
 }) {
   const [review, setReview] = useState(startOpen)
   // A session of a campaign still GM only reaches nobody: the reveal offers the campaign too (JOURNEYS-1).
@@ -228,7 +231,7 @@ export function ShowToPlayers({
         >
           <Ico as={Eye} /> Reveal to players
         </button>
-        <button type="button" onClick={() => setReview(false)}>
+        <button type="button" onClick={() => (onNotYet ? onNotYet() : setReview(false))}>
           Not yet
         </button>
       </div>

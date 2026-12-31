@@ -299,7 +299,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
               ` · ${eventPart(e, world)}`}
             {/* (“Hook” is the GM's word: a lead nobody has taken up yet just says Lead) */}
             {e.type === 'quest' && (isGM || stageOf(e) !== 'open') && ` · ${QUEST_STAGE[stageOf(e)].label}`}
-            {e.type === 'quest' && questProgress(e) && ` · ${questProgress(e)}`}
+            {e.type === 'quest' && questProgress(e, isGM) && ` · ${questProgress(e, isGM)}`}
             {e.type === 'quest' && e.threadUrgency && e.threadUrgency !== 'normal' && ` · ${URGENCY[e.threadUrgency].label}`}
           </div>
           <div className="title-row">
