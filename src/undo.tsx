@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowCounterClockwise, Check } from '@phosphor-icons/react'
+import { useParams } from 'react-router-dom'
+import { buildingWorlds } from './db'
 import { Ico } from './icons'
 import { useNotesStay } from './deviceChoices'
 import { keepFocus } from './keepFocus'
 import { pressesUndone } from './onePress'
+import { resolveWorld } from './paths'
 
 /**
  * Two quiet signs that the app did what you asked, shared by every screen:
@@ -29,8 +32,10 @@ export interface Toast {
   onGone?: () => unknown
   /** One more thing to press beside Undo (“Copy a link”, src/groupPost.tsx). It answers with what to add to the note's words; Undo stays. */
   also?: NoteExtra
-  /** Kept up by “Keep notes until I close them” past the time it holds things back: what waited for it has happened. */
+  /** Still up past the time it holds things back (kept until it is closed, or with the mouse or the focus on it): what waited for it has happened. */
   over?: boolean
+  /** What happened then, for the note to say: something it held back went to players, or it was carried out and can't be undone. */
+  went?: 'players' | 'done'
 }
 
 /** A second button on a note: `run` answers with words to add to the note, and perhaps another button in its place. */
@@ -56,6 +61,9 @@ function letGo(t: Toast | undefined) {
   void gone()
 }
 
+/** The half minute the note on screen may hold things back (HOLD_FOR). */
+let holding: ReturnType<typeof setTimeout> | undefined
+
 /** Shows a note along the bottom of the screen, with Undo if `undo` is given. */
 export function toast(text: string, undo?: () => unknown, undoLabel?: string) {
   const before = current
@@ -67,7 +75,11 @@ export function toast(text: string, undo?: () => unknown, undoLabel?: string) {
       pressesUndone()
     }
   })
-  current = { id: nextId++, text, undo: back, undoLabel, also: takeExtra() }
+  const id = nextId++
+  current = { id, text, undo: back, undoLabel, also: takeExtra() }
+  // Counted from here and not on the note itself, so nothing that keeps the note up (a mouse left lying on it, the focus) keeps players waiting.
+  clearTimeout(holding)
+  if (undo) holding = setTimeout(() => stopHolding(id), HOLD_FOR)
   letGo(before)
   emit()
   return current.id
@@ -95,10 +107,15 @@ export function alsoOnNextNote(also: NoteExtra, text: string) {
 export const undoShowing = () => !!current?.undo
 /**
  * Whether what the note on screen can undo is still held back. Sync holds a page's reveal while it is
- * (see planPush in cloud/sync.ts), so Undo really takes the reveal back before players get it. A note
- * that stays until it is closed holds things for half a minute only: players must not wait on it.
+ * (see planPush in cloud/sync.ts), so Undo really takes the reveal back before players get it. However
+ * long a note stays, it holds things for half a minute only: players must not wait on it.
  */
-export const undoHolds = () => !!current?.undo && !current.over
+export const undoHolds = () => {
+  asked = true
+  return !!current?.undo && !current.over
+}
+/** Whether anyone asked while the note's end was told: only a reveal that was held back listens for it (syncWhenUndoGone in cloud/sync.ts). */
+let asked = false
 /** Whether the note toast() gave this id to is still the one on screen. */
 export const toastShowing = (id: number) => !!id && current?.id === id
 /** Hears every change of note (one shown, replaced or gone). Returns the way to stop listening. */
@@ -145,17 +162,28 @@ export async function removeWithUndo(text: string, remove: () => unknown, restor
  * so Undo still really takes it back; ✕ on the note, or the next note, lets it go at once.
  */
 const SHOW_FOR = 18_000
-/** How long a note that stays until it is closed holds back what can't be taken back (an answer to a player). */
+/** How long a note still on screen holds back a reveal, or what can't be taken back (an answer to a player). */
 const HOLD_FOR = 30_000
 
-/** The note stays up, but what waited for it happens now; where that can't be taken back, its Undo goes. */
+/** The note stays up, but what waited for it happens now, and the note says so; where that can't be taken back, its Undo goes. */
 function stopHolding(id: number) {
   const t = current
   if (!t || t.id !== id || t.over) return
-  current = { ...t, over: true, onGone: undefined, ...(t.onGone ? { undo: undefined } : {}) }
+  // (Undo had the keyboard's place: the note's ✕ takes it, not the top of the page)
+  if (t.onGone && document.activeElement?.closest('.undo-toast')) keepFocus(() => document.querySelector<HTMLElement>('.undo-toast .undo-close'))
+  current = { ...t, over: true, onGone: undefined, ...(t.onGone ? { undo: undefined, went: 'done' as const } : {}) }
   letGo(t)
+  asked = false
   emit()
+  if (asked && current?.id === id && !current.went) {
+    current = { ...current, went: 'players' }
+    emit()
+  }
 }
+
+/** What a note says once its time to hold things back is up. */
+const wentWords = (went: Toast['went'], building: boolean) =>
+  went === 'done' ? ' This has gone through now, so it can’t be undone.' : went ? ` This goes to ${building ? 'your readers' : 'players'} now, and Undo still takes it back.` : ''
 
 /**
  * How long a plain note stays (POLISH-13): long enough to read it, longer the more it says, at
@@ -229,6 +257,7 @@ export function ToastHost() {
   const [held, setHeld] = useState(false)
   // “Keep notes until I close them”, picked on this device.
   const stay = useNotesStay()
+  const { worldId } = useParams()
   const warning = useSyncExternalStore(subscribe, () => warnings)
   useLayoutEffect(() => {
     measureNotes()
@@ -254,12 +283,7 @@ export function ToastHost() {
     [],
   )
   useEffect(() => {
-    if (!t || held) return
-    if (stay) {
-      if (!t.undo || t.over) return
-      const timer = setTimeout(() => stopHolding(t.id), HOLD_FOR)
-      return () => clearTimeout(timer)
-    }
+    if (!t || held || stay) return
     const timer = setTimeout(() => dismissToast(t.id), t.also ? Math.max(SHOW_FOR, readFor(t.text)) : t.undo ? SHOW_FOR : readFor(t.text))
     return () => clearTimeout(timer)
   }, [t, held, stay])
@@ -297,7 +321,10 @@ export function ToastHost() {
         }}
         onBlur={() => setHeld(false)}
       >
-        <span>{t.text}</span>
+        <span>
+          {t.text}
+          {wentWords(t.went, !!worldId && buildingWorlds.has(resolveWorld(worldId)))}
+        </span>
         {t.also && (
           <button
             className="undo-button"
@@ -309,7 +336,7 @@ export function ToastHost() {
                 // (unless another note took its place meanwhile: the same note, with the words added and its Undo kept)
                 if (r && current?.id === t.id) {
                   if (!r.next) back()
-                  current = { ...t, text: `${t.text} ${r.said}`, also: r.next }
+                  current = { ...current, text: `${current.text} ${r.said}`, also: r.next }
                   emit()
                 }
               } finally {
