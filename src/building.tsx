@@ -5,6 +5,7 @@ import { DiceFive } from '@phosphor-icons/react'
 import { useWorld } from './hooks'
 import { useParams } from 'react-router-dom'
 import { resolveWorld, worldPath } from './paths'
+import { useViewMode } from './viewMode'
 import { useWalk } from './firstGame/walk'
 
 /**
@@ -64,6 +65,21 @@ export function useNoCampaign() {
   const worldId = useWorld().world?.id
   const n = useLiveQuery(async () => (worldId ? await db.campaigns.where({ worldId }).count() : undefined), [worldId])
   return n === undefined ? undefined : n === 0
+}
+
+/**
+ * Whether the world is read as a plain wiki here: from its public link, or by the owner of a worldbuilding
+ * world looking as “A reader” (the owner's question 23, December 2026, which took the place of his 7b's
+ * Common Room there): then the menus, the front page and every screen are the ones the public link gives.
+ * Looking as one player who has joined (`previewAs`) is still a player's Common Room, and so is the
+ * Player side of a world with a game in it.
+ */
+export function useReading(given?: World | null) {
+  const here = useWorld().world
+  const world = given === undefined ? here : given
+  const { isGM, previewAs } = useViewMode()
+  const building = useBuilding(world)
+  return !!world && (world.shared ? !!world.shared.token : building && !isGM && !previewAs)
 }
 
 /** The words that differ between a worldbuilding world and one with a game in it. */

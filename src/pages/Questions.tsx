@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useReading } from '../building'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton } from '../components'
@@ -32,8 +33,9 @@ import { useSoftWords } from '../softWords'
 export default function Questions() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
+  const reading = useReading(world)
   if (!world) return null
-  if (world.shared?.token) return <Empty>Questions are for players who have joined this world with an invite.</Empty>
+  if (reading) return <Empty>Questions are for players who have joined this world with an invite.</Empty>
   if (!isGM || world.shared?.memberOf) return <Navigate to={askGmPath(world.id)} replace />
   return <GmInbox world={world} />
 }

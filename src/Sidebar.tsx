@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { usePlayerSwitch } from './playerSwitch'
+import { titleOf } from './text'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarBlank, CaretDown, CaretLeft, CaretRight, Shield, SlidersHorizontal } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -9,7 +11,7 @@ import { isStory } from './story'
 import { Ico } from './icons'
 import { oneShotOf } from './oneShot'
 import { aiHidden } from './ai/hidden'
-import { useBuilding } from './building'
+import { useBuilding, useReading } from './building'
 import { useTableTouch } from './tableTouch'
 import { areaHome, areasFor, labelOf, locate, MORE_GROUPS, PHONE_BAR, PHONE_JOINED, phoneTopTabs, PLAYER_MORE_GROUPS, showsTab, topTabs, type AreaId, type BarItem, type LocateHelp, type NavArea, type NavFacts, type NavSpot, type NavTab, type Viewer } from './nav'
 import { hasSafety, isOpenQuest, openLeads, partyLoot, tickingClocks, useVisibleHandouts, canSeeMap } from './counts'
@@ -58,7 +60,9 @@ export function useFrame(world: World | null | undefined): Frame {
   const { isGM } = useViewMode()
   const { pathname, search } = useLocation()
   const shared = world?.shared
-  const viewer: Viewer = shared?.token ? 'wiki' : isGM && !shared ? 'gm' : 'player'
+  // (the owner of a worldbuilding world looking as “A reader” gets the menus its readers get: useReading)
+  const reading = useReading(world)
+  const viewer: Viewer = reading ? 'wiki' : isGM && !shared ? 'gm' : 'player'
   const entities = useVisibleEntities(worldId)
   const stories = (useStoryPages(worldId) ?? []).filter(isStory).length
   const sessions = useWorldSessions(worldId)
@@ -151,7 +155,7 @@ export function useFrame(world: World | null | undefined): Frame {
     if (kind === 'map') return mapNames?.find((m) => m.id === param)?.name
     if (kind === 'campaign') return campaigns.find((c) => c.id === param)?.name
     const s = sessions.find((x) => x.id === param)
-    return s ? `#${s.number} ${s.title}`.trim() : undefined
+    return s ? `#${s.number} ${titleOf(s)}` : undefined
   }
   const ready = !!world && !stillReading(entities) && mapNames !== undefined && hasReputation !== undefined
   return { facts, help, spot: locate(pathname, search, help), inHandId: inHand?.id, inbox, nameOf, ready }
@@ -621,8 +625,9 @@ export function WorldTile({ world, frame, deep }: { world: World; frame: Frame; 
 export function WorldDate({ world }: { world: World }) {
   const cal = cleanCalendar(world.calendar)
   const date = cal?.today && formatDate(cal, cal.today)
+  const reading = useReading(world)
   if (!date) return null
-  if (world.shared?.token) return <span className="world-date">{date}</span>
+  if (reading) return <span className="world-date">{date}</span>
   return (
     <Link className="world-date" to={`${worldPath(world.id)}/date`} title="Date and time: the world’s date, weather and time of day" aria-label={`Date and time: ${date}`}>
       <Ico as={CalendarBlank} /> <span className="world-date-text">{date}</span>
@@ -734,7 +739,8 @@ export function SettingsLink({ world, on, className = 'nav-foot-link', tip }: { 
 export function ViewingAs({ world }: { world: World }) {
   const { HELP, BUILDING_HELP } = useTips()
   const { isGM, setMode } = useViewMode()
-  // A world with no game: the switch is “You | A reader” (the owner's 7b); underneath it is the same Player view.
+  const toPlayer = usePlayerSwitch(world)
+  // A world with no game: the switch is “You | A reader” (the owner's 7b); A reader is the plain wiki its public link gives (useReading in src/building.tsx).
   const building = useBuilding(world)
   return (
     <div className="mode-switch">
@@ -746,7 +752,7 @@ export function ViewingAs({ world }: { world: World }) {
         <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setMode('gm')}>
           {building ? 'You' : 'GM'}
         </button>
-        <button className={!isGM ? 'on' : ''} aria-pressed={!isGM} onClick={() => setMode('player')}>
+        <button className={!isGM ? 'on' : ''} aria-pressed={!isGM} onClick={() => void toPlayer()}>
           {building ? 'A reader' : 'Player'}
         </button>
       </div>

@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { usePlayerSwitch } from './playerSwitch'
 import { CampaignFilter, useCampaignFilter } from './campaignPages'
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useGuardedNavigate } from './ai/leave'
@@ -13,7 +14,7 @@ import { stillReading, useVisibleEntities } from './hooks'
 import { stripSecrets } from './Markdown'
 import { listedEntries } from './tables'
 import { withoutEmptyHeadings } from './emptyHeadings'
-import { fold, plainLinks, sameLetters } from './text'
+import { fold, plainLinks, sameLetters, titleOf } from './text'
 import { everyWord, everyWordNear, folded, rankOf, RANK, readQuery, startsWord, type Folded } from './finder'
 import { actHits, gameToolHint } from './searchActs'
 import { StartPlayingBox } from './startPlaying'
@@ -117,7 +118,7 @@ export function readyWorld({ entities, sessions, maps, isGM }: { entities: Entit
       }
     }),
     sessions: sessions.map((s) => {
-      const title = `#${s.number} ${s.title}`
+      const title = `#${s.number} ${titleOf(s)}`
       const recap = text(s.recap)
       // Both of the GM's notes boxes, Plan and What happened.
       const notes = isGM ? text([s.notes, s.happened].filter(Boolean).join('\n')) : ''
@@ -287,7 +288,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
   const ready = useMemo(() => readyWorld(data), [data])
   const placeList = useMemo(() => (facts ? navPlaces(facts) : []), [facts])
   const places = useMemo(() => readyPlaces(placeList), [placeList])
-  const { setMode } = useViewMode()
+  const toPlayer = usePlayerSwitch(world)
   const typing = useDeferredValue(query)
   const found = useMemo(() => searchReady(typing, ready, { worldId, world }), [typing, ready, worldId, world])
   // Before anything is typed: the pages opened lately on this device, to flip back to.
@@ -297,7 +298,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
   // Answers as you type, and acts after a “>” (src/answers, the owner's 23b): the GM's alone, but for a plain dice roll.
   const answers = useAnswers({ world, entities: data.entities, maps: data.maps, isGM: data.isGM, onText: (t) => (setQuery(t), setActive(0), box.current?.focus()) })
   const answerHits = (text: string): Hit[] => answers.list(text).map((a) => ({ key: a.key, to: '', icon: '', title: a.title, snippet: a.sub ?? '', score: a.score, answer: a }))
-  const acts = (q: ReturnType<typeof readQuery>) => (facts ? actHits(q, { world, facts, sessions: data.sessions, inHandId: frame?.inHandId, phone, navigate, playerView: () => setMode('player'), startBox: onStart }) : [])
+  const acts = (q: ReturnType<typeof readQuery>) => (facts ? actHits(q, { world, facts, sessions: data.sessions, inHandId: frame?.inHandId, phone, navigate, playerView: () => void toPlayer(), startBox: onStart }) : [])
   /** A “>” first: only what search can do (and an answer the words still give), never pages. */
   const doing = (text: string) => answers.gm && text.trim().startsWith('>')
   const listFor = (text: string, pages: Hit[]) => {

@@ -1,3 +1,6 @@
+/** A session's name wherever it is listed: one whose title was emptied still says something (SESSION-40). */
+export const titleOf = (s: { title: string }) => s.title.trim() || 'Untitled session'
+
 /** Text with [[links]] as plain names and pictures from the world's files left out (for previews, search, exports and Discord). */
 export const plainLinks = (text: string) =>
   asLetters(text).replace(/!\[[^\]]*\]\(asset:[^)]*\)/g, '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, name: string, label?: string) => label ?? name)

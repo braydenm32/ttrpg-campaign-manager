@@ -5,7 +5,7 @@ import { Empty, Modal, VisibilityBadge } from '../components'
 import { blankEntity, db, newId, type Entity, type TimelineAge, type World } from '../db'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
-import { useBuilding, useNoCampaign } from '../building'
+import { useBuilding, useNoCampaign, useReading } from '../building'
 import { MonthGrid } from '../calendar'
 import { useWorldSessions } from '../threads'
 import { Ico } from '../icons'
@@ -26,6 +26,7 @@ export default function Timeline() {
   const building = useBuilding() && isGM
   // A player or reader of a world with no campaign reads it in readers' words (PLAYERS-8): one history.
   const noCampaign = useNoCampaign()
+  const reading = useReading()
   const oneHistory = building || (!isGM && noCampaign === true)
   const sessions = useWorldSessions(worldId)
   // The view, the month and the place live in the address: Back steps back to the view you had, and a reload keeps it.
@@ -160,7 +161,7 @@ export default function Timeline() {
             ))}
         </select>
         {/* A player's Date and time (today, the weather, the time of day) is here and in the top bar's date (18h). */}
-        {!isGM && world && !world.shared?.token && (
+        {!isGM && world && !reading && (
           <Link className="button" to={`${worldPath(world.id)}/date`}>
             <Ico as={CalendarBlank} /> Date and time
           </Link>
