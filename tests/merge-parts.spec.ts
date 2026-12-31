@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { mergeGmScreen, mergeList } from '../src/cloud/mergeParts'
+import { mergeGmScreen, mergeLectern, mergeList } from '../src/cloud/mergeParts'
 
 /**
  * The GM's own things on a world (World.gmScreen: stars, bookmarks, margin comments, secret wants,
@@ -105,4 +105,42 @@ test('a kind of thing this version doesn’t know stays one piece, and what isn�
 test('the list merge it stands on: order follows the device that reordered', () => {
   const b = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   expect(mergeList(b, [{ id: 'c' }, { id: 'a' }, { id: 'b' }], [...b, { id: 'd' }]).list.map((x) => x.id)).toEqual(['c', 'd', 'a', 'b'])
+})
+
+const fighter = (id: string, hp: number, more: object = {}) => ({ id, name: id, init: 10, side: 'foe', conditions: [] as string[], hp, ...more })
+const fight = { sceneText: 'The mill', presentIds: ['n1'], sceneId: 'p1', combat: { round: 1, activeId: 'goblin', combatants: [fighter('goblin', 7), fighter('orc', 15)] }, rolls: [{ id: 'r1', total: 4 }] }
+type Fight = typeof fight
+
+test('two devices running one fight keep both people’s changes: hit points, conditions, whose turn it is and rolls (DATASAFE-7)', () => {
+  const a: Fight = { ...fight, combat: { round: 1, activeId: 'orc', combatants: [fighter('goblin', 3), fighter('orc', 15)] }, rolls: [{ id: 'r2', total: 9 }, ...fight.rolls] }
+  const b: Fight = { ...fight, combat: { ...fight.combat, combatants: [fighter('goblin', 7, { conditions: ['Prone'] }), fighter('orc', 9)] }, rolls: [{ id: 'r3', total: 12 }, ...fight.rolls] }
+  for (const merged of [mergeLectern(fight, a, b), mergeLectern(fight, b, a)] as Fight[]) {
+    expect(merged.combat.combatants).toEqual([fighter('goblin', 3, { conditions: ['Prone'] }), fighter('orc', 9)])
+    expect(merged.combat.activeId).toBe('orc')
+    expect(merged.rolls.map((r) => r.id).sort()).toEqual(['r1', 'r2', 'r3'])
+  }
+})
+
+test('the turn never steps back, a fight ended on one device is over, and a scene moved on takes its words with it (DATASAFE-7)', () => {
+  const next = (round: number, activeId: string): Fight => ({ ...fight, combat: { ...fight.combat, round, activeId } })
+  for (const [m, t] of [[next(1, 'orc'), next(2, 'goblin')], [next(2, 'goblin'), next(1, 'orc')]]) expect((mergeLectern(fight, m, t) as Fight).combat).toMatchObject({ round: 2, activeId: 'goblin' })
+  const ended = { ...fight, combat: { round: 0, combatants: [] } }
+  const hit: Fight = { ...fight, combat: { ...fight.combat, combatants: [fighter('goblin', 1), fighter('orc', 15)] } }
+  expect((mergeLectern(fight, hit, ended) as Fight).combat).toEqual({ round: 0, combatants: [] })
+  expect((mergeLectern(fight, ended, hit) as Fight).combat).toEqual({ round: 0, combatants: [] })
+  const moved = { ...fight, sceneId: 'p2', sceneText: 'The weir', presentIds: ['n2'] }
+  const wrote = { ...fight, sceneText: 'The mill, at night', presentIds: ['n1', 'n3'] }
+  expect(mergeLectern(fight, wrote, moved)).toEqual(moved)
+  expect((mergeLectern(fight, wrote, { ...fight, presentIds: ['n1', 'n4'] }) as Fight).presentIds.sort()).toEqual(['n1', 'n3', 'n4'])
+  // Two fights begun apart, on a session with none: everyone is in it.
+  const one = { sceneText: '', presentIds: [], combat: { round: 0, combatants: [fighter('a', 1)] }, rolls: [] }
+  const two = { ...one, combat: { round: 0, combatants: [fighter('b', 2)] } }
+  expect((mergeLectern(undefined, one, two) as Fight).combat.combatants.map((c) => c.id).sort()).toEqual(['a', 'b'])
+})
+
+test('a roll called on each device stays whole: the answers of one never go under the other (DATASAFE-7)', () => {
+  const call = (id: string, answers: { id: string; total: number }[]) => ({ id, label: id, answers })
+  const b = { ...fight, rollCall: call('stealth', []) }
+  expect((mergeLectern(b, { ...b, rollCall: call('stealth', [{ id: 'x', total: 4 }]) }, { ...b, rollCall: call('stealth', [{ id: 'y', total: 5 }]) }) as { rollCall: { answers: { id: string }[] } }).rollCall.answers.map((x) => x.id).sort()).toEqual(['x', 'y'])
+  expect((mergeLectern(b, { ...b, rollCall: call('dex', []) }, { ...b, rollCall: call('con', [{ id: 'y', total: 5 }]) }) as { rollCall: object }).rollCall).toEqual(call('dex', []))
 })

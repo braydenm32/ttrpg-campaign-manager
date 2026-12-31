@@ -13,6 +13,7 @@ import { inApp } from './saveFile'
 import { importsNamed } from './appKind'
 import { ZipError } from './zipSafe'
 import { ownWords } from './errorWords'
+import { heldNote } from './heldPictures'
 
 const SOURCES: { id: ImportSource; label: string; hint: string; accept: string; folder?: boolean }[] = [
   { id: 'markdown', label: 'Obsidian or Markdown', hint: 'Pick your vault folder, a .zip of it, or some .md files.', accept: '.md,.markdown,.zip', folder: true },
@@ -140,7 +141,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
               onClick={async () => {
                 setBusy('Importing…')
                 try {
-                  const counts = { maps: 0 }
+                  const counts = { maps: 0, pictures: 0 }
                   const n = await applyImport(worldId, plan, skipExisting, counts)
                   // Getting started's first step ticks on a real import.
                   if (n > 0 || counts.maps > 0) markImported(worldId)
@@ -152,7 +153,7 @@ export function ImportPages({ worldId, system, compact }: { worldId: string; sys
                     if (compact) toast(none)
                     return setPlan(undefined)
                   }
-                  setDone(`✓ Added ${n} page${n === 1 ? '' : 's'}${maps ? ` and ${maps} map${maps === 1 ? '' : 's'} (in Atlas › Maps)` : ''}.`)
+                  setDone(`✓ Added ${n} page${n === 1 ? '' : 's'}${maps ? ` and ${maps} map${maps === 1 ? '' : 's'} (in Atlas › Maps)` : ''}.${heldNote(counts.pictures)}`)
                   // In Getting started the importer may be folded away afterwards, so say it where it stays on screen too.
                   if (compact) toast(`Added ${n} page${n === 1 ? '' : 's'}. ${n === 1 ? 'It’s' : 'They’re'} ${words.hidden} until you ${words.building ? 'make' : 'reveal'} ${n === 1 ? 'it' : 'them'}${words.building ? ' Public' : ''}.`)
                   setPlan(undefined)

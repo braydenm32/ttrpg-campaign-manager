@@ -200,7 +200,7 @@ export function EditMyCharacter({ entity, cloudId, system }: { entity: Entity; c
               + Detail
             </button>
             <label>
-              About {firstName(entity.name)} (your GM and the whole table read this)
+              About {firstName(entity.name)} (your GM and the whole table read this, and so does anyone with the world’s public link, if your GM makes one)
               <TextArea rows={8} value={playerBody} onChange={(e) => setPlayerBody(e.target.value)} placeholder="Appearance, personality, backstory, what they’re after. Links like [[Page name]] work." />
             </label>
             <p className="muted small">Anything you’d rather keep to yourself goes in My notes on the Me tab: only you see those.</p>

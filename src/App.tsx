@@ -10,7 +10,7 @@ import { AskHost } from './review'
 import { LookOfThePlace } from './theme'
 import { WorldLookNote } from './lookPicker'
 import { useTuckingTopBar } from './phoneFrame'
-import { TipsSwitch } from './help'
+import { TipsSwitch, useHelpTextSoon } from './help'
 import type { AreaId } from './nav'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
@@ -18,6 +18,7 @@ import { ForcePlayerView, useViewMode, ViewModeProvider, WorldViewMode } from '.
 import { finishSignInRedirect, useAuthSession, verifyEmailLink } from './cloud/auth'
 import { startAccountKeys, stopAccountKeys } from './ai/accountKeys'
 import { cloudErrorMessage, PASSWORD_MIN, PASSWORD_RULE, passwordProblem, supabase } from './cloud/client'
+import { goneWords } from './cloud/gone'
 import { watchPlayerCopy } from './cloud/share'
 import { startSync, stopSync } from './cloud/sync'
 import { Modal, Skeleton } from './components'
@@ -383,6 +384,7 @@ function WorldShell() {
   const frame = useFrame(world)
   const { facts, spot } = frame
   useScreenTitle(world, frame)
+  useHelpTextSoon()
   useRouteFocus()
   const shell = useRef<HTMLDivElement>(null)
   useTuckingTopBar(shell, !!world)
@@ -400,9 +402,9 @@ function WorldShell() {
 
   if (world === undefined) return <Skeleton />
   if (world === null)
-    return worldId.startsWith('member-') ? (
+    return worldId.startsWith('member-') || worldId.startsWith('shared-') ? (
       <div className="loading">
-        <p>You’re no longer a player in this world. Ask your GM for a new invite if that’s a mistake.</p>
+        <p>{goneWords(worldId)}</p>
         <button onClick={() => navigate('/')}>Go to your worlds</button>
       </div>
     ) : (

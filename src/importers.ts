@@ -6,6 +6,7 @@ import { stripSecrets } from './Markdown'
 import { IMPORT_ZIP, openZip } from './zipSafe'
 import { saveFile } from './saveFile'
 import { PIN_COLOURS } from './mapLineKinds'
+import { eachText, heldInAll, holdPictures } from './heldPictures'
 
 /**
  * Bringing pages in from other tools, and out again as Markdown.
@@ -753,7 +754,7 @@ export function planImport(source: ImportSource, files: Map<string, Blob>): Prom
 // ---------- applying ----------
 
 /** Adds the planned pages (and maps) to a world, all GM only. Returns how many pages were added; `counts.maps` says how many maps. */
-export async function applyImport(worldId: string, plan: ImportPlan, skipExisting: boolean, counts?: { maps: number }) {
+export async function applyImport(worldId: string, plan: ImportPlan, skipExisting: boolean, counts?: { maps: number; pictures: number }) {
   const existing = await db.entities.where({ worldId }).toArray()
   const ages = (await db.worlds.get(worldId))?.ages ?? []
   const taken = new Set(existing.map((e) => e.name.trim().toLowerCase()))
@@ -814,6 +815,7 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
     const byId = new Map([...existing, ...rows].map((x) => [x.id, x]))
     for (const r of rows) if (r.parentId && above(r, byId).some((x) => x.parentId === r.id)) r.parentId = undefined
     await db.entities.bulkAdd(rows)
+    if (counts) counts.pictures = heldInAll(rows)
     for (const { m, image, width, height } of maps) {
       const mapId = newId()
       const imageId = await saveFileAsAsset(worldId, image.blob, image.name, ['map'])
@@ -840,6 +842,8 @@ export async function applyImport(worldId: string, plan: ImportPlan, skipExistin
 
 /** What an imported page takes from its note (everything but where it sits, who holds it and its picture). */
 function fillFrom(e: Entity, p: ImportedPage, ages: { id: string; name: string }[]) {
+  // Pictures this page shows already stay pictures when its note is read again.
+  const had = [e.summary, e.body, e.gmNotes].join('\n\n')
   e.name = p.name || e.name || 'Untitled'
   e.summary = p.summary
   e.body = p.body
@@ -863,6 +867,8 @@ function fillFrom(e: Entity, p: ImportedPage, ages: { id: string; name: string }
   if (p.quantity) e.quantity = p.quantity
   if (!e.aliases) delete e.aliases
   if (!e.gmTags) delete e.gmTags
+  // Someone else's text: its pictures from other websites come in as links (LEAKS-10, src/heldPictures.ts).
+  Object.assign(e, eachText(e, (t) => holdPictures(t, had)))
 }
 
 // ---------- "Update from Obsidian" ----------
@@ -878,10 +884,13 @@ function fingerprint(text: string) {
 const noteSum = (p: ImportedPage) => fingerprint(JSON.stringify({ ...p, key: undefined, partOf: undefined, image: p.image?.name }))
 
 /** What of a page an update could change: if this is as it was imported, nobody has edited it here. */
-const pageSum = (e: Entity) =>
-  fingerprint(
+const pageSum = (page: Entity) => {
+  // (showing its held pictures isn't an edit: src/heldPictures.ts)
+  const e = eachText(page, holdPictures)
+  return fingerprint(
     JSON.stringify([e.name, e.summary, e.body, e.tags, e.fields, e.aliases ?? [], e.gmTags ?? [], e.entries ?? [], e.tableDie ?? '', !!e.tableOnce, !!e.playersRoll, (e.objectives ?? []).map((o) => [o.text, o.done]), (e.rewards ?? []).map((r) => [r.text, r.given]), e.status ?? '', e.questStatus ?? '', e.eventDate ?? '', e.quantity ?? 0]),
   )
+}
 
 /**
  * A note's place in the vault, the same whether the vault was picked as a folder ("Vault/NPCs/Ada.md")

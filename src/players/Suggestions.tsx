@@ -12,6 +12,7 @@ import { Ico } from '../icons'
 import { pagePath, storyPath } from '../paths'
 import { chaptersOf, countWords, isStory, newChapter, pieceStory, wordsLabel } from '../story'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { holdPictures } from '../heldPictures'
 import { diffLines, linesOf, mergeSuggestion, withoutNewPictures, type DiffOp } from '../suggestions'
 import { afterUndo, toast } from '../undo'
 import { answerSuggestionLater, holdSuggestion, takenHere } from './inboxActions'
@@ -304,7 +305,6 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
   const base = sent.base
   // A new page names its kind on its first line (src/players/suggestKind.ts): picked here, and left out of the page.
   const asked = base ? { body: sent.body } : readKind(sent.body)
-  const s = { ...sent, body: withoutNewPictures(asked.body, base?.body), summary: withoutNewPictures(sent.summary, base?.summary) }
   const [page, setPage] = useState<Entity | null>()
   useEffect(() => {
     if (!base) return
@@ -318,6 +318,11 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
   const storyId = pieceStory(sent)
   const story = useLiveQuery(async () => (storyId ? ((await db.entities.get(storyId)) ?? null) : null), [storyId])
   const chapterFor = story && isStory(story) && story.worldId === world.id ? story : undefined
+  // A picture on another website that the page hasn't already comes in as a link, for the GM to show or not
+  // (LEAKS-10). A story's chapter stays the player's own words, whose pictures are always links.
+  const known = `${base?.body ?? ''}\n\n${page?.body ?? ''}`
+  const words = withoutNewPictures(asked.body, base?.body)
+  const s = { ...sent, body: chapterFor ? words : holdPictures(words, known), summary: withoutNewPictures(sent.summary, base?.summary) }
   const [intoStory, setIntoStory] = useState(false)
   const [note, setNote] = useState('')
   const [type, setType] = useState<EntityType>(asked.type ?? 'lore')

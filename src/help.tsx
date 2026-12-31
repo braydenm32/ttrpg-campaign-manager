@@ -16,10 +16,11 @@ export type { HelpTopic }
  * Hover or focus to read on a computer, tap on a phone. Tips can be switched off (and back on in
  * World settings) once you know your way around; the setting is per device.
  *
- * The words themselves (src/helpText.ts, a quarter of a megabyte) aren't needed to draw the first
- * screen, so they are fetched just after it (main.tsx calls loadHelpText when the browser is idle),
- * and at once by the first "?" opened before then. Until they are here a tip reads "…" and a
- * button's hover text (useTips) is empty; both fill in by themselves.
+ * The words themselves (src/helpText.ts, a quarter of a megabyte) are fetched when they are first
+ * needed: a quiet moment after a world opens (useHelpTextSoon, in src/App.tsx), or at once by the
+ * first "?" opened before then. Somebody who only sees the front page or an invite never fetches them
+ * (SPEED-10). Until they are here a tip reads "…" and a button's hover text (useTips) is empty; both
+ * fill in by themselves.
  */
 type Texts = typeof import('./helpText')
 type Words = Partial<Record<HelpTopic, string>>
@@ -32,6 +33,7 @@ export function loadHelpText() {
     (t) => {
       texts = t
       textListeners.forEach((l) => l())
+      keepForOffline()
     },
     () => {
       // Offline before they were kept: asked for again by the next "?" opened.
@@ -39,6 +41,28 @@ export function loadHelpText() {
     },
   )
   return loading
+}
+/**
+ * The words are left out of what the offline copy fetches up front (vite.config.ts), and it keeps them the
+ * next time they are asked for. On the very first visit it isn't at work yet, so they are put with its
+ * other later parts here: tips can then be read offline from the first evening on.
+ */
+function keepForOffline() {
+  if (!import.meta.env.PROD || !('caches' in window) || !('serviceWorker' in navigator) || navigator.serviceWorker.controller) return
+  const at = performance.getEntriesByType('resource').find((r) => /\/assets\/helpText-[\w-]+\.js$/.test(r.name))?.name
+  if (at) void caches.open('later-parts').then((c) => c.add(at)).catch(() => undefined)
+}
+/** Fetches the words once the browser has a quiet moment: for the frame of an open world. */
+export function useHelpTextSoon() {
+  useEffect(() => {
+    const later = () => void loadHelpText()
+    if ('requestIdleCallback' in window) {
+      const n = requestIdleCallback(later, { timeout: 3000 })
+      return () => cancelIdleCallback(n)
+    }
+    const t = setTimeout(later, 800)
+    return () => clearTimeout(t)
+  }, [])
 }
 const useTexts = () =>
   useSyncExternalStore(

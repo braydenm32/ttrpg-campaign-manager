@@ -93,6 +93,7 @@ import { TagLink } from '../tagLinks'
 import { FamilyMembers } from '../familyMembers'
 import { MergeButton } from '../mergePage'
 import { HappenedMenuLine, StillSaysLater } from '../happenedLater'
+import { HeldPicturesBar } from '../heldPicturesBar'
 import { forDevice } from '../onPhone'
 
 // The maker and every charge's drawing come only when a coat of arms is made (its styles are in index.css, so nothing else is split off).
@@ -425,6 +426,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
       <div className="entity-layout">
         <div className="entity-main">
           {stockFirst && <StockTable holder={e} entities={entities} world={world} isGM={isGM} />}
+      {isGM && world && <HeldPicturesBar world={world} page={e} />}
           {e.type === 'table' && (
             <div className="card">
               {!isGM && e.playersRoll && world?.shared?.memberOf ? (

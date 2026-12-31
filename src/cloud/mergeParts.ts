@@ -88,6 +88,76 @@ export function mergePart(base: unknown, mine: unknown, theirs: unknown): { valu
   return { value: mine, clash: true }
 }
 
+// ---------- the session's state of play (Session.lectern) ----------
+
+type Obj = Record<string, unknown>
+
+/** Two lists with ids, entry by entry, and an entry both changed field by field: a hit from one device, a condition from the other. */
+function mergeDeep(base: unknown, mine: unknown, theirs: unknown): unknown {
+  const b = base ?? []
+  if (!idList(b) || !idList(mine) || !idList(theirs)) return mergePiece(base, mine, theirs).value
+  const [B, T] = [new Map(b.map((x) => [x.id, x])), new Map(theirs.map((x) => [x.id, x]))]
+  return mergeList(b, mine, theirs).list.map((x) => {
+    const [was, there] = [B.get(x.id), T.get(x.id)]
+    const here = mine.find((m) => m.id === x.id)
+    return was && there && here ? mergePart(was, here, there).value : x
+  })
+}
+
+/** The fight on two devices: every fighter on its own, and whose turn it is as one piece, never a step back. */
+function mergeFight(base: Obj, mine: Obj, theirs: Obj): Obj {
+  const list = (o: Obj) => (idList(o.combatants) ? o.combatants : [])
+  // Over on one device: over. What the other did to a foe meanwhile doesn't bring half the fight back.
+  const over = (o: Obj) => list(base).length > 0 && !list(o).some((c) => list(base).some((b) => b.id === c.id))
+  if (over(mine)) return mine
+  if (over(theirs)) return theirs
+  const combatants = mergeDeep(base.combatants, mine.combatants, theirs.combatants)
+  const turn = (o: Obj) => [o.round, o.activeId, o.opening]
+  const far = (o: Obj) => (Number(o.round) || 0) * 10_000 + list({ combatants }).findIndex((c) => c.id === o.activeId)
+  const from = same(turn(mine), turn(base)) ? theirs : same(turn(theirs), turn(base)) || far(mine) >= far(theirs) ? mine : theirs
+  const rest = mergePart({ ...base, combatants: [] }, { ...mine, combatants: [] }, { ...theirs, combatants: [] }).value as Obj
+  const { activeId: _a, opening: _o, ...kept } = rest
+  return { ...kept, combatants, round: from.round, ...(from.activeId === undefined ? {} : { activeId: from.activeId }), ...(from.opening === undefined ? {} : { opening: from.opening }) }
+}
+
+/** Where the party is, its words and who is there: they belong together, so the device that moved the scene on has the say. */
+const SCENE = ['sceneId', 'planSceneId', 'sceneText', 'presentIds'] as const
+
+/**
+ * Merges the state of play of a session run on two devices at once (two GMs, or a laptop and a tablet):
+ * the fight fighter by fighter, rolls and countdowns one by one, and each other thing on its own
+ * (DATASAFE-7; before, one device's whole Lectern replaced the other's without a word). Where both changed
+ * the very same thing (one foe's hit points), this device's is kept, and nobody is asked: it is a moment's work.
+ */
+export function mergeLectern(base: unknown, mine: unknown, theirs: unknown): unknown {
+  if (same(mine, base)) return theirs
+  if (same(theirs, base) || same(mine, theirs)) return mine
+  if (!plain(mine) || !plain(theirs)) return mine
+  const b = plain(base) ? base : {}
+  const out: Obj = {}
+  const take = (k: string, v: unknown) => {
+    if (v !== undefined) out[k] = v
+  }
+  const sceneOf = (o: Obj) => [o.sceneId, o.planSceneId]
+  const movedHere = !same(sceneOf(mine), sceneOf(b))
+  const mover = movedHere ? mine : !same(sceneOf(theirs), sceneOf(b)) ? theirs : undefined
+  for (const k of new Set([...Object.keys(b), ...Object.keys(mine), ...Object.keys(theirs)])) {
+    const [was, m, t] = [b[k], mine[k], theirs[k]]
+    if (mover && (SCENE as readonly string[]).includes(k)) take(k, mover[k])
+    else if (same(m, was)) take(k, t)
+    else if (same(t, was) || same(m, t)) take(k, m)
+    else if (k === 'combat' && plain(m) && plain(t)) take(k, mergeFight(plain(was) ? was : {}, m, t))
+    else if (k === 'presentIds' && nameList(m) && nameList(t)) {
+      const wrap = (xs: unknown) => (nameList(xs) ? xs : []).map((id) => ({ id }))
+      take(k, mergeList(wrap(was), wrap(m), wrap(t)).list.map((x) => x.id))
+    } else if (k === 'rollCall') take(k, plain(was) && plain(m) && plain(t) && was.id === m.id && m.id === t.id ? mergePart(was, m, t).value : m)
+    else if (k === 'rolls' || k === 'timers') take(k, mergeDeep(was, m, t))
+    else if (k === 'share' || k === 'calledAs') take(k, mergePart(was ?? {}, m ?? {}, t ?? {}).value)
+    else take(k, m)
+  }
+  return out
+}
+
 // ---------- the GM's own things (World.gmScreen) ----------
 
 /**

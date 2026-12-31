@@ -263,7 +263,7 @@ export default function CloudSettings({ world }: { world: World }) {
                   onClick={async () =>
                     (await sure({
                       title: 'Turn off the public wiki link?',
-                      note: 'Anyone opening it, bookmarks included, gets “link not working” from now on. This can’t be undone: if you create a wiki link again it’s a new address, so you’ll have to send it out again.',
+                      note: 'Anyone opening it, bookmarks included, gets “link not working” from now on, and a browser that kept a copy of the wiki lets go of it the next time it looks. This can’t be undone: if you create a wiki link again it’s a new address, so you’ll have to send it out again.',
                       confirm: 'Turn off link',
                       danger: true,
                     })) && run(async () => (await revokeShareLink(world.id), setToken(null)))

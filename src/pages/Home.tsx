@@ -6,7 +6,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { importWorld } from '../backup'
 import { Modal } from '../components'
 import '../desk.css'
-import { Help, useTips } from '../help'
+import { Help, loadHelpText, useTips } from '../help'
 import { coverColor, db, GAME_SYSTEMS, newId, worldColor, type World } from '../db'
 import { useAssetUrl } from '../hooks'
 import { exampleOf, exampleUpdated } from '../example/load'
@@ -39,7 +39,7 @@ export default function Home() {
   const [memberships, setMemberships] = useState<{ cloudId: string; name: string }[]>([])
   const [downloading, setDownloading] = useState('')
   // What went wrong with the last import or download, said on the page (it has no notes along the bottom).
-  const [problem, setProblem] = useState<{ text: string; at: 'import' | 'cloud' }>()
+  const [problem, setProblem] = useState<{ text: string; at: 'import' | 'cloud' | 'joined' }>()
   const navigate = useNavigate()
   // A world just left as a player (src/players/leaveWorld.tsx).
   const left = (useLocation().state as { left?: string } | null)?.left
@@ -174,13 +174,9 @@ export default function Home() {
         </p>
       )}
       {mine.length === 0 ? (
-        !empty && (
-          <p className="muted shelf-note">
-            {notHere.length > 0
-              ? `None of your own worlds are on this device yet. ${notHere.length === 1 ? 'The one in your cloud is' : 'The ones in your cloud are'} further down, under the examples.`
-              : 'No worlds of your own yet. Make one, or open one of the examples below to look around.'}
-          </p>
-        )
+        !empty &&
+        notHere.length === 0 &&
+        joinedNotHere.length === 0 && <p className="muted shelf-note">No worlds of your own yet. Make one, or open one of the examples below to look around.</p>
       ) : (
         <div className="shelf">
           {mine.map((w) => (
@@ -188,39 +184,7 @@ export default function Home() {
           ))}
         </div>
       )}
-      {joined.length > 0 && (
-        <>
-          <div className="shelf-head">
-            <h2>Worlds you play in</h2>
-          </div>
-          <div className="shelf">
-            {joined.map((w) => (
-              <WorldBook key={w.id} world={w} onOpen={() => navigate(`${worldPath(w.id)}`)} />
-            ))}
-          </div>
-        </>
-      )}
-      <div className="shelf-head">
-        <h2>Examples to explore</h2>
-      </div>
-      <div className="shelf examples">
-        {/* Each example keeps its place and its line once it is on the device (FIRSTRUN-9). */}
-        {!examples.some((w) => exampleOf(w) === 'vael-ardith') && (
-          <ExampleBook name="Vael Ardith" blurb={BLURB.vael} help={HELP.exampleWorld} open={(onStep) => openExampleGuide(navigate, onStep)} />
-        )}
-        {examples.filter((w) => exampleOf(w) === 'vael-ardith').map((w) => (
-          <WorldBook key={w.id} world={w} blurb={BLURB.vael} onOpen={() => navigate(`${worldPath(w.id)}`)} />
-        ))}
-        {examples.filter(isSample).map((w) => (
-          <WorldBook key={w.id} world={w} blurb={BLURB.sample} onOpen={() => navigate(`${worldPath(w.id)}`)} />
-        ))}
-        {!examples.some((w) => exampleOf(w) === 'meridew') && (
-          <ExampleBook name="Meridew" blurb={BLURB.meridew} help={HELP.settingWorld} open={(onStep) => openExampleGuide(navigate, onStep, false, 'meridew')} />
-        )}
-        {examples.filter((w) => !isSample(w) && exampleOf(w) !== 'vael-ardith').map((w) => (
-          <WorldBook key={w.id} world={w} blurb={exampleOf(w) === 'meridew' ? BLURB.meridew : undefined} onOpen={() => navigate(`${worldPath(w.id)}`)} />
-        ))}
-      </div>
+      {/* Worlds waiting in the cloud come before the examples: on a new device they are what you came for (LIVE-9). */}
       {notHere.length > 0 && (
         <section>
           <h2>In your cloud, not on this device</h2>
@@ -260,10 +224,22 @@ export default function Home() {
           </div>
         </section>
       )}
+      {joined.length > 0 && (
+        <>
+          <div className="shelf-head">
+            <h2>Worlds you play in</h2>
+          </div>
+          <div className="shelf">
+            {joined.map((w) => (
+              <WorldBook key={w.id} world={w} onOpen={() => navigate(`${worldPath(w.id)}`)} />
+            ))}
+          </div>
+        </>
+      )}
       {joinedNotHere.length > 0 && (
         <section>
           <h2>Worlds you play in, not on this device</h2>
-          {problem?.at === 'cloud' && (
+          {problem?.at === 'joined' && (
             <p className="error" role="alert">
               {problem.text}
             </p>
@@ -281,7 +257,7 @@ export default function Home() {
                     try {
                       navigate(`${worldPath(await loadMemberWorld(m.cloudId))}`)
                     } catch (err) {
-                      setProblem({ text: errorText(`Couldn’t open “${m.name || 'that world'}” on this device. Try again in a minute.`, err), at: 'cloud' })
+                      setProblem({ text: errorText(`Couldn’t open “${m.name || 'that world'}” on this device. Try again in a minute.`, err), at: 'joined' })
                     } finally {
                       setDownloading('')
                     }
@@ -298,6 +274,27 @@ export default function Home() {
           </div>
         </section>
       )}
+      <div className="shelf-head">
+        <h2>Examples to explore</h2>
+      </div>
+      <div className="shelf examples">
+        {/* Each example keeps its place and its line once it is on the device (FIRSTRUN-9). */}
+        {!examples.some((w) => exampleOf(w) === 'vael-ardith') && (
+          <ExampleBook name="Vael Ardith" blurb={BLURB.vael} help={HELP.exampleWorld} open={(onStep) => openExampleGuide(navigate, onStep)} />
+        )}
+        {examples.filter((w) => exampleOf(w) === 'vael-ardith').map((w) => (
+          <WorldBook key={w.id} world={w} blurb={BLURB.vael} onOpen={() => navigate(`${worldPath(w.id)}`)} />
+        ))}
+        {examples.filter(isSample).map((w) => (
+          <WorldBook key={w.id} world={w} blurb={BLURB.sample} onOpen={() => navigate(`${worldPath(w.id)}`)} />
+        ))}
+        {!examples.some((w) => exampleOf(w) === 'meridew') && (
+          <ExampleBook name="Meridew" blurb={BLURB.meridew} help={HELP.settingWorld} open={(onStep) => openExampleGuide(navigate, onStep, false, 'meridew')} />
+        )}
+        {examples.filter((w) => !isSample(w) && exampleOf(w) !== 'vael-ardith').map((w) => (
+          <WorldBook key={w.id} world={w} blurb={exampleOf(w) === 'meridew' ? BLURB.meridew : undefined} onOpen={() => navigate(`${worldPath(w.id)}`)} />
+        ))}
+      </div>
       <InviteBox />
       <About />
       <footer className="legal-links muted small">
@@ -538,6 +535,7 @@ function ExampleBook({ name, blurb, help, open }: { name: string; blurb: string;
       className="book book-example"
       disabled={!!loading}
       title={help}
+      onPointerEnter={() => void loadHelpText()}
       onClick={async () => {
         setLoading('Opening…')
         try {
