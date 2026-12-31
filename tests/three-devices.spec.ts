@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { answered, charactersIn, markOf, meetFight, noteSend, type Agreed, type Meeting, type Row, type Sends } from '../src/cloud/ownSends'
+import { answered, charactersIn, letGo, markOf, meetFight, noteSend, stranger, type Agreed, type Meeting, type Row, type Sends } from '../src/cloud/ownSends'
 import { same, stableStringify } from '../src/cloud/mergeParts'
 import type { Combatant, LecternState } from '../src/db'
 import { hpWords, pageHp } from '../src/hpWords'
@@ -19,6 +19,8 @@ test.beforeEach(({}, testInfo) => {
 })
 
 const START = 5000
+/** Another season of nights: SEED=104729 npx playwright test three-devices. */
+const SEED = Number(process.env.SEED) || 7919
 const TEMP = { goblin: 7, pc: 12 }
 const ID = { s: 'session', p: 'page' } as const
 type Kind = keyof typeof ID
@@ -39,7 +41,7 @@ interface Sent {
 }
 
 /** One night. `line`: how often things go wrong, of 100; none for a good line. */
-function night(seed: number, line: { lost: number; never: number; late: number; crossed: number }, withEnd: boolean) {
+function night(seed: number, line: { lost: number; never: number; late: number; crossed: number }, withEnd: boolean, oneName = false) {
   let x = seed
   const rnd = (n: number) => ((x = (Math.imul(x, 1103515245) + 12345) & 0x7fffffff), (x >> 8) % n)
   let now = 1_800_000_000_000
@@ -51,7 +53,7 @@ function night(seed: number, line: { lost: number; never: number; late: number; 
   const page: Row = { id: ID.p, type: 'pc', name: 'Varra', fields: [{ key: 'HP', value: `${START} / ${2 * START}` }], updatedAt: now }
   const cloud = { s: { data: session, sends: {} as Sends }, p: { data: page } }
   const print = (d: unknown) => stableStringify(d)
-  const devices: Device[] = ['A', 'B', 'C'].map((name) => ({ name, rows: structuredClone({ s: session, p: page }), metas: { s: { hash: print(session), base: session }, p: { hash: print(page), base: page } }, asleepTill: 0 }))
+  const devices: Device[] = ['A', 'B', 'C'].map((name) => ({ name: oneName ? 'twin' : name, rows: structuredClone({ s: session, p: page }), metas: { s: { hash: print(session), base: session }, p: { hash: print(page), base: page } }, asleepTill: 0 }))
   const hits: Record<string, number> = { goblin: 0, orc: 0, pc: 0 }
   const heals: Record<string, number> = { goblin: 0, orc: 0, pc: 0 }
   let ended = false
@@ -62,8 +64,11 @@ function night(seed: number, line: { lost: number; never: number; late: number; 
     if (sent.s) cloud.s = structuredClone(sent.s)
     if (sent.p) cloud.p = structuredClone(sent.p)
   }
+  let names = 0
   /** What came down is put together with what is here, as src/cloud/sync.ts does it. */
   const pull = (d: Device, twice = false) => {
+    // Another device has this one's name: it takes a new one.
+    if (stranger(d.metas.s, d.name, cloud.s.sends)) d.name = `new ${++names}`
     const news = { s: { data: cloud.s.data, hash: print(cloud.s.data), sends: cloud.s.sends }, p: { data: cloud.p.data, hash: print(cloud.p.data) } }
     for (let i = 0; i < (twice ? 2 : 1); i++) {
       const isNew = { s: news.s.hash !== d.metas.s.hash || !same(news.s.sends, d.metas.s.sends ?? {}), p: news.p.hash !== d.metas.p.hash }
@@ -188,10 +193,10 @@ function night(seed: number, line: { lost: number; never: number; late: number; 
   return { alike, wrong, checks: [...checks] }
 }
 
-function season(line: Parameters<typeof night>[1], withEnd = false) {
+function season(line: Parameters<typeof night>[1], withEnd = false, oneName = false) {
   const out = { nights: 1000, apart: 0, wrong: 0, told: 0, silent: 0, foes: 0, first: '' }
   for (let i = 0; i < out.nights; i++) {
-    const r = night(i * 7919 + 1, line, withEnd)
+    const r = night(i * SEED + 1, line, withEnd, oneName)
     if (!r.alike) out.apart++
     if (r.wrong.length) out.wrong++
     if (r.checks.length) out.told++
@@ -227,4 +232,14 @@ test('all of it at once, and sends that arrive long after they were given up on:
   expect(r).toMatchObject({ apart: 0 })
   expect(r.foes).toBeLessThan(5)
   expect(r.wrong).toBeLessThan(200)
+})
+
+test('all three have one made-up name (a copied browser profile, a phone put back from a backup): each soon has its own, and no hit is lost or doubled without a word', () => {
+  const quiet = { apart: 0, silent: 0, first: '' }
+  expect(season({ lost: 0, never: 0, late: 0, crossed: 0 }, false, true)).toEqual(good)
+  expect(season({ lost: 30, never: 0, late: 0, crossed: 0 }, false, true)).toEqual(good)
+  // A send that never arrived, and another device's number under the same name: whether it did can't be told, so the lower number stays, and it is said.
+  const r = season({ lost: 0, never: 15, late: 0, crossed: 0 }, false, true)
+  expect(r).toMatchObject(quiet)
+  expect(r.wrong).toBeLessThan(40)
 })

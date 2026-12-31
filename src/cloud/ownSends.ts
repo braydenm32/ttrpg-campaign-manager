@@ -18,6 +18,9 @@ import { mergeRows } from './mergeRows'
  *    known by being exactly what was sent. Where neither can tell, the lower hit points stay and the GM is told.
  *  - A character's page and their place in the fight are one number: the page counts, and the fight follows
  *    (`pairUp`).
+ *  - Two devices can have the same made-up name (a copied browser profile, a phone put back from a backup). A
+ *    number under this one's name that it never sent gives that away (`stranger`): the device takes a new name,
+ *    and whether its own sends that were never answered are in what came down can't be told (`doubt`).
  *
  * Pure sums, no database: src/cloud/sync.ts keeps the notes, and tests/three-devices.spec.ts plays a thousand
  * nights with it.
@@ -41,6 +44,8 @@ export interface OwnSend {
   sent: Row
   /** A page's: the session it went up with, in one request. */
   with?: string
+  /** Sent under a name another device turned out to have too: a higher number under it says nothing of this one. */
+  doubt?: true
 }
 
 /** The part of a row's sync note (SyncMeta in src/db.ts) this file reads and writes. */
@@ -80,6 +85,28 @@ export function startOf(meta: Agreed): Row | undefined {
 function inPlay(row: Row | undefined): Row | undefined {
   if (!row) return undefined
   return Object.fromEntries(['lectern', 'happened', 'fields'].filter((k) => k in row).map((k) => [k, row[k]]))
+}
+
+/**
+ * A note without the sends that have been in the cloud longer than another device could still send over them. They
+ * go when that row is next sent or comes down (`tidy`), but after the last session of the night neither happens, and
+ * each is a copy of the whole fight. What never got an answer stays as it is. The same note back: nothing to drop.
+ */
+export function letGo<M extends Agreed>(meta: M, now: number): M {
+  const own = meta.own?.filter((s) => s.n > (meta.upto ?? 0) || now - s.at < KEEP)
+  if (!own || own.length === meta.own!.length) return meta
+  const { own: _own, ...rest } = meta
+  return own.length ? { ...meta, own } : (rest as M)
+}
+
+/**
+ * Whether the mark on a session that came down has a number under the name `by` that this device never sent: some
+ * other device has that name too. (Lower than the last one known to be there tells nothing: then another device sent
+ * an older copy over it.)
+ */
+export function stranger(meta: Agreed | undefined, by: string, sends: Sends | undefined): boolean {
+  const n = sends?.[by] ?? 0
+  return n > Math.max(meta?.sends?.[by] ?? 0, meta?.upto ?? 0) && !meta?.own?.some((s) => s.by === by && s.n === n)
 }
 
 /** The sends still worth remembering. One let go that never arrived becomes part of the next, or of what is still to send. */
@@ -181,15 +208,42 @@ const fightersOf = (s: Row | undefined): Combatant[] => {
 export const charactersIn = (s: Row | undefined) => [...new Set(fightersOf(s).flatMap((c) => (c.side === 'pc' && c.entityId ? [c.entityId] : [])))]
 const hpOn = (page: Row | undefined) => (page && Array.isArray(page.fields) ? (pageHp(page as unknown as Entity)?.hp ?? undefined) : undefined)
 
+/** Whether a session's mark says a send of this device's is in it. Undefined: another device has the same name, so its number may not be this device's. */
+const inMark = (s: OwnSend, mark: Sends, doubt?: boolean): boolean | undefined => {
+  const n = mark[s.by] ?? 0
+  return n < s.n ? false : n > s.n && doubt ? undefined : true
+}
+
+/**
+ * As `meet`, for a session: where it can't be told whether what was sent from here is in it (`doubt`), each fighter
+ * keeps the lower hit points of the two answers, and the GM is told who to check.
+ */
+function meetSession(meta: Agreed, mine: Row, theirs: Row, sends: Sends, holds: (s: OwnSend) => boolean | undefined, now: number, say: Told): Met {
+  const out = meet('sessions', meta, mine, theirs, sends, holds, now, say)
+  if (out.apart || !(meta.own ?? []).some((s) => holds(s) === undefined)) return out
+  const other = new Map(fightersOf(meet('sessions', meta, mine, theirs, sends, (s) => holds(s) ?? true, now).merged).map((c) => [c.id, c]))
+  const left = (c: Combatant) => (c.hp ?? 0) + (c.tempHp ?? 0)
+  const l = lecternOf(out.merged)
+  if (!Array.isArray(l?.combat?.combatants)) return out
+  const combatants = l.combat.combatants.map((c) => {
+    const o = other.get(c.id)
+    if (!o || left(o) === left(c)) return c
+    say.check.add(c.name)
+    return left(o) < left(c) ? { ...c, hp: o.hp, tempHp: o.tempHp } : c
+  })
+  return { ...out, merged: { ...out.merged, lectern: { ...l, combat: { ...l.combat, combatants } } } }
+}
+
 /**
  * Whether a character's page that came down holds something this device sent. `session` is the session it went
  * up with, as the cloud has it now.
  */
-export function pageHolds(s: OwnSend, page: { hash: string; upto: number }, session?: { sends?: Sends }): boolean | undefined {
+export function pageHolds(s: OwnSend, page: { hash: string; upto: number }, session?: { sends?: Sends; doubt?: (s: OwnSend) => boolean }): boolean | undefined {
   // A page carries the moment it was saved, so the same page is the same send.
   if (s.hash === page.hash) return true
   if (!s.with || !session) return undefined
-  if ((session.sends?.[s.by] ?? 0) >= s.n) return true
+  const there = inMark(s, session.sends ?? {}, session.doubt?.(s))
+  if (there !== false) return there
   // Never answered, and the session it went with isn't there either: it didn't arrive. (One that was there is
   // another matter: another device has sent the session over it, and whether the page too nobody can say.)
   return s.n > page.upto ? false : undefined
@@ -282,13 +336,17 @@ export interface Settled {
 export function meetFight(sessions: Meeting[], pages: Meeting[], now: number, say: Told = told()): Map<string, Settled> {
   const out = new Map<string, Settled>()
   const spills = new Map<string, Told['spill']>()
+  /** The numbers of a session's own sends that can't be told to be in it (`doubt`). */
+  const doubted = new Map<string, Set<number>>()
   for (const s of sessions) {
     if (!s.news) out.set(s.id, { row: s.mine!, clashed: [] })
     else if (!s.mine) out.set(s.id, { row: s.news.data, clashed: [], note: { base: s.news.data, sends: s.news.sends } })
     else {
       const mark = s.news.sends ?? {}
       const heard: Told = { spill: new Map(), check: say.check, layers: say.layers }
-      const m = meet('sessions', s.meta ?? {}, s.mine, s.news.data, mark, (x) => (mark[x.by] ?? 0) >= x.n, now, heard)
+      const meta = { ...s.meta, own: s.meta?.own?.map((x) => (!x.doubt && x.n < (mark[x.by] ?? 0) && stranger(s.meta, x.by, mark) ? { ...x, doubt: true as const } : x)) }
+      doubted.set(s.id, new Set(meta.own?.flatMap((x) => (x.doubt ? [x.n] : []))))
+      const m = meetSession(meta, s.mine, s.news.data, mark, (x) => inMark(x, mark, x.doubt), now, heard)
       out.set(s.id, { row: m.merged, clashed: m.clashed, apart: m.apart, note: m.note })
       if (!m.apart) spills.set(s.id, heard.spill)
     }
@@ -296,7 +354,7 @@ export function meetFight(sessions: Meeting[], pages: Meeting[], now: number, sa
   /** A session as the cloud has it now. */
   const inCloud = (id: string | undefined) => {
     const s = sessions.find((x) => x.id === id)
-    return s && { sends: s.news ? s.news.sends : s.meta?.sends }
+    return s && { sends: s.news ? s.news.sends : s.meta?.sends, doubt: (x: OwnSend) => !!x.doubt || !!doubted.get(s.id)?.has(x.n) || !!s.meta?.own?.some((o) => o.doubt && o.n === x.n) || (!!s.news && stranger(s.meta, x.by, s.news.sends)) }
   }
   for (const p of pages) {
     if (!p.news) out.set(p.id, { row: p.mine!, clashed: [] })
