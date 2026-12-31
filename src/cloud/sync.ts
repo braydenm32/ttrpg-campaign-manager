@@ -1,6 +1,6 @@
 import Dexie from 'dexie'
 import { told, type Told } from './mergeLectern'
-import { same, stableStringify, whoSees } from './mergeParts'
+import { same, stableStringify, unpainted, whoSees } from './mergeParts'
 import { answered, charactersIn, letGo, markOf, meet, meetFight, noteSend, refused, stranger, takeMark, type Meeting, type Sends, type Settled } from './ownSends'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
@@ -72,6 +72,14 @@ type CloudTable = SyncedTable | typeof TRANSCRIPTS
 const changes = changeCollector(db.name, SYNCED_TABLES)
 /** When each world was last read whole and synced without a problem, this app session. */
 const scanned = new Map<string, number>()
+/** This device has now sent everything it has of a world: from here on, a row with no note is one made since (see keepNews). */
+const markSentWhole = (worldId: string) =>
+  db.worlds
+    .where('id')
+    .equals(worldId)
+    .modify((w) => {
+      if (w.cloud?.enabled && !w.cloud.sentWhole) w.cloud = { ...w.cloud, sentWhole: true }
+    })
 /** How long an ordinary sync may go on reading only changed rows before it reads a world whole again. */
 const WHOLE_EVERY = POLL_EVERY
 /** The next sync reads every row of every world (a button, the poll, the app back in front). */
@@ -950,7 +958,8 @@ const ofFight = (rec: Pulled) =>
 async function keepNews(worldId: string, news: News[]) {
   if (!news.length) return
   const tables = new Set<SyncedTable>(news.map((n) => n.table))
-  const firstPull = !(await db.worlds.get(worldId))?.cloud?.lastPulledAt
+  // (Read before the transaction below, which may not hold the worlds.)
+  const sentWhole = !!(await db.worlds.get(worldId))?.cloud?.sentWhole
   const by = thisDevice()
   /** Another device goes by this one's made-up name. */
   let twin = false
@@ -979,12 +988,14 @@ async function keepNews(worldId: string, news: News[]) {
     const came: News[] = []
     /**
      * Changed here, or new here, with no copy to start from: nothing to put together with. This device's stands and
-     * goes up; the other is kept to go back to, once, and the GM is told. (Not at a world's very first sync, where
-     * a device sends its own copy over the cloud's because it was asked and said so: wouldOverwriteCloud.)
+     * goes up; the other is kept to go back to, once, and the GM is told. (Not until this device has sent all it
+     * has (cloud.sentWhole): in a world's first sync it sends its own copy over the cloud's because it was asked and said
+     * so, wouldOverwriteCloud, and that can be cut off and carried on.) Which picture was painted for players from a
+     * map is no change of it: each device paints its own (mergeFog says the same of the fog's).
      */
     const nothingToStartFrom = async (n: News, mine: Record<string, unknown>, first: boolean) => {
       if (first) return
-      const parts = [...new Set([...Object.keys(mine), ...Object.keys(n.data)])].filter((k) => k !== 'updatedAt' && !same(mine[k], n.data[k]))
+      const parts = [...new Set([...Object.keys(mine), ...Object.keys(n.data)])].filter((k) => k !== 'updatedAt' && !(n.table === 'maps' && k === 'playerImageId') && !same(unpainted(k, mine[k]), unpainted(k, n.data[k])))
       if (parts.length && n.table === 'entities') {
         await keepVersion({ ...(n.data as unknown as Entity) }, 'conflict')
         inHistory.push(`“${String(n.data.name ?? 'A page')}”`)
@@ -1012,7 +1023,7 @@ async function keepNews(worldId: string, news: News[]) {
       // No copy to start from: the same here as there is agreed; anything else, this device's stands.
       if (mine && !meta?.base && !meta?.own?.length) {
         if (fingerprint(mine) === n.hash) await db.syncMeta.put({ key: metaKey(n.table, n.id), worldId, hash: n.hash, base: n.data, sends: n.sends })
-        else await nothingToStartFrom(n, mine, !meta && firstPull)
+        else await nothingToStartFrom(n, mine, !meta && !sentWhole)
         continue
       }
       at.news = n
@@ -2280,6 +2291,7 @@ async function syncAll() {
         const look = whole || repainted || retrying || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
         const { forPlayers, shown, failed, missing, looked: rows } = await pushWorld(id, look)
         scanned.set(id, look ? last! : readAt)
+        if (!look) await quietly(() => markSentWhole(id))
         looked.rows += rows
         if (!look) looked.whole++
         gotSomewhere()

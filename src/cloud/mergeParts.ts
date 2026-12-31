@@ -27,6 +27,9 @@ type Item = Record<string, unknown> & { id: string }
 export const idList = (v: unknown): v is Item[] =>
   Array.isArray(v) && v.every((x) => !!x && typeof x === 'object' && typeof (x as Item).id === 'string') && new Set(v.map((x) => (x as Item).id)).size === v.length
 
+/** A part of a map without which picture was painted from it for players (the fog's): that is no change of the map. */
+export const unpainted = (part: string, v: unknown) => (part === 'fog' && plain(v) ? { ...v, imageId: undefined, renderedFrom: undefined } : v)
+
 /**
  * A map's fog changed on both devices. Which picture was painted from it (`imageId`, `renderedFrom`) is no change
  * of the fog: a device that only painted takes the other's fog, whole, and paints again (`renderedFrom` then
@@ -34,7 +37,7 @@ export const idList = (v: unknown): v is Item[] =>
  * clash, and this device's fog is kept with its picture.
  */
 export function mergeFog(base: unknown, mine: unknown, theirs: unknown): { value: unknown; clash: boolean } {
-  const bare = (v: unknown) => (plain(v) ? { ...v, imageId: undefined, renderedFrom: undefined } : v)
+  const bare = (v: unknown) => unpainted('fog', v)
   if (plain(mine) && plain(theirs) && same(bare(mine), bare(base))) return { value: theirs.imageId === mine.imageId ? { ...theirs, renderedFrom: 'merged' } : theirs, clash: false }
   return { value: mine, clash: !same(bare(theirs), bare(base)) && !same(bare(theirs), bare(mine)) }
 }

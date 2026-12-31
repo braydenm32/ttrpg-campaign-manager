@@ -332,3 +332,42 @@ test('a session’s sync note lets go of what it sent ten minutes ago, and a mar
   expect(line.sent).toEqual([])
   await context.close()
 })
+
+test('a first sync cut off between its pull and its send says nothing when it is carried on; a picture painted for players is no clash; a new page whose answer was lost and that changed elsewhere is', async ({ browser }) => {
+  const W = newWorld()
+  const cloud = pagedCloud()
+  const map = (id: string, more: Data) => ({ id, worldId: W, name: 'The Mill', imageId: 'none', width: 10, height: 10, visibility: 'gm', createdAt: now, ...more })
+  cloud.take([sent('worlds', world(W)), sent('maps', map('m1', { playerImageId: 'theirs' })), sent('maps', map('m2', { playerImageId: 'theirs', fog: { on: true, shapes: [], imageId: 'theirs' } })), sent('entities', npc(W, 'e1', { summary: 'Theirs.' }))], now)
+  const b = await device(browser, cloud, stateFor(W))
+  await b.page.waitForTimeout(1000)
+  // Pulled once already, and nothing noted but one map, by a note nobody can read.
+  await putAll(b.page, [
+    ['worlds', world(W, { cloud: { enabled: true, lastPulledAt: new Date(now + 1000).toISOString(), pullVersion: 2, transcriptRows: true } })],
+    ['maps', map('m1', { playerImageId: 'mine' })],
+    ['maps', map('m2', { playerImageId: 'mine', fog: { on: true, shapes: [], imageId: 'mine' } })],
+    ['syncMeta', { key: 'maps:m2', worldId: W, hash: 'a sum of some other kind' }],
+    ['entities', npc(W, 'e1', { summary: 'Mine.' })],
+  ])
+  await b.page.reload()
+  await comeBack(b.page)
+  await expect.poll(() => ['m1', 'm2'].map((id) => cloud.data('maps', id)?.playerImageId), { timeout: 40_000 }).toEqual(['mine', 'mine'])
+  await expect.poll(() => cloud.data('entities', 'e1')?.summary, { timeout: 40_000 }).toBe('Mine.')
+  await b.page.waitForTimeout(1500)
+  expect(await allHere(b.page, 'bin')).toEqual([])
+  expect(await allHere(b.page, 'history')).toEqual([])
+  await expect(b.page.locator('.save-warning')).toHaveCount(0)
+
+  // Now a page made here: the cloud takes it, the answer is lost, and another device changes it.
+  b.line.lose = true
+  await putAll(b.page, [['entities', npc(W, 'fresh', { summary: 'Mine.' })]])
+  await comeBack(b.page)
+  await expect.poll(() => b.line.up, { timeout: 40_000 }).toBe(false)
+  cloud.take([sent('entities', npc(W, 'fresh', { summary: 'Theirs.', updatedAt: Date.now() }))])
+  // (The app closed meanwhile: that everything was sent once is remembered.)
+  await b.page.reload()
+  b.line.up = true
+  await comeBack(b.page)
+  await expect.poll(async () => (await allHere<{ entity: Data }>(b.page, 'history')).map((h) => [h.entity.id, h.entity.summary]), { timeout: 40_000 }).toEqual([['fresh', 'Theirs.']])
+  await expect(b.page.locator('.save-warning')).toContainText('“ZZ fresh”')
+  await b.context.close()
+})
