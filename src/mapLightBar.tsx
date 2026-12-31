@@ -294,5 +294,5 @@ export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.Lat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, light, walls, drawing, partyKey, seeing, carried, map.width, map.height])
   if (!on || !url) return null
-  return <ImageOverlay url={url} bounds={bounds} opacity={0.55} className="dark-layer" />
+  return <ImageOverlay url={url} bounds={bounds} opacity={0.55} className="dark-layer" zIndex={61} />
 }

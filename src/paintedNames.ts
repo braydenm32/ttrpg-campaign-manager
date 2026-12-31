@@ -57,10 +57,11 @@ export function writesRealm(drawing: Drawing | undefined, name: string, gm = tru
  * GM-only label, a label must be wholly out of the fog, and on a dim or dark map, or one with a secret room
  * still on it (whose labels their copy leaves out), nothing counts as written, so the tag stays. It only ever
  * takes away a tag they would have had; it is never a way to learn what a label under the fog says.
+ * `covered`: pictures lie over the map (src/pictureLayers.ts) and may hide any of its labels, so nothing counts either.
  */
-export function writtenOn(map: Pick<WorldMap, 'drawing' | 'fog' | 'height'>, gm = true): (name: string, realm?: boolean) => boolean {
+export function writtenOn(map: Pick<WorldMap, 'drawing' | 'fog' | 'height'>, gm = true, covered = false): (name: string, realm?: boolean) => boolean {
   const { drawing, fog } = map
-  if (!drawing) return () => false
+  if (!drawing || covered) return () => false
   let read: Drawing = drawing
   if (!gm) {
     if (drawing.rooms?.some((r) => r.gm) || (fog?.on && (fog.light?.level === 'dim' || fog.light?.level === 'dark'))) return () => false

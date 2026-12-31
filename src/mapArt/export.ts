@@ -9,6 +9,8 @@ import type { Drawing } from '../mapDrawing'
 import type { KeyEntry } from '../mapKey'
 import { drawLines, type DrawnLine } from './lines'
 import { saveFile } from '../saveFile'
+import type { PictureLayer } from '../db'
+import { paintOver } from '../pictureLayers'
 
 export interface ExportChoice {
   format: 'png' | 'vtt'
@@ -19,6 +21,8 @@ export interface ExportChoice {
   key?: KeyEntry[]
   /** The map's roads, rivers, borders and realms to draw over the picture (PNG only). */
   lines?: DrawnLine[]
+  /** The pictures laid over the map (src/pictureLayers.ts), as this copy has them. */
+  over?: PictureLayer[]
 }
 
 /**
@@ -99,6 +103,10 @@ export async function exportMap(name: string, d: Drawing, W: number, H: number, 
   if (missing.length) throw new Error(`The pictures of ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ' and others' : ''} from your map packs aren’t on this device yet. Go online and try again.`)
   const drawn: Drawing = { ...d, grid: c.grid ? (d.grid === 'none' ? 'square' : d.grid) : 'none' }
   const drawnArt = renderClassicOnce(drawn, W, H, c.scale)
+  if (c.over?.length) {
+    const gone = await paintOver(drawnArt, c.over)
+    if (gone.length) throw new Error(`This device doesn’t have the picture of the layer ${gone.map((n) => `“${n}”`).join(', ')} yet. Wait for it to arrive, or hide the layer, then try again.`)
+  }
   if (c.lines?.length && c.format === 'png') drawLines(drawnArt, c.lines, W, H, c.scale)
   const canvas = c.key?.length && c.format === 'png' ? withKey(drawnArt, c.key, c.scale) : drawnArt
   const png = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))

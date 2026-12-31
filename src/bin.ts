@@ -1,4 +1,5 @@
 import { underlayOf } from './mapDrawing'
+import { picturesOver } from './pictureLayerList'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect } from 'react'
 import type { Table } from 'dexie'
@@ -120,7 +121,12 @@ export async function binMap(id: string) {
     (await db.maps.where({ worldId: m.worldId }).filter((x) => x.id !== id && (x.imageId === under || underlayOf(x) === under)).count()) +
       (await db.entities.where({ worldId: m.worldId }).filter((e) => e.imageId === under).count()) >
       0
-  const files = present(await db.assets.bulkGet([usedElsewhere ? undefined : m.imageId, m.fog?.imageId, m.playerImageId, underElsewhere ? undefined : under].filter((x): x is string => !!x)))
+  // so do the pictures the GM laid over it (the list of them stays in the GM's own things, for a restore)
+  const over = picturesOver(await db.worlds.get(m.worldId), id).map((l) => l.imageId)
+  // (asked for only here: src/assetUses.ts brings whole screens with it, and this file is in the first page's)
+  const uses = over.length ? await (await import('./assetUses')).assetUses(m.worldId) : undefined
+  const layers = over.filter((x) => (uses?.get(x)?.length ?? 0) < 2)
+  const files = present(await db.assets.bulkGet([usedElsewhere ? undefined : m.imageId, m.fog?.imageId, m.playerImageId, underElsewhere ? undefined : under, ...layers].filter((x): x is string => !!x)))
   // Pins on other maps that led into this one stop leading anywhere; restoring it puts them back.
   const ways = await db.pins.where({ worldId: m.worldId }).filter((p) => p.childMapId === id && p.mapId !== id).primaryKeys()
   return moveToBin(

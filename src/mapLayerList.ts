@@ -38,7 +38,7 @@ export function layersOf(pins: Pin[], listed: MapLayer[] = []): LayerRow[] {
  * The layers hidden just now, from the address: `hide=` lists them (so Back keeps the choice), and
  * with nothing said the ones that start hidden are. An old `only=` link still shows just its kinds.
  */
-export function hiddenLayers(params: URLSearchParams, layers: LayerRow[]): Set<string> {
+export function hiddenLayers(params: URLSearchParams, layers: Pick<LayerRow, 'name' | 'off'>[]): Set<string> {
   const hide = params.get('hide')
   if (hide !== null) return new Set(hide.split('|').filter(Boolean))
   const only = params.get('only')

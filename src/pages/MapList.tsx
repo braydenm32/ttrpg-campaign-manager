@@ -169,6 +169,7 @@ function mapToolAsked(id: string | null, building: boolean) {
     doors: [`Open a map, then ${way} to open or shut that door.`, `Doors are on a map: draw or upload one first, then ${way}.`],
     drawing: [`Open the map you’re showing players to draw on it: press ${way}.`, `Draw or upload a map first. Once you’re showing it to players, press ${way}.`],
     drawon: [`Open an uploaded map to draw on it: press ${way}.`, `Upload a map picture first, then open it and press ${way}.`],
+    picturelayers: [`Open an uploaded map to lay more pictures over it: they are in ${way}.`, `Upload a map picture first, then open it and press ${way}.`],
     partyview: [`Open a map to use Party’s view, where the map uncovers itself: it is in ${way}.`, `Party’s view is on a map: draw or upload one first, then it is in ${way}.`],
   }
   const [open, none] = own[tool.id] ?? [`Open a map to use ${tool.label}: it is in ${way}.`, `${tool.label} is on a map: draw or upload one first, then it is in ${way}.`]

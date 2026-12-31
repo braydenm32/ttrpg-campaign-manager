@@ -43,6 +43,7 @@ const ADDED: Record<string, string> = {
   't:tags': '2026-12-09',
   't:copyworld': '2026-12-09',
   't:layers': '2026-12-09',
+  't:picturelayers': '2026-12-31',
   't:roads': '2026-12-09',
   't:maptime': '2026-12-09',
   't:margin': '2026-12-09',

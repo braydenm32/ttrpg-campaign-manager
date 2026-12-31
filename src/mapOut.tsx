@@ -24,13 +24,16 @@ interface MapOut {
   fog: boolean
   /** The day the map is showing, for the address of the printed copy, and in words. */
   day?: { at: string; words: string }
+  /** The pictures over the map that are hidden now, for the address of your own printed copy (`hide=`). */
+  hide?: string
   /** Opens the Export box (src/ExportMap.tsx). */
   onExport: () => void
 }
 
 /** The lines: the two printed copies, then Export. */
-function Ways({ map, building, fog, day, onExport, onPick, menu }: MapOut & { onPick: () => void; menu?: boolean }) {
+function Ways({ map, building, fog, day, hide, onExport, onPick, menu }: MapOut & { onPick: () => void; menu?: boolean }) {
   const print = `${worldPath(map.worldId)}/print/m/${map.id}`
+  const mine = [day && `at=${day.at}`, hide !== undefined && `hide=${encodeURIComponent(hide)}`].filter(Boolean).join('&')
   const role = menu ? 'menuitem' : undefined
   return (
     <>
@@ -50,7 +53,7 @@ function Ways({ map, building, fog, day, onExport, onPick, menu }: MapOut & { on
               </small>
             </span>
           </Link>
-          <Link role={role} className="button" to={`${print}${day ? `?at=${day.at}` : ''}`} onClick={onPick}>
+          <Link role={role} className="button" to={`${print}${mine ? `?${mine}` : ''}`} onClick={onPick}>
             <Ico as={Lock} />
             <span>
               Your copy

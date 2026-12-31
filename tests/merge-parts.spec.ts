@@ -54,6 +54,18 @@ test('things kept by id merge entry by entry, and a list with ids inside an entr
   expect(value.hooks.osric).toEqual([{ id: 'h3', text: 'Wants the reeve gone' }])
 })
 
+test('a map’s picture layers merge layer by layer: one added there and one hidden from players here both stand', () => {
+  const roof = { id: 'roof', name: 'Roof', imageId: 'a', players: true }
+  const was = { ...base, pictureLayers: { m1: [roof] } }
+  const mine = { ...was, pictureLayers: { m1: [{ id: 'roof', name: 'Roof', imageId: 'a' }] } }
+  const theirs = { ...was, pictureLayers: { m1: [{ id: 'key', name: 'Key', imageId: 'b' }, roof], m2: [{ id: 'snow', name: 'Snow', imageId: 'c' }] } }
+  const { value, clash } = mergeGmScreen(was, mine, theirs) as { value: typeof theirs; clash: boolean }
+  expect(clash).toBe(false)
+  expect(value.pictureLayers.m1.find((l) => l.id === 'roof')).toEqual({ id: 'roof', name: 'Roof', imageId: 'a' })
+  expect(value.pictureLayers.m1.map((l) => l.id).sort()).toEqual(['key', 'roof'])
+  expect(value.pictureLayers.m2).toHaveLength(1)
+})
+
 test('a first list with ids made on both devices keeps both entries', () => {
   const mine = { ...base, hooks: { ...base.hooks, pip: [{ id: 'a', text: 'One' }] } }
   const theirs = { ...base, hooks: { ...base.hooks, pip: [{ id: 'b', text: 'Two' }] } }

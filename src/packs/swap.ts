@@ -8,6 +8,7 @@ import { db, newId, type PackPiece, type World, type WorldMap } from '../db'
 import { classicBlob, loadMapFonts, playersCopy, renderClassic } from '../mapArt/classic'
 import { hasSecrets, type Drawing } from '../mapDrawing'
 import { keepBeforeChange } from '../mapVersions'
+import { withShownPictures } from '../pictureLayers'
 import { underlayPicture } from '../mapArt/underlay'
 import { ensurePackArt, packAssetName, packPiecesIn, parsePackAsset } from './art'
 import { fetchPieceMeta } from './store'
@@ -83,13 +84,20 @@ async function redrawMap(map: WorldMap, d: Drawing) {
   const whole = () => !d.underlay || (d.underlay.imageId !== map.imageId && !!underlayPicture(d.underlay.imageId))
   if (!whole()) return false
   const blob = await classicBlob(renderClassic(d, W, H))
-  const forThem = hasSecrets(d) ? await classicBlob(renderClassic(playersCopy(d, W, H), W, H)) : undefined
+  const secretless = hasSecrets(d) ? await classicBlob(renderClassic(playersCopy(d, W, H), W, H)) : undefined
   if (!whole()) return false
+  // the pictures the GM lays over this map and shows are on the players' copy too
+  const over = await withShownPictures(map, blob, secretless)
+  const forThem = over.blob
   const now = Date.now()
+  const paintedFrom = over.mark(now, blob.size)
   await db.transaction('rw', [db.maps, db.assets], async () => {
     let playerImageId = (await db.maps.get(map.id))?.playerImageId
-    if (forThem && playerImageId && (await db.assets.get(playerImageId))) {
-      await db.assets.update(playerImageId, { blob: forThem, size: forThem.size, mime: forThem.type, updatedAt: now })
+    const had = playerImageId ? await db.assets.get(playerImageId) : undefined
+    if (over.leave && had) {
+      // (a shown layer's picture isn't on this device: the copy players have stays, never one with that layer missing)
+    } else if (forThem && had) {
+      await db.assets.update(had.id, { blob: forThem, size: forThem.size, mime: forThem.type, updatedAt: now, paintedFrom })
     } else if (forThem) {
       playerImageId = newId()
       await db.assets.add({
@@ -103,6 +111,7 @@ async function redrawMap(map: WorldMap, d: Drawing) {
         visibility: 'gm',
         createdAt: now,
         updatedAt: now,
+        ...(paintedFrom ? { paintedFrom } : {}),
       })
     } else if (playerImageId) {
       await db.assets.delete(playerImageId)
@@ -111,5 +120,6 @@ async function redrawMap(map: WorldMap, d: Drawing) {
     await db.maps.update(map.id, { drawing: d, playerImageId })
     await db.assets.update(map.imageId, { blob, size: blob.size, mime: blob.type, updatedAt: now })
   })
+  await over.after().catch(() => {})
   return true
 }

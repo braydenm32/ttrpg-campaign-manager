@@ -7,6 +7,7 @@ import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
 import { dropRevealDays } from './revealDates'
+import { picturesOver } from './pictureLayerList'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
 import { A_MAP, isLiveMap, LiveMap, SEE_THE_MAP, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
@@ -1901,10 +1902,13 @@ export function useShowablePictures(worldId: string, entities: Entity[], sceneId
   const found = useLiveQuery(async () => {
     const maps = await db.maps.where({ worldId }).toArray()
     const fogged = unshowableIn(maps)
+    // A picture the GM lays over a map and keeps GM only is never offered (by accident it would give the map's secrets away).
+    const world = await db.worlds.get(worldId)
+    const layers = new Set(Object.keys(world?.gmScreen?.pictureLayers ?? {}).flatMap((id) => picturesOver(world, id).flatMap((l) => (l.players ? [] : [l.imageId]))))
     const [images, pages] = await Promise.all([
       db.assets
         .where({ worldId })
-        .filter((a) => a.mime.startsWith('image/') && !a.tags.includes('fog') && !fogged.has(a.id))
+        .filter((a) => a.mime.startsWith('image/') && !a.tags.includes('fog') && !layers.has(a.id) && !fogged.has(a.id))
         .reverse()
         .sortBy('createdAt'),
       // Every page, hidden and template ones too, so none of their names slips out (by a picture, or a file named after one).

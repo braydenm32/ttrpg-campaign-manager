@@ -34,6 +34,7 @@ const KNOWN: Record<string, [number, string]> = {
   'packs/swap.ts': [3, 'drawn'],
   'pages/MapBuilder.tsx': [3, 'drawn'],
   'pages/MapList.tsx': [1, 'drawn'],
+  'pictureLayers.ts': [2, 'painted'],
   'recordingStore.ts': [1, 'recorded'],
 }
 

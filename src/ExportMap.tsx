@@ -13,6 +13,7 @@ import type { VttParts } from './mapArt/vtt'
 import type { KeyEntry } from './mapKey'
 import { saveFile } from './saveFile'
 import { writesRealm } from './paintedNames'
+import { picturesOver, shownPictures, visiblePictures } from './pictureLayerList'
 
 type Parts = VttParts & { feet: number; from: Drawing }
 
@@ -131,9 +132,17 @@ export function ExportMap({
   const privateLines = lines.some((l) => l.gm !== l.players)
   // …and so do key entries that are yours alone
   const privateKey = !!mapKey?.some((k) => !playersKey?.some((x) => x.pin.id === k.pin.id))
+  // the pictures laid over the map (src/pictureLayers.ts): yours as the map shows them now, theirs the ones you show them
+  const over = useLiveQuery(async () => {
+    const map = mapId ? await db.maps.get(mapId) : undefined
+    return map ? picturesOver(await db.worlds.get(map.worldId), map.id) : []
+  }, [mapId])
+  const myLayers = visiblePictures(over ?? [], hiddenLayers)
+  const theirLayers = shownPictures(over ?? [])
+  const layersDiffer = myLayers.map((l) => l.id).join() !== theirLayers.map((l) => l.id).join()
   const secrets = hasSecrets(drawing)
   // something on the map is yours alone: the dialog then offers your own copy beside the players'
-  const yours = secrets || privateLines || privateKey
+  const yours = secrets || privateLines || privateKey || layersDiffer
   // a map with secrets on it goes out as the players' copy unless you ask for your own
   // 'fogged' is the picture players are sent now, fog and all (PNG only: it is made already)
   const [copy, setCopy] = useState<'players' | 'gm' | 'fogged'>('players')
@@ -180,9 +189,9 @@ export function ExportMap({
       const drawn = format === 'png' && withLines ? lines.filter((l) => (copy === 'gm' ? l.gm : l.players)).map((l) => {
               const named = copy === 'gm' ? l.name : l.playersName
               // a realm whose name the picture writes itself isn't written again (17h)
-              return { pin: l.pin, name: isRealm(l.pin) && writesRealm(chosen, named, copy === 'gm') ? '' : named }
+              return { pin: l.pin, name: isRealm(l.pin) && !(copy === 'gm' ? myLayers : theirLayers).length && writesRealm(chosen, named, copy === 'gm') ? '' : named }
             }) : undefined
-      await exportMap(copy === 'gm' ? `${name} (GM)` : name, await finish(chosen, drawing, width, height), width, height, { format, scale: size.scale, grid, key, lines: drawn })
+      await exportMap(copy === 'gm' ? `${name} (GM)` : name, await finish(chosen, drawing, width, height), width, height, { format, scale: size.scale, grid, key, lines: drawn, over: copy === 'gm' ? myLayers : theirLayers })
       onClose()
     } catch (e) {
       console.warn('Map export failed', e)
@@ -254,11 +263,11 @@ export function ExportMap({
                 : copy === 'gm'
                   ? secrets
                     ? 'Keep this one to yourself: secret doors go in a tabletop file as doors players can see.'
-                    : 'Keep this one to yourself: it has the roads, realms and key entries you haven’t revealed.'
+                    : `Keep this one to yourself: it has the ${layersDiffer ? 'layers as your map shows them, and any ' : ''}roads, realms and key entries you haven’t revealed.`
                   : secrets
-                    ? 'Without the secret doors, traps and anything else that’s GM only.'
+                    ? `Without the secret doors, traps and anything else that’s GM only.${theirLayers.length ? ' The picture layers you show are on it.' : ''}`
                     : yours
-                      ? 'Without the roads, realms and key entries you haven’t revealed.'
+                      ? `Without the ${layersDiffer ? 'layers, ' : ''}roads, realms and key entries you haven’t revealed.`
                       : 'The whole map, as drawn.'}
             </span>
             {fog && !fogged && <span className="muted small">Fog of war isn’t included (virtual tabletops add their own).</span>}
@@ -329,7 +338,7 @@ export function ExportMap({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="primary" disabled={busy} onClick={download}>
+          <button type="button" className="primary" disabled={busy || !over} onClick={download}>
             {busy ? 'Drawing it…' : 'Download'}
           </button>
         </div>

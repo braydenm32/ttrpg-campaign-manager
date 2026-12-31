@@ -110,6 +110,7 @@ const GM_BY_ID: readonly (keyof GmScreen)[] = [
   'fromNotes',
   'mapLayers',
   'mapAges',
+  'pictureLayers',
   'hexcrawl',
   'tables',
   'packKept',

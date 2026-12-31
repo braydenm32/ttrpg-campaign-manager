@@ -1,4 +1,6 @@
 import { db, type WorldMap } from './db'
+import { hasSecrets } from './mapDrawing'
+import { picturesOver, pictureWords } from './pictureLayerList'
 import { pinsWithMap } from './pinsWithMap'
 import type { Review } from './review'
 
@@ -17,14 +19,16 @@ export async function askMapFirst(ask: (r: Review) => Promise<string | null>, ma
   const pins = await db.pins.where({ mapId: map.id }).toArray()
   const shown = pins.filter((p) => p.visibility === 'players' && !p.token && !p.picture).length
   const tokens = pins.filter((p) => p.visibility === 'players' && p.token).length
+  const layers = pictureWords(map, picturesOver(await db.worlds.get(map.worldId), map.id), !!map.drawing && hasSecrets(map.drawing), 'GM only')
   const how = await ask({
     title: `“${map.name}” is GM only`,
     note: 'Players don’t see this map yet. Shown as it is, they get its picture under another name, with no pins and no tokens on it. Reveal it to show it whole.',
     see: [
-      map.fog?.on ? 'The picture, under the fog: only what you’ve uncovered' : map.playerImageId ? 'The picture, without the pieces you marked GM only' : 'The whole picture',
+      layers?.see ?? (map.fog?.on ? 'The picture, under the fog: only what you’ve uncovered' : map.playerImageId ? 'The picture, without the pieces you marked GM only' : 'The whole picture'),
       'its name',
       `${shown} revealed ${shown === 1 ? 'pin' : 'pins'} and ${tokens} ${tokens === 1 ? 'token' : 'tokens'} players can see${map.fog?.on ? ' (where you’ve uncovered)' : ''}`,
     ],
+    kept: layers?.kept,
     more: more?.node,
     confirm: 'Reveal the map and show it',
     others: [{ label: 'Show the picture only', value: 'picture' }],

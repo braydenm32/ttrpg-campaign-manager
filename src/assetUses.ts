@@ -1,4 +1,5 @@
 import { underlayOf } from './mapDrawing'
+import { picturesOver } from './pictureLayerList'
 import { db } from './db'
 import { pinRevealed } from './fog'
 import { splitSecrets } from './Markdown'
@@ -49,6 +50,8 @@ export async function assetUses(worldId: string) {
   const mapName = new Map(maps.map((m) => [m.id, m.name]))
   // a map's earlier pictures (the owner's own list); those of a map since deleted count as unused
   for (const [mapId, list] of Object.entries(world?.gmScreen?.mapAges ?? {})) if (mapName.has(mapId)) for (const a of list ?? []) add(a?.imageId, `Map: ${mapName.get(mapId)} (an earlier picture)`)
+  // the pictures the GM lays over a map; the same for a map since deleted
+  for (const mapId of Object.keys(world?.gmScreen?.pictureLayers ?? {})) if (mapName.has(mapId)) for (const l of picturesOver(world, mapId)) add(l.imageId, `Map: ${mapName.get(mapId)} (the layer “${l.name}”)`)
   // (one players have is a pin as well, which is no use of its own: src/mapPictures.ts)
   for (const p of pins) if (!p.picture) inText(p.note, `Pin on ${mapName.get(p.mapId) ?? 'a map'}`)
   for (const s of sounds) add(s.assetId, `Sound: ${s.name}`)

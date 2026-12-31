@@ -26,7 +26,7 @@ import { goToScene } from '../sceneCards'
 import { useFrameContext } from '../Sidebar'
 import { mapKey, numberPins, type KeyEntry } from '../mapKey'
 import { toast } from '../undo'
-import { db, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PinWhen, type World, type WorldMap } from '../db'
+import { db, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PictureLayer, type PinWhen, type World, type WorldMap } from '../db'
 import { useAssetUrl, useFromAddress, usePicture, useVisibleEntities, useWorld } from '../hooks'
 import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { Markdown } from '../Markdown'
@@ -101,7 +101,7 @@ import { copyTail, idHere, pagePath, worldPath } from '../paths'
 import { MapUpLink } from '../mapUp'
 import { nameKey, paintedSpots, writtenOn } from '../paintedNames'
 import { ExportMap } from '../ExportMap'
-import { drawingOn, toClassic, underlayOf } from '../mapDrawing'
+import { drawingOn, hasSecrets, toClassic, underlayOf } from '../mapDrawing'
 import { addFogShapes as addFogShapesTo, roomShapesAt } from '../fogAt'
 import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
 import { addLight, DarkLayer, LightBar, LightMarkers, lightNote } from '../mapLightBar'
@@ -122,6 +122,9 @@ import { hiddenLayers, layerOf, layersElsewhere, layersOf, NO_LAYER } from '../m
 import { useWords } from '../building'
 import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, keptBack, movePatch, nowDay, pinAt, playersPin, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
 import { AgesSetting } from '../mapAges'
+import { PictureLayers } from '../pictureLayersPanel'
+import { picturesStale, settlePictures } from '../pictureLayers'
+import { pictureKey, pictureWords, picturesOver, shownPictures, solidOf, takesPictures, visiblePictures } from '../pictureLayerList'
 import { neverForPlayers, ownPictures, picturesOn } from '../mapPictures'
 import { PinTimes, TimeBar } from '../mapTimeBar'
 import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
@@ -356,7 +359,21 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   if (sides && toolSide && toolSide !== side) setSide(toolSide, false)
   const layerList = ownWorld?.gmScreen?.mapLayers?.[map.id]
   const layers = useMemo(() => layersOf(allPins, layerList), [allPins, layerList])
-  const hidden = useMemo(() => hiddenLayers(params, layers), [params, layers])
+  // The pictures laid over the map (src/pictureLayers.ts): the owner's own. Players get one picture with the shown ones painted in.
+  const ownPictureLayers = ownWorld?.gmScreen?.pictureLayers
+  const pictureList = useMemo(() => picturesOver({ gmScreen: { pages: [], rolls: [], pictureLayers: ownPictureLayers } }, map.id), [ownPictureLayers, map.id])
+  // (named layers and pictures are hidden the same way: `hide=` has a picture by its id)
+  const hideable = useMemo(() => [...layers, ...pictureList.map((l) => ({ name: pictureKey(l), off: l.off }))], [layers, pictureList])
+  const hidden = useMemo(() => hiddenLayers(params, hideable), [params, hideable])
+  // One whose slider is being dragged, as solid as the slider says.
+  const [trying, setTrying] = useState<{ id: string; solid: number }>()
+  // What players get painted again when it is out of date (two devices, an older version of the app): only while the GM has the map open.
+  const stale = useLiveQuery(() => !!ownWorld && picturesStale(map.id), [!!ownWorld, map.id])
+  useEffect(() => {
+    if (!stale) return
+    const t = setTimeout(() => void settlePictures(map.id).catch((e) => console.warn('The players’ picture of a map with layers', e)), 600)
+    return () => clearTimeout(t)
+  }, [stale, map.id])
   // The choice lives in the address, so Back keeps it; picking a pin keeps it too.
   const setHidden = (next: Set<string>) =>
     setParams(
@@ -364,7 +381,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         const q = new URLSearchParams(prev)
         q.delete('only')
         // "nothing hidden" has to be said when some layers start hidden
-        if (next.size || layers.some((l) => l.off)) q.set('hide', [...next].join('|'))
+        if (next.size || hideable.some((l) => l.off)) q.set('hide', [...next].join('|'))
         else q.delete('hide')
         return q
       },
@@ -415,9 +432,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const ageList = useMemo(() => (isGM ? (ownWorld ? ownPictures(ownAges, stored ?? [], calendar) : []) : picturesOn(stored ?? []).filter((a) => never && !never.has(a.imageId))), [isGM, ownWorld, ownAges, stored, calendar, never])
   const ages = useMemo(() => agesOf(ageList, calendar), [ageList, calendar])
   const agePicture = at ? ageAt(ageList, calendar, t)?.imageId : undefined
+  // (a picture over the map can cover a name the map's own picture writes: then every name shows)
+  const coveredOver = isGM ? visiblePictures(pictureList, hidden).length > 0 : shownPictures(picturesOver(world, map.id)).length > 0
   // The names the picture writes itself: with Names on, a pin's or a place's name shows unless it is one of them
   // (17e, MAPSBUILD-4). An earlier picture of the map says nothing for certain, so every name shows on one.
-  const written = useMemo(() => (agePicture ? () => false : writtenOn({ drawing: exportDrawing, fog: map.fog, height: map.height }, isGM)), [agePicture, exportDrawing, map.fog, map.height, isGM])
+  const written = useMemo(() => (agePicture ? () => false : writtenOn({ drawing: exportDrawing, fog: map.fog, height: map.height }, isGM, coveredOver)), [agePicture, exportDrawing, map.fog, map.height, isGM, coveredOver])
   const ageUrl = useAssetUrl(agePicture && (isGM ? agePicture : idHere(agePicture, copyTail(world?.shared))))
   // While Play runs, a pin that moves glides to its next spot.
   const [playing, setPlaying] = useState(false)
@@ -807,11 +826,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const nameOf = (p: Pin) => p.label || (p.entityId ? byId.get(p.entityId)?.name : '') || ''
     const others = [
       ...pins.flatMap((p) => (p.position ? [{ at: p.position, name: `${p.id === hereId ? 'The party is here · ' : ''}${nameOf(p) || 'Pin'}` }] : [])),
-      ...paintedSpots(exportDrawing, map.height, isGM),
+      ...(coveredOver ? [] : paintedSpots(exportDrawing, map.height, isGM)),
     ]
     const unit = fitUnit(map.width, map.height)
     return new Map(pins.flatMap((p) => (isRealm(p) && p.points && !written(nameOf(p), true) ? [[p.id, realmNameSpot(p.points, nameOf(p) || 'Realm', others, unit, p.straight)] as const] : [])))
-  }, [pins, byId, map.width, map.height, hereId, exportDrawing, isGM, written])
+  }, [pins, byId, map.width, map.height, hereId, exportDrawing, isGM, written, coveredOver])
   // A linked piece's name shows with Names on only when it is the one piece of that name here (nine wards
   // linked to one page wait for the zoom, like regions) and the picture doesn't write it (17e).
   const pieceNames = useMemo(() => {
@@ -1409,7 +1428,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     </>
   )
   // Print and Export, one menu on a laptop and one box on a phone (src/mapOut.tsx).
-  const mapOut = { map, building, fog: !!fog, day: atText ? { at: atText, words: dayText(calendar, t) } : undefined, onExport: () => setExporting(true) }
+  const mapOut = { map, building, fog: !!fog, ...(pictureList.length ? { hide: pictureList.map(pictureKey).filter((k) => hidden.has(k)).join('|') } : {}), day: atText ? { at: atText, words: dayText(calendar, t) } : undefined, onExport: () => setExporting(true) }
   const modals = (
     <>
       {isGM && takingOut && <MapOutBox {...mapOut} onClose={() => setTakingOut(false)} />}
@@ -1656,7 +1675,16 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       ) : seePanel ? (
         seePanel
       ) : showLayers && ownWorld ? (
-        <LayersPanel world={ownWorld} mapId={map.id} pins={allPins} elsewhere={elsewhere} hidden={hidden} setHidden={setHidden} onClose={() => setShowLayers(false)} />
+        <LayersPanel world={ownWorld} mapId={map.id} pins={allPins} elsewhere={elsewhere}
+          pictures={
+            (takesPictures(map) || pictureList.length > 0) && (
+              <PictureLayers world={ownWorld} map={map} list={pictureList} hidden={hidden} setHidden={setHidden} onTry={(id, solid) => setTrying(solid === undefined ? undefined : { id, solid })} />
+            )
+          }
+          hidden={hidden}
+          setHidden={setHidden}
+          onClose={() => setShowLayers(false)}
+        />
       ) : (
         <MapKeyPanel entries={keyEntries} onPick={(id) => select(id)} onClose={() => setShowKey(false)} isGM={isGM} mapId={map.id} H={map.height} />
       )}
@@ -1922,7 +1950,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       </div>
       {!phone && toolBars}
       {modals}
-      {layers.length > 0 && <LayersBar layers={layers} hidden={hidden} setHidden={setHidden} fold={!!ownWorld} />}
+      {hideable.length > 0 && <LayersBar layers={layers} pictures={pictureList} hidden={hidden} setHidden={setHidden} fold={!!ownWorld} />}
       <div className={`map-body${playing ? ' gliding' : ''}`}>
         {/* Party, Line and Region ask for their clicks in a strip over the map on a laptop, so the toolbar
             never wraps and the map never moves while a shape is drawn (in their sheet on a phone) */}
@@ -1938,6 +1966,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           attributionControl={false}
         >
           <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
+          {/* (an earlier picture of the map has none: they lie over today's) */}
+          {isGM &&
+            !agePicture &&
+            visiblePictures(pictureList, hidden).map((l) => <PictureOver key={l.id} layer={l} solid={trying?.id === l.id ? trying.solid : solidOf(l)} above={pictureList.length - pictureList.findIndex((x) => x.id === l.id)} bounds={bounds} />)}
           {map.grid && (map.grid.lines || (isGM && showSettings)) && (!map.drawing || !!underlayOf(map)) && <GridLines key={map.grid.lines ? 'lines' : 'faint'} grid={map.grid} width={map.width} height={map.height} faint={!map.grid.lines} />}
           {hx && <HexLines map={map} hx={hx} gm={isGM} crawl={isGM ? ownWorld?.gmScreen?.hexcrawl?.[map.id] : undefined} picked={tool === 'hex' ? hexPicked : undefined} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
@@ -2389,7 +2421,13 @@ function FogLayer({ map, bounds, opacity }: { map: WorldMap; bounds: L.LatLngBou
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shapesText, map.width, map.height])
   if (!url) return null
-  return <ImageOverlay url={url} bounds={bounds} opacity={opacity} className="fog-layer" />
+  return <ImageOverlay url={url} bounds={bounds} opacity={opacity} className="fog-layer" zIndex={60} />
+}
+
+/** A picture laid over the map, on the GM's own screen: over the map's own and under the fog, the dark and everything drawn on it. */
+function PictureOver({ layer, solid, above, bounds }: { layer: PictureLayer; solid: number; above: number; bounds: L.LatLngBounds }) {
+  const url = useAssetUrl(layer.imageId)
+  return url ? <ImageOverlay url={url} bounds={bounds} opacity={solid} zIndex={1 + above} className="picture-over" /> : null
 }
 
 /** The GM's fog tools, the Fog part of What players see (src/mapToolbar.tsx): uncover or cover a box, a circle or a shape, and the big switches. */
@@ -3400,10 +3438,12 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   const tokens = all.filter((p) => p.token)
   const earlier = map.fog?.on ? 0 : all.filter((p) => p.picture).length
   const shown = pins.filter((p) => p.visibility === 'players').length
+  const { world } = useWorld()
   // (under the fog a token players may see still waits for its ground: only those standing in the open are counted, MAPSPLAY-11)
   const mayBeSeen = tokens.filter((p) => p.visibility === 'players')
   const shownTokens = map.fog?.on ? mayBeSeen.filter((p) => pinRevealed(map.fog, p)).length : mayBeSeen.length
   const words = useWords()
+  const layers = pictureWords(map, picturesOver(world, map.id), !!map.drawing && hasSecrets(map.drawing), words.hidden)
   const keptPins = (n: number, other = '') => (n ? [`${n} ${other}${words.building ? 'private' : 'GM-only'} ${n === 1 ? 'pin' : 'pins'}`] : [])
   const keptTokens = tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}${mayBeSeen.length > shownTokens ? ' (those under the fog too)' : ''}`] : []
   return (
@@ -3413,17 +3453,17 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
       // “Also show the 3 pins of pages players can already see” (7.2a)
       also={async () => {
         const more = await pinsWithMap(map.id, words.building)
-        return more && { ...more, kept: [...keptPins(pins.length - shown - more.count, 'other '), ...keptTokens] }
+        return more && { ...more, kept: [...keptPins(pins.length - shown - more.count, 'other '), ...keptTokens, ...(layers?.kept ?? [])] }
       }}
       onChange={(v) => db.maps.update(map.id, { visibility: v })}
       name={`the map “${map.name}”`}
       see={[
-        map.fog?.on ? 'The picture, under the fog: only what you’ve uncovered' : map.playerImageId ? `The picture, without the pieces you marked ${words.hidden}` : 'The whole picture',
+        layers?.see ?? (map.fog?.on ? 'The picture, under the fog: only what you’ve uncovered' : map.playerImageId ? `The picture, without the pieces you marked ${words.hidden}` : 'The whole picture'),
         `${shown} ${words.building ? 'public' : 'revealed'} ${shown === 1 ? 'pin' : 'pins'}${map.fog?.on ? ' (those you’ve uncovered)' : ''}`,
         ...(earlier ? [`${earlier} earlier ${earlier === 1 ? 'picture' : 'pictures'} you’ve ${words.building ? 'made public' : 'shown them'}, with ${earlier === 1 ? 'its date' : 'their dates'}`] : []),
         ...(tokens.length ? [`${shownTokens} ${shownTokens === 1 ? 'token' : 'tokens'} they can see${map.fog?.on ? ' (those on uncovered ground)' : ''}`] : []),
       ]}
-      kept={[...keptPins(pins.length - shown), ...keptTokens]}
+      kept={[...keptPins(pins.length - shown), ...keptTokens, ...(layers?.kept ?? [])]}
     />
   )
 }
