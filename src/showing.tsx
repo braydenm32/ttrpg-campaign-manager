@@ -1007,6 +1007,20 @@ export function ShowingBanner({ world }: { world: World }) {
         </button>
       </div>
     )
+  // On a phone, one line (SESSION-24): what players see, and Stop. The table screen's own button is in Show players.
+  if (phone && !curtain)
+    return (
+      <div className="player-banner showing-banner one-line" role="group" aria-label="On players’ screens">
+        <Ico as={Television} />
+        <span title={what}>
+          <span className="sr-only">Showing players: </span>
+          <strong>{what}</strong>
+        </span>
+        <button className="primary" onClick={() => stopShowingAll(world.id, false)} title="Take it all off players’ screens">
+          Stop showing
+        </button>
+      </div>
+    )
   const held = curtain ? heldInWords(world) : ''
   const anything = !!what || !!held || !!world.showingFor || !!world.gmScreen?.held
   return (
