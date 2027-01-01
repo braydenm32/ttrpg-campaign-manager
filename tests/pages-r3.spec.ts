@@ -254,6 +254,8 @@ laptop.describe('on a laptop', () => {
       await box.locator('.page-picker-list button', { hasText: 'ZZ Maren Keep' }).click()
       await box.getByRole('button', { name: 'Merge', exact: true }).click()
       await expect.poll(written).toBe('We met [[ZZ Maren Keep]].')
+      // (The merge notes how it left things only after the names are followed: its note is the sign that it has, and no GM writes before it.)
+      await expect(page.locator('.undo-toast')).toContainText('is merged into')
     }
     const undo = async () => {
       await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
