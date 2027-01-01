@@ -7,13 +7,14 @@ import { Empty, Modal, Skeleton, TagInput } from '../components'
 import { VisibilityControl } from '../reveal'
 import { db, type Asset } from '../db'
 import { BIG_FILE, formatBytes, saveFileAsAsset, useBlobUrl, useWorld } from '../hooks'
-import { outOfRoom, toast } from '../undo'
+import { changeAsset, type AssetDetails } from '../keptFiles'
+import { outOfRoom, saveFailed, toast } from '../undo'
 import { ShowButton, ShowToSome, unshowableImages } from '../showing'
 import { Ico } from '../icons'
 import { useViewMode } from '../viewMode'
 import { BookOpenText, DownloadSimple, Eye, File, Folder, Lock, MusicNote } from '@phosphor-icons/react'
 import { assetUses, filesForPlayers, friendlyName, keyNamed, type PlayersGet } from '../assetUses'
-import { saveOnClick } from '../saveFile'
+import { inApp, saveOnClick } from '../saveFile'
 import { useWordsHere } from '../building'
 import { sure } from '../review'
 import { NotForPlayers } from '../NotForPlayers'
@@ -192,7 +193,23 @@ function AssetCard({
   const url = useBlobUrl(asset)
   // A world with no game: readers, Public and Private (the owner's 6a).
   const words = useWordsHere()
-  const update = (patch: Partial<Asset>) => db.assets.update(asset.id, patch)
+  // A change that can't be saved says so and leaves the file as it was; whoever asked (a reveal's note) stops there.
+  const update = (patch: AssetDetails) =>
+    changeAsset(asset.id, patch).catch((err: unknown) => {
+      saveFailed(`“${asset.name}”`, err)
+      throw err
+    })
+  const quietly = (patch: AssetDetails) => void update(patch).catch(() => {})
+  // What is typed in the name box shows at once; the file takes it a moment later (src/keptFiles.ts).
+  const [typed, setTyped] = useState<{ name: string; saved?: boolean }>()
+  if (typed?.saved && typed.name === asset.name) setTyped(undefined)
+  const rename = (name: string) => {
+    setTyped({ name })
+    update({ name }).then(
+      () => setTyped((t) => (t?.name === name ? { name, saved: true } : t)),
+      () => setTyped((t) => (t?.name === name ? undefined : t)),
+    )
+  }
   const kind = asset.mime.split('/')[0]
   const recording = asset.tags.includes('recording')
   return (
@@ -201,12 +218,17 @@ function AssetCard({
       {url && kind === 'audio' && <audio controls src={url} preload="none" />}
       {kind !== 'image' && kind !== 'audio' && <div className="file-icon"><Ico as={File} /></div>}
       {/* The example's pictures are stored under internal names: they show (and are saved, once edited) as what they're for. */}
-      <input value={keyNamed(asset.name) ? friendlyName(asset.name, uses) : asset.name} onChange={(e) => update({ name: e.target.value })} aria-label="File name" />
+      <input
+        value={typed ? typed.name : keyNamed(asset.name) ? friendlyName(asset.name, uses) : asset.name}
+        onChange={(e) => rename(e.target.value)}
+        onBlur={() => setTyped((t) => (t?.saved ? undefined : t))}
+        aria-label="File name"
+      />
       <div className="muted small">
         {formatBytes(asset.size)}
         {known && (uses?.length ? ` · Used by ${uses.slice(0, 2).join(', ')}${uses.length > 2 ? ` and ${uses.length - 2} more` : ''}` : ' · Not used anywhere')}
       </div>
-      <TagInput tags={asset.tags} onChange={(tags) => update({ tags })} />
+      <TagInput tags={asset.tags} onChange={(tags) => quietly({ tags })} />
       {/* A map picture players mustn't see shows their copy instead (showToPlayers swaps it). */}
       {kind === 'image' && !asset.tags.includes('fog') && unshowable && (
         <>
@@ -269,8 +291,10 @@ const isPdf = (a: Asset) => a.mime === 'application/pdf' || /\.pdf$/i.test(a.nam
 /**
  * "Open" on a PDF: the browser's own PDF reader in a new tab (search, zoom and page numbers come with
  * it). The file is the copy on this device, so nothing is sent anywhere. Some phones save it instead.
+ * The desktop and phone apps have no tab to read it in, so there Download, beside it, is the way.
  */
 function OpenPdf({ asset }: { asset: Asset }) {
+  if (inApp()) return null
   const open = () => {
     const url = URL.createObjectURL(asset.blob.type === 'application/pdf' ? asset.blob : new Blob([asset.blob], { type: 'application/pdf' }))
     const tab = window.open(url, '_blank')

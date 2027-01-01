@@ -19,6 +19,7 @@ import { TextEditor } from '../TextEditor'
 import { SecretNamesWarning } from '../SecretNamesWarning'
 import { formatTime, recordingSupported, systemAudioSupported, type RecordSource } from '../recorder'
 import { RecordingSaveWarning, RecordingTroubleNote } from '../RecordingBar'
+import { onTouch } from '../onPhone'
 import { addBookmark, beginRecording, discardRecording, endRecording, recordedFor, recoverRecording, unsavedRecordings, useLiveRecording } from '../recordingStore'
 import { canSeeSession, newQuest } from '../threads'
 import { useViewMode } from '../viewMode'
@@ -32,7 +33,9 @@ import { ShowToPlayers, useFinish, useNextSession, WrapProgress, WrapUpChecklist
 import { Ico, TypeIcon } from '../icons'
 import { BookBookmark, BookmarkSimple, CheckCircle, Eye, FlagCheckered, ImageSquare, ListChecks, Lock, Microphone, PencilSimple, Play, Compass, UsersThree, Warning, X } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
-import { localDate, notStarted, sessionFirstTab, type SessionStage } from '../sessions'
+import { asPlayersRead, localDate, notStarted, sessionFirstTab, type SessionStage } from '../sessions'
+import { datePlayersSee, setPlayDate } from '../playDate'
+import { showDate } from '../players/Schedule'
 import { StartPlayingButton } from '../startPlaying'
 import { prepCounts } from '../counts'
 import { StageChip, useSessionStage } from '../stage'
@@ -72,21 +75,22 @@ export default function SessionPage() {
   // Players get a session only once it's revealed, and never from a campaign the GM keeps hidden.
   if (session === null || !canSeeSession(session, campaign, isGM) || (campaign && campaign.worldId !== worldId))
     return <NothingHere what="session" />
-  const featured = entities.filter((e) => session.entityIds.includes(e.id))
 
-  if (!isGM)
+  if (!isGM) {
+    // Who and what came up in play, never the rest of the plan (SESSION-31).
+    const cameUp = new Set(asPlayersRead(session, !!world?.shared).entityIds)
+    const featured = entities.filter((e) => cameUp.has(e.id))
     return (
       <div className="page">
         {campaign && <Link to={`${worldPath(worldId)}/c/${campaign.id}`}>← {campaign.name}</Link>}
         <h1>
           #{session.number} {session.title}
         </h1>
-        <div className="row spread">
+        <div className="row spread wrap">
           <div className="muted">
-            {showDay(session.date)}
-            {session.worldDate && world?.calendar && ` · in the world: ${formatDate(world.calendar, session.worldDate)}`}
+            {[showDay(session.date), session.worldDate && world?.calendar && `in the world: ${formatDate(world.calendar, session.worldDate)}`].filter(Boolean).join(' · ')}
           </div>
-          <div className="row">
+          <div className="row wrap">
             <ReadAloud text={session.recap} id={`recap-${session.id}`} className="small" />
             {world && <SessionCardButton world={world} campaign={campaign} session={session} entities={entities} isGM={false} />}
             <PrintButton to={`${worldPath(worldId)}/print/s/${session.id}`} />
@@ -100,9 +104,15 @@ export default function SessionPage() {
         )}
         {world && <MySessionNote world={world} sessionId={session.id} />}
         <Highlights session={session} entities={entities} worldId={worldId} isGM={false} />
-        <FeaturedList worldId={worldId} entities={featured} />
+        {featured.length > 0 && (
+          <section className="came-up">
+            <h2>Who and where</h2>
+            <FeaturedList worldId={worldId} entities={featured} />
+          </section>
+        )}
       </div>
     )
+  }
 
   if (!world || !stage) return null
   const tab = params.get('tab')
@@ -452,29 +462,66 @@ function NotesCard({ session, entities, worldId, id, box }: { session: Session; 
   )
 }
 
+/** Under the play date: whether players read it (JOURNEYS-3). A day set before the app told them can be told here. */
+function DateSeen({ session, campaign }: { session: Session; campaign: Campaign }) {
+  const seen = datePlayersSee(session, campaign)
+  return (
+    <small className="date-seen" id={`date-seen-${session.id}`}>
+      {seen === 'yes' && 'Players see this date.'}
+      {seen === 'hidden' && 'Players can’t see this campaign yet, so they won’t see the date.'}
+      {seen === 'sooner' && `Players see your next game first: ${showDate(campaign.booked!)}.`}
+      {seen === 'no' && (
+        <>
+          Players don’t see this date yet.{' '}
+          <button type="button" className="link" onClick={() => saving(setPlayDate(session, session.date))}>
+            Let players see it
+          </button>
+        </>
+      )}
+    </small>
+  )
+}
+
 /** The real date, the date in the world, who can read it, Print and Delete: at the end of Prepare. */
 function SessionDetails({ session, campaign, world, entities }: Omit<ViewProps, 'stage'>) {
   const navigate = useNavigate()
   const live = useLiveRecording()
   const w = worldPath(world.id)
   const update = (patch: Partial<Session>) => saving(db.sessions.update(session.id, patch))
+  const [typing, setTyping] = useState<string>()
   return (
     <section className="card session-details" id="details">
       <h2>
         Session details <Help topic="sessionDetails" />
       </h2>
       <div className="details-grid">
-        <label>
-          <span>The date you play</span>
+        <div className="label">
+          <span id={`date-${session.id}`}>The date you play</span>
           <span className="row">
-            <input type="date" value={session.date} onChange={(e) => update({ date: e.target.value })} />
+            <input
+              type="date"
+              aria-labelledby={`date-${session.id}`}
+              value={typing ?? session.date}
+              aria-describedby={`date-seen-${session.id}`}
+              onChange={(e) => {
+                // Typed on a keyboard, a year arrives a digit at a time (“0002”): kept in the box until it is one.
+                const date = e.target.value
+                setTyping(date)
+                if (date >= '1900') saving(setPlayDate(session, date))
+              }}
+              onBlur={() => {
+                if (typing === '' && session.date) saving(setPlayDate(session, ''))
+                setTyping(undefined)
+              }}
+            />
             {session.date && (
-              <button type="button" className="ghost" onClick={() => update({ date: '' })} aria-label="Clear the date">
+              <button type="button" className="ghost" onClick={() => (setTyping(undefined), saving(setPlayDate(session, '')))} aria-label="Clear the date">
                 <Ico as={X} />
               </button>
             )}
           </span>
-        </label>
+          {campaign && <DateSeen session={session} campaign={campaign} />}
+        </div>
         {world.calendar && (
           <div className="label">
             <span>
@@ -721,6 +768,8 @@ export function Recorder({ session, inPanel }: { session: Session; /** Inside a 
           <button className="primary" onClick={start} disabled={!!live}>
             ● Start recording
           </button>
+          {/* (the app keeps the screen on by itself while it records: src/stayAwake.ts) */}
+          {onTouch() && <p className="muted small stay-open">Keep this screen open while you record: a locked phone stops recording.</p>}
         </div>
       )}
       {source === 'mic+system' && !active && (

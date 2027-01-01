@@ -17,6 +17,9 @@
 .map-panel .players-see .see-part button:not(.help-button):not(.link) { padding: .35em .55em; font-size: .9rem; }
 .map-panel .players-see .see-row { gap: .35em; }
 .players-see .see-lifts .tokens-sees { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
+/* “Nobody to look through” (src/partyView.tsx). */
+.players-see .nobody-to-look { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5em; padding: .6em .7em; border: 1px solid var(--accent); border-radius: var(--radius); box-sizing: border-box; }
+.players-see .nobody-to-look > span { flex: 1 1 12em; }
 .players-see .see-lifts .tokens-sees .hp-input { width: 4.6em; flex: none; }
 .players-see .see-more { border-top: 1px solid var(--border); padding-top: .6em; }
 .players-see .see-more > summary { cursor: pointer; color: var(--muted); }

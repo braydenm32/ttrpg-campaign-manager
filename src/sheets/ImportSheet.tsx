@@ -12,7 +12,7 @@ import { Ico } from '../icons'
 import { pagePath } from '../paths'
 import { applySheet, gearLine, gearOf } from './apply'
 import { sheetFromReply, sheetRequest } from './claude'
-import { ddbDataUrl, dicecloudDataUrl, parseSheetJson, pathbuilderDataUrl, type Sheet } from './parse'
+import { ddbDataUrl, dicecloudDataUrl, parseSheetJson, pathbuilderDataUrl, secretsIn, withoutSecrets, type Sheet } from './parse'
 import { byName } from '../text'
 import { TextArea } from '../stretch'
 import { intoView } from '../intoView'
@@ -233,7 +233,7 @@ export function ImportSheet({
 /** What was found, and where it goes. */
 function SheetPreview({
   worldId,
-  sheet,
+  sheet: found,
   into,
   onSheet,
   onBack,
@@ -247,6 +247,9 @@ function SheetPreview({
   onClose: () => void
 }) {
   const navigate = useNavigate()
+  // A player's own file can hold what their GM keeps from them (Foundry's export does): none of it is shown to them.
+  const sheet = onSheet ? withoutSecrets(found) : found
+  const secrets = secretsIn(found)
   const characters =
     useLiveQuery(
       () =>
@@ -263,12 +266,14 @@ function SheetPreview({
   const [error, setError] = useState('')
   const gear = gearOf(sheet)
   const words = useWordsHere()
+  // Ticked, as a character named by hand starts visible; a worldbuilding world's pages start Private.
+  const [visible, setVisible] = useState(!words.building)
 
   const save = async () => {
     if (onSheet) return (onSheet(sheet), onClose())
     setBusy(true)
     try {
-      const id = await applySheet(worldId, sheet, chosen || undefined)
+      const id = await applySheet(worldId, sheet, chosen || undefined, { visible })
       onClose()
       if (id !== into?.id) navigate(pagePath(worldId, id))
     } catch (e) {
@@ -314,13 +319,20 @@ function SheetPreview({
           <pre className="sheet-body">{sheet.body}</pre>
         </details>
       )}
+      {secrets > 0 && (
+        <p className="notice small sheet-secrets">
+          {onSheet
+            ? `${secrets === 1 ? '1 thing in this file is' : `${secrets} things in this file are`} marked for the GM alone, so ${secrets === 1 ? 'it was' : 'they were'} left out.`
+            : `${secrets === 1 ? '1 thing in this sheet is' : `${secrets} things in this sheet are`} for you alone (a secret passage, a GM’s note, or what an unidentified item really is). ${secrets === 1 ? 'It goes' : 'They go'} in ${words.building ? 'Private' : 'GM-only'} passages, which ${words.building ? 'readers' : 'players'} never get.`}
+        </p>
+      )}
       {onSheet ? (
         <p className="muted small">This goes into your editor for you to look over. Your GM’s own description and secrets stay as they are.</p>
       ) : (
         <label>
           Put it on
           <select value={chosen} onChange={(e) => setTarget(e.target.value)}>
-            <option value="">A new character page ({words.hidden} until you {words.building ? 'make it Public' : 'reveal it'})</option>
+            <option value="">A new character page</option>
             {characters.map((c) => (
               <option key={c.id} value={c.id}>
                 Update {c.name}
@@ -328,6 +340,21 @@ function SheetPreview({
             ))}
           </select>
         </label>
+      )}
+      {!chosen && !onSheet && (
+        <>
+          <label className="inline-check sheet-visible">
+            <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} aria-describedby="sheet-visible-note" />
+            {words.building ? 'Can readers see it?' : 'Can players see it?'}
+          </label>
+          <p className="muted small" id="sheet-visible-note">
+            {visible
+              ? words.building
+                ? 'The page and its gear start Public. Your Private notes on it stay hidden.'
+                : 'The player can find and claim it, and everyone can read the sheet and its gear. Your GM notes on it stay hidden.'
+              : `It starts ${words.hidden}, with its gear, until you ${words.building ? 'make it Public' : 'reveal it'}.`}
+          </p>
+        </>
       )}
       {chosen && !onSheet && (
         <p className="muted small">

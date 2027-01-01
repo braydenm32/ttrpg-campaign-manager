@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
  * Reading and putting back single records of the app's database, straight in the page. Tests that
  * change the example world use these to put it back as it was, since tests in one worker share it.
  * The app doesn't notice changes made this way until the page is opened again.
+ * Not for files (assets): a picture is lost on the way out of the page, so putting the row back would wipe it.
  */
 
 export type Row = Record<string, unknown> & { id: string }

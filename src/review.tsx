@@ -1,9 +1,10 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Eye, Lock, Warning } from '@phosphor-icons/react'
 import { Modal } from './components'
 import { Ico } from './icons'
 import { useWordsHere } from './building'
+import { ScrollPart } from './scrollPart'
 
 /**
  * The app's own “are you sure?”: a short review in a dialog, with what players will get, what stays
@@ -17,10 +18,12 @@ export interface Review {
   see?: ReactNode[]
   /** What stays with the GM. */
   kept?: ReactNode[]
-  /** A warning worth reading first (names of GM-only pages in the text, say). */
+  /** A warning (names of GM-only pages in the text, say): first under the title, and the main button waits until all of it has been on the screen. */
   warn?: ReactNode
   /** Any other words, under the title. */
   note?: ReactNode
+  /** A choice of the asker's own, under the lists (“Also show the 3 pins…”, src/pinsWithMap.tsx). */
+  more?: ReactNode
   /** The main button's words, and any other choices beside it (each answers with its value). */
   confirm: string
   others?: { label: ReactNode; value: string }[]
@@ -108,63 +111,107 @@ function ReviewDialog({ review: r, onDone }: { review: Review; onDone: (v: strin
   // A worldbuilding world has readers, not players (WORLDBUILDING-2).
   const { building } = useWordsHere()
   const [typed, setTyped] = useState(r.input?.value ?? '')
-  const ready = !r.input?.must || typed.trim().toUpperCase() === r.input.must.toUpperCase()
+  // The words scroll between the title and the buttons, which stay in view (review of build 1, 1). The
+  // warning comes first; one too long for the window holds the main button back until its end has been seen.
+  const warning = useRef<HTMLParagraphElement>(null)
+  const [warned, setWarned] = useState(!r.warn)
+  const [hold, setHold] = useState(false)
+  useEffect(() => {
+    const el = warning.current
+    const part = el?.closest<HTMLElement>('.review-scroll')
+    const box = el?.closest('.modal')
+    if (!el || !part || !box) return
+    const look = () => {
+      // (the last lines before the edge are fading out, so they don't count as read: .more-below)
+      const fading = part.classList.contains('more-below') || part.scrollHeight - part.clientHeight - part.scrollTop > 4 ? 26 : 0
+      const edge = Math.min(part.getBoundingClientRect().bottom - fading, box.getBoundingClientRect().bottom, window.innerHeight)
+      if (el.getBoundingClientRect().bottom <= edge + 1) {
+        setWarned(true)
+        stop()
+      } else {
+        setHold(true)
+        // The arrow keys read on: the focus waits in the words, not on a button that can't be pressed yet.
+        if (document.activeElement?.matches('.review-step-buttons *')) {
+          part.tabIndex = 0
+          part.focus()
+        }
+      }
+    }
+    const sizes = new ResizeObserver(look)
+    sizes.observe(el)
+    sizes.observe(part)
+    window.addEventListener('scroll', look, true)
+    const stop = () => {
+      sizes.disconnect()
+      window.removeEventListener('scroll', look, true)
+    }
+    return stop
+  }, [])
+  const ready = warned && (!r.input?.must || typed.trim().toUpperCase() === r.input.must.toUpperCase())
   const buttons = (
-    <div className="row end wrap review-step-buttons">
-      {r.cancel !== false && (
-        <button type="button" autoFocus={r.danger && !r.input} onClick={() => onDone(null)}>
-          {r.cancel ?? 'Cancel'}
+    <>
+      {hold && !warned && <p className="review-hold small">Scroll to the end of the warning first.</p>}
+      <div className="row end wrap review-step-buttons">
+        {r.cancel !== false && (
+          <button type="button" autoFocus={r.danger && !r.input} onClick={() => onDone(null)}>
+            {r.cancel ?? 'Cancel'}
+          </button>
+        )}
+        {r.others?.map((o) => (
+          <button key={o.value} type="button" aria-disabled={!warned || undefined} onClick={() => warned && onDone(o.value)}>
+            {o.label}
+          </button>
+        ))}
+        {/* (aria-disabled while the warning is unread: a disabled button would lose the focus it opens with) */}
+        <button
+          type={r.input ? 'submit' : 'button'}
+          className={r.danger ? 'danger' : 'primary'}
+          autoFocus={!r.danger && !r.input}
+          disabled={warned && !ready}
+          aria-disabled={!warned || undefined}
+          onClick={r.input ? undefined : () => warned && onDone('ok')}
+        >
+          {r.confirm}
         </button>
-      )}
-      {r.others?.map((o) => (
-        <button key={o.value} type="button" onClick={() => onDone(o.value)}>
-          {o.label}
-        </button>
-      ))}
-      <button
-        type={r.input ? 'submit' : 'button'}
-        className={r.danger ? 'danger' : 'primary'}
-        autoFocus={!r.danger && !r.input}
-        disabled={!ready}
-        onClick={r.input ? undefined : () => onDone('ok')}
-      >
-        {r.confirm}
-      </button>
-    </div>
+      </div>
+    </>
   )
   return (
     <Modal title={r.title} onClose={() => onDone(null)}>
-      <div className="review-step">
-        {r.note && <p className="small">{r.note}</p>}
-        {!!r.see?.length && (
-          <>
-            <h3 className="small">
-              <Ico as={Eye} /> {building ? 'Readers will see' : 'Players will see'}
-            </h3>
-            <ul className="small">
-              {r.see.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ul>
-          </>
-        )}
-        {!!r.kept?.length && (
-          <>
-            <h3 className="small">
-              <Ico as={Lock} /> Still kept from them
-            </h3>
-            <ul className="small muted">
-              {r.kept.map((x, i) => (
-                <li key={i}>{x}</li>
-              ))}
-            </ul>
-          </>
-        )}
-        {r.warn && (
-          <p className="secret-names small" role="status">
-            <Ico as={Warning} /> {r.warn}
-          </p>
-        )}
+      <div className={`review-step review-asks${r.see?.length ? ' review-wide' : ''}`}>
+        <ScrollPart className="review-scroll">
+          {r.warn && (
+            <p className="secret-names small" role="status" ref={warning}>
+              <Ico as={Warning} /> {r.warn}
+            </p>
+          )}
+          {r.note && <p className="small">{r.note}</p>}
+          {!!r.see?.length && (
+            <>
+              <h3 className="small">
+                <Ico as={Eye} /> {building ? 'Readers will see' : 'Players will see'}
+              </h3>
+              <ul className="small">
+                {r.see.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!!r.kept?.length && (
+            <>
+              <h3 className="small">
+                <Ico as={Lock} /> Still kept from them
+              </h3>
+              <ul className="small muted">
+                {r.kept.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {r.more}
+        </ScrollPart>
         {r.input ? (
           <form
             className="form"

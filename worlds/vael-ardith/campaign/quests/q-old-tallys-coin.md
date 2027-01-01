@@ -42,16 +42,18 @@ Twenty silver, which in the Ashenreach this month is real money, and a bottle of
 ### Steps
 1. **Learn who leaves the coins**, or do not; Ferrow will tell you himself if you ask kindly, and it is the key to his trust.
 2. **Learn where the seals are**: the records vault under Vexa's tower, beside a box of half-burned imperial papers that [[Ottoline Crane]] reads at night.
-3. **Get one.** Read the cellar writing for Vexa and ask for the roll as part of the price; trade for it; or steal it (the vault door is iron, DC 15 to pick, and Ottoline sleeps across the threshold).
+3. **Get one.** Read the cellar writing for Vexa and ask for the roll as part of the price; trade for it; or steal it.
 4. **Carry it**, to Whitepost, or send it west by a hand you trust, or keep it a while, because of what it turns out to be.
 
 ### Complications
 - The Concord factor, [[Cousin Pennamund]], has asked Vexa for the roll twice and been told the price twice.
 - [[Jaspin Sweet]] at Gutter Market offers fifty silver a seal, no questions, and will go to a hundred.
-- The roll has forty-one seals on it, and the party will be asked by Ferrow for one, and will have to decide what to do with forty.
-- Vexa does not part with anything she has not been paid for, and does not know what the seals are worth, and will know the moment the party asks for them by name.
+- The roll has forty-one seals on it. Ferrow is asking for one, and somebody will have to decide about the other forty.
+- Vexa does not part with anything she has not been paid for, and does not know what the seals are worth, and will know the moment anyone asks for them by name.
 
 :::gm
+**Stealing it.** The vault door is iron, DC 15 to pick, and Ottoline sleeps across the threshold.
+
 ### What the seal is
 Cousin Pennamund knows what the roll is for, which is why he asked. Under [[The First Concord]]'s ninth article, read by nobody, "the debts of the dead pass to the land they died on": the clause [[Tollamund & Daughters]] has used for nine years to buy up the Ashenreach's dead at forty in the hundred. It cuts both ways. A regiment's seal is its signature; the holder of the 11th Foot's pensions seal, standing on the land the 11th died on, is the 11th for the purposes of the article, and the 11th is owed nine years of dead-pay for six hundred men by whoever holds the Regency's paper on the March. That is Tollamund, layer on layer, from the 2650 lien on the marches along the Cinder to the garrison wages she bought in 3009 "at four in ten, the same afternoon". She has never once had Article Nine cited back at her, and she has never had to explain to the Principals at Sevenhaven that the paper she bought carries a dead regiment's credit as well as a living company's debt.
 

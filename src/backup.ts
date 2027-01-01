@@ -6,11 +6,24 @@ import { showBoardsOf } from './showBoards'
 import { packFilesFor, restorePacks, type PacksInBackup } from './packs/backup'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
 import { db, newId, PARTY, repId, type Asset, type Board, type Campaign, type Entity, type KeepsakeWords, type Pin, type Reputation, type Session, type Sound, type World, type WorldMap } from './db'
-import { saveFile } from './saveFile'
+import { inApp, saveFile } from './saveFile'
 import { ownView, withoutOwn } from './mapSight'
 import { carriedTo } from './mapLight'
 import { warnUntilClosed } from './undo'
 import { errorText } from './errorWords'
+
+/**
+ * The newest backup format this app knows. Raise it (and write it below) the day a backup changes in a
+ * way an older app would read wrongly: an app that doesn't know the number refuses the file and says to
+ * update first (DATASAFE-11), since the stores update people's apps at different times.
+ */
+export const BACKUP_VERSION = 2
+
+/** Stops at a file made by a newer app than this one, before anything is written. */
+export function refuseNewer(b: { version?: unknown }) {
+  if (typeof b.version === 'number' && b.version > BACKUP_VERSION)
+    throw new Error(`This file was made by a newer version of the Warded Atlas. Update first, then try again: ${inApp() ? 'get the newest version of this app' : 'reload this page'}. Nothing was changed.`)
+}
 
 /**
  * A whole world in one file, for backups and moving between devices. Version 2 is a .zip holding
@@ -19,7 +32,7 @@ import { errorText } from './errorWords'
  */
 export interface WorldBackup {
   format: 'campaign-codex-world'
-  version: 1 | 2
+  version: 1 | typeof BACKUP_VERSION
   exportedAt: string
   world: World
   campaigns: Campaign[]
@@ -94,7 +107,7 @@ export async function exportWorld(worldId: string, onProgress?: (done: number, t
   const packs = await packFilesFor(maps)
   const backup: WorldBackup = {
     format: 'campaign-codex-world',
-    version: 2,
+    version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     world: plainWorld,
     campaigns,
@@ -251,6 +264,7 @@ export async function importWorld(
     )
   }
   if (b.format !== 'campaign-codex-world') throw new Error(opts.kit ? 'This file is not a starter world file.' : 'This file is not a Warded Atlas world backup.')
+  refuseNewer(b)
   if (opts.kit) {
     const { cleanKitBackup } = await import('./kit/kitFile')
     b = cleanKitBackup(b)
@@ -345,6 +359,8 @@ export async function importWorld(
         hooks: byNewIds(b.world.gmScreen.hooks),
         // What a new session brought from the last one, by the session (the plan's own ids stay).
         brought: byNewIds(b.world.gmScreen.brought),
+        // Who and when the date planner offered last, by the campaign.
+        planners: byNewIds(b.world.gmScreen.planners),
         // The GM's written summary of each campaign, by the campaign.
         campaignSummaries: byNewIds(b.world.gmScreen.campaignSummaries),
         // The GM's draft of each campaign's keepsake, by the campaign, and each epilogue in it by the character's page (DATASAFE-4).

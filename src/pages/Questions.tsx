@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Skeleton } from '../components'
 import { answerQuestion, type CharacterRequest, type PageSuggestion } from '../cloud/players'
 import { cloudErrorMessage } from '../cloud/client'
-import { db, saveEntity, type PlayerQuestion, type World } from '../db'
+import { changeEntity, db, saveEntity, type PlayerQuestion, type World } from '../db'
 import { Help } from '../help'
 import { useWorld } from '../hooks'
 import { AskForm, pageLink, QuestionList } from '../players/Questions'
@@ -20,9 +20,10 @@ import { pagePath, storyPath, worldPath } from '../paths'
 import { pieceStory } from '../story'
 import { toast } from '../undo'
 import { askToReveal, useReview } from '../reveal'
-import { offerGroupPost } from '../groupPost'
+import { linkInNote } from '../groupPost'
 import { FeedbackInInbox } from '../players/StarsWishes'
 import { TextArea } from '../stretch'
+import { useSoftWords } from '../softWords'
 
 /** Questions: the GM's Inbox (everything players sent), or a player's own questions and answers. */
 export default function Questions() {
@@ -110,6 +111,7 @@ function ItemHead({ kind, who, at, extra }: { kind: keyof typeof KINDS; who: str
  */
 function GmInbox({ world }: { world: World }) {
   const inbox = useInbox()
+  const soft = useSoftWords()
   const pages = useLiveQuery(() => db.entities.where({ worldId: world.id }).toArray(), [world.id]) ?? []
   const sessions = useLiveQuery(() => db.sessions.where({ worldId: world.id }).toArray(), [world.id]) ?? []
   const [reading, setReading] = useState<CharacterRequest>()
@@ -142,7 +144,7 @@ function GmInbox({ world }: { world: World }) {
       who={inbox.nameOf(d.userId)}
       onChange={inbox.reload}
       onDelete={() => deleteDowntimeLater(world.id, d.id, inbox.reload)}
-      head={<ItemHead kind="downtime" who={inbox.nameOf(d.userId)} at={d.createdAt} extra={d.character && <span className="muted">as {d.character}</span>} />}
+      head={<ItemHead kind="downtime" who={inbox.nameOf(d.userId)} at={d.createdAt} extra={d.character && <span className="muted">as {soft(d.character)}</span>} />}
     />
   )
   const items = [
@@ -172,8 +174,8 @@ function GmInbox({ world }: { world: World }) {
         <div key={r.id} className="card question inbox-item" data-kind="character" id={`item-${r.id}`}>
           <ItemHead kind="character" who={inbox.nameOf(r.userId)} at={r.createdAt} />
           <p>
-            <b>{r.sheet.name}</b>
-            {r.sheet.summary && <span className="muted"> · {r.sheet.summary}</span>}
+            <b>{soft(r.sheet.name)}</b>
+            {r.sheet.summary && <span className="muted"> · {soft(r.sheet.summary)}</span>}
           </p>
           <div className="row wrap">
             <button className="primary" onClick={() => setReading(r)}>
@@ -203,12 +205,12 @@ function GmInbox({ world }: { world: World }) {
                   ) : (
                     'a story'
                   )}
-                  : <b>{x.suggestion.name}</b>
+                  : <b>{soft(x.suggestion.name)}</b>
                 </>
               ) : (
                 <>
-                  Suggested a new page: <b>{x.suggestion.name}</b>
-                  {x.suggestion.summary && <span className="muted"> · {x.suggestion.summary}</span>}
+                  Suggested a new page: <b>{soft(x.suggestion.name)}</b>
+                  {x.suggestion.summary && <span className="muted"> · {soft(x.suggestion.summary)}</span>}
                 </>
               )}
             </p>
@@ -303,6 +305,7 @@ function QuestionItem({
   onChange: () => Promise<unknown>
 }) {
   const [answer, setAnswer] = useState(q.answer ?? '')
+  const soft = useSoftWords()
   const { ask, dialog } = useReview()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -324,7 +327,7 @@ function QuestionItem({
     <div className="card question inbox-item" data-kind="question" id={`item-${q.id}`}>
       <ItemHead kind="question" who={who} at={q.createdAt} />
       {pageLink(world.id, q.entityId, page?.name)}
-      <p>{q.body}</p>
+      <p>{soft(q.body)}</p>
       <form
         className="form"
         onSubmit={(e) => {
@@ -332,7 +335,7 @@ function QuestionItem({
           act(async () => {
             const first = !q.answer
             await answerQuestion(world.id, q.id, answer)
-            if (first && answer.trim()) offerGroupPost(world, `Your GM answered ${who}’s question. It’s waiting in the Common Room.`)
+            if (first && answer.trim()) linkInNote(world, `Your GM answered ${who}’s question. It’s waiting in the Common Room.`, true)
           })
         }}
       >
@@ -350,9 +353,10 @@ function QuestionItem({
                 act(async () => {
                   const e = await db.entities.get(page.id)
                   if (!e) return
-                  const ok = await askToReveal(ask, [e], { title: `Reveal “${e.name}” to ${who}?`, note: `Only ${who} gets it; the rest of the table doesn’t.`, confirm: `Reveal to ${who}` })
+                  const ok = await askToReveal(ask, [e], { title: `Reveal “${e.name}” to ${who}?`, note: `Only ${who} gets it; the rest of the table doesn’t.`, confirm: `Reveal to ${who}`, some: true })
                   if (!ok) return
-                  await saveEntity({ ...e, revealedTo: [...new Set([...(e.revealedTo ?? []), q.userId!])], updatedAt: Date.now() })
+                  // (the page as it is once the question is answered: it may have been written in meanwhile)
+                  await changeEntity(e.id, (now) => ({ ...now, revealedTo: [...new Set([...(now.revealedTo ?? []), q.userId!])] }))
                   toast(`${page.name} revealed to ${who}.`, async () => {
                     const now = await db.entities.get(page.id)
                     if (now) await saveEntity({ ...now, revealedTo: e.revealedTo, updatedAt: Date.now() })

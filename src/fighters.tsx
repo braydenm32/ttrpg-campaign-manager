@@ -285,6 +285,7 @@ export function Fighter({
   thresholds,
   heldDown,
   unseen,
+  shownAnyway,
 }: {
   c: Combatant
   active: boolean
@@ -316,6 +317,8 @@ export function Fighter({
    * knows; the words themselves are in the line under the list too, where a tablet can read them.
    */
   unseen?: string
+  /** Players can't see its token, and the GM ticked "Show in players' order anyway" (Combatant.anyway): where that token is and why, in the same words. */
+  shownAnyway?: string
 }) {
   const tracked = c.hp != null || c.maxHp != null
   const pct = c.maxHp ? Math.max(0, Math.min(1, (c.hp ?? 0) / c.maxHp)) : 1
@@ -441,6 +444,24 @@ export function Fighter({
           </>
         )}
       </div>
+      {/* The way round the safe rule (the owner's 1.2): a foe the table knows, whose token players can't see. */}
+      {(unseen !== undefined || shownAnyway !== undefined) && (
+        <label className="inline-check small anyway-tick" title={`${(unseen ?? shownAnyway)!.replace(/^./, (x) => x.toUpperCase())}.`}>
+          <input
+            type="checkbox"
+            checked={shownAnyway !== undefined}
+            onChange={(e) => {
+              const on = e.target.checked
+              change(c.id, (x) => {
+                if (on) x.anyway = true
+                else delete x.anyway
+              })
+            }}
+            aria-label={`Show ${c.name} in players’ order anyway`}
+          />{' '}
+          Show in players’ order anyway
+        </label>
+      )}
       {c.conditions.length > 0 && !open && (
         <div className="tags fighter-conds small">
           {c.conditions.map((k) => (
@@ -705,22 +726,13 @@ export function DownList({ down, change, edit }: { down: Combatant[]; change: Ch
  * Lectern): the same as one tick in "Hit several", with its note and Undo. A player character's
  * page gets the new number too, as at the Lectern (unless the GM keeps the tracker as a scratch copy).
  */
-export function MapHitBox({ c, edit, toPage, thresholds }: { c: Combatant; edit: EditL; toPage?: (c: Combatant) => void; thresholds?: { major: number; severe: number } }) {
+export function MapHitBox({ c, edit, thresholds }: { c: Combatant; edit: EditL; thresholds?: { major: number; severe: number } }) {
   const [n, setN] = useState('')
   const amount = Math.floor(Number(n))
   const tracked = c.hp != null || c.maxHp != null
   const hit = async (how: 'damage' | 'heal') => {
     if (!(amount > 0)) return
-    // Each change (the hit, and its Undo) goes to the page as well.
-    const withPage: EditL = async (fn) => {
-      let after: Combatant | undefined
-      await edit((l) => {
-        fn(l)
-        after = structuredClone(l.combat.combatants.find((x) => x.id === c.id))
-      })
-      if (after) toPage?.(after)
-    }
-    await hitSeveral(withPage, [c.id], amount, how, () => thresholds)
+    await hitSeveral(edit, [c.id], amount, how, () => thresholds)
     setN('')
   }
   if (!tracked) return <span className="muted small">{c.name}’s hit points aren’t kept here.</span>

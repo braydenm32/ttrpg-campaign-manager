@@ -62,7 +62,7 @@ Money, shipping, the best lawyers on the continent, a mercenary company or two o
 ### How they act
 - **A buyer appears:** someone offers to purchase the company's contract, the reeve's charter, or the Ford.
 - **A note falls due:** a letter arrives from Tollamund, perfectly civil, with a date on it.
-- **A bargain:** something the party needs is offered at a tempting price, with a clause.
+- **A bargain:** something you need is offered at a tempting price, with a clause.
 - **A rival is ruined:** a competitor's cargo sinks, and no one says why.
 
 :::gm

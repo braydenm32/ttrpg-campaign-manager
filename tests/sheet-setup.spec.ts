@@ -140,7 +140,7 @@ test('the initiative line shows the sheet’s details, fighters get the world’
   const rookBefore = (await getRecord(page, 'entities', rook.id))!
   const campaignBefore = (await getRecord(page, 'campaigns', s1.campaignId))!
   try {
-    await patchRecord(page, 'entities', borrin.id, { fields: [...(borrinBefore.fields as Detail[]), { key: 'Passive Perception', value: '14' }] })
+    await patchRecord(page, 'entities', borrin.id, { fields: [...(borrinBefore.fields as Detail[]).filter((f) => f.key !== 'Passive Perception'), { key: 'Passive Perception', value: '14' }] })
     await patchRecord(page, 'entities', rook.id, { fields: [...(rookBefore.fields as Detail[]), { key: 'Thresholds', value: '6/12' }] })
     await patchRecord(page, 'worlds', world.id, { gmScreen: { ...(before.gmScreen ?? { pages: [], rolls: [] }), conditions: ['Vulnerable', 'Restrained', 'Hidden'] } })
     await patchRecord(page, 'sessions', s1.id, {

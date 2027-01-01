@@ -2,7 +2,7 @@
 
 .stories-empty { max-width: 46em; }
 .story-card h3 { font-size: 1.3rem; }
-.story-waiting { color: var(--accent-text, var(--accent)); display: flex; gap: .4em; align-items: center; }
+.story-waiting { color: var(--accent-text); display: flex; gap: .4em; align-items: center; }
 
 /* The writing screen runs wider than a page of the world: three columns need the room. */
 .story-screen.story-writer-page { max-width: 1500px; }
@@ -59,6 +59,7 @@
 .story-panel-tabs button { flex: 1; justify-content: center; padding: .3em .5em; font-size: .9rem; }
 .story-from { display: flex; flex-direction: column; gap: .5em; min-width: 0; }
 .story-from-count { margin: 0; }
+@media (pointer: coarse) { .story-from-count a { display: inline-flex; align-items: center; min-height: 44px; } }
 .story-bits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .story-bits > li { display: flex; justify-content: space-between; align-items: flex-start; gap: .6em; padding: .55em 0; border-top: 1px solid var(--panel-2); }
 .story-bits > li:first-child { border-top: none; }
@@ -75,11 +76,11 @@
 .part-row { margin-top: .5em; }
 .part-row:first-child { margin-top: 0; }
 .part-link .chapter-name { display: flex; flex-direction: column; gap: .05em; }
-.part-label { font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text, var(--accent)); }
+.part-label { font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
 .part-name { font-family: var(--font-book); font-size: 1.05rem; color: var(--heading); }
 .part-row ~ li:not(.part-row) .chapter-link { padding-left: .9em; }
 .chapter-adds { gap: .2em; align-items: center; }
-.part-kicker { margin: 0; font-family: var(--font-body); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text, var(--accent)); display: flex; gap: .4em; align-items: center; }
+.part-kicker { margin: 0; font-family: var(--font-body); font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); display: flex; gap: .4em; align-items: center; }
 .part-note { margin: 0; }
 .part-note + .text-editor .pm-text { min-height: 8em; }
 .story-part { text-align: center; }

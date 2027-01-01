@@ -439,12 +439,6 @@ export function parchment(ctx: Ctx, w: number, h: number, rng: Rng, o: { tone?: 
   ctx.restore()
 }
 
-
-/** Draws into a fresh canvas and returns the PNG. */
-export function toPng(canvas: HTMLCanvasElement): Promise<Blob | undefined> {
-  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? undefined), 'image/png'))
-}
-
 /** Converts a hex colour to rgba with the given alpha. */
 export function rgba(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16)

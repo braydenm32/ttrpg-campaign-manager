@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookmarkSimple, Books, PushPin, X } from '@phosphor-icons/react'
+import { Archive, BookmarkSimple, PushPin, X } from '@phosphor-icons/react'
 import { db, newId, type Entity, type GmScreen, type World } from './db'
 import { AskWorld } from './ai/Archivist'
 import type { MyRolls } from './diceRoller'
@@ -12,6 +12,7 @@ import { LecternPanel } from './lecternPanel'
 import { Markdown } from './Markdown'
 import { PagePicker } from './PagePicker'
 import { pagePath } from './paths'
+import { changeScreen } from './changeScreen'
 import { TableRoller } from './tableRoller'
 import { removeWithUndo } from './undo'
 
@@ -24,25 +25,13 @@ import { removeWithUndo } from './undo'
 
 const blank = (): GmScreen => ({ pages: [], rolls: [] })
 
-function editScreen(worldId: string, fn: (g: GmScreen) => void) {
-  return db.worlds
-    .where('id')
-    .equals(worldId)
-    .modify((w) => {
-      const g = { ...blank(), ...w.gmScreen }
-      fn(g)
-      w.gmScreen = g
-      w.updatedAt = Date.now()
-    })
-}
-
 /** The GM's saved rolls ("My rolls" on the Lectern's dice), kept with the world so every GM device has them. */
 export function useWorldRolls(world: World): MyRolls {
   return {
     list: world.gmScreen?.rolls ?? [],
-    save: (name, expr) => editScreen(world.id, (g) => void g.rolls.push({ id: newId(), name, expr })),
-    forget: (r) => editScreen(world.id, (g) => void (g.rolls = g.rolls.filter((x) => x.id !== r.id))),
-    restore: (r) => editScreen(world.id, (g) => void (g.rolls.some((x) => x.id === r.id) || (g.rolls = [...g.rolls, r]))),
+    save: (name, expr) => changeScreen(world.id, (g) => void g.rolls.push({ id: newId(), name, expr })),
+    forget: (r) => changeScreen(world.id, (g) => void (g.rolls = g.rolls.filter((x) => x.id !== r.id))),
+    restore: (r) => changeScreen(world.id, (g) => void (g.rolls.some((x) => x.id === r.id) || (g.rolls = [...g.rolls, r]))),
   }
 }
 
@@ -61,7 +50,7 @@ export function BookmarksPanel({ world, entities }: { world: World; entities: En
             <Ico as={PushPin} /> Pinned
           </button>
           <button className={tab === 'ask' ? 'on' : ''} aria-pressed={tab === 'ask'} onClick={() => setTab('ask')}>
-            <Ico as={Books} /> Ask
+            <Ico as={Archive} /> Ask
           </button>
         </div>
       )}
@@ -88,8 +77,8 @@ function Pinned({ world, entities, ids }: { world: World; entities: Entity[]; id
                 ev.preventDefault()
                 void removeWithUndo(
                   `${e.name} unpinned.`,
-                  () => editScreen(world.id, (g) => void (g.pages = g.pages.filter((x) => x !== e.id))),
-                  () => editScreen(world.id, (g) => void (g.pages.includes(e.id) || (g.pages = [...g.pages, e.id]))),
+                  () => changeScreen(world.id, (g) => void (g.pages = g.pages.filter((x) => x !== e.id))),
+                  () => changeScreen(world.id, (g) => void (g.pages.includes(e.id) || (g.pages = [...g.pages, e.id]))),
                 )
               }}
             >
@@ -126,7 +115,7 @@ function Pinned({ world, entities, ids }: { world: World; entities: Entity[]; id
       <PagePicker
         entities={entities.filter((e) => !e.template && !ids.includes(e.id))}
         placeholder="+ Pin a page… (type a name)"
-        onPick={(id) => id && void editScreen(world.id, (g) => void (g.pages = [...g.pages.filter((x) => x !== id), id]))}
+        onPick={(id) => id && void changeScreen(world.id, (g) => void (g.pages = [...g.pages.filter((x) => x !== id), id]))}
       />
     </div>
   )

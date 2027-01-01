@@ -70,6 +70,67 @@ db -U postgres -d atlas12 -f "$here/campaign_pages.sql"
 db -U supabase_admin -d postgres -c 'create database atlas13 owner postgres'
 db -U supabase_admin -d atlas13 -f "$here/stubs.sql"
 db -U postgres -d atlas13 -f "$here/invite_preview.sql"
+# The changes written on 30 December 2026, each on a fresh database with everything that was live before it.
+# Each may go live by itself, whichever others are in (its own comment says so).
+fresh() {
+  db -U supabase_admin -d postgres -c "create database $1 owner postgres"
+  db -U supabase_admin -d "$1" -f "$here/stubs.sql"
+}
+# Secret passages typed into a description, a summary or a detail; a token's facts; the link without the purse.
+fresh atlas14; db -U postgres -d atlas14 -f "$here/plain_box_passages.sql"
+fresh atlas15; db -U postgres -d atlas15 -f "$here/token_facts.sql"
+fresh atlas16; db -U postgres -d atlas16 -f "$here/link_without_purse.sql"
+# The pages under a session: those that came up in play.
+fresh atlas17; db -U postgres -d atlas17 -f "$here/pages_in_play.sql"
+# Shop prices, and one pile for two of the same (before and after the prices).
+fresh atlas18; db -U postgres -d atlas18 -v prices="$here/prices.json" -f "$here/shop_prices.sql"
+fresh atlas19; db -U postgres -d atlas19 -f "$here/shop_piles.sql"
+fresh atlas19b; db -U postgres -d atlas19b -v prices=1 -f "$here/shop_piles.sql"
+# Portraits named without the account number (before and after S11, when that is here).
+fresh atlas20; db -U postgres -d atlas20 -f "$here/portrait_names.sql"
+if [ -f "$here/../migrations/20261231204000_portraits_make_room.sql" ]; then
+  fresh atlas20b; db -U postgres -d atlas20b -v room=1 -f "$here/portrait_names.sql"
+fi
+# All of them in one order and in the other: the same server either way.
+PGPORT=$port PGHOST=$tmp sh "$here/any_order.sh"
+# A world's GMs, and nobody else, hear at once that something in it changed (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas31 owner postgres'
+db -U supabase_admin -d atlas31 -f "$here/stubs.sql"
+db -U postgres -d atlas31 -f "$here/gms_hear_changes.sql"
+# Limits on what one account can put in the cloud database (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas32 owner postgres'
+db -U supabase_admin -d atlas32 -f "$here/stubs.sql"
+db -U postgres -d atlas32 -v example="$tmp/example-world.sql" -f "$here/cloud_limits.sql"
+# A deleted cloud world's place stays its owner's (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas33 owner postgres'
+db -U supabase_admin -d atlas33 -f "$here/stubs.sql"
+db -U postgres -d atlas33 -f "$here/world_places.sql"
+# A co-GM link runs out after 7 days (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas34 owner postgres'
+db -U supabase_admin -d atlas34 -f "$here/stubs.sql"
+db -U postgres -d atlas34 -f "$here/cogm_links_run_out.sql"
+# Players' portraits make room, and never go while shown somewhere (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas37 owner postgres'
+db -U supabase_admin -d atlas37 -f "$here/stubs.sql"
+db -U postgres -d atlas37 -f "$here/portraits_make_room.sql"
+# An invite link says whether it works before anyone signs in (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas35 owner postgres'
+db -U supabase_admin -d atlas35 -f "$here/stubs.sql"
+db -U postgres -d atlas35 -f "$here/invite_check.sql"
+# The players' Archivist offers the newest Claude models (31 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas36 owner postgres'
+db -U supabase_admin -d atlas36 -f "$here/stubs.sql"
+db -U postgres -d atlas36 -f "$here/newest_claudes.sql"
+# Reports: anyone signed in sends one, nobody but the owner of the project reads them (30 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas21 owner postgres'
+db -U supabase_admin -d atlas21 -f "$here/stubs.sql"
+db -U postgres -d atlas21 -f "$here/reports.sql"
+# Remove and block: a blocked player's invite links let them in no more (30 December 2026).
+db -U supabase_admin -d postgres -c 'create database atlas22 owner postgres'
+db -U supabase_admin -d atlas22 -f "$here/stubs.sql"
+db -U postgres -d atlas22 -f "$here/block_players.sql"
+# What an invite link says once blocking, links that run out and the signed-out answer are all in.
+fresh atlas23; db -U postgres -d atlas23 -f "$here/invites_together.sql"
 # The database as it is live: every migration, and the rules that must always hold.
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"

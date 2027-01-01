@@ -1,4 +1,4 @@
-import { expect, open, setView, test, type Device, type Page } from './fixtures'
+import { closeNote, expect, open, setView, test, type Device, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { Entity, Pin, World, WorldMap } from '../src/db'
 import { answersFor, prepareAnswers, readGive, type Answer, type AnswerFacts, type RulesEntry } from '../src/answers/answers'
@@ -171,8 +171,7 @@ test.describe('the sums', () => {
 // ---------- in the example world ----------
 
 async function openSearch(page: Page, device: Device) {
-  const close = page.locator('.undo-close').last()
-  if (await close.isVisible().catch(() => false)) await close.click().catch(() => {})
+  await closeNote(page)
   if (device === 'phone') await page.getByRole('button', { name: 'Search' }).first().click()
   else await page.keyboard.press('Control+k')
   const box = page.getByRole('dialog', { name: 'Search' }).getByRole('textbox')

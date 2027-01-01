@@ -27,9 +27,12 @@ import { pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
 import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf } from './mapTime'
+import { asPlayersRead } from './sessions'
 import { PrintedNames } from './printMapNames'
 import { nameKey, paintedNames, paintedSpots, writesRealm } from './paintedNames'
 import { toClassic } from './mapDrawing'
+import { canPrint } from './appKind'
+import { PrintElsewhere } from './printButton'
 
 export { PrintButton } from './printButton'
 
@@ -105,6 +108,8 @@ function PrintBody({ world }: { world: World }) {
     }
   }, [kind, id])
   useEffect(() => {
+    // A phone's app has no print window: the copy is only for reading there (LAUNCH-7).
+    if (!canPrint()) return
     // Give pictures a moment to load before the print window opens.
     const t = setTimeout(() => window.print(), 600)
     return () => clearTimeout(t)
@@ -126,12 +131,20 @@ function PrintBody({ world }: { world: World }) {
           </div>
         )}
         <Help topic="print" keep />
-        <button className="primary print-go" onClick={() => window.print()}>
-          <Ico as={Printer} /> Print or save as PDF
-        </button>
-        <p className="muted small print-note">
-          {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
-        </p>
+        {canPrint() && (
+          <button className="primary print-go" onClick={() => window.print()}>
+            <Ico as={Printer} /> Print or save as PDF
+          </button>
+        )}
+        {!canPrint() ? (
+          <p className="print-note">
+            <PrintElsewhere />
+          </p>
+        ) : (
+          <p className="muted small print-note">
+            {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
+          </p>
+        )}
       </div>
       <div className="print-sheet" role="main" ref={sheet}>
         {kind === 'e' ? <PrintEntity world={world} id={id} /> : kind === 'c' ? <PrintSummary world={world} id={id} /> : kind === 'k' ? <PrintKeepsake world={world} id={id} /> : kind === 'b' ? <PrintStory world={world} id={id} /> : kind === 'm' ? <PrintMap world={world} id={id} /> : <PrintSession world={world} id={id} />}
@@ -182,13 +195,13 @@ function PrintStory({ world, id }: { world: World; id: string }) {
           <section key={c.id} className="print-book-part">
             <p className="print-book-part-label">{partLabel(at.part)}</p>
             {c.name.trim() && <h2>{c.name.trim()}</h2>}
-            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks />
+            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks allHeadings />
           </section>
         ) : (
           <section key={c.id} className="print-book-chapter">
             <h2>{chapterTitle(c, at.n)}</h2>
             {c.storyBy && <p className="print-book-by">Written by {c.storyBy}</p>}
-            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks playerWritten={!!c.storyBy} />
+            <Markdown text={c.body} entities={entities} worldId={world.id} showSecrets={false} stillLinks allHeadings playerWritten={!!c.storyBy} />
           </section>
         )
       })}
@@ -250,7 +263,9 @@ function PrintSession({ world, id }: { world: World; id: string }) {
   if (s === undefined) return null
   if (!s || s.worldId !== world.id) return <Missing world={world}>Session not found. It may have been deleted.</Missing>
   if (!canSee(s.visibility)) return <Missing world={world}>This session is GM only, so a players’ copy would be empty. Reveal it first, or print your copy.</Missing>
-  const featured = entities.filter((e) => s.entityIds.includes(e.id)).map((e) => (isGM ? e : { ...e, summary: forPlayers(e.summary) }))
+  // The players' copy lists what came up in play, as the session they read in the app does.
+  const listed = isGM ? s.entityIds : asPlayersRead(s, !!world.shared).entityIds
+  const featured = entities.filter((e) => listed.includes(e.id)).map((e) => (isGM ? e : { ...e, summary: forPlayers(e.summary) }))
   return (
     <article>
       <div className="muted">{world.name}</div>
@@ -273,7 +288,7 @@ function PrintSession({ world, id }: { world: World; id: string }) {
       {/* The same list, drawn the same way, as on the session players read in the app. */}
       {!isGM && <Highlights session={s} entities={entities} worldId={world.id} isGM={false} />}
       {featured.length > 0 && (
-        <Section title="Featured">
+        <Section title={isGM ? 'Featured' : 'Who and where'}>
           <ul>
             {featured.map((e) => (
               <li key={e.id}>
@@ -399,8 +414,10 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   const painted = paintedNames(drawing, isGM)
   // Its name is as secret as its pins (Show this map (live) asks what to call it, for the same reason).
   const title = pictureOnly ? 'A map' : map.name
+  const wide = map.width > map.height
   return (
-    <article className="print-map">
+    <article className="print-map" style={{ '--map-shape': map.width / map.height, '--map-tall': wide ? '155mm' : '215mm' } as React.CSSProperties}>
+      <style>{`@page { size: ${wide ? 'landscape' : 'portrait'}; margin: 12mm; }`}</style>
       <div className="muted">
         Map · {world.name}
         {at && (pins.some(hasTime) || age) ? ` · as it stood on ${dayText(world.calendar, t)}` : ''}

@@ -2,7 +2,7 @@
 type: npc
 name: Kettle Brindlewake
 players: true
-summary: Halfling barge-captain, smuggler and the best-informed gossip on the river Cinder; sells to everyone, and likes the PCs best.
+summary: Halfling barge-captain, smuggler and the best-informed gossip on the river Cinder; sells to everyone, and likes the Ninth Lantern best.
 parent: low-quay
 tags: [ npc, barge-clans, halfling ]
 image: sil:kettle

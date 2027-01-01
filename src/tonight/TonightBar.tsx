@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Books, CaretDown, MagnifyingGlass, X } from '@phosphor-icons/react'
+import { Archive, CaretDown, MagnifyingGlass, X } from '@phosphor-icons/react'
 import { db, type Entity, type Pin, type Session, type World, type WorldMap } from '../db'
 // The hook alone: the engine (its sums, acts and rows) comes the first time something is typed (src/answers/useAnswers.ts).
 import { useAnswers } from '../answers/useAnswers'
@@ -197,7 +197,7 @@ export function TonightBar({ world, session, entities, cloud, open, found }: { w
                       </span>
                     ) : (
                       <span className="tonight-answer-line">
-                        <Ico as={Books} /> Ask the Archivist: <b>“{shorten(l.ask, 60)}”</b> <span className="muted small">waits in its box; your secrets too, just you</span>
+                        <Ico as={Archive} /> Ask the Archivist: <b>“{shorten(l.ask, 60)}”</b> <span className="muted small">waits in its box; your secrets too, just you</span>
                       </span>
                     )}
                   </button>

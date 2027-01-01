@@ -1,3 +1,4 @@
+import { freshRows } from './keptFiles'
 import { db, isStoryPage, newId, type Asset, type CustomType, type Entity, type World } from './db'
 
 /**
@@ -136,6 +137,7 @@ export async function copyPagesTo(pages: Entity[], fromWorldId: string, toWorldI
     const { imageId, ...rest } = e
     return { ...rest, ...(imageId && got.has(imageId) ? { imageId } : {}), body: asItWas(e.body), gmNotes: asItWas(e.gmNotes) } as Entity
   })
+  const copies = await freshRows(files.filter((a): a is Asset => !!a))
   await db.transaction('rw', [db.worlds, db.entities, db.assets], async () => {
     if (plan.newTypes.length)
       await db.worlds
@@ -145,7 +147,7 @@ export async function copyPagesTo(pages: Entity[], fromWorldId: string, toWorldI
           w.customTypes = [...(w.customTypes ?? []), ...plan.newTypes]
           w.updatedAt = Date.now()
         })
-    await db.assets.bulkPut(files.filter((a): a is Asset => !!a))
+    await db.assets.bulkPut(copies)
     await db.entities.bulkPut(ready)
   })
   const undo = async () => {

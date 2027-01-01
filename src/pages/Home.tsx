@@ -16,6 +16,7 @@ import { AccountModal, useAuthSession } from '../cloud/auth'
 import { listMyMemberships, loadMemberWorld, memberWorldId, pendingInvite } from '../cloud/players'
 import { downloadCloudWorld, listCloudWorlds, type CloudWorld } from '../cloud/sync'
 import { worldPath } from '../paths'
+import { ReportButton, SUPPORT } from '../report'
 import { lastWorld } from '../install'
 import { toast } from '../undo'
 import { TextArea } from '../stretch'
@@ -23,6 +24,7 @@ import { Ico } from '../icons'
 import { Cloud, DownloadSimple } from '@phosphor-icons/react'
 import { errorText } from '../errorWords'
 import { inApp } from '../saveFile'
+import { BrowserWorldsNote } from '../browserWorlds'
 import { askHowToRestore, dayOf, noteRestored, rememberRestore } from '../restoreOver'
 import { bookDates, isIPhone, useLastChanged } from '../keepSafe'
 
@@ -117,6 +119,7 @@ export default function Home() {
           </p>
         )}
       </header>
+      <BrowserWorldsNote />
       {empty && <Welcome opening={opening} onExample={() => openExample()} onStart={() => setCreating(true)} />}
       <div className="shelf-head">
         <h2>
@@ -298,6 +301,9 @@ export default function Home() {
       <InviteBox />
       <About />
       <footer className="legal-links muted small">
+        <a href={`${import.meta.env.BASE_URL}support.html`} target="_blank" rel="noreferrer">
+          Support
+        </a>
         <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">
           Privacy
         </a>
@@ -394,6 +400,15 @@ function About() {
         Signing in is optional. An account, using your email{inApp() ? '' : ' or your Google account'}, lets you sync your worlds between your devices and invite players. The
         Warded Atlas only uses your sign-in to know who you are: your name and email address. It never posts anything or reads your contacts. See the{' '}
         <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">privacy policy</a> for details.
+      </p>
+      <h2>Something not working?</h2>
+      <p className="row wrap">
+        <ReportButton className="" about={{ kind: 'problem' }}>
+          Report a problem
+        </ReportButton>
+        <span className="write-to">
+          or write to <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
+        </span>
       </p>
     </section>
   )

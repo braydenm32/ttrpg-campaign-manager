@@ -162,7 +162,14 @@ export function HexesSetting({ map, crawl, onExplore }: { map: WorldMap; /** The
   // Ground, explored hexes and key notes are kept by number: moving the hexes gives them other numbers.
   const keyed = !!h?.explored?.length || Object.keys(crawl?.terrain ?? {}).length > 0
   const set = (hexes: MapHexes | undefined) => db.maps.update(map.id, { hexes })
-  const change = (patch: Partial<MapHexes>) => h && set({ ...h, ...patch })
+  // From what is saved, so the arrows pressed quickly each count.
+  const change = (patch: Partial<MapHexes> | ((now: MapHexes) => Partial<MapHexes>)) =>
+    db.maps
+      .where('id')
+      .equals(map.id)
+      .modify((m) => {
+        if (m.hexes) m.hexes = { ...m.hexes, ...(typeof patch === 'function' ? patch(m.hexes) : patch) }
+      })
   const across = h ? Math.round(acrossFor(h.size, map.width, !!h.pointy) * 10) / 10 : 0
   const nudge = Math.max(1, (h?.size ?? 10) / 20)
   return (
@@ -219,22 +226,22 @@ export function HexesSetting({ map, crawl, onExplore }: { map: WorldMap; /** The
           </span>
           <span className="row wrap squares-nudge" role="group" aria-label="Line the hexes up">
             <span className="small">Line them up</span>
-            <button type="button" className="small" onClick={() => change({ size: Math.max(3, h.size * 0.98) })} aria-label="Smaller hexes">
+            <button type="button" className="small" onClick={() => change((now) => ({ size: Math.max(3, now.size * 0.98) }))} aria-label="Smaller hexes">
               −
             </button>
-            <button type="button" className="small" onClick={() => change({ size: h.size * 1.02 })} aria-label="Bigger hexes">
+            <button type="button" className="small" onClick={() => change((now) => ({ size: now.size * 1.02 }))} aria-label="Bigger hexes">
               +
             </button>
-            <button type="button" className="small" onClick={() => change({ x: h.x - nudge })} aria-label="Move the hexes left">
+            <button type="button" className="small" onClick={() => change((now) => ({ x: now.x - nudge }))} aria-label="Move the hexes left">
               ←
             </button>
-            <button type="button" className="small" onClick={() => change({ x: h.x + nudge })} aria-label="Move the hexes right">
+            <button type="button" className="small" onClick={() => change((now) => ({ x: now.x + nudge }))} aria-label="Move the hexes right">
               →
             </button>
-            <button type="button" className="small" onClick={() => change({ y: h.y - nudge })} aria-label="Move the hexes up">
+            <button type="button" className="small" onClick={() => change((now) => ({ y: now.y - nudge }))} aria-label="Move the hexes up">
               ↑
             </button>
-            <button type="button" className="small" onClick={() => change({ y: h.y + nudge })} aria-label="Move the hexes down">
+            <button type="button" className="small" onClick={() => change((now) => ({ y: now.y + nudge }))} aria-label="Move the hexes down">
               ↓
             </button>
           </span>

@@ -203,7 +203,7 @@ export function bookOf(story: Entity, chapters: Entity[], author?: string, cover
   const places = placesOf(book)
   return {
     title: story.name.trim() || 'Untitled story',
-    line: story.summary.trim() || undefined,
+    line: plainLinks(readersText(story.summary)).trim() || undefined,
     author: author?.trim() || undefined,
     id: story.id.replace(/@.*$/, ''),
     chapters: book.map((c) => {

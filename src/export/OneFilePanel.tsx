@@ -9,6 +9,8 @@ import { inApp } from '../saveFile'
 import { toast } from '../undo'
 import type { OneFile } from './oneFile'
 import { ReadyToPublish } from '../readyToPublish'
+import { StartHere } from '../startHere'
+import { HiddenCampaignShown } from '../campaignReveal'
 import { ownWords } from '../errorWords'
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
@@ -55,6 +57,7 @@ export function OneFilePanel({ world }: { world: World }) {
         website.
       </p>
       {words.building && <ReadyToPublish world={world} anchor />}
+      <StartHere world={world} />
       <div className="one-file-which" role="radiogroup" aria-label="Which copy">
         <label className="check">
           <input type="radio" name="one-file-copy" checked={!whole} disabled={!!busy} onChange={() => setWhole(false)} />
@@ -83,6 +86,7 @@ export function OneFilePanel({ world }: { world: World }) {
           <span className="muted small">They’re made smaller so the file stays easy to send. Without them the file is tiny and maps show only their pins.</span>
         </span>
       </label>
+      {!whole && <HiddenCampaignShown worldId={world.id} where="this copy" />}
       <button className="primary" disabled={!!busy} onClick={run}>
         {busy ?? (
           <>

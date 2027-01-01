@@ -10,6 +10,7 @@ import { localDate } from '../sessions'
 import { worldPath } from '../paths'
 import { afterUndo, removeWithUndo, toast } from '../undo'
 import { TextArea } from '../stretch'
+import { useSoftWords } from '../softWords'
 
 const sessionName = (s: { number: number; title: string }) => (!s.title.trim() || /^session \d+$/i.test(s.title.trim()) ? `Session ${s.number}` : `Session ${s.number}: ${s.title}`)
 
@@ -269,6 +270,7 @@ export function StarsAndWishesCard({ world, session, mine, stage }: { world: Wor
 /** For the GM, in the Inbox: what players loved and wished for, under each session, newest session first. */
 export function FeedbackInInbox({ world, sessions, nameOf }: { world: World; sessions: Session[]; nameOf: (userId: string) => string }) {
   const { list: all, reload } = useFeedback(world)
+  const soft = useSoftWords()
   // Removed ones leave at once; the server forgets them when the Undo note goes.
   const [gone, setGone] = useState<string[]>([])
   const list = all.filter((f) => !gone.includes(f.id))
@@ -290,15 +292,15 @@ export function FeedbackInInbox({ world, sessions, nameOf }: { world: World; ses
               {bySession.get(sid)!.map((f) => (
                 <li key={f.id} id={`item-${f.id}`}>
                   <strong>{nameOf(f.userId)}</strong>
-                  {f.character && <span className="muted"> as {f.character}</span>}
+                  {f.character && <span className="muted"> as {soft(f.character)}</span>}
                   {f.star && (
                     <div>
-                      <span className="muted small">Star:</span> {f.star}
+                      <span className="muted small">Star:</span> {soft(f.star)}
                     </div>
                   )}
                   {f.wish && (
                     <div>
-                      <span className="muted small">Wish:</span> {f.wish}
+                      <span className="muted small">Wish:</span> {soft(f.wish)}
                     </div>
                   )}
                   <button

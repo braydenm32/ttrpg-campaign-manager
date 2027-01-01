@@ -1,8 +1,10 @@
+import { BookBookmark } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, Navigate } from 'react-router-dom'
 import { Empty, Skeleton } from '../components'
 import { db } from '../db'
 import { useWorld } from '../hooks'
+import { Ico } from '../icons'
 import { bySessionOrder } from '../threads'
 import { isPlayed } from '../sessions'
 import { useViewMode } from '../viewMode'
@@ -26,11 +28,15 @@ export default function Chronicle() {
   return (
     <div className="page">
       <header className="page-header">
-        <h1>What changed</h1>
+        <div>
+          <h1>
+            <Ico as={BookBookmark} /> What changed
+          </h1>
+          <p className="lead">
+            The Chronicle now lives in each session: open a session’s Wrap up and look under “What changed” for the pages a write-up made or changed.
+          </p>
+        </div>
       </header>
-      <p className="lead">
-        The Chronicle now lives in each session: open a session’s Wrap up and look under “What changed” for the pages a write-up made or changed.
-      </p>
       {newestFirst.length === 0 ? (
         <Empty>No sessions yet.</Empty>
       ) : (

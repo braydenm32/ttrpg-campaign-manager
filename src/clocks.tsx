@@ -12,7 +12,7 @@ import { ChartPieSlice } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { allClocks, clockSize, isTicking, tickingClocks } from './counts'
 import { PagePicker } from './PagePicker'
-import { sureTheyMayKnow } from './SecretNamesWarning'
+import { sureOnPage } from './SecretNamesWarning'
 import { toast } from './undo'
 import { cleanCalendar, formatDate } from './calendar'
 import { setClockFill } from './worldDate'
@@ -98,7 +98,7 @@ function ClockRow({ clock, owner, isGM, showOwner, worldId }: { clock: Clock; ow
                 checked={!!clock.known}
                 onChange={async (e) => {
                   const known = e.target.checked
-                  if (known && owner.visibility === 'players' && !(await sureTheyMayKnow(worldId, clock.name))) return
+                  if (known && !(await sureOnPage(owner, clock.name))) return
                   await changeClocks(owner.id, (l) => l.map((c) => (c.id === clock.id ? { ...c, known: known || undefined } : c)))
                 }}
               />{' '}
@@ -180,18 +180,11 @@ function clockAudience(clock: Clock, owner: Entity) {
   return reach === 'some' ? 'Some players know' : 'Players know'
 }
 
-/** On the Clocks page: start a clock on any page (a faction, a villain, a loose thread). */
-function NewClock({ entities }: { entities: Entity[] }) {
-  const [open, setOpen] = useState(false)
+/** On the Clocks page, under its “+ New clock”: start a clock on any page (a faction, a villain, a loose thread). */
+function NewClock({ entities, onClose }: { entities: Entity[]; onClose: () => void }) {
   const [owner, setOwner] = useState('')
   const [name, setName] = useState('')
   const [segments, setSegments] = useState(6)
-  if (!open)
-    return (
-      <button className="add-extra" onClick={() => setOpen(true)}>
-        <Ico as={ChartPieSlice} /> + New clock
-      </button>
-    )
   return (
     <form
       className="row wrap card new-clock"
@@ -199,9 +192,7 @@ function NewClock({ entities }: { entities: Entity[] }) {
         e.preventDefault()
         if (!name.trim() || !owner) return
         await changeClocks(owner, (l) => [...l, { id: newId(), name: name.trim(), segments, filled: 0 }])
-        setName('')
-        setOwner('')
-        setOpen(false)
+        onClose()
       }}
     >
       <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="What happens when it fills?" aria-label="What happens when it fills" />
@@ -216,7 +207,7 @@ function NewClock({ entities }: { entities: Entity[] }) {
       <button className="primary" disabled={!name.trim() || !owner}>
         Add
       </button>
-      <button type="button" onClick={() => setOpen(false)}>
+      <button type="button" onClick={onClose}>
         Cancel
       </button>
       {/* A clock lives on a page: say so while that is all Add waits for. */}
@@ -236,7 +227,7 @@ export function ClocksBox({ entity, isGM, worldId, noNew }: { entity: Entity; is
   if (!clocks.length && !adding)
     return (
       <button className="add-extra" onClick={() => setAdding(true)}>
-        <Ico as={ChartPieSlice} /> + New clock
+        + New clock
       </button>
     )
   return (
@@ -307,6 +298,7 @@ export default function ClocksPage() {
   const { isGM } = useViewMode()
   const entities = useVisibleEntities(worldId)
   const all = allClocks(entities)
+  const [making, setMaking] = useState(false)
   // A clock that fills while this page is open stays where it was, under the finger pressing it, until the
   // page is opened again (the owner's answer 16i): every clock seen ticking here is kept in the first grid.
   const [seen, setSeen] = useState<string[]>([])
@@ -322,6 +314,11 @@ export default function ClocksPage() {
         <h1>
           <Ico as={ChartPieSlice} /> Progress clocks <Help topic="clocks" />
         </h1>
+        {isGM && !making && (
+          <button className="primary" onClick={() => setMaking(true)}>
+            + New clock
+          </button>
+        )}
       </header>
       {isGM && (
         // The time of day used to lead this page; it now sits with the world's date. Old links to it land here.
@@ -329,7 +326,7 @@ export default function ClocksPage() {
           These are progress clocks, not the time of day. The time of day is with the world’s date: <Link to={`${worldPath(worldId)}/date`}>Date and time</Link>.
         </p>
       )}
-      {isGM && <NewClock entities={entities} />}
+      {isGM && making && <NewClock entities={entities} onClose={() => setMaking(false)} />}
       {all.length === 0 ? (
         <Empty>
           {isGM ? 'No clocks yet. Make one with + New clock above, or from the Progress clocks box on a faction’s, a villain’s or a quest’s page.' : 'Your GM hasn’t shared any clocks.'}

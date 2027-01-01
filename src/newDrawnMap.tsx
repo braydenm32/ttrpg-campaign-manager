@@ -93,7 +93,7 @@ export function NewDrawnMap({
         {lede && <p className="muted small">{lede}</p>}
         <label>
           Name
-          <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'battle' ? 'e.g. The Sunken Crypt' : 'e.g. The Sword Coast'} />
+          <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'battle' ? 'e.g. The Sunken Crypt' : 'e.g. The Vale of Meridew'} />
         </label>
         <div className="label">
           <span>

@@ -3,7 +3,8 @@
  * A group is the GM's own (World.gmScreen.pieceGroups): its pieces are kept about the group's
  * middle, and put back on a map with new ids, so one group can be dropped any number of times.
  */
-import { db, newId, type World } from './db'
+import { changeScreen } from './changeScreen'
+import { newId, type World } from './db'
 import { cleanDrawing, type Drawing, type Point, type Scene, type Shape } from './mapDrawing'
 
 /** A saved group of pieces, lines and labels, placed about [0, 0]. */
@@ -93,10 +94,9 @@ export const groupsOf = (world: Pick<World, 'gmScreen'> | undefined): PieceGroup
 
 /** Changes the world's saved groups (the GM's own, never sent to players). A full list is the caller's to refuse: one past the most is not kept. */
 export async function saveGroups(worldId: string, change: (list: PieceGroup[]) => PieceGroup[]) {
-  const w = await db.worlds.get(worldId)
-  if (!w) return
-  const next = change(groupsOf(w)).slice(0, GROUPS_MOST)
-  await db.worlds.update(worldId, { gmScreen: { pages: [], rolls: [], ...(w.gmScreen ?? {}), pieceGroups: next }, updatedAt: Date.now() })
+  await changeScreen(worldId, (g) => {
+    g.pieceGroups = change(groupsOf({ gmScreen: g })).slice(0, GROUPS_MOST)
+  })
 }
 
 /**

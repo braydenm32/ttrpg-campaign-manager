@@ -2,7 +2,7 @@
 type: lore
 name: What Things Cost in the Ashenreach
 players: true
-summary: Every price in the March gathered on one page, from a jack of small beer to a cart to Fallowden, with the going wage beside it so a player can feel what a copper is worth.
+summary: Every price in the March gathered on one page, from a jack of small beer to a cart to Fallowden, with the going wage beside it so you can feel what a copper is worth.
 aliases: [ prices, the price list, what things cost ]
 tags: [ lore, money, reference, ford-street ]
 fields:

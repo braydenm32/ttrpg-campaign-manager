@@ -6,14 +6,28 @@ import { db, isStoryPage, type Asset, type Campaign, type Entity, type Session, 
 import { copyTail, idHere, resolveWorld, usePathsVersion } from './paths'
 import { useViewMode } from './viewMode'
 import { revealDue } from './revealDue'
+import { askIfPicturesKept } from './pictures'
 import { outOfRoom } from './undo'
 import { byName } from './text'
 import { previewedCampaigns, reachesPlayer } from './campaignRule'
 
 /** Object URL for a stored asset, revoked automatically. */
 export function useAssetUrl(assetId: string | undefined) {
-  const asset = useLiveQuery(() => (assetId ? db.assets.get(assetId) : undefined), [assetId])
-  return useBlobUrl(asset)
+  return usePicture(assetId).url
+}
+
+/** The same, and whether the file is `missing`: looked for, and not on this device or not to be read. */
+export function usePicture(assetId: string | undefined) {
+  const asset = useLiveQuery(async () => {
+    if (!assetId) return undefined
+    try {
+      return (await db.assets.get(assetId)) ?? null
+    } catch {
+      void askIfPicturesKept()
+      return null
+    }
+  }, [assetId])
+  return { url: useBlobUrl(asset ?? undefined), missing: asset === null }
 }
 
 export function useBlobUrl(asset: Asset | undefined) {

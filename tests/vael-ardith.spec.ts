@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, open, setView, test, mapTool } from './fixtures'
-import { getRecord } from './lib/records'
+import { allText } from './lib/checks'
+import { getRecord, patchRecord, putBack } from './lib/records'
+import { splitSecrets } from './lib/secrets'
 import type { FogShape } from '../src/db'
 import { adviceFor } from '../src/arms/advice'
 import { blazon } from '../src/arms/blazon'
@@ -10,7 +12,7 @@ import { MAPS } from '../src/example/maps'
 import type { ExToken } from '../src/example/types'
 import { dressLink } from '../src/fashion'
 import { pointRevealed } from '../src/fog'
-import { coinKey, readPrice } from '../src/purse'
+import { coinKey, readPrices } from '../src/purse'
 
 /**
  * Vael Ardith shows December's features (the owner's answer 20b): coats of arms on three factions,
@@ -65,7 +67,7 @@ test('the Markdown: arms a herald would pass, Dress that links, an open shop, Va
   expect(stock.map((i) => i.name).sort()).toEqual(['Beeswax Candle', 'Plain Lantern', 'Tallow Dips'])
   const purse = content.world.partyCoin ?? []
   const affordable = stock.filter((i) => {
-    const price = readPrice(i.fields!.find((f) => f.key === 'Price')!.value)!
+    const price = readPrices(i.fields!.find((f) => f.key === 'Price')!.value)![0]
     expect(price, i.name).toBeTruthy()
     expect(i.players, i.name).toBe(true)
     return price.amount <= (purse.find((c) => coinKey(c.name) === coinKey(price.coin))?.amount ?? 0)
@@ -203,4 +205,219 @@ test('the Start Here tour ends at the Toolbox, naming it as a laptop and a phone
   await open(page, `/w/${world.slug}/more`)
   await expect(page.getByRole('searchbox', { name: 'Find a tool' })).toHaveAttribute('placeholder', 'Find a tool…')
   for (const tool of ['Coat-of-arms maker', 'Dress that links to its period', 'Wants and hooks']) await expect(page.getByRole('button', { name: `Star ${tool}`, exact: true })).toBeVisible()
+})
+
+/**
+ * Lines players could read that were meant for the GM (the owner's answer 2): what moved into the GM's
+ * part of each page, or was said another way. `gm` is a piece the GM still reads there and players never do;
+ * `gone` is wording nobody should meet again.
+ */
+const MENDED: { page: string; gm?: string[]; gone?: string[] }[] = [
+  { page: 'Sabe Hallows', gone: ['hands a PC'] },
+  { page: 'The Drowned Man', gm: ['What the party can find', 'halfway to Sevenhaven'] },
+  { page: 'Brother Iosune', gm: ['He fears being told, once too often'], gone: ['wants the PCs'] },
+  { page: 'Skrell Already-Gone', gone: ['tells the PCs'] },
+  { page: 'The Last Wardens', gone: ['reaches the PCs'] },
+  { page: 'Kettle Brindlewake', gm: ['She tells the PCs first'], gone: ['likes the PCs best'] },
+  { page: 'The Barge Clans', gone: ['fond of the PCs'] },
+  { page: "Old Tally's Coin", gm: ['DC 15 to pick', 'Ottoline sleeps across the threshold'] },
+  { page: 'The Price Was an Arm', gm: ['Investigation DC 13', 'ask Fennick, Pell or Brother Audit'] },
+  { page: 'The Wager on Never', gm: ['what he saw at the oil store, he won\'t now'] },
+  { page: 'The Standing Village', gm: ['The campaign ends on the full Ember', 'if anyone thinks to draw them', 'the standing turn their heads east'] },
+]
+
+test('the words players can read are never meant for the GM: no “the PCs”, no DC, no dice to roll', () => {
+  const { content } = read()
+  // Said to the table, never to a player. A guide for players and a character's own notes may say more.
+  const forGm = /\bPCs?\b|\bNPCs?\b|\bDC ?\d|\bInvestigation\b|\bPerception\b|\bthe party (can|could|asks|will|ever|knows)\b|\bHP \d|\blevels? \d/
+  const seen = content.pages
+    .filter((p) => p.players && p.key !== 'guide-players')
+    .flatMap((p) => [p.summary, ...splitSecrets(p.body ?? '').filter((s) => s.kind === 'text').map((s) => s.body), ...(p.fields ?? []).filter((f) => !f.gm).map((f) => f.value), ...(p.steps ?? []), ...(p.rewards ?? []), ...(p.hooks ?? []), ...(p.relations ?? []).filter((r) => r.known).map((r) => r.note)].map((t) => ({ page: p.name, line: t?.match(new RegExp(`.{0,60}(${forGm.source}).{0,60}`))?.[0] })))
+    .filter((x) => x.line)
+  expect(seen).toEqual([])
+  expect(content.world.system).toBe('D&D 5e (2024)')
+  expect(content.world.campaign!.description).not.toMatch(forGm)
+})
+
+test('what moved into the GM’s part of those pages stays with the GM, and never reaches Player view', async ({ page, world }) => {
+  test.setTimeout(180_000)
+  const flat = (t: string) => t.replace(/[’‘]/g, "'").replace(/\s+/g, ' ')
+  const readAll = async (name: string) => {
+    await open(page, `/w/${world.slug}/p/${world.pageSlug(name)}`)
+    return flat(await allText(page))
+  }
+  // Planted: the check would see each of them, because the GM does.
+  for (const m of MENDED.filter((x) => x.gm)) {
+    const text = await readAll(m.page)
+    for (const words of m.gm!) expect(text, `${m.page}, the GM's view`).toContain(words)
+  }
+  try {
+    await setView(page, world, 'player')
+    for (const m of MENDED) {
+      const text = await readAll(m.page)
+      expect(text, m.page).toContain(flat(m.page))
+      for (const words of [...(m.gm ?? []), ...(m.gone ?? [])]) expect(text, `${m.page}, as players see it`).not.toContain(words)
+    }
+  } finally {
+    await setView(page, world, 'gm')
+  }
+})
+
+test('three quests have steps and rewards, players see only their own, session 1 is written up without counting as played, and its story draws on it', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  const { content } = read()
+  expect(content.pages.filter((p) => p.steps).map((p) => p.key).sort()).toEqual(['q-drowned-man', 'q-kettles-cargo', 'q-payday'])
+  type Line = { text: string; known?: boolean; done?: boolean; coins?: { name: string; amount: number }[] }
+  const quest = world.page("Kettle's Cargo") as unknown as { objectives: Line[]; rewards: Line[] }
+  expect(quest.objectives.map((o) => [!!o.known, o.done])).toEqual([[true, false], [true, false], [true, false], [false, false], [false, false]])
+  // Coin in the words goes to the purse when it is handed over.
+  expect(quest.rewards[0].coins).toEqual([{ name: 'sp', amount: 20 }])
+  const s1 = world.session(1) as unknown as { id: string; happened?: string; recap: string; visibility: string; playedAt?: number }
+  expect(s1.happened).toContain('It’s cold under the glass'.replace('’', "'"))
+  expect([s1.recap, s1.visibility, s1.playedAt]).toEqual(['', 'gm', undefined])
+
+  // The story and its chapter stay with the GM; which session it draws on is never on the chapter itself.
+  const story = world.page('What the Lamp Was Fed')
+  const chapter = world.page('One Breath') as unknown as { id: string; parentId?: string; customType?: string; visibility: string }
+  expect([chapter.customType, chapter.parentId, chapter.visibility]).toEqual(['chapter', story.id, 'gm'])
+  expect((world.world as { gmScreen?: { storyNotes?: Record<string, unknown> } }).gmScreen?.storyNotes).toEqual({ [chapter.id]: { session: s1.id } })
+  expect(JSON.stringify(chapter)).not.toContain(s1.id)
+
+  await open(page, `/w/${world.slug}/stories`)
+  await expect(page.locator('main')).toContainText('What the Lamp Was Fed')
+  await open(page, `/w/${world.slug}/p/${world.pageSlug("Kettle's Cargo")}`)
+  await expect(page.locator('main')).toContainText('Find the thirteenth crate')
+  try {
+    await setView(page, world, 'player')
+    await open(page, `/w/${world.slug}/p/${world.pageSlug("Kettle's Cargo")}`)
+    await expect(page.locator('main')).toContainText('under the toll bridge after dark')
+    const text = await allText(page)
+    for (const secret of ['thirteenth crate', "company's own good oil", 'what Kettle has read']) expect(text).not.toContain(secret)
+    await open(page, `/w/${world.slug}/stories`)
+    expect(await allText(page)).not.toContain('What the Lamp Was Fed')
+  } finally {
+    await setView(page, world, 'gm')
+  }
+})
+
+/** The five recruits' numbers as the D&D 5e sheet has them: AC, HP, Initiative, Passive Perception and, for the three who cast spells, their DC; the background is one the free 2024 rules have. */
+const RECRUITS: Record<string, { ac: string; hp: string; init: string; pp: string; dc?: string; from: string }> = {
+  'Varra Nine-Knuckles': { ac: '16', hp: '13', init: '+1', pp: '11', from: 'Soldier' },
+  'Ysse Lampwright': { ac: '12', hp: '8', init: '+2', pp: '13', dc: '13', from: 'Sage' },
+  'Borrin Halt': { ac: '15', hp: '13', init: '+3', pp: '14', dc: '12', from: 'Soldier (pathfinder)' },
+  'Tibbet Marlowe': { ac: '14', hp: '9', init: '+5', pp: '13', from: 'Criminal (street child)' },
+  'Quorl Many-Words': { ac: '17', hp: '9', init: '+2', pp: '13', dc: '13', from: 'Acolyte' },
+}
+
+test('the five recruits’ numbers follow from their ability scores by the 2024 rules, and nothing in the world names a 2014-only feature', () => {
+  const { content } = read()
+  const of = (name: string) => content.pages.find((p) => p.name === name)!
+  const detail = (name: string, key: string) => of(name).fields!.find((f) => f.key === key)?.value ?? ''
+  // By hand: hit die and what the kind adds, armour (its number, the most Dexterity it takes, a shield), what else is on Initiative, and the ability spells use.
+  const how: Record<string, { hp: number; ac: number; dexMost?: number; init?: number; cast?: string }> = {
+    'Varra Nine-Knuckles': { hp: 10, ac: 16, dexMost: 0 },
+    'Ysse Lampwright': { hp: 6, ac: 10, cast: 'INT' },
+    'Borrin Halt': { hp: 10 + 1, ac: 12, cast: 'WIS' },
+    'Tibbet Marlowe': { hp: 8, ac: 11, init: 2 },
+    'Quorl Many-Words': { hp: 8, ac: 13 + 2, dexMost: 2, cast: 'WIS' },
+  }
+  for (const [name, h] of Object.entries(how)) {
+    const line = detail(name, '5e')
+    const mod = (ability: string) => Math.floor((Number(line.match(new RegExp(`${ability} (\\d+)`))![1]) - 10) / 2)
+    const skill = Number(line.match(/Perception \+(\d+)/)?.[1] ?? mod('WIS'))
+    expect({ hp: detail(name, 'HP'), ac: detail(name, 'AC'), init: detail(name, 'Initiative'), pp: detail(name, 'Passive Perception'), dc: detail(name, 'Spell save DC') }, name).toEqual({
+      hp: String(h.hp + mod('CON')),
+      ac: String(h.ac + Math.min(mod('DEX'), h.dexMost ?? 9)),
+      init: `+${mod('DEX') + (h.init ?? 0)}`,
+      pp: String(10 + skill),
+      dc: h.cast ? String(10 + mod(h.cast)) : '',
+    })
+  }
+  const all = JSON.stringify(content)
+  expect(all).not.toMatch(/Natural Explorer|Primeval Awareness|Outlander|Urchin|half-orc|Destroy Undead|Favoured Enemy \(undead\)|the 2014 ones/i)
+  expect(all).toContain('System Reference Document 5.2.1')
+})
+
+test('the five recruits have a D&D 5e sheet: each number once, under its heading, for the GM and for players, and the rest of the stat line stays with the GM', async ({ page, world }) => {
+  const game = (world.dump.campaigns as unknown as { system: string }[]).map((c) => c.system)
+  expect(game).toEqual(['D&D 5e (2024)'])
+  try {
+    for (const view of ['gm', 'player'] as const) {
+      await setView(page, world, view)
+      for (const [name, n] of Object.entries(RECRUITS)) {
+        const pc = world.page(name)
+        // Each detail is there once, and no number in it is said again in the GM's stat line.
+        const keys = (pc.fields as { key: string }[]).map((f) => f.key)
+        expect(new Set(keys).size, name).toBe(keys.length)
+        const details = pc.fields as { key: string; value: string; gm?: boolean }[]
+        for (const key of ['5e', 'Attacks', 'Features', ...(n.dc ? ['Spells'] : [])]) {
+          const line = details.find((f) => f.key === key)!
+          expect(line?.gm, `${name}, ${key}`).toBe(true)
+          expect(line.value).not.toMatch(/\bHP \d|^AC \d/)
+        }
+        await open(page, `/w/${world.slug}/p/${pc.id}`)
+        const facts = page.locator('dl.facts, .facts').first()
+        await expect(facts).toContainText('Fighting')
+        await expect(facts).toContainText('Senses')
+        const says = (await facts.innerText()).replace(/\s+/g, ' ')
+        expect(says).toMatch(new RegExp(`AC ${n.ac}\\b.*HP ${n.hp}\\b.*Initiative \\${n.init}\\b.*Speed 30 ft.*Passive Perception ${n.pp}\\b`, 'i'))
+        if (n.dc) expect(says).toMatch(new RegExp(`Spell save DC ${n.dc}`, 'i'))
+        else expect(says).not.toMatch(/Spell save DC/i)
+        expect(says).toContain(n.from)
+        // Players read those and no more of it: no ability scores, attacks, spells or features.
+        const all = await allText(page)
+        const kept = /\bSTR \d|Proficiency bonus|Graze|Relentless Endurance|Savage Attacker|dead-sight|Favoured Enemy|Hunter's mark|Arcane Recovery|Magic Initiate|Thaumaturge|Sneak Attack/i
+        if (view === 'player') expect(all).not.toMatch(kept)
+        else expect(all).toMatch(kept)
+      }
+    }
+    await setView(page, world, 'gm')
+    // The party's table reads them as columns.
+    await open(page, `/w/${world.slug}/c/${world.dump.campaigns[0].id}`)
+    const table = page.locator('.party-glance table')
+    for (const [i, c] of ['AC', 'HP', 'Level', 'Passive Perception'].entries()) await expect(table.getByRole('columnheader').nth(i + 1)).toHaveText(c)
+    await expect(table.getByRole('row', { name: /Borrin Halt/ }).getByRole('cell')).toContainText(['Borrin Halt', '15', '13', '1', '14'])
+  } finally {
+    await setView(page, world, 'gm')
+  }
+})
+
+test('the party’s table shows armour and hit points first when the world names no system (Q3b)', async ({ page, world }) => {
+  const campaign = world.dump.campaigns[0].id
+  await page.goto('/')
+  const wasWorld = await patchRecord(page, 'worlds', world.id, { system: 'Any system' })
+  const wasCampaign = await patchRecord(page, 'campaigns', campaign, { system: 'Any system' })
+  try {
+    await open(page, `/w/${world.slug}/c/${campaign}`)
+    const table = page.locator('.party-glance table')
+    await expect(table.getByRole('columnheader').nth(1)).toHaveText('AC')
+    await expect(table.getByRole('columnheader').nth(2)).toHaveText('HP')
+    await expect(table.getByRole('row', { name: /Borrin Halt/ })).toContainText('13')
+  } finally {
+    await putBack(page, 'worlds', [[world.id, wasWorld]])
+    await putBack(page, 'campaigns', [[campaign, wasCampaign]])
+  }
+})
+
+test('the pictures the example draws are kept small, as the drawn maps are (SPEED-12)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}`)
+  const kept = await page.evaluate(
+    (id) =>
+      new Promise<{ mime: string; size: number; name: string }[]>((resolve, reject) => {
+        const req = indexedDB.open('ttrpg-campaign-manager')
+        req.onerror = () => reject(req.error)
+        req.onsuccess = () => {
+          const all = req.result.transaction('assets').objectStore('assets').getAll()
+          all.onsuccess = () => {
+            req.result.close()
+            resolve(all.result.filter((a) => a.worldId === id && a.tags?.includes('example')).map((a) => ({ mime: a.mime, size: a.size, name: a.name })))
+          }
+        }
+      }),
+    world.id,
+  )
+  expect(kept.length).toBeGreaterThan(100)
+  expect(kept.filter((a) => a.mime !== 'image/webp' || !a.name.endsWith('.webp'))).toEqual([])
+  // 32.5 MB before, of it 28 MB drawings; about 6 MB now, portraits and maps with it.
+  expect(kept.reduce((n, a) => n + a.size, 0)).toBeLessThan(10_000_000)
 })

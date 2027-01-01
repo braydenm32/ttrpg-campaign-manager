@@ -5,7 +5,7 @@ import { Help } from './help'
 import { Ico } from './icons'
 import { SecretNamesWarning } from './SecretNamesWarning'
 import { toast } from './undo'
-import { hooksOf, newHook, putBackHook, saveHooks, sessionsSince, type PlacedHook } from './wants'
+import { hooksOf, newHook, putBackHook, changeHooks, sessionsSince, type PlacedHook } from './wants'
 import { setMyHooks } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
 import { errorText } from './errorWords'
@@ -22,13 +22,13 @@ export function WantsBox({ entity, world, isGM, sessions }: { entity: Entity; wo
   const [known, setKnown] = useState(false)
   if (entity.template) return null
   if (!isGM) return <PlayerWants entity={entity} world={world} />
-  const change = (next: PlacedHook[]) => saveHooks(entity, next)
-  const edit = (id: string, patch: Partial<PlacedHook>) => change(list.map((h) => (h.id === id ? { ...h, ...patch } : h)))
+  const change = (next: (now: PlacedHook[]) => PlacedHook[]) => changeHooks(entity, next)
+  const edit = (id: string, patch: Partial<PlacedHook>) => change((now) => now.map((h) => (h.id === id ? { ...h, ...patch } : h)))
   const add = async () => {
     if (!text.trim()) return
-    const next = [...list, newHook(text, known)]
+    const made = newHook(text, known)
     setText('')
-    await change(next)
+    await change((now) => [...now, made])
   }
   return (
     <div className="side-box wants-box">
@@ -57,7 +57,7 @@ export function WantsBox({ entity, world, isGM, sessions }: { entity: Entity; wo
                   aria-label={`Remove “${h.text}”`}
                   title="Remove"
                   onClick={async () => {
-                    await change(list.filter((x) => x.id !== h.id))
+                    await change((now) => now.filter((x) => x.id !== h.id))
                     toast(`Removed “${h.text}”.`, () => putBackHook(entity.id, h))
                   }}
                 >

@@ -37,9 +37,10 @@ export function NothingHere({ what = 'address' }: { what?: Missing }) {
   const { isGM } = useViewMode()
   const viewer = useFrameContext()?.facts.viewer ?? (world?.shared?.token ? 'wiki' : isGM ? 'gm' : 'player')
   const home = viewer === 'gm' ? 'the Desk' : viewer === 'wiki' ? 'the front page' : 'the Common Room'
-  // A world with no game has no GM to share anything (JOURNEYS-32); someone who joined with an invite has one.
+  // A world with no game (no campaign, or its game tools hidden) has no GM to share anything (JOURNEYS-32, the owner's 3.2b);
+  // someone who joined with an invite has one. Until the campaigns are counted, a wiki's reader is told of no GM.
   const noCampaign = useNoCampaign()
-  const noGame = noCampaign && !world?.shared?.memberOf
+  const noGame = !world?.shared?.memberOf && (!!world?.hideGame || (viewer === 'wiki' ? noCampaign !== false : !!noCampaign))
   const [searching, setSearching] = useState(false)
   useEffect(() => noteNotFound(), [])
   if (what === 'world') return <WorldNotHere />

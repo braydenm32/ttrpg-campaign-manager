@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Books, PaperPlaneRight } from '@phosphor-icons/react'
+import { Archive, PaperPlaneRight } from '@phosphor-icons/react'
 import type { Entity, World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
@@ -12,6 +12,9 @@ import { useKept } from './kept'
 import { useBuilding } from '../building'
 import { MODELS, type ClaudeModel } from './claude'
 import { errorText } from '../errorWords'
+import { ReportButton } from '../report'
+import { takeBack } from './agreed'
+import { ArchivistQuestions, mayAsk, useArchivistAnswer } from './archivistAsk'
 
 /**
  * Players ask the Archivist (supabase/functions/ask-archivist, 20261214000000_players_archivist.sql).
@@ -29,6 +32,15 @@ interface Settings {
   daily_per_player: number
 }
 const START: Settings = { open: false, model: 'claude-sonnet-5-5', monthly_cap: 5, daily_per_player: 20 }
+/** What a server without archivist_models takes (20261231206000_newest_claudes.sql brings the newer ones). */
+const BEFORE: ClaudeModel[] = ['claude-sonnet-5-5', 'claude-opus-5-5']
+const MODEL_FOR: Record<ClaudeModel, string> = {
+  'claude-sonnet-5-6': 'quick, half the price of Opus',
+  'claude-haiku-5-5': 'the cheapest, simpler answers',
+  'claude-opus-5-6': 'most capable',
+  'claude-sonnet-5-5': 'quick, about half the price',
+  'claude-opus-5-5': 'most capable',
+}
 
 interface Month {
   spent: number
@@ -41,6 +53,8 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
   const { user } = useAuthSession()
   const synced = !!world.cloud?.enabled && !world.shared
   const [settings, setSettings] = useState<Settings>()
+  /** The Claudes the server takes, in the order the list shows them. */
+  const [models, setModels] = useState(BEFORE)
   const [month, setMonth] = useState<Month>()
   const [hasKey, setHasKey] = useState<boolean>()
   const [status, setStatus] = useState('')
@@ -54,15 +68,21 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
     if (!synced || !user) return
     let live = true
     ;(async () => {
-      const [s, m, k] = await Promise.all([
+      const [s, m, k, c] = await Promise.all([
         supabase.from('archivist_settings').select('open, model, monthly_cap, daily_per_player').eq('world_id', world.id).maybeSingle(),
         supabase.rpc('archivist_month', { wid: world.id }),
         supabase.from('ai_keys').select('anthropic_key').eq('user_id', user.id).maybeSingle(),
+        supabase.rpc('archivist_models'),
       ])
       if (!live) return
       // Before the server change is in, the table isn't there: say so rather than offer a switch that can't work.
       if (s.error) return setError(cloudErrorMessage(s.error, { reader: 'gm', doing: 'opening' }))
-      const now = s.data ? { ...START, ...s.data, monthly_cap: Number(s.data.monthly_cap), model: s.data.model in MODELS ? (s.data.model as ClaudeModel) : START.model } : START
+      const taken = Array.isArray(c.data) ? (c.data as string[]).filter((x): x is ClaudeModel => x in MODELS) : []
+      const offered = taken.length ? taken : BEFORE
+      const start = { ...START, model: offered[0] }
+      const now = s.data ? { ...start, ...s.data, monthly_cap: Number(s.data.monthly_cap), model: s.data.model in MODELS ? (s.data.model as ClaudeModel) : start.model } : start
+      // A world set to an earlier Claude keeps it, and sees it in the list, until its GM picks another.
+      setModels(offered.includes(now.model) ? offered : [...offered, now.model])
       setSettings(now)
       if (m.data) setMonth({ spent: Number(m.data.spent) || 0, questions: Number(m.data.questions) || 0 })
       setHasKey(!!k.data?.anthropic_key?.trim())
@@ -95,7 +115,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
   return (
     <section id="settings-players-ask">
       <h2>
-        <Ico as={Books} /> Players ask the Archivist <Help topic="playersAsk" />
+        <Ico as={Archive} /> Players ask the Archivist <Help topic="playersAsk" />
       </h2>
       {!synced ? (
         <p className="muted small">Turn on cloud sync and invite {building ? 'people' : 'players'} first (World settings › {building ? 'Readers and sharing' : 'Players and sharing'}): {building ? 'they' : 'players'} ask from their Common Room.</p>
@@ -108,7 +128,7 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
       ) : (
         <>
           <p className="muted small">
-            Your players can ask the Archivist about the world in their Common Room. It answers only from what each player can already see (never your secrets), on the Claude key saved to your account, so you pay, up to the limit you set here.
+            Players who are 18 or over can ask the Archivist about the world in their Common Room. It answers only from what each player can already see (never your secrets), on the Claude key saved to your account, so you pay, up to the limit you set here.
           </p>
           {hasKey === false && (
             <p className="note small">
@@ -152,8 +172,11 @@ export function PlayersAskSettings({ world, update }: { world: World; update: (c
             <label>
               Which Claude
               <select value={settings.model} onChange={(e) => save({ ...settings, model: e.target.value as ClaudeModel })}>
-                <option value="claude-sonnet-5-5">{MODELS['claude-sonnet-5-5'].name} (quick, about half the price)</option>
-                <option value="claude-opus-5-5">{MODELS['claude-opus-5-5'].name} (most capable)</option>
+                {models.map((id) => (
+                  <option key={id} value={id}>
+                    {MODELS[id].name} ({models === BEFORE || BEFORE.indexOf(id) < 0 ? MODEL_FOR[id] : 'an earlier one'})
+                  </option>
+                ))}
               </select>
             </label>
           </div>
@@ -179,14 +202,86 @@ export function AskArchivistCard({ world, memberOf, entities }: { world: World; 
   return (
     <section className="card room-card" id="archivist">
       <h3 className="room-card-title">
-        <Ico as={Books} /> Ask the Archivist <Help topic="playersAsk" />
+        <Ico as={Archive} /> Ask the Archivist <Help topic="playersAsk" />
       </h3>
       {memberOf ? (
-        <AskBox world={world} memberOf={memberOf} entities={entities} />
+        <AskedFirst world={world} memberOf={memberOf} entities={entities} />
       ) : (
-        <p className="muted small">Players ask the Archivist about the world here. It answers from what each of them can see, on your Claude key.</p>
+        <p className="muted small">Players who are 18 or over ask the Archivist about the world here. It answers from what each of them can see, on your Claude key.</p>
       )}
     </section>
+  )
+}
+
+/** Down to the box for a question to the GM, on the same part of the Journal, ready to type in. */
+function toQuestions() {
+  const box = document.getElementById('questions')
+  box?.scrollIntoView({ block: 'center' })
+  box?.querySelector('textarea')?.focus({ preventScroll: true })
+}
+
+/** The box to ask in, once this player has said they are 18 or over and that sending is OK (archivistAsk.tsx); until then, the way to answer. */
+function AskedFirst({ world, memberOf, entities }: { world: World; memberOf: string; entities: Entity[] }) {
+  const { user, loading } = useAuthSession()
+  const who = user?.id ?? 'nobody'
+  const answer = useArchivistAnswer(who)
+  const [asking, setAsking] = useState(false)
+  /** The box was closed, or sending wasn't OK: said until the player leaves, never kept. */
+  const [closed, setClosed] = useState(false)
+  if (loading) return <p className="muted small">Loading…</p>
+  if (!user) return <p className="muted small">Sign in to ask the Archivist.</p>
+  if (answer === 'yes') return <AskBox world={world} memberOf={memberOf} entities={entities} />
+  const askGm = (
+    <button type="button" onClick={toQuestions}>
+      Ask your GM
+    </button>
+  )
+  return (
+    <div className="players-ask">
+      {answer === 'under18' ? (
+        <>
+          <p className="small" role="status">
+            The Archivist stays off for you on this device. It’s an AI, and it’s only for people 18 and over. Your GM can still answer your questions, and knows this world better than any AI does.
+          </p>
+          <div className="row wrap">
+            {askGm}
+            <button type="button" className="ghost small" onClick={() => setAsking(true)}>
+              Answer that question again
+            </button>
+          </div>
+        </>
+      ) : closed ? (
+        <>
+          <p className="small" role="status">
+            The Archivist stays off on this device, and nothing was sent. It opens once you’ve said that you’re 18 or over and that sending your questions is OK. Your GM can still answer your questions.
+          </p>
+          <div className="row wrap">
+            {askGm}
+            <button type="button" className="ghost small" onClick={() => setAsking(true)}>
+              Open the Archivist
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="muted small">Ask an AI about anything your group has been shown: people, places, what happened last time. It’s for people 18 and over, and it asks two questions before it opens.</p>
+          <div className="row">
+            <button type="button" onClick={() => setAsking(true)}>
+              <Ico as={Archive} /> Open the Archivist
+            </button>
+          </div>
+        </>
+      )}
+      {asking && (
+        <ArchivistQuestions
+          who={who}
+          onDone={(how) => {
+            setAsking(false)
+            setClosed(how === 'closed')
+          }}
+        />
+      )}
+    </div>
   )
 }
 
@@ -208,6 +303,8 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
       const { data } = await supabase.auth.getSession()
       const access = data.session?.access_token
       if (!access) throw new Error('Sign in to ask the Archivist.')
+      // The box only shows after both answers; asked again here, for whoever is signed in at this moment.
+      if (!mayAsk(data.session!.user.id)) throw new Error('Nothing was sent: the Archivist has to be opened on this device first.')
       const res = await fetch(`${SUPABASE_URL}/functions/v1/ask-archivist`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' },
@@ -234,7 +331,12 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
           <div className="ask-a">
             {/* Read as players' words (no pictures from the web, no HTML): the server already takes those out of answers. */}
             <Markdown text={t.a} entities={entities} worldId={world.id} showSecrets={false} playerWritten />
-            {t.note && <p className="muted small">{t.note}</p>}
+            <p className="muted small">
+              {t.note}{' '}
+              <ReportButton className="link small" about={{ kind: 'archivist', world, answer: t.a }}>
+                Report this answer
+              </ReportButton>
+            </p>
           </div>
         </div>
       ))}
@@ -263,7 +365,15 @@ function AskBox({ world, memberOf, entities }: { world: World; memberOf: string;
           <Ico as={PaperPlaneRight} /> {busy ? 'Reading the notes…' : 'Ask'}
         </button>
       </div>
-      <p className="muted small">Your question and the pages you can see go to Anthropic, the US company that makes Claude, on your GM’s account. Answers can be wrong: your GM has the last word.</p>
+      <p className="muted small">
+        When you press Ask, your question and what you can read of this world go through the Warded Atlas’s server to Anthropic, the company in the United States that makes Claude, on your GM’s account. Claude writes the answer, and it can be wrong: your GM has the last word.
+      </p>
+      <p className="muted small ask-agreed">
+        You said you’re 18 or over, and that this is OK, on this device.{' '}
+        <button type="button" className="ghost small" onClick={() => takeBack('archivist', 'The Archivist')}>
+          Take it back
+        </button>
+      </p>
     </div>
   )
 }

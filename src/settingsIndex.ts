@@ -33,7 +33,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'device', label: 'This device', blurb: 'Dark or light look, help tips, Discord, AI keys and voice.', group: 'you' },
   { id: 'data', label: 'Data and backups', blurb: 'Download the whole world, save it as one web page, import pages and sheets, Recently deleted.', group: 'safe' },
   { id: 'advanced', label: 'Advanced', blurb: 'One-shot reset and your own map pieces.', group: 'safe', buildBlurb: 'Your own map pieces.' },
-  { id: 'about', label: 'About', blurb: 'The app, its privacy policy and terms.', group: 'about' },
+  { id: 'about', label: 'About', blurb: 'The app’s version, reporting a problem, support, privacy, terms and licences.', group: 'about' },
 ]
 
 export const SETTINGS_GROUPS: { id: SettingsSection['group']; label?: string }[] = [
@@ -98,6 +98,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('players-see', 'What players will see', 'what players see get revealed hidden gm only starter set reveal first night ready', 'players', 'players-see', true),
   entry('wiki-link', 'Public wiki link', 'wiki link public share read-only readers', 'players', 'wiki-link'),
   entry('co-gm', 'Co-GMs', 'co-gm cogm second gm another gm share edit', 'players', 'co-gm'),
+  entry('coarse-words', 'Filter coarse words in what players write', 'filter coarse words swearing slurs language profanity bad words censor moderation safe', 'players', 'coarse-words'),
   // Account
   entry('account', 'Your account', 'account sign in sign out log in login log out logout email password delete my account', 'account', 'account'),
   entry('cloud-space', 'Cloud space', 'cloud space storage used files full megabytes', 'account', 'account'),
@@ -108,10 +109,12 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   entry('space-here', 'Room on this device', 'storage space device room persistent', 'device', 'device-space'),
   entry('discord', 'Discord posts', 'discord webhook channel post recaps session dates', 'device', 'discord', true),
   entry('ai-keys', 'AI keys', 'ai keys anthropic claude assemblyai api key transcription recaps', 'device', 'ai-keys'),
+  entry('ai-agreed', 'What this device may send to AI', 'ai agreed ok permission consent take back claude chatgpt openai anthropic assemblyai send', 'device', 'ai-agreed'),
   entry('voice', 'Voice for reading aloud', 'voice read aloud speech speak', 'device', 'voice'),
   // Data and backups
   entry('backup', 'Backups', 'backup download export save copy json', 'data', 'backup'),
   { ...entry('ready-to-publish', 'Ready to publish?', 'ready to publish public private readers pins relationships ties chapters make public all at once', 'data', 'ready-to-publish'), building: true },
+  entry('start-here', 'Start reading here', 'start reading here first page wiki front page readers landing', 'data', 'start-here'),
   entry('one-file', 'Save the world as one web page', 'one web page html wiki file export offline publish', 'data', 'one-file'),
   entry('make-kit', 'Save as a starter world', 'starter world starter kit kit file make a kit share adventure template start from a kit', 'data', 'make-kit', true),
   entry('import', 'Import pages and character sheets', 'import character sheet d&d beyond foundry kanka markdown world anvil', 'data', 'import'),
@@ -130,7 +133,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   { id: 'tags', label: 'Tags', words: 'tags tag manage rename merge labels', to: 'everything', where: 'any list of pages › Manage tags' },
   { id: 'date-time', label: 'The world’s date, time of day and weather', words: 'date time time of day weather today clock hour season', to: 'date', where: 'History › Date and time' },
   // About
-  entry('about', 'About, privacy and terms', 'about privacy policy terms version guide', 'about'),
+  entry('about', 'About, privacy, terms and licences', 'about support help privacy policy terms licences licenses open source credits srd orc version guide', 'about'),
+  entry('report', 'Report a problem', 'report a problem bug broken error help support contact email write to us feedback something wrong', 'about', 'report'),
 ]
 
 /** Which section holds each part an ?at= address points at (anything else is on The world). */

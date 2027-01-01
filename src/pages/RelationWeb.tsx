@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton } from '../components'
-import { ENTITY_LABELS, type Entity } from '../db'
+import { type Entity } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
 import { byKeyboard, keepFocus } from '../keepFocus'
@@ -442,7 +442,10 @@ function sayTies(edges: Edge[], pos: Pos, width: Record<string, number>, ui: num
 
 /** The name a box shows (a long one ends in “…”), and how wide the box is for it. */
 const shortName = (e: Entity) => (e.name.length > 18 ? `${e.name.slice(0, 17)}…` : e.name)
-const nodeWidth = (e: Entity | undefined) => (e ? Math.max(NODE_W, Math.ceil(textWidth(`${ENTITY_LABELS[e.type]?.icon ?? '📄'} ${shortName(e)}`, '500 13px')) + 22) : NODE_W)
+/** The kind of page, as its line icon before the name: its own size and the gap after it. */
+const NODE_ICON = 14
+const NODE_ICON_ROOM = NODE_ICON + 5
+const nodeWidth = (e: Entity | undefined) => (e ? Math.max(NODE_W, Math.ceil(textWidth(shortName(e), '500 13px')) + NODE_ICON_ROOM + 22) : NODE_W)
 
 interface Box {
   x: number
@@ -479,11 +482,15 @@ const boxText = (b: Box) => `${b.x} ${b.y} ${b.w} ${b.h}`
 function NodeBox({ e, x, y, focus, ui = 1, onPointerDown, onClick }: { e: Entity; x: number; y: number; focus: boolean; ui?: number; onPointerDown?: (ev: ReactPointerEvent) => void; onClick?: () => void }) {
   const name = shortName(e)
   const w = nodeWidth(e)
+  const mid = (w + NODE_ICON_ROOM) / 2
   return (
     <g className={`web-node ${focus ? 'focus' : ''}`} transform={`translate(${x} ${y}) scale(${ui}) translate(${-w / 2} ${-NODE_H / 2})`} onPointerDown={onPointerDown} onClick={onClick}>
       <rect width={w} height={NODE_H} rx={8} />
-      <text x={w / 2} y={NODE_H / 2 + 5} textAnchor="middle">
-        {(ENTITY_LABELS[e.type]?.icon ?? '📄')} {name}
+      <svg className="web-node-icon" x={mid - textWidth(name, '500 13px') / 2 - NODE_ICON_ROOM} y={(NODE_H - NODE_ICON) / 2} width={NODE_ICON} height={NODE_ICON} aria-hidden="true">
+        <TypeIcon type={e.type} size={NODE_ICON} />
+      </svg>
+      <text x={mid} y={NODE_H / 2 + 5} textAnchor="middle">
+        {name}
       </text>
       <title>{e.name}</title>
     </g>

@@ -962,7 +962,6 @@ test('a player’s ruler shows on the GM’s map with how far, and goes when the
     await expect(phoneRuler).toHaveCount(0)
 
     // Catching up with the mock-up: the party list's short notes, and "hidden" under a token players can't see.
-    await host.getByRole('complementary', { name: 'Post a link for the group' }).getByRole('button', { name: 'Close' }).click()
     await (await mapTool(host, 'Tokens')).click()
     const panel = host.locator('.tokens-panel')
     const note = (name: string) => panel.locator('.token-row').filter({ hasText: name }).locator('.token-row-note')

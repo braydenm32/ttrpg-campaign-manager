@@ -1,19 +1,21 @@
 import { underlayOf } from './mapDrawing'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
 import { dropRevealDays } from './revealDates'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
-import { A_MAP, isLiveMap, LiveMap, useShownMap } from './liveMap'
+import { A_MAP, isLiveMap, LiveMap, SEE_THE_MAP, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
+import { CANT_KEEP_PICTURES, useCantKeepPictures } from './pictures'
 import { Markdown, stripForTable, stripSecrets } from './Markdown'
 import { schedule } from './cloud/sync'
 import { Ico } from './icons'
 import { ArrowSquareOut, Cards, CaretLeft, Clock, DeviceMobile, DeviceTablet, Lock, MapTrifold, Scroll, SquaresFour, Television } from '@phosphor-icons/react'
 import { playerLabel, useWorldPlayers } from './players/Secrets'
+import { RedHand } from './players/redHand'
 import { Modal, useDialog } from './components'
 import { masterPath, screenPath, worldPath } from './paths'
 import { useBuilding } from './building'
@@ -21,7 +23,7 @@ import { inApp } from './saveFile'
 import { askToReveal, useReview } from './reveal'
 import { askMapFirst } from './firstNight'
 import { saveFailed, toast, warnUntilClosed } from './undo'
-import { offerGroupPost } from './groupPost'
+import { linkInNote } from './groupPost'
 import { saveShowBoard, showBoardsOf } from './showBoards'
 import { visibleHandouts } from './counts'
 import './spread.css'
@@ -34,6 +36,7 @@ import { forShowing, gmIdOf, liveSessionOf, ownTableSession } from './cloud/tabl
 import { artUpNow, SceneArtNow, sceneArtWithUndo } from './sceneArt'
 import { forDevice, toolboxName } from './onPhone'
 import { PagePicker } from './PagePicker'
+import { useNarrow } from './narrow'
 import { setTableTouch, useTableTouch } from './tableTouch'
 
 /** The arranging board for showing several at once: only loaded when the GM opens it. */
@@ -198,8 +201,8 @@ export async function showToPlayers(worldId: string, what: Omit<Showing, 'id' | 
     })
   // Don't wait for the usual pause after an edit: the table is waiting.
   schedule(200)
-  // Players away from the table find it later; offer to tell the group chat.
-  offerGroupPost(await db.worlds.get(worldId), shown.title.trim() ? `New handout: “${shown.title.trim()}”. It’s in the Common Room.` : 'A new handout is in the Common Room.')
+  // Players away from the table find it later: the note that says it is up has a link for the group chat.
+  linkInNote(await db.worlds.get(worldId), shown.title.trim() ? `New handout: “${shown.title.trim()}”. It’s in the Common Room.` : 'A new handout is in the Common Room.')
   return true
 }
 
@@ -446,7 +449,7 @@ export async function openCurtain(worldId: string) {
   schedule(200)
   // Ones shown to some players only never go to the group chat.
   const forAll = held?.handouts.filter((h) => !h.to?.length) ?? []
-  if (forAll.length) offerGroupPost(await db.worlds.get(worldId), `New handout${forAll.length > 1 ? 's' : ''}: ${titlesInWords(forAll.map((h) => h.title))}. In the Common Room.`)
+  if (forAll.length) linkInNote(await db.worlds.get(worldId), `New handout${forAll.length > 1 ? 's' : ''}: ${titlesInWords(forAll.map((h) => h.title))}. In the Common Room.`)
 }
 
 /** Undo for something shown behind the curtain: out of what's waiting, and what waited before back up (unless something else went up since). */
@@ -650,7 +653,7 @@ export async function showSpread(worldId: string, board: ShowBoard, reveal: Enti
       w.showing = null
     })
   schedule(200)
-  offerGroupPost(await db.worlds.get(worldId), `New handouts: ${titlesInWords(items.map((i) => i.what.title))}. They’re in the Common Room.`)
+  linkInNote(await db.worlds.get(worldId), `New handouts: ${titlesInWords(items.map((i) => i.what.title))}. They’re in the Common Room.`)
   const undo = async () => {
     await db.transaction('rw', db.entities, async () => {
       for (const p of revealed) await db.entities.update(p.id, { visibility: p.visibility, updatedAt: Date.now() })
@@ -762,6 +765,7 @@ export function ShowingView({
   // preview: the GM's arranging board, showing a page not revealed yet as players will see it once it is.
   const page = showing.kind === 'page' ? entities.find((e) => e.id === showing.entityId && (preview || e.visibility === 'players') && !(shared && e.secretForYou)) : undefined
   const pageImage = useAssetUrl(page?.imageId)
+  const cantKeep = useCantKeepPictures()
   // A picture that never arrives says so, rather than "Loading" forever.
   const [slow, setSlow] = useState<string>()
   useEffect(() => {
@@ -780,16 +784,17 @@ export function ShowingView({
         ) : withheld && maps ? (
           <p className="muted">This map has secrets on it now, so it isn’t on the table screen. Show it again from the map.</p>
         ) : (
-          <p className="muted">{slow === showing.id ? 'This picture hasn’t reached this device. Ask your GM to show it again.' : 'Loading the picture…'}</p>
+          <p className="muted">{cantKeep ? CANT_KEEP_PICTURES : slow === showing.id ? 'This picture hasn’t reached this device. Ask your GM to show it again.' : 'Loading the picture…'}</p>
         ))}
       {showing.kind === 'text' && showing.cards && <CardsView showing={showing} big={big} />}
       {showing.kind === 'text' && !showing.cards && (
-        <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
+        <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} allHeadings stillLinks={big} />
       )}
       {showing.kind === 'page' &&
         (page ? (
           <>
             {pageImage && <img src={pageImage} alt={page.name} />}
+            {!pageImage && page.imageId && cantKeep && <p className="muted">{CANT_KEEP_PICTURES}</p>}
             {page.summary && <p className="lead">{linkWordsOnly(page.summary)}</p>}
             <Markdown text={shared ? stripForTable(page.body) : page.body} entities={entities} worldId={worldId} showSecrets={false} stillLinks={big} />
           </>
@@ -851,6 +856,16 @@ export function ShowingPopup({ world }: { world: World }) {
   useEffect(() => {
     if (memberOf) forShowing(memberOf, liveId, liveMapId)
   }, [memberOf, liveId, liveMapId])
+  // “See the map” on “Your turn!” (src/atTheTable.tsx): straight to the map, whatever was picked before.
+  useEffect(() => {
+    if (!liveId) return
+    const see = () => {
+      setJump({ key: liveId, now: true })
+      setSeen('')
+    }
+    window.addEventListener(SEE_THE_MAP, see)
+    return () => window.removeEventListener(SEE_THE_MAP, see)
+  }, [liveId])
   // Several at once: seen once its handouts were, so moving them about on the TV doesn't pop it up again.
   const now = world.spread
     ? items.length
@@ -898,7 +913,7 @@ export function ShowingPopup({ world }: { world: World }) {
           </button>
         </div>
       )
-    return <LiveMapLayer showing={liveMap} worldId={world.id} onBack={close} />
+    return <LiveMapLayer showing={liveMap} world={world} onBack={close} />
   }
   return (
     <ShowingModal title={now.title} close={close}>
@@ -914,7 +929,8 @@ export function ShowingPopup({ world }: { world: World }) {
  * help tip pinned open, which it closes first). It takes the focus (on Back) while it's open and gives
  * it back to where it was when it closes.
  */
-function LiveMapLayer({ showing, worldId, onBack }: { showing: Showing; worldId: string; onBack: () => void }) {
+function LiveMapLayer({ showing, world, onBack }: { showing: Showing; world: World; onBack: () => void }) {
+  const worldId = world.id
   const back = useRef(onBack)
   const backButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -939,8 +955,11 @@ function LiveMapLayer({ showing, worldId, onBack }: { showing: Showing; worldId:
           <Ico as={CaretLeft} /> Back
         </button>
         <h2>{showing.title}</h2>
-        <span className="live-map-live" title="Your GM is showing this map now. It changes as they uncover it.">
-          <span className="live-dot" /> Live
+        <span className="live-map-end">
+          <span className="live-map-live" title="Your GM is showing this map now. It changes as they uncover it.">
+            <span className="live-dot" /> Live
+          </span>
+          <RedHand world={world} />
         </span>
       </header>
       <LiveMap showing={showing} worldId={worldId} play />
@@ -974,7 +993,20 @@ function ShowingModal({ title, close, children }: { title: string; close: () => 
 export function ShowingBanner({ world }: { world: World }) {
   const what = onScreensNow(world)
   const curtain = !!world.screen?.curtain
+  const phone = useNarrow()
+  const { pathname } = useLocation()
   if (!what && !curtain) return null
+  // On a phone, on the very map that is live, the map needs the room: one slim line (6.3a). What it is and where else it shows is in Show players.
+  if (phone && !curtain && !world.spread && isLiveMap(world.showing) && !!world.showing?.mapId && pathname.endsWith(`/maps/${world.showing.mapId}`))
+    return (
+      <div className="player-banner showing-banner slim" role="group" aria-label="On players’ screens">
+        <span className="live-dot" aria-hidden />
+        <strong>Live</strong>
+        <button type="button" className="link" onClick={() => stopShowingAll(world.id, false)} aria-label="Stop showing" title="Take this map off players’ screens">
+          Stop
+        </button>
+      </div>
+    )
   const held = curtain ? heldInWords(world) : ''
   const anything = !!what || !!held || !!world.showingFor || !!world.gmScreen?.held
   return (
@@ -1253,27 +1285,34 @@ export function ShowToSome({ worldId, what, only, preset }: { worldId: string; w
  * players can't see goes out under a name the GM gives it (asked first). While it's up it stays
  * live (src/liveMap.tsx); the button then says so.
  */
-export function ShowMapButton({ map: given, world }: { map: WorldMap; world: World | null | undefined }) {
+function useShowMap(world: World | null | undefined) {
   const { askTitle, dialog } = usePictureTitle()
   const review = useReview()
   const [busy, setBusy] = useState(false)
   const shown = world && !world.spread && isLiveMap(world.showing) ? world.showing! : undefined
-  const live = !!shown && (shown.mapId === given.id || (!shown.mapId && !!shown.assetId && mapPictureIds(given).includes(shown.assetId)))
-  const show = async () => {
+  /** Whether this map is the one up live now. */
+  const isUp = (m: WorldMap) => !!shown && (shown.mapId === m.id || (!shown.mapId && !!shown.assetId && mapPictureIds(m).includes(shown.assetId)))
+  const show = async (given: WorldMap) => {
     setBusy(true)
     let map = given
     // Revealed here but not shown after all (the fog's copy failed): it goes back to GM only.
     let revealed = false
+    let pinsBack: (() => Promise<void>) | undefined
     let done = false
+    const hideAgain = async () => {
+      await db.maps.update(given.id, { visibility: 'gm' })
+      await pinsBack?.()
+    }
     try {
       // A GM-only map goes out as a bare picture: say so, and offer to reveal it first (JOURNEYS-1).
       if (map.visibility === 'gm' && !world?.hideGame) {
-        const how = await askMapFirst(review.ask, map)
+        const { how, pins } = await askMapFirst(review.ask, map)
         if (how === null) return
         if (how === 'ok') {
           await db.maps.update(map.id, { visibility: 'players' })
           map = { ...map, visibility: 'players' }
           revealed = true
+          pinsBack = (await pins?.done())?.undo
         }
       }
       // The players' copy of a fogged map has to be there (and up to date) before it can go anywhere.
@@ -1288,29 +1327,114 @@ export function ShowMapButton({ map: given, world }: { map: WorldMap; world: Wor
       if (title === null) return
       // This device keeps it live (see fogChangedHere). Players are sent the map's id only if they can see the map.
       fogChangedHere(map.id)
-      done = await showWithUndo(map.worldId, { kind: 'image', title, assetId: map.imageId, live: true, ...(map.visibility === 'players' ? { mapId: map.id } : {}) }, revealed ? () => db.maps.update(given.id, { visibility: 'gm' }) : undefined)
+      done = await showWithUndo(map.worldId, { kind: 'image', title, assetId: map.imageId, live: true, ...(map.visibility === 'players' ? { mapId: map.id } : {}) }, revealed ? hideAgain : undefined)
     } finally {
-      if (revealed && !done) await db.maps.update(given.id, { visibility: 'gm' })
+      if (revealed && !done) await hideAgain()
       setBusy(false)
     }
   }
+  return {
+    isUp,
+    show,
+    busy,
+    dialogs: (
+      <>
+        {dialog}
+        {review.dialog}
+      </>
+    ),
+  }
+}
+
+/** The button on a map's own page (the Maps tab of Show players has one per map). */
+export function ShowMapButton({ map, world }: { map: WorldMap; world: World | null | undefined }) {
+  const { isUp, show, busy, dialogs } = useShowMap(world)
   return (
     <>
-      {live ? (
+      {isUp(map) ? (
         <span className="map-live-chip" role="status" title="This map is on players’ screens now. Fog you clear or put back, and pins you reveal, show there at once. “Stop showing” at the top takes it down.">
           <span className="live-dot" /> On players’ screens
         </span>
       ) : (
-        <button type="button" disabled={busy} onClick={show} title="Put this map on every player’s screen, as players may see it: fog kept, GM-only pins and pieces left out. It stays live while it’s up.">
+        <button type="button" disabled={busy} onClick={() => void show(map)} title="Put this map on every player’s screen, as players may see it: fog kept, GM-only pins and pieces left out. It stays live while it’s up.">
           <Ico as={Television} /> <span className="tool-word">{SHOW_MAP}</span>
         </button>
       )}
-      {dialog}
-      {review.dialog}
+      {dialogs}
     </>
   )
 }
 
+/**
+ * The Maps tab of Show players (the owner's 7.3a, JOURNEYS-26): each map goes up live, with the pins and
+ * tokens players may see, as from its own page; “As a plain picture” is the second choice, the bare
+ * picture that used to be all a map gave here (it was listed among the pictures, without a word).
+ */
+function MapsPicker({ world, sceneIds }: { world: World; sceneIds: string[] }) {
+  const maps = useLiveQuery(() => db.maps.where({ worldId: world.id }).toArray(), [world.id])
+  const { isUp, show, busy, dialogs } = useShowMap(world)
+  const { askTitle, dialog } = usePictureTitle()
+  const [find, setFind] = useState('')
+  if (!maps) return null
+  if (!maps.length)
+    return (
+      <p className="muted small">
+        No maps in this world yet. <Link to={`${worldPath(world.id)}/maps`}>Draw or upload one</Link>, and it can go up from here.
+      </p>
+    )
+  const plain = async (m: WorldMap) => {
+    // (the players' copy of a fogged map, as it stands now)
+    if (m.fog?.on) await renderPlayerFog(m.id).catch(() => {})
+    const title = await askTitle(m.visibility === 'players' ? { title: m.name } : { title: A_PICTURE, secret: m.name })
+    if (title !== null) await showWithUndo(world.id, { kind: 'image', title, assetId: m.imageId })
+  }
+  // This scene's own map first (the one that shows its place), then the newest.
+  const first = (m: WorldMap) => !!m.locationId && sceneIds.includes(m.locationId)
+  const needle = find.trim().toLowerCase()
+  const listed = maps.filter((m) => !needle || m.name.toLowerCase().includes(needle)).sort((a, b) => Number(first(b)) - Number(first(a)) || b.createdAt - a.createdAt)
+  return (
+    <div className="show-maps">
+      {maps.length > 6 && <input type="search" className="search" placeholder="Find a map…" aria-label="Find a map" value={find} onChange={(e) => setFind(e.target.value)} />}
+      {listed.length === 0 && <p className="muted small">No map’s name has “{find.trim()}” in it.</p>}
+      <ul className="show-maps-list">
+        {listed.map((m) => (
+          <li key={m.id} className="show-map-row">
+            <MapThumb map={m} />
+            <span className="show-map-name">
+              <strong>{m.name}</strong>
+              {m.visibility !== 'players' && (
+                <span className="muted small">
+                  <Ico as={Lock} /> GM only
+                </span>
+              )}
+            </span>
+            <span className="show-map-buttons">
+              {isUp(m) ? (
+                <span className="map-live-chip" role="status">
+                  <span className="live-dot" /> On players’ screens
+                </span>
+              ) : (
+                <button type="button" className="primary" disabled={busy} aria-label={`Show “${m.name}” live`} title="With the pins and tokens players may see. It stays live while it’s up." onClick={() => void show(m)}>
+                  <Ico as={Television} /> Show live
+                </button>
+              )}
+              <button type="button" className="ghost small" disabled={busy} aria-label={`Show “${m.name}” as a plain picture`} title="Only its picture, with no pins and no tokens. It doesn’t change while it’s up." onClick={() => void plain(m)}>
+                As a plain picture
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {dialogs}
+      {dialog}
+    </div>
+  )
+}
+
+function MapThumb({ map }: { map: WorldMap }) {
+  const url = useAssetUrl(map.imageId)
+  return <span className="show-map-thumb">{url && <img src={url} alt="" loading="lazy" />}</span>
+}
 
 /**
  * Before showing the picture of a page or map players can't see: asks what players should see it
@@ -1375,9 +1499,10 @@ function PictureTitleDialog({ pic, map, onDone }: { pic: PictureTitle; map?: boo
   )
 }
 
-type ShowTab = 'image' | 'art' | 'page' | 'text' | 'cards' | 'boards'
+type ShowTab = 'image' | 'map' | 'art' | 'page' | 'text' | 'cards' | 'boards'
 const SHOW_TABS: [ShowTab, string][] = [
   ['image', 'Pictures'],
+  ['map', 'Maps'],
   ['art', 'Scene art'],
   ['page', 'Pages'],
   ['text', 'Text'],
@@ -1434,7 +1559,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
       <SceneArtNow world={world} />
       {!picking ? (
         <button type="button" className="show-something" aria-expanded={false} onClick={() => setPicking(true)}>
-          <Ico as={Television} /> Show something… <span className="muted small">a picture, scene art, page, text, cards or a spread</span>
+          <Ico as={Television} /> Show something… <span className="muted small">a picture, map, scene art, page, text, cards or a spread</span>
         </button>
       ) : (
         <>
@@ -1461,7 +1586,8 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
         </div>
         {tab === 'image' && (
           <PicturePicker
-            pictures={pictures}
+            pictures={pictures.filter((p) => !p.map)}
+            maps={pictures.some((p) => p.map)}
             isOn={(id) => world.showing?.kind === 'image' && world.showing.assetId === id}
             onPick={(p) => void showPicture(p)}
             uploadTitle="Upload a picture, ready to show"
@@ -1476,6 +1602,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
             uploadedNote={forDevice('Uploaded, and not shown yet. Click it to show it to players.')}
           />
         )}
+        {tab === 'map' && <MapsPicker world={world} sceneIds={sceneIds} />}
         {tab === 'art' && (
           <>
             <p className="muted small">
@@ -1617,8 +1744,11 @@ export function PicturePicker({
   verb = 'Show',
   uploadTitle,
   uploadedNote,
+  maps,
 }: {
   pictures: Showable[]
+  /** Maps were left out of the list, because they have a tab of their own beside this one: a line says where. */
+  maps?: boolean
   isOn: (assetId: string) => boolean
   /** The picture picked, with what players would see it called (title) and the name they mustn't (secret). */
   onPick: (picture: Showable) => void
@@ -1692,6 +1822,7 @@ export function PicturePicker({
           )}
         </>
       )}
+      {maps && <p className="muted small">Looking for a map? It’s under Maps, where it goes up live.</p>}
     </div>
   )
 }
@@ -1732,7 +1863,8 @@ function NowShowing({ world }: { world: World }) {
  * The pictures the GM can show, named, newest first, with pictures of this scene's pages first.
  * Never a map picture players mustn't see (their own copy is in the list anyway) or a fog layer.
  * Each has the GM's name for it (name), what players would see it called (title) and, for the
- * picture of a page or map players can't see, that page's or map's name (secret).
+ * picture of a page or map players can't see, that page's or map's name (secret); a map's own picture is
+ * marked (map), for a list that has the maps elsewhere.
  */
 export function useShowablePictures(worldId: string, entities: Entity[], sceneIds: string[] = []) {
   const found = useLiveQuery(async () => {
@@ -1747,7 +1879,7 @@ export function useShowablePictures(worldId: string, entities: Entity[], sceneId
       // Every page, hidden and template ones too, so none of their names slips out (by a picture, or a file named after one).
       db.entities.where({ worldId }).toArray(),
     ])
-    return { images, titleOf: pictureTitles(pages, maps) }
+    return { images, titleOf: pictureTitles(pages, maps), ofMaps: new Set(maps.flatMap(mapPictures)) }
   }, [worldId])
   const scene = sceneIds.join('|')
   // Worked out again only when the pictures, the pages or the scene change, never on a turn or a hit at the Lectern (SPEED-1).
@@ -1756,7 +1888,7 @@ export function useShowablePictures(worldId: string, entities: Entity[], sceneId
     const pageOf = new Map(entities.filter((e) => e.imageId).map((e) => [e.imageId!, e]))
     const inScene = new Set(scene.split('|').filter(Boolean))
     return (found?.images ?? [])
-      .map((a) => ({ asset: a, name: pictureName(a.name, pageOf.get(a.id)?.name), ...found!.titleOf(a), first: inScene.has(pageOf.get(a.id)?.id ?? '') }))
+      .map((a) => ({ asset: a, name: pictureName(a.name, pageOf.get(a.id)?.name), ...found!.titleOf(a), first: inScene.has(pageOf.get(a.id)?.id ?? ''), map: !pageOf.has(a.id) && found!.ofMaps.has(a.id) }))
       .sort((a, b) => Number(b.first) - Number(a.first))
   }, [found, entities, scene])
 }

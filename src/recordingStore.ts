@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react'
 import { db, newId, type Bookmark, type RecordingChunk, type Session } from './db'
 import { saveFileAsAsset } from './hooks'
+import { freshRows } from './keptFiles'
 import { startRecording, type ActiveRecording, type RecordingTrouble, type RecordSource } from './recorder'
 import { saveFile } from './saveFile'
+import { stayAwake } from './stayAwake'
 
 /**
  * The recording in progress, kept outside any one screen so it carries on while the GM moves
@@ -45,6 +47,9 @@ export const recordedFor = (live: LiveRecording, now: number) => ((live.trouble?
 const fileName = (n: number, startedAt: number, mime: string) =>
   `Session ${n} – ${new Date(startedAt).toLocaleString()}.${mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'}`
 
+/** Lets the screen go dark again once nothing is recorded (it is kept on meanwhile: a phone that locks stops hearing, LAUNCH-17). */
+let letSleep: (() => void) | undefined
+
 const warnOnLeave = (e: BeforeUnloadEvent) => e.preventDefault()
 
 export async function beginRecording(session: Session, source: RecordSource) {
@@ -78,6 +83,8 @@ export async function beginRecording(session: Session, source: RecordSource) {
   )
   live = { recordingId, sessionId: session.id, worldId: session.worldId, sessionNumber: session.number, rec, bookmarks: [], bytes: 0, unsaved: 0, source }
   window.addEventListener('beforeunload', warnOnLeave)
+  letSleep?.()
+  letSleep = stayAwake()
   emit()
 }
 
@@ -101,6 +108,8 @@ export async function endRecording() {
   saving.add(cur.recordingId)
   live = undefined
   window.removeEventListener('beforeunload', warnOnLeave)
+  letSleep?.()
+  letSleep = undefined
   emit()
   try {
     const blob = await cur.rec.stop()
@@ -165,7 +174,8 @@ export async function recoverRecording(sessionId: string, recordingId: string, s
   try {
     const list = (await db.recordingChunks.where({ recordingId }).toArray()).sort((a, b) => a.seq - b.seq)
     if (!list.length) return
-    const blob = new Blob(list.map((p) => p.blob), { type: list[0].mime })
+    // Its pieces go once it is saved, so the whole is made of their bytes, never of pointers to them (src/keptFiles.ts).
+    const blob = new Blob((await freshRows(list)).map((p) => p.blob), { type: list[0].mime })
     try {
       await attach(sessionId, list[0].worldId, sessionNumber, list[0].startedAt, blob, list.at(-1)!.bookmarks)
     } catch (err) {

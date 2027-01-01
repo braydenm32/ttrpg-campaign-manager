@@ -4,6 +4,15 @@
 `public/rules/` is made by a script in `scripts/` from an open copy of the rules, and every page saved
 from it ends with a line naming where it came from and the licence. Keep that line if you share the page.
 
+The app shows these notices on its **Licences page** (`licences.html`), made with every build by
+`scripts/licences.ts`: the free code really in that build (a new package gets on by itself; one that
+doesn't name its licence stops the build), the fonts, the two D&D SRD notices
+(`src/lookup/srdNotices.ts`) and, word for word from this file, the sections “Vael Ardith’s five
+characters (SRD 5.2.1)”, “Pathfinder and Starfinder (ORC)” and “Daggerheart (DPCGL)” below: keep those
+three headings. The page is a file of its own, linked
+from the Terms and World settings › About. The desktop and phone apps also contain free code written in
+Rust, which the page doesn't list yet.
+
 | File | Game | Made by | Licence |
 |---|---|---|---|
 | `daggerheart.json` | Daggerheart SRD 1.0 | `scripts/build-daggerheart.mjs` | Darrington Press Community Gaming License (DPCGL) |
@@ -67,6 +76,17 @@ fashionhistory.fitnyc.edu; `src/lookup/fashionSearch.ts`) and shows each article
 cut short and a small picture loaded straight from the Timeline, every one a link to the article
 there. The Timeline's text is CC BY-NC-SA 4.0 and its pictures belong to the museums it borrows them
 from, so nothing of it is kept: not in a page, a world, a backup or the app itself.
+
+## Vael Ardith’s five characters (SRD 5.2.1)
+
+The example world Vael Ardith has five ready-made characters for D&D 5e (2024), and a list of what each
+gains up to level 5. Their numbers and the names of what they can do come from the free 2024 rules.
+Who they are, and the rest of the world, is the app’s own.
+
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the
+Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative
+Commons Attribution 4.0 International License, available at
+https://creativecommons.org/licenses/by/4.0/legalcode.
 
 ## Pathfinder and Starfinder (ORC)
 

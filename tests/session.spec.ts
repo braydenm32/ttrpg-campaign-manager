@@ -778,6 +778,8 @@ test('a long ask (a recap) opens a new Claude or ChatGPT chat with everything co
   // Nothing goes to either site: their pages are stood in for here.
   const chat = /^https:\/\/(claude\.ai|chatgpt\.com)\//
   await context.route(chat, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>A new chat</title>' }))
+  // This device has said OK to both already (the question itself: tests/ai-agreed.spec.ts).
+  await page.addInitScript(() => localStorage.setItem('codex.ai', JSON.stringify({ agreed: { claude: 1, chatgpt: 1 } })))
   const w = `/w/${world.slug}`
   const s1 = world.session(1)
   try {
@@ -822,6 +824,8 @@ test('a short ask, like lines in character, opens ChatGPT with it already typed 
   const context = page.context()
   const chat = /^https:\/\/(claude\.ai|chatgpt\.com)\//
   await context.route(chat, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>A new chat</title>' }))
+  // This device has said OK to both already (the question itself: tests/ai-agreed.spec.ts).
+  await page.addInitScript(() => localStorage.setItem('codex.ai', JSON.stringify({ agreed: { claude: 1, chatgpt: 1 } })))
   try {
     await open(page, `/w/${world.slug}/p/${world.pageSlug('Tam Sixfingers')}`)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })

@@ -104,15 +104,15 @@ test('Call for a roll in Call of Cthulhu: a d100, the right people pass, and pho
 
 const lecternOf = async (page: Page, id: string) => ((await getRecord(page, 'sessions', id)) as unknown as { lectern: Lectern }).lectern
 
-test('“Ask for initiative”: phones’ numbers land in the fight once each, starting stops the asking, and only a player character’s usual conditions go out', async ({ page, world }) => {
+test('“Ask for initiative”: phones’ numbers land in the fight once each, the first Next stops the asking, and only a player character’s usual conditions go out', async ({ page, world }) => {
   const rt = await fakeRealtime(page)
   const w = `/w/${world.slug}`
   const s1 = world.session(1)
   await open(page, w)
   const session = (await getRecord(page, 'sessions', s1.id))!
   const was = await patchRecord(page, 'worlds', world.id, { cloud: { enabled: true } })
-  // A fight not started yet, with one foe.
-  await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), combat: { round: 0, combatants: [{ id: 'foe-1', name: 'Glass spider', init: 12, side: 'foe', conditions: ['Prone'] }] }, rollCall: undefined } })
+  // A fight not started yet, with one foe (a name no hidden token in the world has, so players get it).
+  await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), combat: { round: 0, combatants: [{ id: 'foe-1', name: 'Marsh eel', init: 12, side: 'foe', conditions: ['Prone'] }] }, rollCall: undefined } })
   try {
     await page.evaluate(([id, sid]) => sessionStorage.setItem(`codex.liveSession.${id}`, sid), [world.id, s1.id])
     await open(page, `${w}/s/${s1.id}/lectern`)
@@ -154,14 +154,18 @@ test('“Ask for initiative”: phones’ numbers land in the fight once each, s
     // Conditions: the GM gives the first character a usual one and one in their own words.
     const l = await lecternOf(page, s1.id)
     await patchRecord(page, 'sessions', s1.id, { lectern: { ...l, combat: { ...l.combat, combatants: l.combat.combatants.map((c) => (c.entityId === first ? { ...c, conditions: ['Poisoned', 'Charmed by the Duke'] } : c)) } } })
-    // Starting the fight stops the asking: phones no longer get the call.
+    // The fight can start with numbers still missing (8.1a): those who haven't answered are still asked, until the first Next.
     await panel.getByRole('button', { name: /Start combat/ }).click()
     await expect.poll(() => !!lastTable(rt.sent)?.combat).toBe(true)
-    expect(lastTable(rt.sent)!.call).toBeUndefined()
+    expect(lastTable(rt.sent)!.call?.initiative).toBe(true)
+    await panel.getByRole('button', { name: /^Next turn/ }).click()
+    await expect.poll(() => lastTable(rt.sent)!.call).toBeUndefined()
     const order = lastTable(rt.sent)!.combat!.order
     expect(order.find((t) => t.entityId === first)?.conditions).toEqual(['Poisoned'])
     // Never a foe's.
-    expect(order.find((t) => t.side === 'foe')?.conditions).toBeUndefined()
+    const foe = order.find((t) => t.side === 'foe')
+    expect(foe).toBeTruthy()
+    expect(foe!.conditions).toBeUndefined()
     expect(JSON.stringify(rt.sent.map((m) => m.payload))).not.toContain('Charmed by the Duke')
 
     // Unticked in Players' Common Room: no conditions at all.
@@ -199,7 +203,7 @@ test('on a player’s phone: the initiative prompt takes real dice, and the “Y
   const mine = (await getRecord(page, 'entities', mineId))!
   // The GM's id of the character (a real copy's ids end in "@m" and 8 letters of the GM's world id; the test copy's don't).
   const gmId = mineId.replace(/@m[0-9a-f]{8}$/, '')
-  await patchRecord(page, 'entities', mineId, { fields: [...((mine.fields as object[]) ?? []), { key: 'HP', value: '13/20' }] })
+  await patchRecord(page, 'entities', mineId, { fields: [...((mine.fields as { key: string }[]) ?? []).filter((f) => f.key !== 'HP'), { key: 'HP', value: '13/20' }] })
   try {
     await open(page, `/w/${copy.id}`)
     await expect.poll(() => [...rt.joined]).toContain('realtime:table:testcopy')

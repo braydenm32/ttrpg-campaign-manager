@@ -1,9 +1,10 @@
+import { SquaresFour } from '@phosphor-icons/react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
 import { BUILDING_TYPES, ENTITY_LABELS, kindLabel, ENTITY_TYPES, LEAD_LABEL, PERSON_LABEL, readerLabel, type EntityType } from '../db'
 import { Help } from '../help'
 import { stillReading, useVisibleEntities, useWorld } from '../hooks'
-import { TypeIcon } from '../icons'
+import { Ico, TypeIcon } from '../icons'
 import { countByType, pagesIn } from '../counts'
 import { useViewMode } from '../viewMode'
 import { useNoCampaign, useWords } from '../building'
@@ -62,7 +63,7 @@ export default function Everything() {
       <header className="page-header">
         <div>
           <h1>
-            Everything <Help topic="everything" />
+            <Ico as={SquaresFour} /> Everything <Help topic="everything" />
           </h1>
           {/* Counted once the pages are read, so it never says "0 pages" for a moment. */}
           <p className="lead">{stillReading(entities) ? '\u00a0' : `${entities.length} pages, by kind.`}</p>

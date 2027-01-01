@@ -11,6 +11,18 @@ fields:
   Reward: 20 silver and a favour on the river
 gmFields:
   Sessions: 1 to 4 (side quest; offered in session 1)
+steps:
+  - Learn which night Lieutenant Sallow's patrol will be busy elsewhere.
+  - Take the Grey Dumpling under the toll bridge after dark.
+  - See the cargo safely tied up on the other side.
+gmSteps:
+  - "Look in a cask: it is the company's own good oil."
+  - Find the thirteenth crate, in the false floor.
+rewards:
+  - 20 silver
+  - A favour on the river
+gmRewards:
+  - "Once, for the asking: what Kettle has read in the Assessor's clerk's letters"
 relations:
   - to: kettle
     kind: given by

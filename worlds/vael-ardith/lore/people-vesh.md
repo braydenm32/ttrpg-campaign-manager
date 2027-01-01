@@ -10,7 +10,7 @@ fields:
   Homelands: Lamp-towers, libraries and lighthouses everywhere; a quarter in Sevenhaven, the archive at Caer Ardith
   Numbers: A few thousand, never many in one place
 gmFields:
-  5e: Use elf stats with darkvision 120 ft, no trance. A Vesh senses active magic within 60 ft (as detect magic, no concentration, continuous) and must succeed on a DC 12 Wisdom save to leave a strong source once within 10 ft of it.
+  5e: Use elf stats with the drow lineage (darkvision 120 ft, dancing lights), no Trance. A Vesh senses active magic within 60 ft (as detect magic, no concentration, continuous) and must succeed on a DC 12 Wisdom save to leave a strong source once within 10 ft of it.
 ---
 
 ### Appearance

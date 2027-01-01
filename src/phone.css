@@ -35,6 +35,13 @@
   .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) { font-size: 0; min-width: 44px; padding: 0; justify-content: center; }
   .map-quick > :is(.names-toggle, .where-we-are, .key-toggle, .layers-toggle) .icon { font-size: 1.25rem; }
   .map-quick > .where-we-are { flex: none; }
+  /* A map that is live now is being played on: its row never takes a second line (6.3a). */
+  .map-page.live-now > .map-toolbar:first-child { flex-wrap: nowrap; }
+  .map-page.live-now > .map-toolbar:first-child > .map-title { flex: 1 1 0; min-width: 0; }
+  /* (“Live” says players see it, so the chip keeps its eye alone; “Up to” waits until the map is down) */
+  .map-page.live-now > .map-toolbar:first-child :is(.map-up, .vis-change) { display: none; }
+  .map-page.live-now > .map-toolbar:first-child .vis-control { font-size: 0; min-width: 44px; justify-content: center; }
+  .map-page.live-now > .map-toolbar:first-child .vis-control :is(.icon, svg) { font-size: 1.25rem; }
   .map-quick > .help-button { display: none; }
 
   /* The GM's "Player view" bar: one line on a phone. */
@@ -48,10 +55,11 @@
   .app-shell:has(.map-page.builder) { --topbar-h: 0px; --bottombar-h: 0px; --stick-top: 0px; }
   .app-shell:has(.map-page.builder) :is(.topbar, .bottom-bar) { display: none; }
   .content:has(.map-page.builder) { height: 100dvh; padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }
-  .builder { --dock-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
 
   /* The slim bar: Done, the map's name, Undo, Redo and ⋯ for the rest. */
   .builder .builder-bar { flex-wrap: nowrap; gap: .35em; padding: 4px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left)); min-height: 52px; box-sizing: border-box; }
+  /* (one line, whatever the map is called: a long name ends in “…”) */
+  .map-page.builder > .map-toolbar.builder-bar:first-child { flex-wrap: nowrap; }
   .builder .builder-bar > a:first-child { flex: none; padding: 0 .3em; }
   .builder .builder-bar > strong { flex: 1 1 auto; min-width: 0; font-family: var(--font-display); }
   .builder .builder-bar > span.small { flex: none; }
@@ -62,31 +70,44 @@
   .builder-actions.menu-open .builder-menu { display: flex; flex-direction: column; position: absolute; right: 0; top: calc(100% + 8px); z-index: 1200; min-width: 15em; padding: .35em; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
   .builder-menu > button { justify-content: flex-start; gap: .5em; min-height: 44px; background: none; border-color: transparent; color: var(--text); text-align: left; }
   .builder-menu > button:hover { background: var(--panel-2); }
+}
 
+/* On a phone, and on a tablet held upright (6.1a: beside the tools and the panel the map was left a third
+   of the width), the map builder's options are a sheet over the foot of the drawing. */
+@media (max-width: 800px), (max-width: 1000px) and (orientation: portrait) {
   /* The drawing in the middle, the tools in thumb reach along the bottom. */
   .builder .map-body { flex-direction: column; position: relative; }
   .builder .builder-stage { flex: 1 1 auto; min-height: 0; }
   .builder .builder-canvas { min-height: 0; }
-  .builder .builder-tools { order: 3; flex: none; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; height: var(--dock-h); box-sizing: border-box; gap: 0; justify-content: flex-start; padding: 3px max(4px, env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left)); border-bottom: none; border-top: 1px solid var(--border); }
+  .builder { --dock-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  .builder .builder-tools { order: 3; flex: none; flex-direction: row; border-right: none; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; height: var(--dock-h); box-sizing: border-box; gap: 0; justify-content: flex-start; padding: 3px max(4px, env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left)); border-bottom: none; border-top: 1px solid var(--border); }
   .builder .builder-tools::-webkit-scrollbar { display: none; }
-  /* A battle map has nine tools: two rows, so the last (Erase) isn't off the edge (MAPSBUILD-5). */
-  .builder.many-tools { --dock-h: calc(116px + env(safe-area-inset-bottom, 0px)); }
-  .builder.many-tools .builder-tools { flex-wrap: wrap; overflow: visible; }
   .builder .builder-tools > button { flex: 1 0 44px; min-width: 44px; padding-inline: 0; min-height: 52px; border-radius: 10px; }
-
-  .builder.many-tools .builder-tools > button { flex: 1 0 18%; min-height: 46px; }
 
   /* The tool's options: a sheet over the foot of the map, one line until it's opened. It scrolls inside
      itself and never moves the map or the page. */
-  .builder .builder-panel { position: absolute; left: 0; right: 0; bottom: var(--dock-h); z-index: 1000; width: auto; max-height: 58%; box-sizing: border-box; padding: 0 1em 1em; border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgb(0 0 0 / .35); overflow-y: auto; overscroll-behavior: contain; }
+  .builder .builder-panel { position: absolute; left: 0; right: 0; bottom: var(--dock-h); z-index: 1000; width: auto; max-height: 58%; box-sizing: border-box; padding: 0 1em 1em; border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 35%, transparent); overflow-y: auto; overscroll-behavior: contain; }
   .builder .builder-panel:not(.sheet-open) { overflow: hidden; padding-bottom: 0; }
   .builder .builder-panel:not(.sheet-open) > :not(.sheet-handle) { display: none; }
   .sheet-handle { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-start; gap: .5em; width: calc(100% + 2em); min-height: 50px; margin: 0 -1em .3em; padding: 12px 1em 0; background: var(--panel); border: none; border-radius: 16px 16px 0 0; color: var(--text); font-weight: 600; }
   .sheet-handle::before { content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--border); }
+  .sheet-handle .sheet-piece { display: inline-flex; align-items: center; gap: .55em; min-width: 0; }
+  .sheet-handle .sheet-piece > :first-child { flex: none; width: 36px; height: 36px; }
+  .sheet-handle .sheet-piece > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sheet-handle > :nth-child(2) { margin-left: auto; font-weight: 400; }
   .builder .builder-panel > .sheet-handle + .small.muted { display: none; }
   .builder .builder-panel.sheet-open > .sheet-handle > :first-child { visibility: hidden; }
   .builder .builder-panel .map-settings:not([open]) { padding-bottom: .5em; }
+}
+@media (min-width: 801px) and (max-width: 1000px) and (orientation: portrait) {
+  .builder .phone-only.sheet-handle { display: flex; }
+}
+
+@media (max-width: 800px) {
+  /* A battle map has nine tools: two rows, so the last (Erase) isn't off the edge (MAPSBUILD-5). */
+  .builder.many-tools { --dock-h: calc(116px + env(safe-area-inset-bottom, 0px)); }
+  .builder.many-tools .builder-tools { flex-wrap: wrap; overflow: visible; }
+  .builder.many-tools .builder-tools > button { flex: 1 0 18%; min-height: 46px; }
 
   /* Editing a page: Save and Cancel take the bottom bar's place (Back still leaves, and keeps what you typed). */
   .app-shell:has(.editor-bar) { --bottombar-h: 0px; }

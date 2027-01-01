@@ -1,11 +1,12 @@
 import type { Browser, BrowserContext } from '@playwright/test'
 import { unzipSync, strFromU8 } from 'fflate'
+import { readFileSync } from 'node:fs'
 import { expect, open, setView, test, type Device, type Page } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
-import { readDatabase, TEST_STORY } from './lib/world'
+import { readDatabase, TEST_STORY, type World } from './lib/world'
 import type { Entity, Session } from '../src/db'
 import { bookTitle, chaptersOf, checkPrompt, countWords, dropText, inBook, moveChapter, pagesNamedIn, paragraphsOf, partTitle, pieceLine, pieceStory, placesOf, readersText, sessionBits, storyNote, usedIn, withComment, withStoryNote } from '../src/story'
 import { blocksOf, bookOf, fileName, fitCover, hasChapters, toDocx, toEpub } from '../src/storyExport'
@@ -214,9 +215,9 @@ test('comments in the margin: found again by their words, kept beside the chapte
   expect(withStoryNote({ gmScreen: gm }, 'a', { comments: [] }).storyNotes).toBeUndefined()
 })
 
-/** Stories and chapters now in the database that the tests' own story isn't. */
-async function madeHere(page: Page) {
-  const own = new Set<string>([TEST_STORY.id, ...TEST_STORY.chapters.map((c) => c.id)])
+/** Stories and chapters now in the database that are neither the tests' own story nor the example world's. */
+async function madeHere(page: Page, world: World) {
+  const own = new Set<string>([TEST_STORY.id, ...TEST_STORY.chapters.map((c) => c.id), ...world.dump.entities.map((e) => e.id)])
   const dump = await readDatabase(page)
   return dump.entities.filter((e) => e.type === 'custom' && (e.customType === 'story' || e.customType === 'chapter') && !own.has(e.id))
 }
@@ -229,6 +230,8 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
   const worldBefore = await getRecord(page, 'worlds', world.id)
   const sessionBefore = await patchRecord(page, 'sessions', session.id, {
     recap: 'The pay did not come.\n\nBy dusk the company was under the ford.',
+    // The example's own write-up is left out, so the counts below are this test's.
+    happened: '',
     highlights: [
       { id: 'hl1', kind: 'moment', text: 'Ilse held the ford alone with a lit wick-lamp.' },
       { id: 'hl2', kind: 'quote', text: 'Which lantern is lit?', who: 'The Cold Captain' },
@@ -244,7 +247,7 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
     await about.getByLabel('Written by').fill('Brayden')
     await about.getByRole('button', { name: 'Save' }).click()
     await expect(page.locator('main h1')).toContainText('The Lantern Road')
-    const made = await madeHere(page)
+    const made = await madeHere(page, world)
     const story = made.find((e) => e.customType === 'story')!
     const first = made.find((e) => e.customType === 'chapter')!
     expect(first).toMatchObject({ parentId: story.id, visibility: 'gm' })
@@ -288,7 +291,7 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
     await expect(page.getByLabel('Chapter title')).toHaveValue('')
     await page.getByLabel('Chapter title').fill('The Assessor')
     await expect(page.getByRole('navigation', { name: 'Chapters' }).locator('.chapter-list').first().locator('li')).toHaveText([/1\. Payday/, /2\. The Assessor/])
-    await expect.poll(async () => (await madeHere(page)).length).toBe(3)
+    await expect.poll(async () => (await madeHere(page, world)).length).toBe(3)
     await page.getByRole('button', { name: 'More for this chapter' }).click()
     await page.getByRole('menuitem', { name: 'Move earlier' }).click()
     await expect(page.getByRole('navigation', { name: 'Chapters' }).locator('.chapter-list').first().locator('li')).toHaveText([/1\. The Assessor/, /2\. Payday/])
@@ -320,7 +323,7 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
     await expect(page.locator('.print-book')).toContainText('Beside her stood Ilse Marrow')
   } finally {
     await page.goto('/')
-    const made = await madeHere(page)
+    const made = await madeHere(page, world)
     await putBack(page, 'entities', made.map((e) => [e.id, null] as [string, null]))
     await putBack(page, 'sessions', [[session.id, sessionBefore]])
     await putBack(page, 'worlds', [[world.id, worldBefore]])
@@ -339,7 +342,7 @@ test('a new story left at once leaves nothing behind, typed words ask before the
     await page.keyboard.press('Escape')
     await expect(about).toHaveCount(0)
     await expect(page).toHaveURL(new RegExp(`/w/${world.slug}/stories$`))
-    await expect.poll(async () => (await madeHere(page)).length).toBe(0)
+    await expect.poll(async () => (await madeHere(page, world)).length).toBe(0)
 
     // A title typed, then a click beside the box: it asks once, and Keep editing keeps the words.
     await page.getByRole('button', { name: '+ New story' }).click()
@@ -357,11 +360,11 @@ test('a new story left at once leaves nothing behind, typed words ask before the
     await page.keyboard.type('The last line before the lid came down.')
     await page.reload()
     await expect(page.locator('.story-desk .ProseMirror')).toContainText('The last line before the lid came down.')
-    const chapterId = (await madeHere(page)).find((e) => e.customType === 'chapter')!.id
+    const chapterId = (await madeHere(page, world)).find((e) => e.customType === 'chapter')!.id
     await expect.poll(async () => ((await getRecord(page, 'entities', chapterId)) as unknown as Entity).body).toContain('The last line before the lid came down.')
   } finally {
     await page.goto('/')
-    const made = await madeHere(page)
+    const made = await madeHere(page, world)
     await putBack(page, 'entities', made.map((e) => [e.id, null] as [string, null]))
     await page.evaluate(() => {
       for (const k of Object.keys(localStorage)) if (k.startsWith('codex.chapterDraft.')) localStorage.removeItem(k)
@@ -517,7 +520,7 @@ test('reading: the GM reads every chapter of the book, players only what is mark
   await expect(page.locator('main')).not.toContainText('second ledger')
   // The printed book is the same book, by the link in “Take it with you” (HISTORY-2), and names the file it is saved as (HISTORY-23).
   await page.getByRole('button', { name: /Take it with you/ }).click()
-  await page.getByRole('menuitem', { name: 'Print, or save as a PDF' }).click()
+  await page.getByRole('menuitem', { name: /^PDF/ }).click()
   await page.waitForURL(/\/print\/b\/.*copy=players/)
   await expect(page.locator('.print-note')).toContainText('only the chapters players can read')
   await expect(page).toHaveTitle(TEST_STORY.name)
@@ -528,6 +531,55 @@ test('reading: the GM reads every chapter of the book, players only what is mark
   await open(page, `/w/${world.id}/print/b/${TEST_STORY.id}`)
   await expect(page.locator('.print-book')).toContainText('second ledger')
   await expect(page.locator('.print-note')).toContainText('every chapter, those still GM only too')
+})
+
+test('Export asks which copy: the players’ copy holds only the chapters they can read, your own holds every one', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the same on a phone')
+  // (the story test world has a chapter players can read, and one still GM only with a line of its own to look for)
+  const [one, two] = TEST_STORY.chapters
+  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}`)
+  const menu = page.locator('.book-menu')
+  const openMenu = async () => {
+    await page.getByRole('button', { name: /^Export/ }).click()
+    await expect(menu).toBeVisible()
+  }
+  const words = async (kind: RegExp) => {
+    const [file] = await Promise.all([page.waitForEvent('download'), menu.getByRole('menuitem', { name: kind }).click()])
+    return Object.values(unzipSync(new Uint8Array(readFileSync((await file.path())!)))).map((b) => strFromU8(b)).join('\n')
+  }
+  await openMenu()
+  await expect(menu).toContainText('Which copy?')
+  await expect(menu).toContainText('1 chapter is still GM only')
+  await expect(menu).toContainText('Pictures inside chapters go in the PDF only.')
+  // Nothing is picked for you, so nothing can be saved by a slip.
+  await expect(menu.getByRole('menuitem', { name: /^Word/ })).toBeDisabled()
+  // The two copies show the circles of a choice, and the greyed files say why.
+  await expect(menu.locator('.book-copy > svg:visible')).toHaveCount(2)
+  await expect(menu.getByRole('menuitem', { name: /^Word/ })).toHaveAccessibleDescription('Pick a copy first, then the kind of file.')
+  await menu.getByRole('menuitemradio', { name: /^Players’ copy/ }).click()
+  await expect(menu).not.toContainText('Pick a copy first')
+  for (const kind of [/^Word/, /^Ebook/]) {
+    const file = await words(kind)
+    expect(file).toContain('The pay wagon was a day late')
+    expect(file).not.toContain('second ledger')
+    expect(file).not.toContain(two.name)
+    await expect(page.locator('.undo-toast, .toast').last()).toContainText('the players’ copy')
+    await openMenu()
+    // It asks afresh each time.
+    await expect(menu.getByRole('menuitemradio', { name: /^Players’ copy/ })).toHaveAttribute('aria-checked', 'false')
+    await menu.getByRole('menuitemradio', { name: /^Players’ copy/ }).click()
+  }
+  await menu.getByRole('menuitemradio', { name: /^Your copy/ }).click()
+  const mine = await words(/^Word/)
+  expect(mine).toContain(one.name)
+  expect(mine).toContain('second ledger')
+  // The PDF is the print screen of the copy that was picked.
+  await openMenu()
+  await menu.getByRole('menuitemradio', { name: /^Players’ copy/ }).click()
+  await menu.getByRole('menuitem', { name: /^PDF/ }).click()
+  await page.waitForURL(/\/print\/b\/.*copy=players/)
+  await expect(page.locator('.print-book')).toContainText('The pay wagon was a day late')
+  await expect(page.locator('.print-book')).not.toContainText('second ledger')
 })
 
 test('turning to the next chapter starts it at its top (HISTORY-5)', async ({ page, world }) => {

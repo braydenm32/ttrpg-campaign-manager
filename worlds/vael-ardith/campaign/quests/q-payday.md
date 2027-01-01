@@ -11,6 +11,17 @@ fields:
   Reward: Whatever the wagon was carrying
 gmFields:
   Sessions: 1 to 2
+steps:
+  - Find out whether the wagon ever crossed the toll bridge.
+  - Find out where it stopped.
+  - Bring back what it was carrying.
+gmSteps:
+  - "Read who the money belongs to: the loan-chit is in the strongbox."
+  - "Decide what becomes of the 600 gold: wages, interest, or leave it where it is."
+rewards:
+  - Whatever the wagon was carrying
+gmRewards:
+  - "600 gold in new Sevenhaven coin, and the debt that comes with it"
 relations:
   - to: ilse-marrow
     kind: given by

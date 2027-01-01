@@ -3,6 +3,10 @@ import { tellPlayers } from './sync'
 import { appLink, supabase } from './client'
 import { downloadFiles, storePlayerCopy, tellOtherPlayers, type MyChange, type SharedPayload } from './share'
 import { copyTail } from '../paths'
+import { readPrices, readsAsBefore } from '../purse'
+import { askRoomsAgain, leaveRooms, sendOnce } from './live'
+import { refusedUpload } from './storageSpace'
+import { softFor } from '../softWords'
 
 /**
  * Players joining a world. The GM makes an invite link; a player opens it, signs in, and gets a
@@ -45,10 +49,16 @@ export async function revokeInviteLink(worldId: string) {
 
 // ---- Co-GMs (owner only) ----
 
-export async function getGmInviteToken(worldId: string): Promise<string | null> {
-  const { data, error } = await supabase.from('gm_invites').select('token').eq('world_id', worldId).maybeSingle()
+/**
+ * The co-GM link that is out, and when it stops working (7 days after it was made:
+ * 20261231203000_cogm_links_run_out.sql). No date on a server that doesn't keep one: its links don't run out.
+ */
+export async function getGmInvite(worldId: string): Promise<{ token: string; until?: number } | null> {
+  const { data, error } = await supabase.from('gm_invites').select('*').eq('world_id', worldId).maybeSingle()
   if (error) throw error
-  return (data?.token as string | null) ?? null
+  if (!data?.token) return null
+  const until = typeof data.expires_at === 'string' ? Date.parse(data.expires_at) : NaN
+  return { token: data.token as string, until: Number.isFinite(until) ? until : undefined }
 }
 
 /** Creates a new co-GM link, replacing any old one. Co-GMs who already joined stay in. */
@@ -76,7 +86,10 @@ export async function myRole(worldId: string): Promise<'owner' | 'gm' | 'player'
 
 export interface Member {
   userId: string
+  /** As it is shown: a coarse word in it is dots, unless the GM switched that off (src/softWords.ts). Never saved. */
   name: string
+  /** As it is kept on the server, for a box that edits it and for telling names apart. */
+  typed: string
   role: string
   joinedAt: string
 }
@@ -124,8 +137,10 @@ async function fetchPlayers(worldId: string): Promise<{ members: Member[]; claim
   ])
   if (m.error) throw m.error
   if (c.error) throw c.error
+  // A coarse word in someone's name is dots on every screen that shows it, unless the GM switched that off.
+  const soft = await softFor(await db.worlds.get(worldId))
   return {
-    members: m.data.map((r) => ({ userId: r.user_id, name: r.display_name || UNNAMED, role: r.role, joinedAt: r.created_at })),
+    members: m.data.map((r) => ({ userId: r.user_id, name: soft(r.display_name) || UNNAMED, typed: r.display_name || UNNAMED, role: r.role, joinedAt: r.created_at })),
     claims: c.data.map((r) => ({ entityId: r.entity_id, userId: r.user_id, notes: r.player_notes, approved: r.approved !== false, createdAt: r.claimed_at ?? '' })),
   }
 }
@@ -177,6 +192,13 @@ export function nameProblem(name: string, whose: 'your' | 'their' = 'your', { ta
   return ''
 }
 
+/**
+ * A name that works but may not be what they meant: an email address, which everyone in the world would
+ * read (PLAYERS-16). Said beside the box, and never stops them.
+ */
+export const nameWarning = (name: string) =>
+  /^\S+@\S+\.\S+$/.test(name.trim()) ? 'That’s an email address, and everyone in the world will see it. A first name or a nickname is safer, e.g. Sam.' : ''
+
 /** What's wrong with someone's name as it is now, for a notice by it: a link, hidden characters, or someone else's name too. */
 export function nameNow(name: string, others: string[]) {
   const n = name.trim()
@@ -198,6 +220,74 @@ export async function renamePlayer(worldId: string, userId: string, name: string
 
 export async function removePlayer(worldId: string, userId: string) {
   const { error } = await supabase.from('world_members').delete().eq('world_id', worldId).eq('user_id', userId)
+  if (error) throw error
+  tellRemoved(worldId, userId)
+}
+
+/**
+ * Tells someone's app they were just taken out of a world, so it leaves the live table at once
+ * (LEAKS-9): a room already open lets them go on hearing it until their sign-in renews, up to an hour.
+ * Said in the GM's room, where only GMs can speak, and only a reason to ask: the app leaves when the
+ * server says it is no longer a player (loadMemberWorld). The rest of the table fetches the new list.
+ */
+export function tellRemoved(worldId: string, userId: string) {
+  void sendOnce(`table:${worldId}`, 'left', { uid: userId }).then(() => tellPlayers(worldId))
+}
+
+// ---- Remove and block (owner only; 20261230100000_block_players.sql) ----
+
+/** Someone whose account may not join a world: the name they went by there. */
+export interface Blocked {
+  userId: string
+  name: string
+  since: string
+}
+
+/** The server hasn't the thing asked for: no such function (PGRST202), or no such table (PGRST205; 42P01 from an older server). */
+const notThere = (error: { code?: string } | null) => !!error && ['PGRST202', 'PGRST205', '42P01'].includes(error.code ?? '')
+
+/** Who is blocked from a world, or undefined while the server has no such list yet: then a removal makes a new invite link instead. */
+export async function listBlocked(worldId: string): Promise<Blocked[] | undefined> {
+  const { data, error } = await supabase.from('world_blocks').select('user_id, display_name, created_at').eq('world_id', worldId).order('created_at')
+  if (notThere(error)) return undefined
+  if (error) throw error
+  const soft = await softFor(await db.worlds.get(worldId))
+  return data.map((r) => ({ userId: r.user_id, name: soft(r.display_name) || UNNAMED, since: r.created_at }))
+}
+
+/**
+ * Takes someone out of the world, keeps their account from joining again, and makes a new invite link:
+ * signed out, or with another account, the old link would still have named the world to them. The block
+ * comes first, since having them out matters most; if the link then can't be changed, that is said
+ * ('blocked-old-link'), as nobody is left to press it for again. 'blocked' is with invites off, so there
+ * was no link to replace.
+ *
+ * On a server that can't block yet it does the next best thing: a new invite link, so the one they have
+ * stops working, then the removal ('new-link'; 'removed' when invites were off). There the link comes
+ * first: if that fails nobody has been removed and it can simply be pressed again.
+ */
+export async function blockPlayer(worldId: string, userId: string): Promise<'blocked' | 'blocked-new-link' | 'blocked-old-link' | 'new-link' | 'removed'> {
+  const { error } = await supabase.rpc('block_player', { wid: worldId, uid: userId })
+  if (!error) {
+    // Their app leaves the table at once, as after an ordinary Remove.
+    tellRemoved(worldId, userId)
+    try {
+      if (!(await getInviteToken(worldId))) return 'blocked'
+      await createInviteLink(worldId)
+      return 'blocked-new-link'
+    } catch {
+      return 'blocked-old-link'
+    }
+  }
+  if (!notThere(error)) throw error
+  const had = await getInviteToken(worldId)
+  if (had) await createInviteLink(worldId)
+  await removePlayer(worldId, userId)
+  return had ? 'new-link' : 'removed'
+}
+
+export async function unblockPlayer(worldId: string, userId: string) {
+  const { error } = await supabase.from('world_blocks').delete().eq('world_id', worldId).eq('user_id', userId)
   if (error) throw error
 }
 
@@ -241,11 +331,29 @@ export async function invitePreview(token: string): Promise<{ world: string; fro
   }
 }
 
+/**
+ * Whether the person signed in is already in the world an invite names: one they joined, or their own
+ * synced world on this device (`own`). An invite says its world only by name, so this goes by the name,
+ * and says nothing when two of theirs are called the same. On a co-GM link only being a GM already
+ * counts: a player being made a co-GM still has to join.
+ */
+export async function alreadyIn(world: string, asGM = false): Promise<{ cloudId: string; own: boolean } | undefined> {
+  const same = (n: string | undefined) => (n ?? '').trim().slice(0, 120) === world
+  try {
+    const joined = asGM ? [] : (await listMyMemberships()).filter((m) => same(m.name)).map((m) => ({ cloudId: m.cloudId, own: false }))
+    const own = (await db.worlds.filter((w) => !w.shared && !!w.cloud?.enabled && same(w.name)).toArray()).map((w) => ({ cloudId: w.id, own: true }))
+    const all = [...own, ...joined.filter((m) => !own.some((o) => o.cloudId === m.cloudId))]
+    return all.length === 1 ? all[0] : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Joins with an invite link. Returns the cloud world id, and whether you're one of its GMs (its owner, or a co-GM link). */
 export async function joinWorld(token: string, name: string) {
   const { data, error } = await supabase.rpc('join_world', { token, name })
   if (error) throw error
-  if (!data) throw new Error('This invite link has been used, turned off or replaced. Ask your GM for a new one.')
+  if (!data) throw new Error('This invite link no longer works. Ask your GM for a new one.')
   const cloudId = data as string
   const role = await myRole(cloudId)
   const isGM = role === 'owner' || role === 'gm'
@@ -262,18 +370,23 @@ export async function loadMemberWorld(cloudId: string, mine?: MyChange): Promise
   if (error) throw error
   if (!data) {
     // Removed from the world by the GM (or left on another device): drop the stale copy.
+    leaveRooms(cloudId)
     const local = await db.worlds.get(memberWorldId(cloudId))
     if (local) await deleteLocalCopy(local.id)
     throw new Error('You’re no longer a player in this world. Ask your GM for a new invite.')
   }
+  askRoomsAgain(cloudId)
   const { data: session } = await supabase.auth.getSession()
   const access = session.session?.access_token
   const p = data as SharedPayload & Pick<SharedInfo, 'me' | 'members' | 'claims' | 'notes' | 'availability' | 'questions'>
+  // Everyone's name but your own, which you see as you typed it.
+  const soft = await softFor(p.world)
+  const members = p.members?.map((m) => (m.userId === p.me || !m.name ? m : { ...m, name: soft(m.name) }))
   return storePlayerCopy(
     p,
     memberWorldId(cloudId),
     copyTail({ memberOf: cloudId }),
-    { memberOf: cloudId, me: p.me, members: p.members, claims: p.claims, notes: p.notes, availability: p.availability, questions: p.questions },
+    { memberOf: cloudId, me: p.me, members, claims: p.claims, notes: p.notes, availability: p.availability, questions: p.questions },
     (ids) => downloadFiles({ world: cloudId }, ids, access),
     mine,
   )
@@ -377,7 +490,7 @@ export async function portraitJpeg(file: Blob): Promise<Blob> {
 
 /**
  * A player gives the character they play a new portrait. The picture goes into the world's files
- * under a name only they can use ("portrait-<their id>-…"), and set_my_portrait (on the server)
+ * under a name only they can use (uploadPortrait), and set_my_portrait (on the server)
  * checks it's theirs, a picture and small, then makes it the character's picture. The GM's app picks
  * it up like any other file. Players can't send a picture they didn't upload themselves.
  */
@@ -387,18 +500,82 @@ export async function setMyPortrait(cloudId: string, localEntityId: string, pict
   if (error) throw error
   await loadMemberWorld(cloudId, { [cloudEntityId(localEntityId)]: ['new picture'] })
   tellOtherPlayers(cloudId)
+  // The picture this one took the place of goes, so only the one in use takes the GM's space.
+  await tidyMyPortraits(cloudId)
 }
 
-/** A player's picture, made small, into the world's files under a name only they can use; gives the name. */
+/**
+ * Whether a picture on a page of a joined world is one this player sent themselves: its name holds their
+ * account number, or, from a server that hides those (my_portrait_tag, LIVE-8), the tag it gives them.
+ */
+export async function isMyPortrait(imageId: string | undefined, me: string | undefined) {
+  if (!me || !imageId?.startsWith('portrait-')) return false
+  if (imageId.startsWith(`portrait-${me}-`)) return true
+  const { data: tag } = await supabase.rpc('my_portrait_tag')
+  return typeof tag === 'string' && !!tag && imageId.startsWith(`portrait-${tag}-`)
+}
+
+/**
+ * Deletes the pictures this player sent that are shown nowhere in the world any more. The server picks
+ * them (tidy_my_portraits) and checks each again as it goes, so one still on a page, a token, a handout
+ * or in anyone's words stays. A server without it keeps them all, as before; never worth an error.
+ */
+async function tidyMyPortraits(cloudId: string) {
+  try {
+    const { data, error } = await supabase.rpc('tidy_my_portraits', { wid: cloudId })
+    const files = error || !Array.isArray(data) ? [] : data.filter((f): f is string => typeof f === 'string')
+    if (files.length) await supabase.storage.from('assets').remove(files.map((f) => `${cloudId}/${f}`))
+  } catch {
+    // Offline half way: the next new picture tidies again.
+  }
+}
+
+/** A player takes the picture they sent off their character, and its file goes. A picture the GM chose stays. */
+export async function takeOffMyPortrait(cloudId: string, localEntityId: string) {
+  const { error } = await supabase.rpc('take_off_my_portrait', { wid: cloudId, eid: cloudEntityId(localEntityId) })
+  if (error?.code === 'PGRST202') throw new Error('You can’t take a picture off yourself yet. Your GM can, on the character’s page.')
+  if (error) throw error
+  await loadMemberWorld(cloudId)
+  tellOtherPlayers(cloudId)
+  await tidyMyPortraits(cloudId)
+}
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+/**
+ * A player's picture, made small, into the world's files under a name only they can use; gives the name.
+ * The name goes wherever the picture goes, a public link too, so it holds a tag the server makes from the
+ * player's account number and not the number itself (LIVE-8). A server without tags yet
+ * (20261231210001_portrait_names.sql) takes only the number, so there the name is as it always was.
+ */
 export async function uploadPortrait(cloudId: string, picture: Blob) {
   const { data: who } = await supabase.auth.getUser()
   const me = who.user?.id
   if (!me) throw new Error('Sign in again to send a picture.')
   const jpeg = await portraitJpeg(picture)
-  const file = `portrait-${me}-${crypto.randomUUID()}`
-  const up = await supabase.storage.from('assets').upload(`${cloudId}/${file}`, jpeg, { contentType: 'image/jpeg', upsert: false })
+  const upload = async (whose: string) => {
+    const file = `portrait-${whose}-${crypto.randomUUID()}`
+    const { error } = await supabase.storage.from('assets').upload(`${cloudId}/${file}`, jpeg, { contentType: 'image/jpeg', upsert: false })
+    return { file, error }
+  }
+  const { data: tag } = await supabase.rpc('my_portrait_tag')
+  const tagged = typeof tag === 'string' && UUID.test(tag)
+  const send = async () => {
+    const first = await upload(tagged ? tag : me)
+    // The server gives tags but its rule for files doesn't take them (the two went live apart): the old name.
+    return first.error && tagged && /row-level security/i.test(first.error.message) ? upload(me) : first
+  }
+  let up = await send()
+  if (up.error && refusedUpload(up.error)) {
+    // Refused for room: old pictures of theirs may make some; if not, say which room it is that's short.
+    await tidyMyPortraits(cloudId)
+    const { data: room } = await supabase.rpc('portrait_room', { wid: cloudId })
+    if (room === 'full') throw new Error('The GM’s cloud space is full, so there’s no room for a new picture just now. Tell your GM: deleting files they no longer need makes some.')
+    if (room === 'many') throw new Error('You already have as many pictures in this world as a player may keep. Take one off a character first, then try again.')
+    if (room === 'ok') up = await send()
+  }
   if (up.error) throw up.error
-  return file
+  return up.file
 }
 
 /** For the GM: the picture a player sent with a new character, to look at before saying yes. */
@@ -577,6 +754,7 @@ export async function leaveWorld(cloudId: string) {
   if (!auth.session) throw new Error('You’re signed out, so you’re still in this world. Sign in, then leave.')
   const { error } = await supabase.from('world_members').delete().eq('world_id', cloudId).eq('user_id', auth.session.user.id)
   if (error) throw error
+  leaveRooms(cloudId)
   await deleteLocalCopy(memberWorldId(cloudId))
   // What this device kept about it goes too: pages opened, unsent notes, the welcome, the view picked.
   // Every such key names the world by its long id. A GM's own copy of the world on this device has that very
@@ -667,15 +845,25 @@ export interface Bought {
   amount: number
   coin: string
   left: number
+  /** Every coin it cost, with what that line of the purse has left (a server from before 30 December 2026 leaves it out). */
+  paid?: { amount: number; coin: string; left: number }[]
 }
 
 /**
  * A player buys one of an item from a shop the GM opened for buying. `price` is the price as this
  * player sees it: if the GM changed it meanwhile, the server refuses and says the new one. The server
  * takes the price from the party's purse and moves the item (one of a stack) into the party's stash.
+ * What this app read in the price goes along: a server that reads something else sells nothing. A server
+ * that doesn't know that call yet reads prices the old way, so it is only asked for a price both ways
+ * read the same (20261230140001_shop_prices.sql says what happens for each pair of old and new).
  */
 export async function buyItem(cloudId: string, localItemId: string, price: string): Promise<Bought> {
-  const { data, error } = await supabase.rpc('buy_item', { wid: cloudId, eid: cloudEntityId(localItemId), price })
+  const args = { wid: cloudId, eid: cloudEntityId(localItemId), price }
+  let { data, error } = await supabase.rpc('buy_item', { ...args, reading: readPrices(price) ?? [] })
+  if (error?.code === 'PGRST202') {
+    if (!readsAsBefore(price)) throw new Error('A price written like this can’t be bought here yet. Ask your GM for it instead.')
+    ;({ data, error } = await supabase.rpc('buy_item', args))
+  }
   if (error?.code === 'PGRST202') throw new Error('Buying isn’t switched on for this world yet. Use “I’d like this” to ask your GM instead.')
   if (error) throw new Error(error.message)
   await loadMemberWorld(cloudId, { [(data as Bought).id]: ['new', 'changed hands'] }).catch(() => undefined)

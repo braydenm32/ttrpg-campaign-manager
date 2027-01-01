@@ -1,4 +1,5 @@
 import type { Pin } from './db'
+import { nameSpots } from './printNameSpots'
 import { haloOf, isRealm, realmNameSpot, safeColour } from './mapLineKinds'
 
 /**
@@ -59,24 +60,39 @@ export function PrintedNames({
     : []
   if (!realms.length && !places.length) return null
   const size = 13 * unit
+  // (no name on top of another: src/printNameSpots.ts)
+  const written = realms.map(({ name, at }) => {
+    const half = (name.length * 17 * unit * 0.95) / 2
+    return { x0: at[1] - half, x1: at[1] + half, y0: y(at[0]) - 10 * unit, y1: y(at[0]) + 10 * unit }
+  })
+  const spotOf = nameSpots(places.map(({ p, name, at, point }) => ({ id: p.id, name, x: at[1], y: y(at[0]), point })), size, { width, height }, written, others.flatMap((o) => (o.box ? [{ x0: o.box.x0, x1: o.box.x1, y0: y(o.box.y1), y1: y(o.box.y0) }] : [])))
   return (
     <svg className="print-map-names" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden>
       {realms.map(({ p, name, at }) => {
         const c = safeColour(p.color, '#e0b354')
         return (
-          <text key={p.id} x={at[1]} y={y(at[0])} textAnchor="middle" dominantBaseline="middle" fill={c} stroke={haloOf(c)} strokeWidth={size / 7} strokeOpacity={0.7} paintOrder="stroke" style={{ font: `600 ${17 * unit}px Cinzel, Georgia, serif`, letterSpacing: `${0.28 * 17 * unit}px` }}>
+          <text key={p.id} x={at[1]} y={y(at[0])} textAnchor="middle" dominantBaseline="middle" fill={c} stroke={haloOf(c)} strokeWidth={size / 7} strokeOpacity={0.7} paintOrder="stroke" style={{ font: `600 ${17 * unit}px var(--font-display)`, letterSpacing: `${0.28 * 17 * unit}px` }}>
             {name.toUpperCase()}
           </text>
         )
       })}
-      {places.map(({ p, name, at, point }) => (
-        <g key={p.id}>
-          {point && <circle cx={at[1]} cy={y(at[0])} r={3.5 * unit} fill="#2b2420" stroke="#fbf7ee" strokeWidth={1.2 * unit} />}
-          <text x={at[1]} y={y(at[0]) - (point ? 7 * unit : 0)} textAnchor="middle" dominantBaseline={point ? 'auto' : 'middle'} fill="#2b2420" stroke="#fbf7ee" strokeWidth={size / 4} paintOrder="stroke" style={{ font: `600 ${size}px Georgia, serif` }}>
+      {places.map(({ p, at, point }) => {
+        const to = spotOf.get(p.id)!
+        return (
+          <g key={p.id}>
+            {to.far && <line x1={at[1]} y1={y(at[0])} x2={to.x} y2={to.y} stroke="#2b2420" strokeWidth={unit} />}
+            {point && <circle cx={at[1]} cy={y(at[0])} r={3.5 * unit} fill="#2b2420" stroke="#fbf7ee" strokeWidth={1.2 * unit} />}
+          </g>
+        )
+      })}
+      {places.map(({ p, name }) => {
+        const to = spotOf.get(p.id)!
+        return (
+          <text key={p.id} x={to.x} y={to.y} textAnchor="middle" dominantBaseline="middle" fill="#2b2420" stroke="#fbf7ee" strokeWidth={size / 4} paintOrder="stroke" style={{ font: `600 ${size}px var(--font-book)` }}>
             {name}
           </text>
-        </g>
-      ))}
+        )
+      })}
     </svg>
   )
 }

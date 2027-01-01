@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { DraftText, Empty } from '../components'
 import { VisibilityControl } from '../reveal'
@@ -49,7 +49,8 @@ import { ConditionPicker, PackPicker } from '../packs/PackPicker'
 import { groundName, KitPicker, loadKit, useKits } from '../packs/Kits'
 import { laidGround, markFits, tileKey, tileMark, tileSet, tileValue, type TileMark } from '../packs/tiles'
 import { kitOf } from '../packs/art'
-import { BUILTIN_PACK, loadBuiltinPack } from '../packs/builtin'
+import { BUILTIN_PACK, loadBuiltinPack, packFetch } from '../packs/builtin'
+import { PackTrouble } from '../packs/PackTrouble'
 import { worldPacks } from '../packs/store'
 import { canTurn, classicBlob, classicHitSvg, drawPiece, drawPiecesAlone, floorTest, FONTS, labelBox, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
 import { asGroup, copiesOf, GROUPS_MOST, groupOnto, groupsOf, isOn, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
@@ -406,6 +407,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const [versions, setVersions] = useState(false)
   // On a phone: the tool's options sit in a sheet over the foot of the map (folded to one line until opened), and the rarer buttons in a ⋯ menu.
   const [sheet, setSheet] = useState(false)
+  const sheetHandle = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState(false)
   // see the map as players get it, without the secrets
   const [seePlayers, setSeePlayers] = useState(false)
@@ -1667,7 +1669,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const selectionStyle = (picked.length ? picked : selectedId ? [selectedId] : [])
     .map((id) => {
       const sel = CSS.escape(id)
-      return `[data-id="${sel}"] { stroke: #ffd36b; stroke-opacity: .5; } rect.hit-box[data-id="${sel}"] { stroke-opacity: 1; stroke-width: ${2 * upp}; stroke-dasharray: ${6 * upp} ${4 * upp}; fill: rgba(255,211,107,.08); } .hit-room:is(rect, ellipse)[data-id="${sel}"] { stroke-opacity: 1; stroke-width: 3px; stroke-dasharray: 8 5; fill: rgba(255,211,107,.12); }`
+      return `[data-id="${sel}"] { stroke: var(--pick); stroke-opacity: .5; } rect.hit-box[data-id="${sel}"] { stroke-opacity: 1; stroke-width: ${2 * upp}; stroke-dasharray: ${6 * upp} ${4 * upp}; fill: color-mix(in srgb, var(--pick) 8%, transparent); } .hit-room:is(rect, ellipse)[data-id="${sel}"] { stroke-opacity: 1; stroke-width: 3px; stroke-dasharray: 8 5; fill: color-mix(in srgb, var(--pick) 12%, transparent); }`
     })
     .join(' ')
   // What's picked that is still on the map (an Undo can take a picked thing away), and the part of it that can be copied or saved.
@@ -1691,6 +1693,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     pick(shapes.map((s) => s.id))
   }
   const groupsFull = allGroups.length >= GROUPS_MOST
+  // The folded sheet's strip names the piece in hand, with its picture: the one picked on the map, or the one Place will put down (6.2a).
+  const handPiece = pickedHere.length > 1 ? undefined : selected ? (selected.kind === 'asset' ? selected.asset : undefined) : !selectedStroke && tool === 'stamp' ? piece.asset : undefined
+  const handLabel = handPiece ? Atlas.assets[handPiece]?.label : undefined
+  const stripPiece = handPiece && handLabel ? { asset: handPiece, words: !selected && piece.mix.length ? `${handLabel} and ${piece.mix.length} more` : handLabel } : undefined
 
   return (
     <div className={`map-page builder${TOOLS.length > 8 ? ' many-tools' : ''}`}>
@@ -1801,14 +1807,14 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             <g dangerouslySetInnerHTML={{ __html: html }} />
             {selectionStyle && <style>{selectionStyle}</style>}
             {box && (
-              <rect className="pick-box" x={Math.min(box.a[0], box.b[0])} y={Math.min(box.a[1], box.b[1])} width={Math.abs(box.b[0] - box.a[0])} height={Math.abs(box.b[1] - box.a[1])} fill="rgba(255,211,107,.1)" stroke="#ffd36b" strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
+              <rect className="pick-box" x={Math.min(box.a[0], box.b[0])} y={Math.min(box.a[1], box.b[1])} width={Math.abs(box.b[0] - box.a[0])} height={Math.abs(box.b[1] - box.a[1])} fill="color-mix(in srgb, var(--pick) 10%, transparent)" stroke="var(--pick)" strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
             )}
             <rect width={W} height={H} fill="none" stroke="#000" strokeOpacity={0.4} strokeWidth={2 * upp} pointerEvents="none" />
             {tool === 'stamp' && (
-              <circle ref={ringRef} className="scatter-ring" r={spray.spread} fill="none" stroke="#e0b354" strokeOpacity={0.7} strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
+              <circle ref={ringRef} className="scatter-ring" r={spray.spread} fill="none" stroke="var(--gm-mark)" strokeOpacity={0.7} strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
             )}
             {tool === 'stamp' && (
-              <path ref={ghostRef} className="snap-ghost" fill="rgba(224,179,84,.3)" stroke="#e0b354" strokeWidth={1.5 * upp} strokeDasharray={`${4 * upp} ${3 * upp}`} pointerEvents="none" style={{ display: 'none' }} />
+              <path ref={ghostRef} className="snap-ghost" fill="color-mix(in srgb, var(--gm-mark) 30%, transparent)" stroke="var(--gm-mark)" strokeWidth={1.5 * upp} strokeDasharray={`${4 * upp} ${3 * upp}`} pointerEvents="none" style={{ display: 'none' }} />
             )}
             {roomDraft && <RoomPreview room={roomDraft} upp={upp} />}
             {draftPath &&
@@ -1816,19 +1822,19 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 <path
                   d={draftPath}
                   fill="none"
-                  stroke={brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'rgba(224,179,84,.45)'}
+                  stroke={brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'color-mix(in srgb, var(--gm-mark) 45%, transparent)'}
                   strokeWidth={brush.size}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   pointerEvents="none"
                 />
               ) : tool === 'line' && wayOf(lineStyle, drawing) ? (
-                <path d={draftPath} fill="none" stroke={lineStyle === 'river' ? '#6fa3c4' : '#e0b354'} strokeOpacity={0.45} strokeWidth={(lineOpts.ft[wayOf(lineStyle, drawing)!] / 5) * gs} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+                <path d={draftPath} fill="none" stroke={lineStyle === 'river' ? '#6fa3c4' : 'var(--gm-mark)'} strokeOpacity={0.45} strokeWidth={(lineOpts.ft[wayOf(lineStyle, drawing)!] / 5) * gs} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
               ) : tool === 'land' ? (
                 <path
                   d={draftPath}
                   fill="none"
-                  stroke={top ? groundColour(groundBrush.ground, tintOf(drawing)) : brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'rgba(224,179,84,.45)'}
+                  stroke={top ? groundColour(groundBrush.ground, tintOf(drawing)) : brush.mode === 'water' ? 'rgba(80,140,190,.45)' : 'color-mix(in srgb, var(--gm-mark) 45%, transparent)'}
                   strokeOpacity={top ? 0.6 : undefined}
                   strokeWidth={top ? groundBrush.size : brush.size}
                   strokeLinecap="round"
@@ -1839,7 +1845,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 <path
                   d={draftPath}
                   fill="none"
-                  stroke="#e0b354"
+                  stroke="var(--gm-mark)"
                   strokeWidth={2 * upp}
                   strokeDasharray={`${6 * upp} ${4 * upp}`}
                   pointerEvents="none"
@@ -1868,8 +1874,15 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           />
         )}
         <aside className={`map-panel builder-panel ${sheet ? 'sheet-open' : ''}`}>
-          <button className="phone-only sheet-handle" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
-            <span>{pickedHere.length > 1 ? `${pickedHere.length} things picked` : selected || selectedStroke ? 'The piece you picked' : (TOOLS.find((t) => t.id === tool)?.label ?? 'Tool')}</span>
+          <button ref={sheetHandle} className="phone-only sheet-handle" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
+            {stripPiece ? (
+              <span className="sheet-piece">
+                <PieceThumb asset={stripPiece.asset} look={drawing.look} biome={drawing.biome} colours={drawing.colours} px={36} />
+                <span>{stripPiece.words}</span>
+              </span>
+            ) : (
+              <span>{pickedHere.length > 1 ? `${pickedHere.length} things picked` : selected || selectedStroke ? 'The piece you picked' : (TOOLS.find((t) => t.id === tool)?.label ?? 'Tool')}</span>
+            )}
             <span className="muted small">{sheet ? 'Hide' : 'Options'}</span>
             <Ico as={sheet ? CaretDown : CaretUp} />
           </button>
@@ -1921,6 +1934,12 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
               {...{ lineStyle, setLineStyle, lineOpts, setLineOpts, labelText, setLabelText, labelSize, setLabelSize }}
               {...{ brush, setBrush, piece, setPiece, recent, spray, setSpray, labelFont, setLabelFont, groundBrush, setGroundBrush, roomBrush, setRoomBrush, tileBrush, setTileBrush, groundKits }}
               setOutside={(outside) => commit({ ...drawing, outside })}
+              // (the sheet folds, so the map is there to place it on; its strip says which piece is ready)
+              onPiecePicked={() => {
+                if (!sheet) return
+                setSheet(false)
+                sheetHandle.current?.focus({ preventScroll: true })
+              }}
             />
           )}
           {tool === 'select' && !selected && !selectedStroke && pickedHere.length < 2 && (
@@ -2156,6 +2175,7 @@ function ToolOptions(p: {
   tileBrush: TileBrush
   setTileBrush: (b: TileBrush) => void
   groundKits: PackPiece[]
+  onPiecePicked?: () => void
 }) {
   const words = useWords()
   const battle = p.drawing.scene === 'battle'
@@ -2323,7 +2343,7 @@ function ToolOptions(p: {
       )}
       {p.tool === 'stamp' && (
         <>
-          <PiecePicker drawing={p.drawing} W={p.W} H={p.H} piece={p.piece} setPiece={p.setPiece} recent={p.recent} />
+          <PiecePicker drawing={p.drawing} W={p.W} H={p.H} piece={p.piece} setPiece={p.setPiece} recent={p.recent} onPicked={p.onPiecePicked} />
           {city && WALL_PIECES.includes(p.piece.asset) && <p className="muted small">{forDevice('Click on a town wall and it fits itself into the wall, facing out of town.')}</p>}
           <h3>
             Scatter brush <Help topic="scatterBrush" />
@@ -2371,26 +2391,9 @@ function WallOptions({ drawing, brush, setBrush }: { drawing: Drawing; brush: Ti
   const kits = useKits('tiles')
   // Whether the Warded Atlas pack's list has ever reached this device (it's downloaded on first use).
   const builtinHere = useLiveQuery(async () => !!(await db.packs.get(BUILTIN_PACK)), [])
-  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine)
-  const [trying, setTrying] = useState(false)
-  const tryAgain = async () => {
-    setTrying(true)
-    await loadBuiltinPack(true).catch(() => false)
-    setTrying(false)
-  }
-  useEffect(() => {
-    const on = () => {
-      setOnline(true)
-      void loadBuiltinPack(true).catch(() => {})
-    }
-    const off = () => setOnline(false)
-    window.addEventListener('online', on)
-    window.addEventListener('offline', off)
-    return () => {
-      window.removeEventListener('online', on)
-      window.removeEventListener('offline', off)
-    }
-  }, [])
+  // (Walls may be the first thing opened that needs it.)
+  useEffect(() => void loadBuiltinPack(), [])
+  const noAnswer = useSyncExternalStore(packFetch.subscribe, packFetch.failed)
   const modes: { id: TileBrush['mode']; label: string; hint: string }[] = [
     { id: 'build', label: 'Build', hint: 'Drag along the squares the wall runs through' },
     { id: 'door', label: 'Doorway', hint: 'Click a square of straight wall to leave a doorway in it (click it again to wall it up)' },
@@ -2402,18 +2405,10 @@ function WallOptions({ drawing, brush, setBrush }: { drawing: Drawing; brush: Ti
     if (builtinHere === undefined) return null
     // Not downloaded yet: say so, and that it needs the internet (switching anything on wouldn't help).
     if (!builtinHere)
-      return (
-        <div className="muted small">
-          <p>
-            Wall pieces download the first time you use them and need the internet.{' '}
-            {online ? 'They haven’t arrived yet.' : 'You’re offline, so they’ll come when you’re back online.'} Meanwhile the Line tool draws stone walls and fences.
-          </p>
-          {online && (
-            <button type="button" className="small" disabled={trying} onClick={() => void tryAgain()}>
-              {trying ? 'Trying…' : 'Try again'}
-            </button>
-          )}
-        </div>
+      return noAnswer ? (
+        <PackTrouble list instead="Meanwhile the Line tool draws stone walls and fences." />
+      ) : (
+        <p className="muted small">Wall pieces download the first time you use them and need the internet. They’re on their way. Meanwhile the Line tool draws stone walls and fences.</p>
       )
     // On this device but switched off for this world: that switch is in World settings.
     if (!worldPacks(world ?? undefined).includes(BUILTIN_PACK))
@@ -2470,7 +2465,7 @@ const TURNS: Turn[] = ['random', 0, 45, 90, 135, 180, 225, 270, 315]
  * The library: search it, or browse it by group, with a little drawing of each piece in the map's
  * own look. With "Mix several pieces" on, clicking pieces adds them to the brush or takes them out.
  */
-function PiecePicker({ drawing, W, H, piece, setPiece, recent }: { drawing: Drawing; W: number; H: number; piece: PieceChoice; setPiece: (b: PieceChoice) => void; recent: string[] }) {
+function PiecePicker({ drawing, W, H, piece, setPiece, recent, onPicked }: { drawing: Drawing; W: number; H: number; piece: PieceChoice; setPiece: (b: PieceChoice) => void; recent: string[]; /** A piece was picked and is ready to place (not while mixing, where more are to come). */ onPicked?: () => void }) {
   const def = Atlas.assets[piece.asset]
   const big = Math.max(W, H)
   const battle = drawing.scene === 'battle'
@@ -2499,7 +2494,10 @@ function PiecePicker({ drawing, W, H, piece, setPiece, recent }: { drawing: Draw
     .sort((a, b) => a.rank - b.rank)
     .map((x) => x.n)
   const pick = (n: string) => {
-    if (!mixing) return setPiece({ ...choose(n, W, H, drawing), ...(piece.tint ? { tint: true } : {}), ...(piece.state ? { state: piece.state } : {}) })
+    if (!mixing) {
+      setPiece({ ...choose(n, W, H, drawing), ...(piece.tint ? { tint: true } : {}), ...(piece.state ? { state: piece.state } : {}) })
+      return onPicked?.()
+    }
     if (n === piece.asset) {
       // taking out the main piece hands its place to the next one in the mix
       if (piece.mix.length) setPiece({ ...choose(piece.mix[0], W, H, drawing), turn: piece.turn, mix: piece.mix.slice(1) })
@@ -3012,8 +3010,8 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
 
 /** The outline of a room while it's being dragged out: gold to dig, red to fill in. */
 function RoomPreview({ room, upp }: { room: RoomStroke; upp: number }) {
-  const colour = room.mode === 'dig' ? '#e0b354' : '#d0604a'
-  const fill = room.mode === 'dig' ? 'rgba(224,179,84,.25)' : 'rgba(208,96,74,.25)'
+  const colour = room.mode === 'dig' ? 'var(--gm-mark)' : 'var(--cut-mark)'
+  const fill = room.mode === 'dig' ? 'color-mix(in srgb, var(--gm-mark) 25%, transparent)' : 'color-mix(in srgb, var(--cut-mark) 25%, transparent)'
   const dash = `${6 * upp} ${4 * upp}`
   const [[ax, ay], [bx, by]] = [room.points[0], room.points[room.points.length - 1]]
   if (room.shape === 'rect')

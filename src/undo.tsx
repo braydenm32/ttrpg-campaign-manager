@@ -26,6 +26,14 @@ export interface Toast {
   undoLabel?: string
   /** Runs once the note goes without Undo being pressed (timed out, closed, replaced or the page left). */
   onGone?: () => unknown
+  /** One more thing to press beside Undo (“Copy a link”, src/groupPost.tsx). It answers with what to add to the note's words; Undo stays. */
+  also?: NoteExtra
+}
+
+/** A second button on a note: `run` answers with words to add to the note, and perhaps another button in its place. */
+export interface NoteExtra {
+  label: string
+  run: () => Promise<{ said: string; next?: NoteExtra } | undefined>
 }
 
 let current: Toast | undefined
@@ -56,10 +64,28 @@ export function toast(text: string, undo?: () => unknown, undoLabel?: string) {
       pressesUndone()
     }
   })
-  current = { id: nextId++, text, undo: back, undoLabel }
+  current = { id: nextId++, text, undo: back, undoLabel, also: takeExtra() }
   letGo(before)
   emit()
   return current.id
+}
+
+/** A button waiting for the note that is about to say what was done (see alsoOnNextNote). */
+let waitingExtra: { also: NoteExtra; timer: ReturnType<typeof setTimeout> } | undefined
+function takeExtra() {
+  const w = waitingExtra
+  waitingExtra = undefined
+  if (w) clearTimeout(w.timer)
+  return w?.also
+}
+
+/**
+ * Puts one more button on the note the screen is about to raise (what was shown, a recap revealed).
+ * Where no note comes within a couple of seconds (an answer sent), `text` is said in one of its own.
+ */
+export function alsoOnNextNote(also: NoteExtra, text: string) {
+  takeExtra()
+  waitingExtra = { also, timer: setTimeout(() => toast(text), 2000) }
 }
 
 /**
@@ -182,7 +208,7 @@ export function ToastHost() {
   useEffect(() => () => letGo(current), [])
   useEffect(() => {
     if (!t || held) return
-    const timer = setTimeout(() => dismissToast(t.id), t.undo ? SHOW_FOR : readFor(t.text))
+    const timer = setTimeout(() => dismissToast(t.id), t.also ? Math.max(SHOW_FOR, readFor(t.text)) : t.undo ? SHOW_FOR : readFor(t.text))
     return () => clearTimeout(timer)
   }, [t, held])
   // The live region is always on the page, empty, so a screen reader hears the note when its text arrives.
@@ -193,8 +219,9 @@ export function ToastHost() {
       {t && (
       <div
         key={t.id}
-        // A long way back ("Not started after all") goes under the words on a phone, so they keep the width.
-        className={`undo-toast${t.undo && (t.undoLabel?.length ?? 0) > 10 ? ' long-action' : ''}`}
+        // On a phone the buttons go under the words, so those keep the width, when there are two of them, when
+        // the way back is long ("Not started after all") or the words would run past two lines beside it (LOOK-23).
+        className={`undo-toast${t.also || (t.undo && ((t.undoLabel?.length ?? 0) > 10 || t.text.length > 48)) ? ' long-action' : ''}`}
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
         onFocus={(e) => {
@@ -204,6 +231,28 @@ export function ToastHost() {
         onBlur={() => setHeld(false)}
       >
         <span>{t.text}</span>
+        {t.also && (
+          <button
+            className="undo-button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                const r = await t.also!.run()
+                // (unless another note took its place meanwhile: the same note, with the words added and its Undo kept)
+                if (r && current?.id === t.id) {
+                  if (!r.next) back()
+                  current = { ...t, text: `${t.text} ${r.said}`, also: r.next }
+                  emit()
+                }
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {t.also.label}
+          </button>
+        )}
         {t.undo && (
           <button
             className="undo-button"
@@ -263,24 +312,42 @@ export const outOfRoom = (err: unknown): boolean => {
 }
 
 /**
+ * True when a save failed because the browser wouldn't keep, or couldn't read, a picture or another file
+ * (Safari's "Error preparing Blob/File data…"). The save is taken back whole, so what was there is still there.
+ */
+export const fileRefused = (err: unknown): boolean => {
+  const e = err as { name?: unknown; message?: unknown; inner?: unknown; failures?: unknown } | null
+  if (!e || typeof e !== 'object') return false
+  if (e.name === 'NotReadableError' || /\bblobs?\b/i.test(String(e.message))) return true
+  return (!!e.inner && e.inner !== e && fileRefused(e.inner)) || (Array.isArray(e.failures) && e.failures.some((f) => f !== e && fileRefused(f)))
+}
+
+/** Failures a screen has already said in its own words, so the net below doesn't say them again. */
+const said = new WeakSet<object>()
+
+/**
  * Says plainly that a save failed (the same words as the map builder's): `what` is what wasn't
  * saved, e.g. “your changes to Ilse Marrow”.
  */
 export function saveFailed(what: string, err: unknown) {
+  if (err && typeof err === 'object') said.add(err)
   console.warn('Save failed', err)
   // It stays until it is closed: the one message that must not be missed (an Undo note after it doesn't take it away).
   warnUntilClosed(
     outOfRoom(err)
       ? `Couldn’t save ${what}: this device has run out of room. Free some space (old recordings, big files, or Recently deleted in World settings › Data and backups), then try again.`
-      : `Couldn’t save ${what}. Try again in a moment.`,
+      : fileRefused(err)
+        ? `Couldn’t save ${what}: this browser didn’t take the picture or file that goes with it. What was there before is still here. Try again in a moment.`
+        : `Couldn’t save ${what}. Try again in a moment.`,
   )
 }
 
-// The net under every save (DATASAFE-6): one that failed for want of room, and that no screen caught,
-// still says so. Without it a quick note, a new hook or a found item looked saved and was not.
+// The net under every save (DATASAFE-6): one that failed for want of room, or because the browser refused a
+// picture, and that no screen caught, still says so. Without it a quick note, a new hook or a found item looked saved and was not.
 if (typeof window !== 'undefined')
   window.addEventListener('unhandledrejection', (e) => {
-    if (outOfRoom(e.reason)) saveFailed('that', e.reason)
+    if (e.reason && typeof e.reason === 'object' && said.has(e.reason)) return
+    if (outOfRoom(e.reason) || fileRefused(e.reason)) saveFailed('that', e.reason)
   })
 
 /**

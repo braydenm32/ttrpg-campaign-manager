@@ -18,25 +18,25 @@ test.describe('leftover review fixes (no browser)', () => {
   test.skip(({ device }) => device !== 'laptop', 'the same on every device')
 
   test('Claude’s cost counts each part at the price of the model that did it, and a price before a job allows for thinking', () => {
-    // Claude Sonnet 5.5 reads from its cache at US$0.10 per million tokens.
-    const quick = addUsage(noUsage(), 'claude-sonnet-5-5', { model: 'claude-sonnet-5-5', usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000 } })
+    // Claude Sonnet 5.6 reads from its cache at US$0.10 per million tokens.
+    const quick = addUsage(noUsage(), 'claude-sonnet-5-6', { model: 'claude-sonnet-5-6', usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000 } })
     expect(quick.usd).toBeCloseTo(0.1, 5)
-    // Opus 5.5 declined partway and Opus 4.8 answered: both attempts bill, each at its own price.
-    const u = addUsage(noUsage(), 'claude-opus-5-5', {
+    // Opus 5.6 declined partway and Opus 4.8 answered: both attempts bill, each at its own price.
+    const u = addUsage(noUsage(), 'claude-opus-5-6', {
       model: 'claude-opus-4-8',
       usage: {
         input_tokens: 1000,
         output_tokens: 1000,
         iterations: [
-          { type: 'message', model: 'claude-opus-5-5', input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+          { type: 'message', model: 'claude-opus-5-6', input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
           { type: 'fallback_message', model: 'claude-opus-4-8', input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
         ],
       },
     })
     expect(u.usd).toBeCloseTo(4 + 2 + 5 + 2.5, 5)
-    expect(costNote('claude-opus-5-5', u)).toBe('That cost about US$13.50 with Claude Opus 4.8 (standing in for Claude Opus 5.5).')
+    expect(costNote('claude-opus-5-6', u)).toBe('That cost about US$13.50 with Claude Opus 4.8 (standing in for Claude Opus 5.6).')
     // Before a job: from the answer alone up to the answer plus thinking.
-    const range = costRange('claude-opus-5-5', 10_000, 1_000)
+    const range = costRange('claude-opus-5-6', 10_000, 1_000)
     expect(range.high).toBeGreaterThan(range.low)
     expect(dollarRange(range)).toBe('US$0.06 to US$0.10')
   })

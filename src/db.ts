@@ -305,6 +305,11 @@ export interface World {
    * box: the server's own switch (archivist_settings) decides, and it reads the world as each player.
    */
   playersAsk?: boolean
+  /**
+   * The GM switched “Filter coarse words in what players write” off (src/softWords.ts), so what players
+   * write shows as they typed it. Unset: filtered. Players' apps get it too (it's only a yes or no).
+   */
+  coarseWords?: boolean
   /** "Hide game tools" (src/building.tsx): the world shows its worldbuilding face even with a campaign in it. Nothing is deleted. */
   hideGame?: boolean
   /** How the world's coats of arms are drawn: hatched ink, or flat colour when unset. Players get it with the world. */
@@ -425,6 +430,8 @@ export interface TableScreen {
   layoutId?: string
   /** The curtain is down: table screens show the title card, and what the GM shows waits (gmScreen.held). */
   curtain?: boolean
+  /** A map on the table screen comes in on what's uncovered, instead of fitting whole (src/seenGround.ts). Not part of a saved layout. */
+  fillMap?: boolean
 }
 
 /** A table screen layout the GM saved, to put up again with one tap (or from a scene card). */
@@ -614,6 +621,12 @@ export interface GmScreen {
    * (moveToBin, through changeBrought).
    */
   brought?: Record<string, Brought>
+  /**
+   * For each campaign, by its id: who was typed into its date planner by name, and which days and hour
+   * were on offer, the last time a date was booked (src/playDate.ts), so the next one starts from them.
+   * Here and not on the campaign, which a public link gets.
+   */
+  planners?: Record<string, { people: string[]; days: number[]; time: string }>
   /**
    * “Something happened…” (src/happened/): for each page something happened to, by its id, what it
    * was and the ids the “Still says…” cards need (the timeline event, the new holder or place, the
@@ -1053,7 +1066,7 @@ export interface Keepsake extends KeepsakeWords {
 
 export interface DateOption {
   id: string
-  /** The GM's local date and time, "2026-11-02T19:00". */
+  /** The GM's local date and time, "2026-11-02T19:00"; a day set on the Desk has no hour, "2026-11-02" (`isDayOnly`). */
   at: string
   /** The same moment as a full timestamp, so players in other time zones see it in their own time. */
   utc?: string
@@ -1162,6 +1175,8 @@ export interface Entity {
   quantity?: number
   /** Shops: players who joined the world can buy what it sells themselves (buy_item on the server takes the price from the party's purse). */
   shopOpen?: boolean
+  /** The page readers of the wiki or the saved web page are sent to first, and when it was picked (src/startHere.tsx). Kept here, not on the world, so it never goes out without its page. */
+  startHere?: number
   /** How this page relates to others: family, allies, enemies, who serves whom. */
   relations?: Relation[]
   /** Progress clocks, like a villain's plan filling up a slice at a time. */
@@ -1971,6 +1986,12 @@ export interface Combatant {
   /** Out of the fight (listed under "Down", skipped in the turn order) without being removed. */
   defeated?: boolean
   /**
+   * "Show in players' order anyway": in the turn order players get although they can't see its token
+   * (fightForPlayers in src/mapTokens.ts). The GM's own choice, kept here in the session's fight, which
+   * no player is ever sent: never on a pin, and never in the turn order itself.
+   */
+  anyway?: boolean
+  /**
    * Where the initiative number came from, after "Ask for initiative": rolled on the player's phone,
    * or real dice typed in (by the player or the GM). Cleared when the GM types or rolls it here.
    */
@@ -1995,9 +2016,10 @@ export interface LecternState {
   planSceneId?: string
   /**
    * The fight. `rule`: how initiative works in it (an id from src/initiativeRules.ts), once the GM has
-   * picked one or started it; until then the campaign's game decides.
+   * picked one or started it; until then the campaign's game decides. `opening`: who has the first turn of
+   * a fight started before everyone had a number, until the first Next (settleOpening in src/playing.ts).
    */
-  combat: { round: number; activeId?: string; combatants: Combatant[]; rule?: string }
+  combat: { round: number; activeId?: string; combatants: Combatant[]; rule?: string; opening?: string }
   /** The GM's rolls at the Lectern, newest first. `typed`: typed in from real dice. */
   rolls: { id: string; expr: string; total: number; detail: string; crit?: 'high' | 'low'; outcome?: string; typed?: boolean; at: number }[]
   /** Player characters' hit points stay on the tracker only (a scratch copy) instead of following their pages. */
@@ -2584,6 +2606,14 @@ export async function saveEntity(next: Entity) {
   const before = await db.entities.get(next.id)
   if (before && JSON.stringify(before) !== JSON.stringify(next)) await keepVersion(before, 'edit')
   await db.entities.put(next)
+}
+
+/** Changes one thing on a page from a button, starting from the page as it is saved now (the copy on screen can be a moment old), keeping the version it replaces. */
+export async function changeEntity(id: string, change: (now: Entity) => Entity) {
+  await db.transaction('rw', db.entities, db.history, async () => {
+    const now = await db.entities.get(id)
+    if (now) await saveEntity({ ...change(now), updatedAt: Date.now() })
+  })
 }
 
 export function blankEntity(worldId: string, type: EntityType, name = ''): Entity {

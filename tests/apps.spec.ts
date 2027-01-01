@@ -1,6 +1,9 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test as base, devices, expect, type Page } from '@playwright/test'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { PORT } from './lib/server'
+import { APP_ID, configProblems, identityProblems } from '../scripts/app-identity.mjs'
 
 /**
  * The desktop and phone apps (src-tauri, docs/APPS.md): the same pages inside the computer's or
@@ -9,7 +12,9 @@ import { PORT } from './lib/server'
  * asks the app instead: saving a backup asks where to save it and writes the file there, closing
  * that box saves nothing and says nothing, and a link to another site (or window.open) goes to the
  * computer's browser. So do the app's own legal pages, at wardedatlas.com, while the table screen opens
- * in the app's window with a way back (LAUNCH-3); and links made to be sent to people are never at the
+ * in a second window of the desktop app's, or in the app's one window with a way back on a phone or when
+ * that window can't be made (LAUNCH-3). A phone's app has no printing, so it says where to print instead
+ * (LAUNCH-7), and it is asked to keep its screen on while a session is recorded (LAUNCH-17); and links made to be sent to people are never at the
  * app's own address (`http://tauri.localhost` on Windows and Android: LAUNCH-2). The real apps are built by the "Desktop and phone apps" workflow.
  */
 
@@ -18,16 +23,27 @@ const test = base
 type Call = { cmd: string; args: unknown; headers?: Record<string, string> }
 
 /** Opens the app as the desktop app would, with a pretend bridge that writes down every call. */
-async function asTheApp(page: Page, { cancel = false, host = `localhost:${PORT}`, world = true, cloud }: { cancel?: boolean; host?: string; world?: boolean; cloud?: CloudState } = {}) {
+async function asTheApp(
+  page: Page,
+  { cancel = false, host = `localhost:${PORT}`, world = true, cloud, label = 'main', secondWindow = true }: { cancel?: boolean; host?: string; world?: boolean; cloud?: CloudState; label?: string; secondWindow?: boolean } = {},
+) {
   await page.context().route((url) => url.host !== host, (route) => route.abort())
   if (cloud) await fakeCloud(page.context(), cloud)
-  await page.addInitScript((cancelSave) => {
+  await page.addInitScript(({ cancelSave, label, secondWindow }) => {
     const calls: Call[] = []
     ;(window as unknown as { __calls: Call[] }).__calls = calls
     let next = 1
+    // The app's other windows, and who listens to what (a stand-in for the app's own messages).
+    const windows = [label]
+    const heard: Record<number, (e: unknown) => void> = {}
+    const listeners: Record<string, number[]> = {}
+    ;(window as unknown as { __say: (event: string, payload: unknown) => void }).__say = (event, payload) => listeners[event]?.forEach((id) => heard[id]({ event, id, payload }))
     ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {
-      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
-      transformCallback: () => next++,
+      metadata: { currentWindow: { label }, currentWebview: { label, windowLabel: label } },
+      transformCallback: (fn: (e: unknown) => void) => {
+        heard[next] = fn
+        return next++
+      },
       unregisterCallback: () => {},
       convertFileSrc: (p: string) => p,
       invoke: async (cmd: string, args: unknown, options?: { headers?: Record<string, string> }) => {
@@ -37,10 +53,19 @@ async function asTheApp(page: Page, { cancel = false, host = `localhost:${PORT}`
         if (cmd === 'plugin:dialog|save') return cancelSave ? null : '/home/gm/Backups/world.warded-atlas.zip'
         if (cmd === 'plugin:app|version') return '1.0.1'
         if (cmd === 'plugin:updater|check') return null
+        if (cmd === 'plugin:window|get_all_windows') return windows
+        if (cmd === 'plugin:webview|create_webview_window') {
+          if (!secondWindow) throw new Error('no room for another window')
+          windows.push((args as { options: { label: string } }).options.label)
+        }
+        if (cmd === 'plugin:event|listen') {
+          const { event, handler } = args as { event: string; handler: number }
+          ;(listeners[event] ??= []).push(handler)
+        }
         return null
       },
     }
-  }, cancel)
+  }, { cancelSave: cancel, label, secondWindow })
   // The app opens its own pages by "#/" addresses.
   await page.goto(`http://${host}/`)
   if (!world) return
@@ -173,8 +198,8 @@ test('in the Windows and Android apps, signing up asks for the email to lead to 
   expect(back).toBe('https://wardedatlas.com/')
 })
 
-test('in the app, the legal pages open in the browser at wardedatlas.com, and the table screen opens in the app with a way back', async ({ page }) => {
-  await asTheApp(page, { host: WINDOWS, world: false })
+test('in the app, the legal pages open in the browser at wardedatlas.com, and the table screen opens in the app with a way back when it can’t have a window of its own', async ({ page }) => {
+  await asTheApp(page, { host: WINDOWS, world: false, secondWindow: false })
   for (const name of ['Privacy', 'Terms', 'Delete your data']) await page.locator('.legal-links').getByRole('link', { name }).click()
   await expect.poll(() => opened(page)).toEqual(['https://wardedatlas.com/privacy.html', 'https://wardedatlas.com/terms.html', 'https://wardedatlas.com/data-deletion.html'])
 
@@ -222,4 +247,198 @@ test('in a browser, a backup is still an ordinary download', async ({ page }) =>
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: /Download backup/ }).click()
   expect((await download).suggestedFilename()).toMatch(/\.warded-atlas\.zip$/)
+})
+
+/** A world with a game in it, made on the app's front page. Gives its address after the "#". */
+async function gameWorld(page: Page) {
+  await page.getByRole('button', { name: /New world/ }).first().click()
+  await page.getByLabel('Name').fill('The Lantern Road')
+  await page.getByLabel(/Running a game in it/).check()
+  await page.getByRole('button', { name: 'Create world' }).click()
+  await page.waitForURL(/#\/w\//, { timeout: 60_000 })
+  await page.waitForTimeout(800)
+  return /#(\/w\/[^/?]+)/.exec(page.url())![1]
+}
+const jump = (page: Page, to: string) => page.evaluate((to) => void (location.hash = to), to)
+const windowsMade = async (page: Page) => (await calls(page)).filter((c) => c.cmd === 'plugin:webview|create_webview_window').map((c) => (c.args as { options: Record<string, unknown> }).options)
+
+test('in the desktop app, the table screen opens in a window of its own beside the GM’s, once', async ({ page }) => {
+  await asTheApp(page, { world: false })
+  const w = await gameWorld(page)
+  await jump(page, `${w}/more`)
+  const link = page.locator('main a[target="_blank"][href*="/screen/"]').first()
+  // (the words beside it say so too, not "a new tab")
+  await expect(page.locator('main')).not.toContainText('new tab')
+  await link.click()
+  await expect.poll(() => windowsMade(page)).toHaveLength(1)
+  const [made] = await windowsMade(page)
+  expect(made).toMatchObject({ label: 'table', url: `index.html#/screen/${w.slice(3)}`, title: 'Table screen · The Warded Atlas' })
+  // Any of these would give the window worlds of its own, and it would show nothing.
+  for (const key of ['useHttpsScheme', 'incognito', 'dataDirectory', 'dataStoreIdentifier']) expect(made).not.toHaveProperty(key)
+  // The GM's screen stayed where it was.
+  expect(new URL(page.url()).hash).toBe(`#${w}/more`)
+
+  // Asked for again, with Ctrl held, with the middle button and from search: the same window comes to the front.
+  await link.click({ modifiers: ['Control'] })
+  await link.click({ button: 'middle' })
+  await page.evaluate((to) => window.open(`#/screen${to.slice(2)}`, '_blank', 'noopener'), w)
+  const asked = async () => (await calls(page)).filter((c) => c.cmd === 'plugin:event|emit_to').map((c) => (c.args as { payload: string }).payload)
+  await expect.poll(asked).toEqual([1, 2, 3].map(() => `#/screen${w.slice(2)}`))
+  expect((await calls(page)).filter((c) => c.cmd === 'plugin:window|set_focus')).toHaveLength(3)
+  expect(await windowsMade(page)).toHaveLength(1)
+  expect(page.context().pages()).toHaveLength(1)
+  expect(await opened(page)).toEqual([])
+  expect(new URL(page.url()).hash).toBe(`#${w}/more`)
+})
+
+test('the table screen’s own window has no Leave button, and shows another world when the GM’s window asks', async ({ page }) => {
+  await asTheApp(page, { world: false, label: 'table' })
+  const w = await gameWorld(page)
+  await jump(page, `/screen${w.slice(2)}`)
+  await expect(page.locator('.players-screen')).toBeVisible()
+  await expect(page.locator('.leave-table-screen')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  const say = (payload: unknown) => page.evaluate((p) => (window as unknown as { __say: (e: string, p: unknown) => void }).__say('table-screen', p), payload)
+  // Only a table screen: never the GM's own pages, whoever says it.
+  await say(`#${w}/more`)
+  await say({ hash: '#/' })
+  await page.waitForTimeout(300)
+  expect(new URL(page.url()).hash).toBe(`#/screen${w.slice(2)}`)
+  await say(`#/master${w.slice(2)}`)
+  await page.waitForURL(/#\/master\//)
+})
+
+test('in the app, a middle click or a click with Ctrl held opens a link in the app, and another site once in the browser', async ({ page }) => {
+  await asTheApp(page, { host: WINDOWS, world: false })
+  const w = await gameWorld(page)
+  await jump(page, `${w}/more`)
+  const everything = page.locator(`.sidebar a[href$="${w}/maps"], main a[href$="${w}/maps"]`).first()
+  await everything.click({ modifiers: ['Control'] })
+  await page.waitForURL((u) => u.hash === `#${w}/maps`)
+  await jump(page, `${w}/more`)
+  await everything.click({ button: 'middle' })
+  await page.waitForURL((u) => u.hash === `#${w}/maps`)
+  await page.evaluate(() => {
+    const a = document.createElement('a')
+    a.href = 'https://example.com/rules'
+    a.target = '_blank'
+    a.textContent = 'Outside link'
+    document.body.prepend(a)
+  })
+  await page.getByText('Outside link').click({ button: 'middle' })
+  await page.getByText('Outside link').click({ modifiers: ['Control'] })
+  await expect.poll(() => opened(page)).toEqual(['https://example.com/rules', 'https://example.com/rules'])
+  expect(page.context().pages()).toHaveLength(1)
+})
+
+test('on a phone’s app, Print is gone and the app says where to print, the table screen opens in the app, and recording keeps the screen on', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' })
+  const page = await context.newPage()
+  try {
+    // The Android app's way to keep the screen on (MainActivity.kt), a pretend microphone, and a print window nothing may open.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __awake: boolean[]; __printed: number; AtlasScreen: { keepOn: (on: boolean) => void } }
+      w.__awake = []
+      w.AtlasScreen = { keepOn: (on) => void w.__awake.push(on) }
+      w.__printed = 0
+      window.print = () => void w.__printed++
+      navigator.mediaDevices.getUserMedia = async () => {
+        const ctx = new AudioContext()
+        const tone = ctx.createOscillator()
+        const out = ctx.createMediaStreamDestination()
+        tone.connect(out)
+        tone.start()
+        return out.stream
+      }
+    })
+    await asTheApp(page, { world: false })
+    // Said once on the front page: a browser's worlds are not in here.
+    const note = page.getByRole('complementary', { name: 'Worlds made in a browser' })
+    await expect(note).toContainText('It stays there')
+    await note.getByRole('button', { name: 'Got it' }).click()
+    await expect(note).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'The Warded Atlas', exact: true })).toBeVisible()
+    await expect(note).toHaveCount(0)
+
+    const w = await gameWorld(page)
+    const worldId = await page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onsuccess = () => {
+            const all = req.result.transaction('worlds').objectStore('worlds').getAll()
+            all.onsuccess = () => resolve((all.result[0] as { id: string }).id)
+          }
+        }),
+    )
+    const now = Date.now()
+    await putRows(page, 'campaigns', [{ id: 'c1', worldId, name: 'The Lantern Road', status: 'active', visibility: 'gm', description: '', createdAt: now, updatedAt: now }])
+    await putRows(page, 'sessions', [{ id: 's1', worldId, campaignId: 'c1', number: 1, title: 'The Ford', date: '', notes: '', recap: '', visibility: 'gm', entityIds: [], recordings: [], createdAt: now, updatedAt: now }])
+    await putRows(page, 'entities', [{ id: 'e1', worldId, type: 'npc', name: 'Marta Quill', summary: '', body: '', tags: [], fields: [], visibility: 'gm', gmNotes: '', createdAt: now, updatedAt: now }])
+    await page.reload()
+
+    // A page's More menu, and its print address if something still leads there.
+    await jump(page, `${w}/p/e1`)
+    await expect(page.getByRole('heading', { name: 'Marta Quill' })).toBeVisible()
+    await page.getByRole('button', { name: /^More/ }).last().click()
+    await expect(page.locator('.print-elsewhere').first()).toHaveText('To print, use a computer or wardedatlas.com.')
+    await expect(page.locator('a[href*="/print/"]')).toHaveCount(0)
+    await jump(page, `${w}/print/e/e1`)
+    await expect(page.locator('.print-controls')).toContainText('This app can’t print. To print, open the world on a computer, or at wardedatlas.com')
+    await expect(page.getByRole('button', { name: /Print or save as PDF/ })).toHaveCount(0)
+    await page.waitForTimeout(900)
+    expect(await page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(0)
+
+    // The table screen: one window here, with its way back.
+    await page.evaluate((to) => window.open(`#/screen${to.slice(2)}`, '_blank', 'noopener'), w)
+    await expect(page.getByRole('button', { name: 'Leave the table screen' })).toBeVisible()
+    expect(await windowsMade(page)).toEqual([])
+    const awake = () => page.evaluate(() => (window as unknown as { __awake: boolean[] }).__awake)
+    // (it keeps the screen on too, and lets go when it is left)
+    await expect.poll(awake).toEqual([true])
+    await page.getByRole('button', { name: 'Leave the table screen' }).click()
+    await expect.poll(awake).toEqual([true, false])
+
+    // Recording: said beside the button, and the screen kept on from Start to Stop, on any screen.
+    await jump(page, `${w}/s/s1?tab=notes`)
+    const panel = page.locator('#recording')
+    await expect(panel).toContainText('Keep this screen open while you record: a locked phone stops recording.')
+    await panel.getByRole('button', { name: /Start recording/ }).click()
+    await expect.poll(awake).toEqual([true, false, true])
+    await jump(page, `${w}/maps`)
+    await page.waitForTimeout(500)
+    expect(await awake()).toEqual([true, false, true])
+    await page.locator('.recording-bar').getByRole('button', { name: /Stop & save/ }).click()
+    await expect.poll(awake).toEqual([true, false, true, false])
+  } finally {
+    await context.close()
+  }
+})
+
+test('the two settings that keep everyone’s worlds where they are haven’t changed, and a change would stop the apps’ builds', () => {
+  expect(identityProblems()).toEqual([])
+  expect(APP_ID).toBe('com.wardedatlas.atlas')
+  const ok = { identifier: APP_ID, app: { windows: [{ title: 'The Warded Atlas' }] } }
+  expect(configProblems(ok)).toEqual([])
+  expect(configProblems({ ...ok, identifier: 'com.wardedatlas.app' })).toHaveLength(1)
+  expect(configProblems({ ...ok, app: { windows: [{ useHttpsScheme: true }] } })).toHaveLength(1)
+  // One computer's own additions needn't name the id, but may not change it.
+  expect(configProblems({ app: { windows: [{}] } }, 'tauri.windows.conf.json', false)).toEqual([])
+  expect(configProblems({ identifier: 'com.other' }, 'tauri.windows.conf.json', false)).toHaveLength(1)
+})
+
+test('the Android app lets Google copy nothing of its data, and doesn’t call itself a TV app', () => {
+  const read = (file: string) => readFileSync(join(import.meta.dirname, '..', 'src-tauri', file), 'utf8')
+  const manifest = read('gen/android/app/src/main/AndroidManifest.xml')
+  expect(manifest).toContain('android:allowBackup="false"')
+  expect(manifest).toContain('android:dataExtractionRules="@xml/data_extraction_rules"')
+  expect(manifest).not.toMatch(/leanback/i)
+  const rules = read('gen/android/app/src/main/res/xml/data_extraction_rules.xml')
+  // (the web view keeps the worlds, the sign-in and the keys under "root")
+  for (const part of ['cloud-backup', 'device-transfer']) expect(rules.split(`<${part}>`)[1].split(`</${part}>`)[0]).toContain('<exclude domain="root" />')
+  expect(rules).not.toContain('<include')
+  // The program's own name, as Task Manager and Linux show it.
+  expect(read('Cargo.toml')).toMatch(/^name = "warded-atlas"$/m)
 })

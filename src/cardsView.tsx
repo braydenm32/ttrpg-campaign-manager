@@ -161,7 +161,7 @@ export function CardsPicker({ world, show }: { world: World; /** Puts the cards 
           Omens
         </button>
       </div>
-      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={deck === 'omen' ? 'Heading, e.g. The crows gather' : 'Heading, e.g. Madam Eva reads the cards'} aria-label="Heading players see" />
+      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={deck === 'omen' ? 'Heading, e.g. The crows gather' : 'Heading, e.g. Gammer Teal reads the cards'} aria-label="Heading players see" />
       {tables.length > 0 && (
         <div className="row wrap cards-draw">
           <select value={tableId} onChange={(e) => setTableId(e.target.value)} aria-label="Draw faces from a table">

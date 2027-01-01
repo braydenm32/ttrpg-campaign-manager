@@ -25,6 +25,7 @@ import { TableRoller } from '../tableRoller'
 import { SharedTableRoller } from '../atTheTable'
 import { URGENCY, useCampaigns, useWorldSessions } from '../threads'
 import { asPlayerSees, saveFileAsAsset, useAssetUrl, useFromAddress, useVisibleEntities, useWorld } from '../hooks'
+import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { findBacklinks, Markdown } from '../Markdown'
 import { TextEditor } from '../TextEditor'
 import { SecretNamesWarning } from '../SecretNamesWarning'
@@ -32,10 +33,13 @@ import { CharacterOwnerBox } from '../players/Characters'
 import { NameClashNotice, nameClashes } from '../players/NewCharacters'
 import { PlayerNotesBox } from '../players/Notes'
 import { CopyPlayerLink } from '../players/copyLink'
+import { ReportButton } from '../report'
+import { useSoftWords } from '../softWords'
 import { WantsBox } from '../wantsBox'
 import { RevealedToBadge, RevealToPicker } from '../players/Secrets'
 import { useViewMode } from '../viewMode'
 import { kindsFor, useNoCampaign, useWords } from '../building'
+import { asPlayersRead } from '../sessions'
 import { lastSeenIn, StatusBadge } from '../status'
 import { PrintButton } from '../printButton'
 import { MySuggestions, SuggestEditButton } from '../players/Suggestions'
@@ -52,7 +56,7 @@ import { Ico, PageIcon, TypeIcon } from '../icons'
 import { dropHeldPage, heldPage } from '../pendingPages'
 import { markSaved, saveFailed, toast, warnUntilClosed } from '../undo'
 import { DeletePageButton } from '../pageDelete'
-import { Bank, BookOpen, Check, DotsThreeOutline, Eye, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, Ruler, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
+import { Bank, Blueprint, BookOpen, Check, DotsThreeOutline, Eye, Flag, Hourglass, Images, Lock, MapPin, MapTrifold, PenNib, PencilSimple, ShieldChevron, Sparkle, UploadSimple, UserCircle } from '@phosphor-icons/react'
 import { isExampleGuide } from '../firstRun'
 import { initials } from '../text'
 import { ImportSheetButton } from '../sheets/ImportSheetButton'
@@ -69,7 +73,8 @@ import { PagePrompts } from '../prompts'
 import { PageVisibility, pageReveal, SeenMark, useReview } from '../reveal'
 import { RevealOnChip, RevealOnField, revealDay, sameDay } from '../timedReveal'
 import { setRevealOnDay } from '../worldDate'
-import { secretNames } from '../SecretNamesWarning'
+import { namesRevealed } from '../SecretNamesWarning'
+import { handMarked } from '../revealWords'
 import { useCharacterOwners } from '../players/owners'
 import { keyNumbers, NumberTiles } from '../players/sheetGlance'
 import { useGameSystem } from '../gameSystem'
@@ -132,12 +137,14 @@ export default function EntityPage() {
 }
 
 function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: string) => void }) {
+  const soft = useSoftWords()
   const { worldId, world } = useWorld()
   const { isGM, canSee, previewAs } = useViewMode()
   const words = useWords()
   const entities = useVisibleEntities(worldId)
   const sessions = useWorldSessions(worldId)
   const image = useAssetUrl(e.imageId)
+  const cantKeep = useCantKeepPictures()
   useNoteOpened(worldId, e.id)
   // People, places and groups wear their initials where a picture would be; quests, threads, events, lore and tables a type icon ("The Drowned Man" would read as "DM").
   // An example world's own guide (Start Here and the others): read as a guide, not a bare page (FIRSTRUN-8).
@@ -189,7 +196,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
   const placeOf = ancestors.length && !isPlace(ancestors.at(-1)!) && isPartOf(ancestors.at(-1)!, e) ? placeAbove(e, byId) : undefined
   const backlinks = findBacklinks(e, entities, isGM)
   const groups = ENTITY_TYPES.map((t) => [t, inside.filter((x) => x.type === t && !kin.includes(x))] as const).filter(([, xs]) => xs.length)
-  const seen = HAS_STATUS.includes(e.type) ? lastSeenIn(e, sessions, isGM) : undefined
+  const seen = HAS_STATUS.includes(e.type) ? lastSeenIn(e, isGM ? sessions : sessions.map((s) => asPlayersRead(s, !!world?.shared)), isGM) : undefined
   // A player's own character: their numbers first, and a word that it's them.
   const owner = e.type === 'pc' ? owners.get(e.id) : undefined
   const isYou = !isGM && e.type === 'pc' && ((!!owner?.mine && !owner.pending) || !!previewAs?.characterNames.some((n) => n.toLowerCase() === e.name.toLowerCase()))
@@ -346,6 +353,21 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             <Ico as={DotsThreeOutline} /> More
           </button>
           <span className={`page-more ${moreOpen ? 'open' : ''}`} ref={moreMenu}>
+            {/* A phone's sheet says whose it is, and has a way out beside a tap on the page behind. */}
+            <span className="page-more-head">
+              <b>{e.name}</b>
+              <button
+                type="button"
+                className="ghost"
+                aria-label="Close"
+                onClick={(ev) => {
+                  ev.currentTarget.closest('.page-actions')?.querySelector<HTMLElement>('.page-more-toggle')?.focus()
+                  setMoreOpen(false)
+                }}
+              >
+                ✕
+              </button>
+            </span>
             {isGM && !e.template && world && <HappenedMenuLine entity={e} world={world} menuOpen={moreOpen} onOpen={() => setMoreOpen(false)} />}
             {onMap && (
               <Link className="button" to={onMap}>
@@ -373,6 +395,12 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
             {isGM && !e.template && <PinOnMapButton entity={e} className="ghost" />}
             <PrintButton to={`${worldPath(worldId)}/print/e/${e.id}`} />
             <CopyPlayerLink entity={e} world={world} isGM={isGM} />
+            {/* Someone else's world: what is on it can be reported (LAUNCH-4). */}
+            {world?.shared && (
+              <ReportButton className="ghost" about={{ kind: 'page', world, page: e }}>
+                <Ico as={Flag} /> Report this page
+              </ReportButton>
+            )}
             {isGM && world && !e.template && e.type !== 'custom' && <NewPageLines world={world} type={e.type} />}
             {isGM && !e.template && <DuplicateButton entity={e} />}
             {isGM && !e.template && <MergeButton entity={e} />}
@@ -387,7 +415,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
       )}
       {e.template && (
         <p className="notice">
-          <Ico as={Ruler} /> This is a template <Help topic="templates" />: a starting point for new {lowerKind(typeLabel(e, world).many)}. It’s
+          <Ico as={Blueprint} /> This is a template <Help topic="templates" />: a starting point for new {lowerKind(typeLabel(e, world).many)}. It’s
           {' '}{words.hidden} and doesn’t show up in lists.
         </p>
       )}
@@ -429,7 +457,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           {e.playerBody && (
             <section className="player-written">
               <h2><Ico as={PenNib} /> In the player’s words</h2>
-              <Markdown text={e.playerBody} entities={entities} worldId={worldId} showSecrets={false} playerWritten />
+              <Markdown text={soft(e.playerBody)} entities={entities} worldId={worldId} showSecrets={false} playerWritten />
             </section>
           )}
           {gmNotes && (
@@ -493,6 +521,7 @@ function EntityView({ entity: e, onEdit }: { entity: Entity; onEdit: (at?: strin
           {!e.template && <SessionMentions entity={e} sessions={sessions} worldId={worldId} isGM={isGM} />}
         </div>
         <aside className="entity-side" id="page-details">
+          {cantKeep && e.imageId && !image && <p className="small muted">{CANT_KEEP_PICTURES}</p>}
           <div className="infobox">
             {image ? (
               <img className="portrait" src={image} alt={e.name} />
@@ -982,7 +1011,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
     if (reveal) {
       const now = (await db.entities.get(opened.id)) ?? opened
       // (the world's pages read now: the screen's own list is empty until it has loaded, and an empty list warns of no name)
-      const { see, kept, warn } = pageReveal({ ...now, ...changes(opened, d) }, await db.entities.where({ worldId: opened.worldId }).filter((e) => !e.template).toArray())
+      const { see, kept, warn } = await pageReveal({ ...now, ...changes(opened, d) }, await db.entities.where({ worldId: opened.worldId }).filter((e) => !e.template).toArray())
       const answer = await askReview({
         title: words.building ? `Make “${d.name.trim() || 'Untitled'}” public?` : `Reveal “${d.name.trim() || 'Untitled'}” to players?`,
         note: opened.revealedTo?.length ? 'It was revealed to some players by name. This lets every player read it.' : undefined,
@@ -1014,7 +1043,8 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       const page = { ...now, ...changes(opened, toSave) }
       // (the world's pages read now, not the screen's list, which is empty until it has loaded)
       const all = await db.entities.where({ worldId: opened.worldId }).filter((e) => !e.template).toArray()
-      const named = (e: Pick<Entity, 'summary' | 'body' | 'playerBody'>) => secretNames([e.summary, e.body, e.playerBody], all)
+      // (everything that goes out with the page, its details and short lines too, as the review itself looks: digest 1 G)
+      const named = (e: Entity) => [...namesRevealed([e], all), ...handMarked([e.summary, e.body, ...e.fields.filter((f) => !f.gm).flatMap((f) => [f.key, f.value])])]
       const before = new Set(named(opened).map((n) => n.toLowerCase()))
       const added = newAt || newDay ? [] : named(page).filter((n) => !before.has(n.toLowerCase()))
       if (newAt || newDay || added.length) {
@@ -1031,11 +1061,11 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
           : toSave.revealAt! <= Date.now()
             ? 'That time has passed: players get it as soon as you save.'
             : 'Players get it then by themselves, even if your app is closed.'
-        const { see, kept: stays, warn } = pageReveal(page, all)
+        const { see, kept: stays, warn } = await pageReveal(page, all)
         const had = typeof opened.revealAt === 'number' || !!storedDay
         const answer = await askReview({
           title: `Reveal “${d.name.trim() || 'Untitled'}” to players on ${when}?`,
-          note: added.length ? `This page already reveals itself then. Since that was set, you have named ${added.length === 1 ? 'a GM-only page' : 'GM-only pages'} in it. ${how}` : how,
+          note: added.length ? `This page already reveals itself then. Since that was set, you have written ${added.length === 1 ? 'something' : 'things'} in it that may be meant for you alone (above). ${how}` : how,
           see,
           kept: stays,
           warn,
@@ -1140,7 +1170,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
       >
         <div className="editor-top">
           {d.template ? (
-            <span className="muted small"><Ico as={Ruler} /> Template <Help topic="templates" /></span>
+            <span className="muted small"><Ico as={Blueprint} /> Template <Help topic="templates" /></span>
           ) : (
             <div className="segmented vis-choice" role="group" aria-label="Who can read this page">
               <button type="button" className={d.visibility === 'gm' ? 'on' : ''} aria-pressed={d.visibility === 'gm'} onClick={() => set('visibility', 'gm')}>
@@ -1339,7 +1369,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
                 <input
                   value={d.eventDate ?? ''}
                   onChange={(ev) => set('eventDate', ev.target.value)}
-                  placeholder={world?.calendar && d.eventWhen ? formatDate(world.calendar, d.eventWhen, false) : words.building ? 'e.g. Year 412, the Year of Three Ships' : 'e.g. 1492 DR, Year of Three Ships'}
+                  placeholder={world?.calendar && d.eventWhen ? formatDate(world.calendar, d.eventWhen, false) : words.building ? 'e.g. Year 412, the Year of Three Ships' : 'e.g. 3011 AW, Year of Three Ships'}
                 />
               </label>
               {/* A world with no game has one history: the campaign's part only for an event already filed there (WORLDBUILDING-2). */}
@@ -1699,7 +1729,7 @@ function EntityEditor({ entity, fresh, held = false, onDone }: { entity: Entity;
             />
             {!d.template && (
               <button type="button" title="Keep a copy of this page as a starting point for new ones" onClick={saveAsTemplate}>
-                <Ico as={Ruler} /> Save as template
+                <Ico as={Blueprint} /> Save as template
               </button>
             )}
           </div>

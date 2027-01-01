@@ -12,7 +12,7 @@ import { useWorld } from './hooks'
 export function NotForPlayers({ what }: { what: string }) {
   const { world } = useWorld()
   const building = useBuilding(world)
-  const noGame = useNoCampaign()
+  const noGame = useNoCampaign() || !!world?.hideGame
   const many = what.endsWith(' are')
   if (world?.shared) return <Empty>{`${what} ${many ? 'tools' : 'a tool'} for ${noGame && !world.shared.memberOf ? 'whoever keeps this world' : 'the GM'}, so there’s nothing here for you.`}</Empty>
   if (building) return <Empty>{`${what} yours alone, never your readers’. Go back to your view to use ${many ? 'them' : 'it'}.`}</Empty>

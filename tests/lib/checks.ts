@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import type { Found } from './baseline'
 
 /** Messages the app shows when an address leads nowhere (EntityList, EntityPage, MapView, App.tsx NotFound…). */
@@ -21,6 +21,8 @@ export function tidyError(message: string) {
  */
 export async function checkScreen(page: Page, { phone, notFound, errors }: { phone: boolean; notFound: boolean; errors: string[] }): Promise<Found> {
   const problems = new Set(errors.map((e) => `page error: ${tidyError(e)}`))
+  // (a page that says so may still be asking the device for the thing: it is blank until then, so it gets a moment)
+  if (notFound) await expect.poll(async () => NOT_FOUND.test(await page.locator('body').innerText()), { timeout: 5000 }).toBe(true).catch(() => {})
   const text = await page.locator('body').innerText()
   if (/Something went wrong/.test(text)) problems.add('crashed (Something went wrong)')
   const nf = NOT_FOUND.test(text)

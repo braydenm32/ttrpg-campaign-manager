@@ -17,7 +17,7 @@ relations:
   - { to: wennet-halloway, kind: confides in, note: "Monthly, at the abbey" }
 ---
 
-The Millwards have spent eighty years being forgiven, slowly, and Corra is the first of them to be actually liked. She paid for the fourth bridge's new parapet. She stood godmother to half of [[New Millward]]. She remembers names.
+[[The Millwards of the Toll Keep|The Millwards]] have spent eighty years being forgiven, slowly, and Corra is the first of them to be actually liked. She paid for the fourth bridge's new parapet. She stood godmother to half of [[New Millward]]. She remembers names.
 
 She also has her ancestor's surveys, her ancestor's patience, and a clear, kind, reasonable case: the vale had five lean summers running, not fifteen years ago, the best barley land in Meridew is under a swamp, and the only thing wrong with [[The Great Weir]] was how it was built. *Do it properly,* she says, *on piles, to rock, and nobody need ever drown.* She brings drawings. They are very good drawings.
 

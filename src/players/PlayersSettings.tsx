@@ -9,7 +9,7 @@ import {
   approveClaim,
   createGmInviteLink,
   createInviteLink,
-  getGmInviteToken,
+  getGmInvite,
   getInviteToken,
   gmInviteUrl,
   inviteUrl,
@@ -20,6 +20,7 @@ import {
   renamePlayer,
   revokeGmInviteLink,
   revokeInviteLink,
+  type Blocked,
   type Claim,
   type Member,
 } from '../cloud/players'
@@ -28,6 +29,7 @@ import { Ico } from '../icons'
 import { BookOpen, MaskHappy } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { RenameButton } from './Rename'
+import { BlockedList, blockedNow, RemovePlayer } from './RemovePlayer'
 import { ClaimNameClash } from './NewCharacters'
 import { sure } from '../review'
 
@@ -38,6 +40,9 @@ export function PlayersSettings({ world }: { world: World }) {
   // Everyone who joined (co-GMs too): a new name can't be one of theirs.
   const [everyone, setEveryone] = useState<Member[]>([])
   const [claims, setClaims] = useState<Claim[]>([])
+  // Undefined: the server can't block an account yet.
+  const [blocked, setBlocked] = useState<Blocked[] | undefined>([])
+  const [note, setNote] = useState('')
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -47,8 +52,9 @@ export function PlayersSettings({ world }: { world: World }) {
 
   const load = useCallback(async () => {
     try {
-      const [t, p] = await Promise.all([getInviteToken(world.id), listPlayers(world.id)])
+      const [t, p, b] = await Promise.all([getInviteToken(world.id), listPlayers(world.id), blockedNow(world.id)])
       setToken(t)
+      setBlocked(b)
       setMembers(p.members.filter((m) => m.role === 'player'))
       setEveryone(p.members)
       setClaims(p.claims)
@@ -81,8 +87,9 @@ export function PlayersSettings({ world }: { world: World }) {
         <Ico as={MaskHappy} /> Players <Help topic="players" />
       </h3>
       <p className="muted">
-        Send your players an invite link. They sign in, join, and see everything you’ve revealed (never anything GM only), kept up
-        to date as you sync. Each player can claim their player character and keep their own notes on it.
+        {building
+          ? 'For people who will play in this world one day, or who you want to have an account in it. Send them an invite link: they sign in, join, and see everything Public (never anything Private), kept up to date as you sync. Each can claim a player character once there is one.'
+          : 'Send your players an invite link. They sign in, join, and see everything you’ve revealed (never anything GM only), kept up to date as you sync. Each player can claim their player character and keep their own notes on it.'}
       </p>
       {token ? (
         <>
@@ -133,7 +140,7 @@ export function PlayersSettings({ world }: { world: World }) {
 
       {hiddenPcs.length > 0 && (
         <p className="notice small">
-          Players can only claim characters they can see. Still GM only:{' '}
+          Players can only claim characters they can see. Still {building ? 'Private' : 'GM only'}:{' '}
           {hiddenPcs.map((e, i) => (
             <span key={e.id}>
               {i > 0 && ', '}
@@ -150,8 +157,8 @@ export function PlayersSettings({ world }: { world: World }) {
         <ul className="player-list">
           {members.map((m) => {
             const mine = claims.filter((c) => c.userId === m.userId)
-            const others = everyone.filter((x) => x.userId !== m.userId).map((x) => x.name)
-            const wrong = nameNow(m.name, others)
+            const others = everyone.filter((x) => x.userId !== m.userId).map((x) => x.typed)
+            const wrong = nameNow(m.typed, others)
             return (
               <li key={m.userId}>
                 <div>
@@ -191,35 +198,36 @@ export function PlayersSettings({ world }: { world: World }) {
                   </span>
                 </div>
                 <div className="row member-actions">
-                  <RenameButton current={m.name} taken={others} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
-                  <button
-                    className="ghost small"
-                    disabled={busy}
-                    onClick={async () =>
-                      (await sure({
-                        title: `Remove ${m.name} from this world?`,
-                        note: 'They lose access straight away. Deleted for good: their private notes, their notes on their character, their questions and your answers, their downtime, their date answers and their stars and wishes. Their character is freed. Inviting them again doesn’t bring any of that back.',
-                        confirm: `Remove ${m.name}`,
-                        danger: true,
-                      })) && run(() => removePlayer(world.id, m.userId))
-                    }
-                  >
-                    Remove
-                  </button>
+                  <RenameButton current={m.typed} taken={others} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
+                  <RemovePlayer world={world} member={m} canBlock={!!blocked} hasLink={!!token} busy={busy} run={run} onRemoved={setNote} />
                 </div>
               </li>
             )
           })}
         </ul>
       )}
+      {note && (
+        <p className="notice small" role="status">
+          {note}
+        </p>
+      )}
+      <BlockedList world={world} blocked={blocked ?? []} busy={busy} run={run} />
       {error && <p className="error" role="alert">{error}</p>}
     </>
   )
 }
 
+/** "Wednesday 6 January at 14:05": a week is short enough that the time counts. */
+const linkDay = (at: number) =>
+  `${new Date(at).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} at ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+
 /** World settings: invite a co-GM, who gets the whole world (secrets included) on their own account. */
 export function CoGmSettings({ world }: { world: World }) {
+  const building = useBuilding(world)
   const [token, setToken] = useState<string | null>(null)
+  /** The last moment the link works, where the server keeps one, and whether that is past. */
+  const [until, setUntil] = useState<number>()
+  const [ranOut, setRanOut] = useState(false)
   const [gms, setGms] = useState<Member[]>([])
   const [everyone, setEveryone] = useState<Member[]>([])
   const [copied, setCopied] = useState(false)
@@ -228,8 +236,10 @@ export function CoGmSettings({ world }: { world: World }) {
 
   const load = useCallback(async () => {
     try {
-      const [t, p] = await Promise.all([getGmInviteToken(world.id), listPlayers(world.id)])
-      setToken(t)
+      const [t, p] = await Promise.all([getGmInvite(world.id), listPlayers(world.id)])
+      setToken(t?.token ?? null)
+      setUntil(t?.until)
+      setRanOut(t?.until !== undefined && t.until <= Date.now())
       setGms(p.members.filter((m) => m.role === 'gm'))
       setEveryone(p.members)
     } catch (e) {
@@ -260,9 +270,16 @@ export function CoGmSettings({ world }: { world: World }) {
         <Ico as={BookOpen} /> Co-GMs <Help topic="coGM" />
       </h3>
       <p className="muted">
-        A co-GM sees and edits everything, secrets included. Only send this link to someone you’d trust with your GM notes. Each co-GM link works once: when someone joins with it, it’s turned off, so make a new one for the next co-GM.
+        A co-GM sees and edits everything, secrets included. Only send this link to someone you’d trust with your {building ? 'Private' : 'GM'} notes. Each co-GM link works once: when someone joins with it, it’s turned off, so make a new one for the next co-GM.
       </p>
-      {token ? (
+      {token && ranOut ? (
+        <>
+          <p className="notice small">The co-GM link you made ran out on {linkDay(until!)}, unused. It doesn’t let anyone in any more.</p>
+          <button disabled={busy} onClick={() => run(() => createGmInviteLink(world.id))}>
+            Make a new co-GM link
+          </button>
+        </>
+      ) : token ? (
         <>
           <div className="row">
             <input readOnly value={gmInviteUrl(token)} onFocus={(e) => e.target.select()} />
@@ -277,6 +294,11 @@ export function CoGmSettings({ world }: { world: World }) {
               {copied ? 'Copied!' : 'Copy co-GM link'}
             </button>
           </div>
+          {until !== undefined && (
+            <p className="muted small">
+              It works until {linkDay(until)}, then it stops by itself. If they haven’t joined by then, make a new one.
+            </p>
+          )}
           <div className="row wrap">
             <button
               className="danger"
@@ -305,7 +327,7 @@ export function CoGmSettings({ world }: { world: World }) {
             <li key={m.userId}>
               <strong className="member-name">{m.name}</strong>
               <div className="row member-actions">
-                <RenameButton current={m.name} taken={everyone.filter((x) => x.userId !== m.userId).map((x) => x.name)} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
+                <RenameButton current={m.typed} taken={everyone.filter((x) => x.userId !== m.userId).map((x) => x.typed)} onSave={async (name) => (await renamePlayer(world.id, m.userId, name), await load())} />
                 <button
                   className="ghost small"
                   disabled={busy}

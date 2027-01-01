@@ -36,7 +36,7 @@ Under the bar of [[The Last Candle]], wrapped in a grey company blanket, are thr
 
 Last Highsun two clerks of the Concord came and asked to see it, and she told them the price was an arm. On market day, 20 Ashfall, they come back: two young men in Sevenhaven grey with an ironbound box between them, sent by [[Cousin Pennamund]]. They do not want to see it any more. They want to buy it, and for the book they will clear every tab on the slate, nine years of them, in new coin, today.
 
-Forty soldiers stop drinking to listen. Hennet asks for a day, which the clerks find very reasonable, and then she finds the party.
+Forty soldiers stop drinking to listen. Hennet asks for a day, which the clerks find very reasonable, and then she comes to find you.
 
 > "I've been offered more for that book than I've been paid for anything in my life, and I don't know what it is. When a banker wants a thing that bad, somebody's going to burn my roof down for it. I'd sooner burn it myself. Find out what it's worth. If it's worth more than my roof, it goes in the fire. If it's worth more than that, you can have it."
 
@@ -49,17 +49,19 @@ Forty soldiers stop drinking to listen. Hennet asks for a day, which the clerks 
 
 ### Steps
 1. **Hear the offer.** At the Candle, 20 Ashfall. The clerks are polite and will wait a day.
-2. **Read the book.** Nine years by candlelight. The pattern takes a reader with patience (Investigation DC 13) and its meaning takes someone who understands ledgers (DC 16, or ask Fennick, Pell or Brother Audit).
+2. **Read the book.** Nine years by candlelight. The pattern takes a reader with patience, and its meaning takes someone who understands ledgers.
 3. **Ask the right people.** Each of them sees something different in it, and one of them would rather nobody saw it at all.
 4. **Keep it.** Somebody besides the Concord wants the book, and not to read.
 5. **Decide.** Sell it to the clerks, keep it, give it to someone who can use it, or let Hennet have her fire.
 
 ### Complications
-- The whole company heard the offer. A good many soldiers would very much like their tabs cleared, and they say so to the party, at length, in the drill yard.
-- Fennick asks the party, quietly, not to show the book to anyone in the company. He will not say why.
+- The whole company heard the offer. A good many soldiers would very much like their tabs cleared, and they say so, at length, in the drill yard.
+- Fennick asks you, quietly, not to show the book to anyone in the company. He will not say why.
 - The night the Candle is shut, the Candle is empty.
 
 :::gm
+**Reading it.** Seeing the pattern is Investigation DC 13. Seeing what it means is DC 16, or ask Fennick, Pell or Brother Audit.
+
 **What the book proves.** Hennet's habit, kept since the first winter: at every quarter-day muster, when tabs fall due, she heads the new column with the date, the number who stood at muster, and what came. The headings are the company's pay history in a hand nobody can call the company's:
 - **Seedwake to Longnight 3009** (four quarter-days): *"No wagon. The Gilt men at my long table, buying wages, four pence in ten. 131 sold."* and so on, every quarter. The Concord houses' buyers sat at her table on each quarter-day of 3009 and bought each soldier's quarter of wages at four in ten, and the soldiers paid their tabs out of it. She wrote down every sale, because it was her money too.
 - **Seedwake 3010:** *"No buyers. The Gilt men did not come. Tabs carried."* (The Gilt Run was eight days later, and by Reaping Tollamund held the whole of Ferrowyn's Regency paper: see [[The Gilt Run]].) **Highsun 3010:** the same.

@@ -11,9 +11,11 @@ import { Ico } from './icons'
 import { foeSeenBy, isFoe, partyView } from './mapSight'
 import { lentTo } from './mapTokens'
 import { inApp } from './saveFile'
+import { inTableWindow } from './appKind'
 import { nowDay, pinAt, playersPin } from './mapTime'
 import { afterTry, hasPin, keepTries, MOST_WRONG, nextWait, PIN_LONGEST, PIN_SHORTEST, pinLength, pinMatches, triesHere, waitFor, waitLeft, waitWords, type Tries } from './masterPin'
 import { setTokenHidden } from './partySight'
+import { fightFor } from './tableReferee'
 import { sightNow } from './sightNow'
 
 /**
@@ -182,7 +184,7 @@ export async function revealNear(mapId: string, at: Point, r: number, what: Reve
     backs.set(p.id, () => db.pins.update(p.id, { visibility: was }))
   }
   // (what players now get, by the names they get: never a hidden page's name)
-  const out = backs.size ? new Map((await pinsForPlayers(await db.maps.get(mapId))).map((p) => [p.id, p.label])) : new Map<string, string | undefined>()
+  const out = backs.size ? new Map((await pinsForPlayers(await db.maps.get(mapId), undefined, undefined, { showNames: (await fightFor(map.worldId, 'table')).showNames })).map((p) => [p.id, p.label])) : new Map<string, string | undefined>()
   // (one that didn't come out after all, the map having changed meanwhile: back as it was, at once)
   for (const [id, back] of [...backs]) {
     if (out.has(id)) continue
@@ -469,8 +471,8 @@ export function GmCorner({
       {noPin && !pinSet && (
         <p className="gm-corner-nopin" role="status">
           Set a PIN to open the GM corner: World settings › Features › Table screen with touch
-          {/* In the desktop and phone apps this screen has no tab to close (src/appShell.ts). */}
-          {inApp() && <button type="button" onClick={onLeave}>Leave the table screen</button>}
+          {/* In the app's one window this screen has no tab or window to close (src/appShell.ts). */}
+          {inApp() && !inTableWindow() && <button type="button" onClick={onLeave}>Leave the table screen</button>}
           <button type="button" className="ghost" aria-label="Close" onClick={() => setNoPin(false)}>
             <Ico as={X} />
           </button>

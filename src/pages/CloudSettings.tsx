@@ -13,6 +13,8 @@ import { BookOpen, Cloud, Scroll } from '@phosphor-icons/react'
 import { DeleteCloudCopyButton } from '../worldDelete'
 import { sure } from '../review'
 import { useBuilding } from '../building'
+import { HiddenCampaignShown } from '../campaignReveal'
+import { StartHere } from '../startHere'
 import { ReadyToPublish } from '../readyToPublish'
 
 /** World settings section: turn on sync, and manage the player share link. */
@@ -189,6 +191,13 @@ export default function CloudSettings({ world }: { world: World }) {
                       : 'Not synced yet since the app was opened.'}
             </span>
           </p>
+          {sync.status !== 'offline' && (
+            <p className="muted small">
+              {sync.listening?.includes(world.id)
+                ? 'What you change on another device shows here within a few seconds.'
+                : 'What you change on another device shows here within about five minutes, or at once with “Sync now”.'}
+            </p>
+          )}
           {sync.message && <p className="notice small">{sync.message}</p>}
           {coGM && (
             <p className="notice small">
@@ -202,7 +211,7 @@ export default function CloudSettings({ world }: { world: World }) {
               onClick={async () =>
                 (await sure({
                   title: 'Stop syncing this world on this device?',
-                  note: 'Changes you make here stop reaching the cloud, your other devices and your players, and changes made elsewhere stop arriving here. The cloud copy, the links and your players stay as they are. You can turn sync back on later.',
+                  note: `Changes you make here stop reaching the cloud, your other devices and your ${building ? 'readers' : 'players'}, and changes made elsewhere stop arriving here. The cloud copy, the links and ${building ? 'everyone who joined' : 'your players'} stay as they are. You can turn sync back on later.`,
                   confirm: 'Stop syncing',
                 })) && run(() => disableCloud(world.id))
               }
@@ -220,11 +229,12 @@ export default function CloudSettings({ world }: { world: World }) {
             <Ico as={Scroll} /> Public wiki link <Help topic="shareLink" />
           </h3>
           <p className="muted">
-            A read-only wiki of your world for anyone with the link, no account needed: friends outside the group, or a player before
-            they sign up. It shows only what you’ve revealed to the whole table. GM-only pages, pins, maps, sessions, GM-only passages,
-            GM notes and anything revealed to just one player are removed on the server before anything is sent. It updates as you sync.
-            To bring players into the game, use the invite link below instead.
+            {building
+              ? 'A read-only wiki of your world for anyone with the link, no account needed. It shows only what is Public. Private pages, pins, maps and stories, private passages and Private notes are removed on the server before anything is sent. It updates as you sync.'
+              : 'A read-only wiki of your world for anyone with the link, no account needed: friends outside the group, or a player before they sign up. It shows only what you’ve revealed to the whole table. GM-only pages, pins, maps, sessions, GM-only passages, GM notes and anything revealed to just one player are removed on the server before anything is sent. It updates as you sync. To bring players into the game, use the invite link below instead.'}
           </p>
+          <HiddenCampaignShown worldId={world.id} where="the link" />
+          <StartHere world={world} />
           {token ? (
             <>
               <div className="row">

@@ -1644,15 +1644,7 @@ export function renderClassicOnce(d: Drawing, W: number, H: number, scale = 1): 
   }
 }
 
-/** Save the picture: WebP where the browser can make it, JPEG otherwise (PNG would be huge). */
-export async function classicBlob(canvas: HTMLCanvasElement): Promise<Blob> {
-  const as = (type: string, q?: number) => new Promise<Blob | null>((res) => canvas.toBlob(res, type, q))
-  const webp = await as('image/webp', 0.9)
-  if (webp && webp.type === 'image/webp') return webp
-  const jpg = await as('image/jpeg', 0.92)
-  if (jpg) return jpg
-  throw new Error('Could not save the map picture')
-}
+export { classicBlob } from '../pictureBlob'
 
 /** A value written into markup: quotes and brackets in it can't end the attribute or start a tag. */
 const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)

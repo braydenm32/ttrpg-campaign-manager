@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "table-window",
+  "description": "What the table screen's own window may ask of the computer, and nothing more: hearing which world to show, closing itself (the GM corner), and opening a link in what is shown in the browser (src/appShell.ts).",
+  "platforms": ["linux", "macOS", "windows"],
+  "windows": [
+    "table"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-close",
+    "opener:allow-open-url",
+    "opener:allow-default-urls"
+  ]
+}

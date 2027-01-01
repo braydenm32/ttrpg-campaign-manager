@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { aiHidden, withoutAi } from './hidden'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Books, ChatCircleText, Check, ClipboardText, PaperPlaneRight, PenNib, Scales, Sparkle, X } from '@phosphor-icons/react'
+import { Archive, ChatCircleText, Check, ClipboardText, PaperPlaneRight, PenNib, Scales, Sparkle, X } from '@phosphor-icons/react'
 import { db, LIFE_STATUS, saveEntity, type Entity, type Session, type World } from '../db'
 import { Help } from '../help'
 import '../more.css'
@@ -11,6 +11,7 @@ import { useGameSystem } from '../gameSystem'
 import { Ico } from '../icons'
 import { Markdown, findBacklinks } from '../Markdown'
 import { pagePath, worldPath } from '../paths'
+import { ReportButton } from '../report'
 import { useWords, type Words } from '../building'
 import { useViewMode } from '../viewMode'
 import { Empty, Skeleton } from '../components'
@@ -45,7 +46,7 @@ export default function Archivist() {
       <div className="page archivist more-screen">
         <header className="page-header">
           <h1>
-            <Ico as={Books} /> The Archivist <Help topic="archivist" />
+            <Ico as={Archive} /> The Archivist <Help topic="archivist" />
           </h1>
         </header>
         <Empty>
@@ -57,7 +58,7 @@ export default function Archivist() {
     <div className="page archivist more-screen">
       <header className="page-header">
         <h1>
-          <Ico as={Books} /> The Archivist <Help topic="archivist" />
+          <Ico as={Archive} /> The Archivist <Help topic="archivist" />
         </h1>
       </header>
       <p className="muted">Claude, reading your own world. It answers from your pages{words.building ? '' : ' and sessions'} (secrets included), and links what it mentions. Nothing changes in your world unless you change it.</p>
@@ -203,6 +204,9 @@ function AskWorldWithAi({ world, entities, sessions }: { world: World; entities:
               <button className="ghost small" onClick={() => navigator.clipboard.writeText(t.a).catch(() => undefined)}>
                 <Ico as={ClipboardText} /> Copy
               </button>
+              <ReportButton className="ghost small" about={{ kind: 'archivist', world, answer: t.a }}>
+                Report
+              </ReportButton>
             </div>
           </div>
         </div>

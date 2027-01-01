@@ -1,13 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Copy, Eye, Flag, Lock, Printer } from '@phosphor-icons/react'
+import { Copy, Eye, Flag, Lock, Notebook, Printer } from '@phosphor-icons/react'
 import { db, type Campaign, type World } from '../db'
 import { Empty, Skeleton } from '../components'
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
+import { canPrint } from '../appKind'
+import { PrintElsewhere } from '../printButton'
 import { worldPath } from '../paths'
+import { asPlayersRead } from '../sessions'
 import { canSeeSession, nextSessions, useWorldSessions } from '../threads'
 import { usePlayingNow } from '../stage'
 import { ForcePlayerView, useViewMode } from '../viewMode'
@@ -61,7 +64,7 @@ export default function CampaignSummary() {
       <header className="page-header">
         <div>
           <h1>
-            {campaigns.length === 1 && campaign ? `Summary of ${campaign.name}` : 'Campaign summary'} <Help topic="campaignSummary" />
+            <Ico as={Notebook} /> {campaigns.length === 1 && campaign ? `Summary of ${campaign.name}` : 'Campaign summary'} <Help topic="campaignSummary" />
           </h1>
           <p className="muted">{isGM ? 'The whole campaign in one place: what happened, who mattered and what’s still open.' : 'The whole campaign so far, as your GM has shared it.'}</p>
         </div>
@@ -118,7 +121,7 @@ function Summary({ world, campaign, owner }: { world: World; campaign: Campaign;
   const { has, toggle } = useSummaryParts()
   const entities = useVisibleEntities(world.id)
   const sessions = useLiveQuery(() => db.sessions.where({ campaignId: campaign.id }).toArray(), [campaign.id])
-  const visible = useMemo(() => (sessions ?? []).filter((s) => canSeeSession(s, campaign, isGM)), [sessions, campaign, isGM])
+  const visible = useMemo(() => (sessions ?? []).filter((s) => canSeeSession(s, campaign, isGM)).map((s) => (isGM ? s : asPlayersRead(s, !!world.shared))), [sessions, campaign, isGM, world.shared])
   const facts = useMemo(() => summaryFacts({ campaign, sessions: visible, entities, calendar: world.calendar, gm: isGM }), [campaign, visible, entities, world.calendar, isGM])
   const [copied, setCopied] = useState(false)
   if (sessions === undefined) return <Skeleton />
@@ -129,7 +132,7 @@ function Summary({ world, campaign, owner }: { world: World; campaign: Campaign;
     if (ok) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
-    } else toast('Couldn’t copy here. Print it and save it as a PDF instead.')
+    } else toast(canPrint() ? 'Couldn’t copy here. Print it and save it as a PDF instead.' : 'Couldn’t copy here.')
   }
   return (
     <>
@@ -143,9 +146,13 @@ function Summary({ world, campaign, owner }: { world: World; campaign: Campaign;
         ))}
       </fieldset>
       <div className="row wrap summary-take">
-        <Link className="button" to={print}>
-          <Ico as={Printer} /> Print or save as PDF
-        </Link>
+        {canPrint() ? (
+          <Link className="button" to={print}>
+            <Ico as={Printer} /> Print or save as PDF
+          </Link>
+        ) : (
+          <PrintElsewhere short />
+        )}
         <button type="button" onClick={() => void copy()}>
           <Ico as={Copy} /> {copied ? 'Copied' : 'Copy as text'}
         </button>

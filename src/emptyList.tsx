@@ -1,6 +1,7 @@
 import { Empty } from './components'
 import { typeLabel, type EntityType, type World } from './db'
 import { NewPageButton } from './NewPage'
+import { ImportSheetButton } from './sheets/ImportSheetButton'
 
 /**
  * What an empty list of pages says (FIRSTRUN-11): one line on what the kind is for, in the list's
@@ -32,7 +33,10 @@ export function EmptyList({ world, type, customType, isGM, building }: { world?:
       <p className="empty-list-what">
         No {many} yet. {line}
       </p>
-      <NewPageButton world={world} type={type} customType={customType} />
+      <span className="row wrap empty-list-first">
+        <NewPageButton world={world} type={type} customType={customType} />
+        {type === 'pc' && <ImportSheetButton worldId={world.id} system={world.system} label="Import a character sheet" />}
+      </span>
     </Empty>
   )
 }

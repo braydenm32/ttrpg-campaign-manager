@@ -4,7 +4,7 @@
  * the moment it's picked (or the whole pack at once, for playing offline), and is kept from then on.
  */
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { db, type PackPiece } from '../db'
 import { useWorld } from '../hooks'
@@ -13,7 +13,8 @@ import { Atlas } from '../mapArt/atlas'
 import { worldPath } from '../paths'
 import type { Drawing } from '../mapDrawing'
 import { fileKey, loadLook, loadPicture, lookOf, packAssetName, pictureFor, picturesToPick, registerPackPiece } from './art'
-import { loadBuiltinPack } from './builtin'
+import { BUILTIN_PACK, loadBuiltinPack, packFetch } from './builtin'
+import { PackTrouble } from './PackTrouble'
 import { sectionOf, sectionOrder } from './sections'
 import { fetchPackFile, keepPackOnDevice, pullPacks, pullWorldPacks, worldPacks } from './store'
 
@@ -41,7 +42,8 @@ export function PackPicker({ drawing, words, pool, state, onPick }: { drawing: D
   const look = lookOf(drawing)
   const { worldId, world } = useWorld()
   const on = worldPacks(world ?? undefined)
-  const packs = useLiveQuery(() => db.packs.bulkGet(on), [on.join()])?.filter((p) => p && !p.deleted) ?? []
+  const found = useLiveQuery(() => db.packs.bulkGet(on), [on.join()])
+  const packs = found?.filter((p) => p && !p.deleted) ?? []
   const allPacks = useLiveQuery(() => db.packs.filter((p) => !p.deleted && !p.borrowed && !p.builtin).count(), []) ?? 0
   const scenes = scenesFor(drawing)
   const pieces = useLiveQuery(() => db.packPieces.where('packId').anyOf(on).filter((p) => !p.hidden && !p.use).toArray(), [on.join()]) ?? []
@@ -57,9 +59,10 @@ export function PackPicker({ drawing, words, pool, state, onPick }: { drawing: D
   useEffect(() => void Promise.all([loadBuiltinPack(), pullPacks().then(() => pullWorldPacks(on))]).catch(() => {}), [on.join()]) // eslint-disable-line react-hooks/exhaustive-deps
   // just the one preview each tile shows: the first design, in this map's look
   const shownOf = (p: PackPiece) => pictureFor(p.versions, 0, look, state)
+  const previews = () => Promise.all(fitting.map((p) => fetchPackFile(p, p.rev, shownOf(p), 'thumb').catch(() => undefined)))
   useEffect(() => {
     for (const p of fitting) registerPackPiece(p)
-    void Promise.all(fitting.map((p) => fetchPackFile(p, p.rev, shownOf(p), 'thumb').catch(() => undefined)))
+    void previews()
   }, [fitting.map((p) => `${p.id}@${p.rev}`).join(), look.mode, look.biome, state]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const packId = shown && packs.some((p) => p!.id === shown) ? shown : (packs.find((p) => fitting.some((x) => x.packId === p!.id))?.id ?? packs[0]?.id)
@@ -91,6 +94,12 @@ export function PackPicker({ drawing, words, pool, state, onPick }: { drawing: D
     }
   }
 
+  // The pack that comes with the app: its list has never reached this device, or its pictures don't come (LAUNCH-6).
+  const noAnswer = useSyncExternalStore(packFetch.subscribe, packFetch.failed)
+  const noList = !!found && on.includes(BUILTIN_PACK) && packs.every((p) => p!.id !== BUILTIN_PACK)
+  const noPictures = fitting.some((p) => p.packId === BUILTIN_PACK && !keys.has(fileKey(p.id, p.rev, shownOf(p), 'thumb')))
+
+  if (noList && !packs.length) return noAnswer ? <PackTrouble list /> : <p className="muted small">Fetching the map pieces…</p>
   if (!on.length || !packs.length)
     return (
       <p className="muted small">
@@ -117,6 +126,7 @@ export function PackPicker({ drawing, words, pool, state, onPick }: { drawing: D
   const here = inPack.filter(ready).length
   return (
     <div className="pack-picker">
+      {(noList || noPictures) && <PackTrouble list={noList} again={previews} />}
       {packs.length > 1 && !words.length && (
         <div className="pack-chips" role="group" aria-label="Pack">
           {packs.map((k) => (

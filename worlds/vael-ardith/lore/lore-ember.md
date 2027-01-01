@@ -8,7 +8,7 @@ tags: [ lore, sky ]
 fields:
   Cycle: 23 days, full to full
   First seen: The night of the Battle of Cinders, 3002 AW
-  Next full: 16 Ashfall 3011, two nights after the campaign opens
+  Next full: 16 Ashfall 3011
 relations:
   - to: god-sleeper
     kind: is the light of

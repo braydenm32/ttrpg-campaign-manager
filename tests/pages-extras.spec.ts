@@ -372,6 +372,19 @@ test('+ Relationship brings its form into sight with the cursor in it', async ({
   await expect(first).toBeInViewport()
 })
 
+test('+ Relationship pressed while the page is still being read stays in sight as its links arrive above it', async ({ page, world }) => {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+  await page.goto(`/w/${world.slug}/p/${world.page('Sabe Hallows').id}`)
+  await page.getByRole('button', { name: '+ Relationship' }).click()
+  const first = page.getByRole('combobox', { name: 'Relationship', exact: true })
+  await expect(page.locator('.relation-list > li').first()).toBeVisible()
+  // The screen puts a kept place back twice, the second time a quarter of a second later: neither may pull the form away.
+  await page.waitForTimeout(1000)
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport()
+})
+
 test('an event says its date once, and its own words for it when they say something else', async ({ page, world }) => {
   const event = world.dump.entities.find((e) => e.type === 'event' && e.eventWhen && e.eventDate && !e.eventEnd && !e.template)!
   await open(page, `/w/${world.slug}/p/${event.id}`)

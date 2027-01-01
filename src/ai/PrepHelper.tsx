@@ -159,7 +159,11 @@ ${planned.length ? `What I've planned so far (add to it, don't repeat it):\n${pl
     const ready = keep('r', suggestion.ready)
       .map((line) => pageByName(line.match(/\[\[([^\]|]+)/)?.[1] ?? '', entities)?.id)
       .filter((id): id is string => !!id && !session.entityIds.includes(id))
-    if (ready.length) await db.sessions.update(session.id, { entityIds: [...session.entityIds, ...new Set(ready)] })
+    if (ready.length)
+      await db.sessions
+        .where('id')
+        .equals(session.id)
+        .modify((s) => void (s.entityIds = [...new Set([...s.entityIds, ...ready])]))
     setAdded(true)
     setSuggestion(undefined)
   }

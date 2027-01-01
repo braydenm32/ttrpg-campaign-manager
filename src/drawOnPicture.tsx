@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom'
 import { Modal } from './components'
 import { db, newId, type Pin, type WorldMap } from './db'
 import { Help } from './help'
+import { freshRow } from './keptFiles'
 import { drawingOn, likelyScene, underlayOf, type Drawing, type Scene } from './mapDrawing'
 import { keepMapVersion } from './mapVersions'
 import { worldPath } from './paths'
@@ -28,8 +29,9 @@ export const MOST_PIXELS = 16_000_000
 export async function startDrawingOn(map: WorldMap, scene: Scene) {
   if (map.drawing) throw new Error('This map is drawn already.')
   if (map.width * map.height > MOST_PIXELS) throw new Error('This picture is too big to draw on here. Make it smaller (16 million pixels at most, about 4600 × 3400) and upload it again.')
-  const file = await db.assets.get(map.imageId)
-  if (!file) throw new Error('The map’s picture isn’t on this device yet.')
+  const kept = await db.assets.get(map.imageId)
+  if (!kept) throw new Error('The map’s picture isn’t on this device yet.')
+  const file = await freshRow(kept)
   const under = newId()
   const now = Date.now()
   const squares = map.grid && map.grid.size > 0
@@ -61,11 +63,15 @@ export async function startDrawingOn(map: WorldMap, scene: Scene) {
 export async function takeDrawingOff(map: WorldMap): Promise<(() => Promise<void>) | undefined> {
   const under = underlayOf(map)
   if (!under || !map.drawing) return undefined
-  const underFile = await db.assets.get(under)
-  if (!underFile?.blob) throw new Error('Your picture isn’t on this device yet, so the drawing has to stay for now.')
+  const keptUnder = await db.assets.get(under)
+  if (!keptUnder?.blob) throw new Error('Your picture isn’t on this device yet, so the drawing has to stay for now.')
+  // Made afresh before anything goes: the map takes this one's picture, and Undo puts all three back.
+  const underFile = await freshRow(keptUnder)
   const drawing = map.drawing
-  const mainFile = await db.assets.get(map.imageId)
-  const playersFile = map.playerImageId ? await db.assets.get(map.playerImageId) : undefined
+  const keptMain = await db.assets.get(map.imageId)
+  const mainFile = keptMain && (await freshRow(keptMain))
+  const keptPlayers = map.playerImageId ? await db.assets.get(map.playerImageId) : undefined
+  const playersFile = keptPlayers && (await freshRow(keptPlayers))
   const pins: Pin[] = await db.pins.where({ mapId: map.id }).filter((p) => !!p.pieceId).toArray()
   await keepMapVersion(map, drawing, 'Before the drawing came off').catch(() => undefined)
   const now = Date.now()

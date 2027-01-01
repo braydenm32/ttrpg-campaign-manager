@@ -6,7 +6,7 @@ import { useAssetUrl, useVisibleEntities } from './hooks'
 import { Markdown, stripForTable } from './Markdown'
 import { linkWordsOnly } from './links'
 import { worldPath } from './paths'
-import { partyOf } from './sessions'
+import { asPlayersRead, partyOf } from './sessions'
 import { showDay } from './text'
 import { awardsByWinner, bookSessions, givenWords, keepsakeNumbers } from './keepsake'
 import { useViewMode } from './viewMode'
@@ -32,7 +32,7 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
   const mine = !world.shared
   if (!mine && !campaign.keepsake) return <Missing world={world}>Your GM hasn’t given you the keepsake of this campaign yet.</Missing>
   const words = mine ? givenWords(world.gmScreen?.keepsakes?.[id] ?? campaign.keepsake ?? { epilogues: {} }) : campaign.keepsake!
-  const sessions = bookSessions(all)
+  const sessions = bookSessions(all).map((s) => asPlayersRead(s, !mine))
   const party = partyOf(entities, id)
   const numbers = keepsakeNumbers(sessions, entities, party)
   const awards = awardsByWinner(sessions)

@@ -4,8 +4,10 @@ import { useBuilding } from './building'
 import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
 import { inApp } from './saveFile'
+import { inTableWindow } from './appKind'
 import { ToastHost } from './undo'
 import { AskHost } from './review'
+import { StatusBarColour } from './theme'
 import { useTuckingTopBar } from './phoneFrame'
 import { TipsSwitch } from './help'
 import type { AreaId } from './nav'
@@ -19,6 +21,7 @@ import { watchPlayerCopy } from './cloud/share'
 import { startSync, stopSync } from './cloud/sync'
 import { Modal, Skeleton } from './components'
 import { UpdateBanner } from './appUpdate'
+import { SiteNoticeBanner } from './siteNotice'
 import { ErrorBoundary } from './ErrorBoundary'
 import { RecordingBar } from './RecordingBar'
 import { PlayingBar } from './playingBar'
@@ -27,7 +30,6 @@ import SharedWorld from './pages/SharedWorld'
 import JoinWorld from './pages/JoinWorld'
 import { ChooseCharacterBanner } from './players/Characters'
 import { ClaimRequestsBanner } from './players/ClaimRequests'
-import { NewsBanner } from './players/News'
 import { PreviewAsPicker } from './players/Secrets'
 import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
@@ -75,6 +77,9 @@ import { LiveMapHost } from './liveMap'
 import { PartySightHost } from './partySightHost'
 import { GameClockWatcher } from './gameClock'
 import { LiveBadge, PlayerTableLink, TableHost, TableSignals, TimerWatcher } from './atTheTable'
+// (after Safety and the table's own parts, whose styles they bring: tests/style-order.spec.ts)
+import { LiveBar, NewsOnTop } from './players/liveNow'
+import { RedHand } from './players/redHand'
 import { DowntimeToast } from './players/Downtime'
 import { NewCharacterRequestsBanner } from './players/NewCharacters'
 import Handouts from './pages/Handouts'
@@ -104,6 +109,8 @@ export default function App() {
       {/* Where a question asked by askFirst() shows, over every screen (src/review.tsx). */}
       <AskHost />
       <Router>
+        <StatusBarColour />
+        <SiteNoticeBanner />
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/shared/:token" element={<SharedWorld />} />
@@ -313,7 +320,8 @@ function ScreenRoute() {
     <ForcePlayerView>
       <div className="tv-frame">
         <PlayersScreen world={world} />
-        {inApp() && <LeaveTableScreen worldId={world.id} />}
+        {/* (in a window of its own, closing the window is the way out) */}
+        {inApp() && !inTableWindow() && <LeaveTableScreen worldId={world.id} />}
       </div>
     </ForcePlayerView>
   )
@@ -434,6 +442,11 @@ function WorldShell() {
             <LiveBadge world={world} />
           </Part>
         )}
+        {memberOf && (
+          <Part>
+            <RedHand world={world} />
+          </Part>
+        )}
         {isGM && ownWorld && (
           <Part>
             <ClaudeJobChips worldId={worldId} />
@@ -453,12 +466,17 @@ function WorldShell() {
           )}
           {memberOf && (
             <Part>
+              <LiveBar world={world} />
+            </Part>
+          )}
+          {memberOf && (
+            <Part>
               <ChooseCharacterBanner world={world} />
             </Part>
           )}
           {shared && (
             <Part>
-              <NewsBanner world={world} />
+              <NewsOnTop world={world} />
             </Part>
           )}
           {/* What the GM shows is for the table; a public wiki link never pops it up. */}

@@ -8,6 +8,8 @@ import { Ico } from './icons'
 import { TickBox, TickGroup } from './playersWillSee'
 import { pagesReveal, useReview } from './reveal'
 import { secretNames } from './SecretNamesWarning'
+import { secretNamesInPlain } from './links'
+import { stripSecrets } from './Markdown'
 import { isStory } from './story'
 import { publishable, publishNow, tieId } from './publishGaps'
 import { toast } from './undo'
@@ -85,18 +87,18 @@ export function ReadyToPublish({ world, anchor }: { world: World; anchor?: boole
     // out: it would be read under “Still kept” as well (JOURNEYS-15).
     const going = new Set(pickTies.map((t) => tieId(t.from.id, t.r)))
     const besides = entities.map((e) => ({ ...e, relations: (e.relations ?? []).filter((x) => !going.has(tieId(e.id, x))) }))
-    const r = pagesReveal(besides, [...data.pages, ...data.stories])
+    const r = await pagesReveal(besides, [...data.pages, ...data.stories], { named: true })
     // Names of Private pages in a pin's words or a tie's note, read as they will be once the ticked pages are Public.
     const soon = data.pages.map((e) => (ticks.has(e.id) ? { ...e, visibility: 'players' as const } : e))
-    const named = secretNames([...pickPins.flatMap((p) => [p.label, p.note]), ...pickTies.map((t) => t.r.note)], soon).filter((n) => !entities.some((e) => e.name === n))
+    // As a link or in plain words, in a pin's name and note and a tie's words and note (review-secrets N2). A label
+    // behind a link ([[Name|label]]) still carries the name, so those are looked for on their own.
+    const pinTexts = pickPins.flatMap((p) => [p.label, p.note])
+    const tieTexts = pickTies.flatMap((t) => [t.r.kind, t.r.note])
+    const linked = secretNames([...pinTexts, ...tieTexts], soon)
+    const plain = secretNamesInPlain([...pinTexts, ...tieTexts].map((t) => stripSecrets(t ?? '')).join('\n'), soon)
+    const named = [...linked, ...plain.filter((n) => !linked.some((l) => l.toLowerCase() === n.toLowerCase()))]
     const see: ReactNode[] = [
-      ...(entities.length === 1
-        ? [
-            <>
-              <strong>{entities[0].name}</strong>: {r.see.join('; ')}
-            </>,
-          ]
-        : r.see),
+      ...r.see,
       ...pickMaps.map((m) => (
         <>
           <strong>{m.name}</strong> (map): its picture
@@ -123,7 +125,7 @@ export function ReadyToPublish({ world, anchor }: { world: World; anchor?: boole
           ]
         : []),
     ]
-    const warn = [r.warn, named.length ? `These Private pages are named in a pin or a relationship’s note, so readers will read their names: ${named.join(', ')}.` : undefined].filter(Boolean).join(' ')
+    const warn = [r.warn, named.length ? `These Private pages are named in a pin or a relationship’s note, so readers will read their names: ${named.join(', ')}.` : undefined].filter(Boolean).join('\n\n')
     const ok = await ask({
       title: `Make ${count(total, 'thing')} public?`,
       see,

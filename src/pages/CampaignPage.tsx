@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { DeleteCampaignButton } from '../deleteAsk'
 import { NothingHere } from '../NothingHere'
 import { gamesInOrder } from '../firstRun'
@@ -14,13 +15,13 @@ import { StorySoFar } from '../highlights'
 import { KeepsakePanel } from '../keepsakePanel'
 import { questProgress } from '../quests'
 import { isActiveQuest, isOpenQuest } from '../counts'
-import { bookNextSession, createNextSession, partyOf, sessionFirstTab, sessionStage, type SessionStage } from '../sessions'
+import { createNextSession, partyOf, sessionFirstTab, sessionStage, type SessionStage } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
 import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
 import { SessionScheduler } from '../players/Schedule'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
-import { Compass, FlagCheckered, ListChecks, Microphone, Notebook, Play, Shield } from '@phosphor-icons/react'
+import { Compass, Flag, FlagCheckered, ListChecks, Microphone, Notebook, Play, Shield } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { canSeeSession, nextSessions } from '../threads'
 import { StageChip, usePlayingNow } from '../stage'
@@ -28,10 +29,12 @@ import { glide, useKeepScroll } from '../jump'
 import { SavedMark, toast } from '../undo'
 import { prepCounts } from '../counts'
 import { capital, showDay } from '../text'
+import { sureToShowCampaign } from '../secondCampaign'
 import { formatDate } from '../calendar'
 
 export default function CampaignPage() {
   const { worldId, world } = useWorld()
+  const [addingParty, setAddingParty] = useState(false)
   const { campaignId: param = '' } = useParams()
   const { isGM } = useViewMode()
   const navigate = useNavigate()
@@ -69,11 +72,14 @@ export default function CampaignPage() {
           {isGM ? (
             <>
               <h1 className="sr-only">{campaign.name}</h1>
-              <DraftText className="title-input" value={campaign.name} aria-label="Campaign name" onCommit={(name) => update({ name })} />
+              <div className="title-with-icon">
+                <Ico as={Flag} />
+                <DraftText className="title-input" value={campaign.name} aria-label="Campaign name" onCommit={(name) => update({ name })} />
+              </div>
             </>
           ) : (
             <h1>
-              {campaign.name} <Help topic="campaign" />
+              <Ico as={Flag} /> {campaign.name} <Help topic="campaign" />
             </h1>
           )}
           <div className="muted">
@@ -126,7 +132,7 @@ export default function CampaignPage() {
             </Link>
           )}
           {playOn && sessions.length > 0 && (
-            <button onClick={() => newSession()}>
+            <button className="primary" onClick={() => newSession()}>
               + New session
             </button>
           )}
@@ -185,7 +191,18 @@ export default function CampaignPage() {
           ) : pcs.length === 0 ? (
             <Empty>Nobody’s in the party yet. Once your GM adds your characters, they show here.</Empty>
           ) : isGM && world ? (
-            <PartyGlance world={world} party={pcs} />
+            <>
+              <PartyGlance
+                world={world}
+                party={pcs}
+                footer={
+                  <button className="small" aria-expanded={addingParty} onClick={() => setAddingParty(!addingParty)}>
+                    + Add characters
+                  </button>
+                }
+              />
+              {addingParty && <AddPartyBox worldId={worldId} campaignId={campaign.id} onDone={() => setAddingParty(false)} />}
+            </>
           ) : (
             <ul className="entity-list">
               {pcs.map((e) => (
@@ -221,40 +238,47 @@ export default function CampaignPage() {
           campaign={campaign}
           isGM={isGM}
           heading={isGM ? 'Find a date with your players' : undefined}
-          onBook={async (date) => {
-            const s = await bookNextSession(worldId, campaignId, date)
-            navigate(`${w}/s/${s.id}?tab=prep`)
-          }}
+          onBook={(s) => navigate(`${w}/s/${s.id}?tab=prep`)}
+          // (A session made for the date goes with it, so back to where the dates are.)
+          onUnbook={(made) => made && navigate(`${w}/c/${campaignId}`)}
         />
       )}
 
       {isGM && (
         <details className="card campaign-settings">
           <summary>Campaign settings</summary>
-          <div className="row">
-            <select aria-label="Game system" value={campaign.system} onChange={(e) => update({ system: e.target.value })}>
-              {!GAME_SYSTEMS.includes(campaign.system) && <option>{campaign.system}</option>}
-              {gamesInOrder(GAME_SYSTEMS).map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-            <Help topic="gameSystem" keep />
-            <select aria-label="Status" value={campaign.status} onChange={(e) => setCampaignStatus(campaign, e.target.value as Campaign['status'])}>
-              <option value="planning">Planning</option>
-              <option value="active">Active</option>
-              <option value="paused">Paused</option>
-              <option value="finished">Finished</option>
-            </select>
-            <Help topic="campaignStatus" keep />
-            <VisibilityToggle
-              value={campaign.visibility ?? 'players'}
-              onChange={async (v) => {
-                const was = campaign.visibility
-                await update({ visibility: v === 'players' ? undefined : v })
-                toast(v === 'players' ? `Players can see “${campaign.name}” and the sessions you’ve revealed.` : `“${campaign.name}” is GM only now.`, () => update({ visibility: was }))
-              }}
-            />
-            <Help topic="hiddenCampaign" keep />
+          <div className="row wrap campaign-facts">
+            <span className="row">
+              <select aria-label="Game system" value={campaign.system} onChange={(e) => update({ system: e.target.value })}>
+                {!GAME_SYSTEMS.includes(campaign.system) && <option>{campaign.system}</option>}
+                {gamesInOrder(GAME_SYSTEMS).map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+              <Help topic="gameSystem" keep />
+            </span>
+            <span className="row">
+              <select aria-label="Status" value={campaign.status} onChange={(e) => setCampaignStatus(campaign, e.target.value as Campaign['status'])}>
+                <option value="planning">Planning</option>
+                <option value="active">Active</option>
+                <option value="paused">Paused</option>
+                <option value="finished">Finished</option>
+              </select>
+              <Help topic="campaignStatus" keep />
+            </span>
+            <span className="row">
+              <VisibilityToggle
+                value={campaign.visibility ?? 'players'}
+                onChange={async (v) => {
+                  // (a second campaign shown splits the world by campaign, so it asks first)
+                  if (v === 'players' && !(await sureToShowCampaign(campaign))) return
+                  const was = campaign.visibility
+                  await update({ visibility: v === 'players' ? undefined : v })
+                  toast(v === 'players' ? `Players can see “${campaign.name}” and the sessions you’ve revealed.` : `“${campaign.name}” is GM only now.`, () => update({ visibility: was }))
+                }}
+              />
+              <Help topic="hiddenCampaign" keep />
+            </span>
             <SavedMark />
           </div>
           <small className="muted">{STATUS_WORDS[campaign.status] ?? ''}</small>

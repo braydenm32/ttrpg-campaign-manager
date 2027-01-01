@@ -77,8 +77,9 @@ test('every upload and import button is reached with Tab, and none is switched o
   await page.keyboard.press('Enter')
   await expect(file).toHaveAttribute('data-pressed', 'yes')
   await open(page, `/w/${world.slug}/maps`)
+  // (The gold button is last in a header since the house style, so the upload is the stop before it.)
   await page.getByRole('button', { name: /Draw a new map/ }).focus()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
   await expect(page.locator('label.button', { hasText: 'Upload map image' }).locator('input')).toBeFocused()
 
   // In the code: a file box inside a label is never `hidden` (a real button that opens one may keep it so).
@@ -106,16 +107,23 @@ test('typing a new place in “Located in” and pressing Enter keeps the editor
     await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
     const box = page.locator('.editor .page-picker').first().getByRole('combobox')
     await box.fill('ZZ Zebra Lane')
-    const lit = async () => page.locator(`[id="${await box.getAttribute('aria-activedescendant')}"]`)
+    // What the box points at now, looked up again each time: it moves a moment after the key.
+    const lit = (said: string) =>
+      expect.poll(() =>
+        box.evaluate((el, said) => {
+          const at = document.getElementById(el.getAttribute('aria-activedescendant') ?? '')
+          return (said === 'words' ? at?.textContent?.trim() : at?.getAttribute(said)) ?? ''
+        }, said),
+      )
     await expect(box).not.toHaveAttribute('aria-activedescendant', /./)
     // The first Enter only goes to the first Make button: nothing is saved, and the name is still there.
     await box.press('Enter')
     await expect(box).toHaveValue('ZZ Zebra Lane')
     await expect(page.locator('.editor-bar')).toBeVisible()
-    await expect(await lit()).toHaveAttribute('aria-label', /^Make “ZZ Zebra Lane” as /)
+    await lit('aria-label').toMatch(/^Make “ZZ Zebra Lane” as /)
     await box.press('ArrowRight')
     await box.press('ArrowDown')
-    await expect(await lit()).toHaveAttribute('aria-selected', 'true')
+    await lit('aria-selected').toBe('true')
     await box.press('ArrowUp')
     // The second makes the page and picks it.
     await box.press('Enter')
@@ -138,7 +146,7 @@ test('typing a new place in “Located in” and pressing Enter keeps the editor
     // Clear, above the pages, by the keys alone.
     await expect(page.locator('.page-picker-list')).toBeVisible()
     await box.press('ArrowUp')
-    await expect(await lit()).toHaveText('Clear')
+    await lit('words').toBe('Clear')
     await box.press('Enter')
     await expect(box).toHaveValue('')
     // Tab goes on to the next box, not into the list.
@@ -321,7 +329,7 @@ test('search finds clocks by name, and Markdown, Obsidian and Player view', asyn
 test('Parchment: buttons, muted text and chips are readable (4.5 to 1)', async ({ page, world }) => {
   await page.addInitScript(() => localStorage.setItem('theme', 'light'))
   await open(page, `/w/${world.slug}`)
-  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'parchment'))
   const ratios = await page.evaluate(() => {
     const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 4).map(Number)
     const lum = ([r, g, b]: number[]) => {
@@ -375,7 +383,7 @@ const colourContrasts = (page: Page, pairs: [string, string][]) =>
 
 test('the edge of a text box or button stands out 3 to 1 from the page and panels, in both looks (POLISH-6)', async ({ page, world }) => {
   const pairs: [string, string][] = ['--bg', '--panel', '--panel-2'].map((b) => ['var(--control-line)', `var(${b})`])
-  for (const theme of ['dark', 'light']) {
+  for (const theme of ['candlelit', 'parchment']) {
     await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
     await open(page, `/w/${world.slug}`)
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme)

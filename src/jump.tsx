@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { Help, type HelpTopic } from './help'
 
@@ -94,6 +94,9 @@ export function useCutEdges(ref: RefObject<HTMLElement | null>) {
 
 const scrollKey = (key: string) => `scroll.${key}`
 
+/** What a person does that makes the scroll theirs from then on. */
+const TAKES_OVER = ['pointerdown', 'wheel', 'touchmove', 'keydown'] as const
+
 /**
  * Remembers how far down this step of history was scrolled, and puts it back when you come back to
  * it (Back, or a reload). `ready` says the screen has drawn its content, so there's somewhere to
@@ -103,6 +106,10 @@ const scrollKey = (key: string) => `scroll.${key}`
  * far down as the screen just left (a tile low on the Toolbox), and that gets written down as this
  * step's place while the new screen is drawn. So on arriving, the part named in the address comes
  * first; a remembered place only counts on coming back.
+ *
+ * The place is looked up as the step begins, before anything scrolls on it, and once the person presses,
+ * types or scrolls the window is theirs: a page whose details arrive a moment after its first words
+ * mustn't pull back someone who has already gone down it and opened a form there.
  */
 export function useKeepScroll(ready: boolean, part?: string) {
   const { key: step, pathname } = useLocation()
@@ -115,22 +122,33 @@ export function useKeepScroll(ready: boolean, part?: string) {
   // `part`: the screen's own part to arrive at (Wrap up's checklist for ?end=1), as an `at=` would.
   const at = params.get('at') ?? part ?? null
   const done = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    if (!ready || done.current === key) return
-    done.current = key
-    let saved = 0
+  const start = useRef({ saved: 0, theirs: false })
+  useLayoutEffect(() => {
+    const here = { saved: 0, theirs: false }
+    start.current = here
     try {
-      saved = Number(sessionStorage.getItem(scrollKey(key))) || 0
+      here.saved = Number(sessionStorage.getItem(scrollKey(key))) || 0
     } catch {
       // Storage blocked: start at the top.
     }
+    const take = () => void (here.theirs = true)
+    for (const kind of TAKES_OVER) window.addEventListener(kind, take, { capture: true, passive: true })
+    return () => {
+      for (const kind of TAKES_OVER) window.removeEventListener(kind, take, { capture: true })
+    }
+  }, [key])
+  useEffect(() => {
+    if (!ready || done.current === key) return
+    done.current = key
+    const visit = start.current
+    let saved = visit.saved
     // Twice: once now, and once more after pictures and folded panels have settled.
     // Arriving by a link never takes the last screen's scroll: the part named, else the top. Only a
     // new step is an arrival: a filter or a find box swapping the address (replace) stays where it is.
     const arrived = how === 'PUSH'
     if (at && !back) saved = 0
     if (arrived) saved = 0
-    const go = () => (saved > 0 ? window.scrollTo(0, saved) : at ? jumpTo(at) : arrived ? window.scrollTo(0, 0) : undefined)
+    const go = () => (visit.theirs ? undefined : saved > 0 ? window.scrollTo(0, saved) : at ? jumpTo(at) : arrived ? window.scrollTo(0, 0) : undefined)
     requestAnimationFrame(go)
     const later = setTimeout(go, 250)
     return () => clearTimeout(later)

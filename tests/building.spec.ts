@@ -2,6 +2,7 @@ import type { Browser } from '@playwright/test'
 import { expect, here, open, test, type Device, type Page } from './fixtures'
 import { PORT } from './lib/server'
 import { leaveFirstGame } from './lib/firstGame'
+import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 
 /**
  * Worldbuilding worlds, on a laptop and a phone: a world with no campaign shows no game tools
@@ -337,6 +338,43 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
     await expect(page.getByRole('button', { name: 'Back to your view' })).toBeVisible()
     await page.getByRole('button', { name: 'Back to your view' }).click()
     await expect(page.locator('.world-so-far')).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})
+
+test('a worldbuilding world with sync on says Private, Public and readers in Readers and sharing', async ({ browser, device }) => {
+  const context = await freshContext(browser, device)
+  try {
+    const state: CloudState = { worldId: '', world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [], links: { share_token: 'share', invite_token: 'invite' } }
+    await fakeCloud(context, state)
+    const page = await context.newPage()
+    const w = await newWorld(page, 'Quiet Fens')
+    const row = await page.evaluate(
+      () =>
+        new Promise<Record<string, unknown> & { id: string }>((ok) => {
+          const req = indexedDB.open('ttrpg-campaign-manager')
+          req.onsuccess = () => {
+            const get = req.result.transaction('worlds').objectStore('worlds').getAll()
+            get.onsuccess = () => (req.result.close(), ok(get.result.find((x: { name: string }) => x.name === 'Quiet Fens')))
+          }
+        }),
+    )
+    state.worldId = row.id
+    await putRows(page, 'worlds', [{ ...row, cloud: { enabled: true } }])
+    await open(page, `${w}/settings?tab=players`)
+    await expect(page.getByRole('button', { name: 'Copy invite' })).toBeVisible()
+    const main = page.locator('main')
+    await expect(main).toContainText('It shows only what is Public.')
+    await expect(main).toContainText('see everything Public (never anything Private)')
+    await expect(main).not.toContainText(/GM[- ]only|GM notes|your players|whole table/i)
+    // The tips by the headings too.
+    for (const id of ['#settings-wiki-link', '#settings-invites', '#settings-co-gm']) {
+      await page.locator(`${id} .help-button`).click()
+      await expect(page.locator('.help-bubble')).toBeVisible()
+      await expect(page.locator('.help-bubble')).not.toContainText(/GM[- ]only|GM notes|your players|whole table/i)
+      await page.keyboard.press('Escape')
+    }
   } finally {
     await context.close()
   }

@@ -146,6 +146,7 @@ export function cloudErrorMessage(
   if (/error sending .*(email|mail)/i.test(msg)) return 'The email couldn’t be sent just now. Try again in an hour. Your worlds on this device work without an account meanwhile.'
   if (/request rate limit/i.test(msg)) return 'Too many tries in a row. Wait a few minutes, then try again.'
   if (/signups? not allowed|signups? (is|are) disabled/i.test(msg)) return 'New accounts are closed for the moment. Try again later. Your worlds on this device work without one meanwhile.'
+  if (/captcha/i.test(msg)) return 'The check that you’re not a robot didn’t go through. Wait for it to finish, then try again. If you can’t see it, something may be blocking it, such as an ad blocker.'
   if (/invalid login credentials/i.test(msg)) return 'That email and password don’t match an account. Check them both, or press “Forgot password” to set a new one.'
   if (/jwt expired|invalid jwt|refresh token|not authenticated/i.test(msg)) return 'Your sign-in has run out. Sign in again and it will carry on.'
   if (/payload too large|request entity too large|maximum allowed size|413/i.test(msg)) return 'That’s too big to upload: a file can be up to 50 MB.'

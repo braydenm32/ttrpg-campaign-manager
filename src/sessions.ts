@@ -99,7 +99,9 @@ export async function bookNextSession(worldId: string, campaignId: string, date:
     await db.sessions.update(next.id, { date })
     return { ...next, date }
   }
-  return createNextSession(worldId, campaignId, date)
+  // (Not through createNextSession: this runs inside its caller's transaction (src/players/bookDate.ts), which
+  // may not wait for another press's job. A session made a moment ago is found above.)
+  return makeNextSession(worldId, campaignId, date)
 }
 
 /** A session's brought things as kept, cleaned (an entry can come from a backup or another device). */
@@ -348,11 +350,25 @@ export function stampStart(s: Session, worldToday?: CalDate) {
 export function featuredInPlay(s: Pick<Session, 'entityIds' | 'lectern' | 'startedAt' | 'playedAt' | 'playStart'>) {
   if (!s.startedAt) return s.playedAt ? s.entityIds : []
   const l = s.lectern
-  const played = new Set([l?.sceneId, ...(l?.presentIds ?? []), ...(l?.combat.combatants.map((c) => c.entityId) ?? [])].filter((x): x is string => !!x))
+  const played = new Set([l?.sceneId, ...(l?.presentIds ?? []), ...(l?.combat?.combatants.map((c) => c.entityId) ?? [])].filter((x): x is string => !!x))
   if (!s.playStart) return played.size ? s.entityIds.filter((id) => played.has(id)) : s.entityIds
   const planned = new Set(s.playStart.entityIds)
   return s.entityIds.filter((id) => !planned.has(id) || played.has(id))
 }
+
+/**
+ * The pages players read under a session: the ones that came up in play (featuredInPlay), never the rest
+ * of the plan (SESSION-31). One nobody pressed Start playing on has no mark of what was only planned: once
+ * it has been played its pages all count, and until then none do. The server sends players the same
+ * (public.pages_in_play, 20261230130001_pages_in_play.sql): change the two together.
+ */
+export function pagesPlayersRead(s: Session, today = localDate()) {
+  if (s.startedAt) return featuredInPlay(s)
+  return isPlayed(s, today) ? s.entityIds : []
+}
+
+/** A session as players read it, for the GM looking as a player. A player's own copy (`shared`) came from the server that way already. */
+export const asPlayersRead = (s: Session, shared: boolean): Session => (shared ? s : { ...s, entityIds: pagesPlayersRead(s) })
 
 /**
  * A session played before there were two notes boxes, and never started: its one box was the record

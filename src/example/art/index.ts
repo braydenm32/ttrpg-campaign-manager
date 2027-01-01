@@ -10,10 +10,11 @@ import { drawCover } from './cover'
 import { drawCrest } from './crests'
 import { drawHandout } from './handouts'
 import { drawHoly } from './holy'
-import { toPng, type Ctx } from './ink'
+import type { Ctx } from './ink'
 import { drawItem } from './items'
 import { drawSilhouette } from './silhouettes'
 import { drawMeridewCover } from '../meridew/cover'
+import { classicBlob } from '../../pictureBlob'
 
 type Draw = (ctx: Ctx, w: number, h: number) => void | Promise<void>
 
@@ -70,7 +71,8 @@ function pick(key: string, page?: ExPage): { w: number; h: number; draw: Draw } 
 }
 
 /**
- * One picture: a character's painted portrait (WebP) where there is one, else the drawing as a PNG,
+ * One picture: a character's painted portrait (WebP) where there is one, else the drawing, kept as the
+ * drawn maps are (WebP; where the browser can't make one, JPEG, or PNG for a see-through silhouette),
  * or nothing if there is no drawing by that name. `page` is the page the picture belongs to, so a
  * silhouette can follow its Ancestry and Role fields.
  */
@@ -85,5 +87,5 @@ export async function drawArt(key: string, page?: ExPage): Promise<Blob | undefi
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
   await a.draw(ctx, a.w, a.h)
-  return toPng(canvas)
+  return classicBlob(canvas, true)
 }

@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, ArrowsIn, ArrowsOut, Minus, Plus, UserCircle } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, ArrowsIn, ArrowsOut, FrameCorners, Minus, Plus, UserCircle } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type L from 'leaflet'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -31,6 +31,7 @@ import { feetToPixels, SHAPE_KINDS, snapShape } from './mapShapes'
 import { isTurnOf } from './mapTokens.tsx'
 import { feetOf, feetThisTurn, NO_TALLY, speedOf, tallyMove, tokenGround, turnKey, untallyMove, viaOf, type TurnTally } from './mapTokens.ts'
 import { setTokenRules } from './mapTokensPanel'
+import { closeTableWindow, inTableWindow } from './appKind'
 import { cardCorner, lockCorner, MasterDock, useDockEdge, type DockEdge, type DockTool } from './masterDock'
 import { PartySightHost } from './partySightHost'
 import { worldPath } from './paths'
@@ -42,6 +43,7 @@ import { fightPlayersSee, sameSpot, STOP_WORDS, WHY_WORDS } from './tokenMoves'
 import { PlayersScreen } from './tvScreen'
 import { dismissToast, onToastChange } from './undo'
 import { ForcePlayerView } from './viewMode'
+import { showWholeMap, WHOLE_MAP } from './wholeMap'
 import './liveMap.css'
 import './masterScreen.css'
 
@@ -349,7 +351,7 @@ function MasterScreen({ world }: { world: World }) {
           schedule(200)
           say(on ? 'Hold still is on: the players’ tokens stay where they are.' : 'Hold still is off: tokens can move again.')
         }}
-        onLeave={() => navigate(worldPath(world.id))}
+        onLeave={() => (inTableWindow() ? void closeTableWindow() : navigate(worldPath(world.id)))}
         more={map ? undefined : <FullScreenButton />}
         folded={folded}
         setFolded={setFolded}
@@ -411,7 +413,7 @@ function circleStore() {
 
 function CirclePreview({ store }: { store: ReturnType<typeof circleStore> }) {
   const c = useSyncExternalStore(store.listen, store.get)
-  return c ? <Circle center={c.at} radius={c.r} interactive={false} pathOptions={{ color: '#e0b354', weight: 3, dashArray: '6 8', fillOpacity: 0.12 }} /> : null
+  return c ? <Circle center={c.at} radius={c.r} interactive={false} pathOptions={{ color: 'var(--glass-accent)', weight: 3, dashArray: '6 8', fillOpacity: 0.12 }} /> : null
 }
 
 /** Hands the Leaflet map out (for the zoom, which says how far a screen pixel is on the map). */
@@ -559,8 +561,8 @@ function MasterMap({
   const liveId = useLiveSession(world.id)
   const wrote = useWritesTo(LIVE_PIN_TABLES)
   const pinsText = useLiveQuery(async () => {
-    const { fight } = await fightFor(world.id, 'table')
-    const out = await pinsForPlayers(map, undefined, claimedCharacters(world.id), { fight })
+    const { fight, showNames } = await fightFor(world.id, 'table')
+    const out = await pinsForPlayers(map, undefined, claimedCharacters(world.id), { fight, showNames })
     const ids = [...new Set(out.flatMap((p) => (p.token && p.entityId ? [p.entityId] : [])))]
     const pages = new Map((await db.entities.bulkGet(ids)).flatMap((e) => (e ? [[e.id, e] as const] : [])))
     return JSON.stringify(
@@ -950,6 +952,9 @@ function MasterMap({
             </span>
           )}
         </span>
+        <button type="button" className="master-full" aria-label={WHOLE_MAP} title="Bring all of the map into view" onClick={() => leaflet.current && showWholeMap(leaflet.current, [[0, 0], size])}>
+          <Ico as={FrameCorners} />
+        </button>
         <FullScreenButton />
       </div>
       <MasterDock

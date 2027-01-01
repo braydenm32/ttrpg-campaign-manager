@@ -192,7 +192,7 @@ export function useMenu() {
     },
     onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
       if (!open || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
-      const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+      const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled), [role="menuitemradio"]') ?? [])
       if (!items.length) return
       e.preventDefault()
       const at = items.indexOf(document.activeElement as HTMLElement)
@@ -333,8 +333,11 @@ export function DraftText({
     watch.observe(el)
     // The first measure can be taken in the stand-in letters, before the app's own have come.
     if (document.fonts?.status === 'loading') void document.fonts.ready.then(fit)
+    // And a look with letters of its own fetches them only when it is put on: measure again once they are here.
+    document.fonts?.addEventListener('loadingdone', fit)
     return () => {
       gone = true
+      document.fonts?.removeEventListener('loadingdone', fit)
       watch.disconnect()
     }
   }, [grow])

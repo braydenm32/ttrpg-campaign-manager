@@ -83,12 +83,70 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   the name on their account or the email, nothing when it isn't a name a table could use) and nothing else; a
   wrong, short, turned off, replaced or used-up link and a share link get the same empty answer; the
   signed out may not call it; and nothing players receive changes.
+- `plain_box_passages.sql` checks `20261230100001_plain_box_passages.sql`: a `:::gm` or `:::for` passage
+  typed in a world's or campaign's description, a summary or a detail reaches no player and no link,
+  a detail that is all passage goes with its name, everything around them still arrives, and a player
+  who saves their own character never loses the passages they weren't shown.
+- `token_facts.sql` checks `20261230110001_token_facts.sql`: a token goes out as its side, fighter and
+  size, whatever else is kept on it, and every other pin as before.
+- `link_without_purse.sql` checks `20261230120001_link_without_purse.sql`: a public link gets no purse,
+  joined players still do, and nothing else changed.
+- `pages_in_play.sql` checks `20261230130001_pages_in_play.sql`: a session's pages reach players only when
+  they came up in play, for every way a session can have been started, played or left.
+- `shop_prices.sql` checks `20261230140001_shop_prices.sql` against `prices.json` (the list the app is tried
+  on too, `tests/prices.spec.ts`), and buying: two coins, none left, a price changed meanwhile, an app that
+  reads the price another way, and an app from before.
+- `shop_piles.sql` checks `20261230150001_shop_piles.sql` with and without the prices file before it: two of
+  the same shop item make one pile, two different items with one name never do.
+- `portrait_names.sql` checks `20261231210001_portrait_names.sql`: a new picture is named by a tag that
+  doesn't give away the account number, only its own player can use it, and old names still work.
+- `any_order.sh` puts the seven above on one database first to last and on another last to first, and
+  compares every function and rule: they must end the same, so each can go live by itself.
+- `gms_hear_changes.sql` checks `20261231200000_gms_hear_changes.sql`: a world's owner and co-GMs may
+  listen in the room `records:<world id>`; its players, a stranger, another world's GM and the signed
+  out may not; nobody at all may send there; odd room names are a no, never an error; the other rooms are
+  as they were. Realtime itself isn't on a scratch database, so that it asks this rule is on paper only
+  until someone tries a stranger, a player and a GM on a Supabase branch.
+- `cloud_limits.sql` checks `20261231201000_cloud_limits.sql`: a page, map or session of at most 2 MB, a
+  world of at most 50,000 things (100,000 rows with deleted ones), an account of at most 50 cloud
+  worlds, each refused in words, a full world still saving changes and deletes, and the whole Vael
+  Ardith example going in as one import.
+- `world_places.sql` checks `20261231202000_world_places.sql`: after its owner deletes a world's cloud
+  copy only that account can upload it again; a deleted account's places are free; nobody reads the list.
+- `cogm_links_run_out.sql` checks `20261231203000_cogm_links_run_out.sql`: a co-GM link works for 7
+  days whatever the app sends, a new one starts a new 7 days, one that ran out makes nobody a GM and says
+  why, player links and co-GMs who joined are untouched.
+- `portraits_make_room.sql` checks `20261231204000_portraits_make_room.sql`: a full world takes no
+  portrait, a player keeps at most 10 and 12 MB, takes their own off a character, and deletes only
+  portraits they sent that are shown nowhere (a page, a token, a handout, a page's words, notes, a new
+  character waiting: each tried).
+- `invite_check.sql` checks `20261231205000_invite_check.sql`: a signed-out holder of an invite link gets
+  the world's name and nothing else; every dead link gets the same empty answer.
+- `newest_claudes.sql` checks `20261231206000_newest_claudes.sql`: the players' Archivist takes the three
+  newest Claudes, a world set to an earlier one keeps it, nothing else is taken.
+- `live_20261220.sql` loads every migration that was live on 30 December 2026, for the tests above to
+  start from, and `finish.sql` ends them.
+- `reports.sql` checks `20261230000000_reports.sql` (written December 2026, applied by the owner after a
+  separate yes): anyone signed in can send a report about a world (by its id or its wiki link, which is
+  never kept), a page, a player, an Archivist answer or a fault; names come from the server where it
+  knows them; everything too long is cut; nobody can read, change or empty the reports through the app,
+  the sender and the GM included; an account sends 10 in 24 hours at most; an account deleted leaves its
+  reports with nobody's name on them; and nothing players receive changes.
+- `block_players.sql` checks `20261230100000_block_players.sql` (the same): a player removed the ordinary
+  way walks back in with the old invite link, one removed and blocked doesn't (the old link, a new one,
+  a co-GM link, another name), is told only what a dead link says, and keeps no claim; Unblock lets them
+  in again; only the world's owner blocks, unblocks and sees the list; everyone else and every other
+  world joins as before; and nothing players receive changes.
+- `invites_together.sql` checks `20261231220000_invites_together.sql`: with blocking, co-GM links that run out
+  and `invite_check` all in, a blocked account gets a dead link's answer everywhere, a run-out co-GM link
+  names no world and makes nobody a GM, and everyone else's links work as before.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
   migration to the end of its list. GitHub runs all of this on every pull request that changes
   something under `supabase/` (`.github/workflows/server-tests.yml`).
-- `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`).
+- `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`, a file's `owner_id`
+  included).
 - `shared-asset.test.mjs` runs `supabase/functions/shared-asset/handler.ts` against a pretend Supabase.
 - `ask-archivist.test.mjs` runs `supabase/functions/ask-archivist/handler.ts` against a pretend Supabase
   and a pretend Claude: the world is read only through `member_world` as the player, the GM's key never

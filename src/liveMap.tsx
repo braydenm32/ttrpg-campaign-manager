@@ -27,6 +27,7 @@ import { claimHere, DEAD_GRACE, hostLooksGone, noteClaimHeard, onClaimHeard, rel
 import { rulerWords, type MarkToken, type Point } from './tableMarks'
 import type { DrawnOn } from './mapDrawings'
 import { worldPath } from './paths'
+import { askIfPicturesKept, CANT_KEEP_PICTURES, useCantKeepPictures } from './pictures'
 import './liveMap.css'
 
 /** The map itself (Leaflet), only loaded when a map is on screen. */
@@ -39,6 +40,8 @@ const LiveMapView = lazy(() => import('./liveMapView'))
  */
 
 /** Whether something shown is a live map (from a map's own "Show this map (live)"). */
+/** Heard by a player's ShowingPopup: open the map that is up, full screen (“See the map” on “Your turn!”). */
+export const SEE_THE_MAP = 'atlas-see-the-map'
 export const isLiveMap = (showing: Showing | null | undefined) => !!showing && showing.kind === 'image' && (!!showing.mapId || !!showing.live)
 
 /**
@@ -108,8 +111,8 @@ const WHO_PLAYS_EVERY = 60_000
  * for foes' health words and played characters' hit points.
  */
 async function liveMore(worldId: string, from: FightFrom = 'live') {
-  const { fight, world: w } = await fightFor(worldId, from)
-  return { loans: w?.gmScreen?.tokenLoans, fight }
+  const { fight, world: w, showNames } = await fightFor(worldId, from)
+  return { loans: w?.gmScreen?.tokenLoans, fight, showNames }
 }
 
 /** Whether a shown map is in Each their own as players' apps are told (src/ownView.ts): a map players can see, in it, and not in a worldbuilding world. */
@@ -717,7 +720,17 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // Where tokens stand on it and how big they are (none: a map this device doesn't have).
   const ground = useMemo(() => (map ? tokenGround(map) : undefined), [map])
   const assetId = world === undefined || map === undefined ? undefined : own && map ? playersCopyId(map) : showing.assetId
-  const asset = useLiveQuery(async () => (assetId ? ((await db.assets.get(assetId)) ?? null) : null), [assetId])
+  const asset = useLiveQuery(
+    async () =>
+      (assetId &&
+        (await db.assets.get(assetId).catch(() => {
+          void askIfPicturesKept()
+          return undefined
+        }))) ||
+      null,
+    [assetId],
+  )
+  const cantKeep = useCantKeepPictures()
   const picture = useLoadedPicture(asset && asset.id === assetId ? asset : undefined)
   const gmAsset = memberOf && showing.assetId ? gmIdOf(showing.assetId) : undefined
   const live = useLiveMap(memberOf, gmAsset)
@@ -726,8 +739,9 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   // and a foe's health word comes from the fight the table screen follows, as players are told of it)
   const liveId = useLiveSession(worldId)
   const ownPins = useLiveQuery(async () => {
-    const fight = own ? fightPlayersSee(await ownTableSession(worldId, liveId), await db.worlds.get(worldId)) : undefined
-    return pinsForPlayers(map, undefined, own ? claimedCharacters(worldId) : undefined, { fight })
+    const session = own ? await ownTableSession(worldId, liveId) : undefined
+    const fight = own ? fightPlayersSee(session, await db.worlds.get(worldId)) : undefined
+    return pinsForPlayers(map, undefined, own ? claimedCharacters(worldId) : undefined, { fight, showNames: !!session && !session.lectern?.share?.hideNames })
   }, [map, own, worldId, liveId])
   const livePins = live?.pins
   const allPins = useMemo(() => livePins ?? ownPins ?? [], [livePins, ownPins])
@@ -840,11 +854,11 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
     const t = setTimeout(() => setSlow(showing.id), 8000)
     return () => clearTimeout(t)
   }, [waiting, showing.id])
-  if (waiting) return <p className="muted">{slow === showing.id ? 'This map hasn’t reached this device. Ask your GM to show it again.' : 'Loading the map…'}</p>
+  if (waiting) return <p className="muted">{cantKeep ? CANT_KEEP_PICTURES : slow === showing.id ? 'This map hasn’t reached this device. Ask your GM to show it again.' : 'Loading the map…'}</p>
   const canOpen = !!map && (own || map.visibility === 'players')
   const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} {...more} />
+      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).

@@ -17,7 +17,7 @@ encounters:
   - name: The Cold Captain of the Seventh
     notes: "Wight, scaled for level 1. Speed 30. One attack a turn: lantern-pole +4, 1d8+2 bludgeoning; or Life Drain +4, 1d6+2 necrotic, Con DC 11 or hit-point maximum reduced by the damage until a long rest. Resists necrotic and cold; vulnerable to fire. Non-aggressive: he sits until something is lifted from the ring round his chair, then stands and fights only to put it back; set it down and step out of the ring and he stops. Shown a lit wick-lamp or a company token, he stops for a round and asks 'Which lantern is lit?'; the answer 'the Ninth' makes him sit, and he does not rise again for this party. Lantern flame makes him recoil: disadvantage on his attacks against anyone holding a lit wick-lamp. Each spell cast in the Barrow after the first gives him +5 hp (max +10). He never leaves the Cold Room. Built for five level-1 PCs who fight him: an easy-to-medium fight on paper (about 200 XP), nastier than it looks because Life Drain takes hit-point maximum, and meant to be avoided. Answered rightly, it never happens."
     foes:
-      - { name: The Cold Captain of the Seventh, count: 1, hp: 30, ac: "13", side: foe }
+      - { name: The Cold Captain, count: 1, hp: 30, ac: "13", side: foe }
 lectern:
   scene: lantern-hill
   present: [ ilse-marrow, mirrel-vosk, fennick, garrick-sallow, brother-tallow ]
@@ -284,6 +284,34 @@ Optional, a few minutes each. Use [[Street Events in Cinderford]] for any walk t
 
 ### Loose ends to carry into session 2
 The wagon that should have come behind the notice, and turned off "by the mill". Sallow's new silver, and the same coin in Hennet's cup. The pay-chit with a seal nobody knows. The moth in the grey wax, and Hesk's order-book. The clerk Dannic didn't like. Spoons's pool. Fennick's fiddled ledger. The cold under the glass. Session 2 starts at dawn, with the Assessor at the gate.
+
+== What happened ==
+
+An example, written up the way one table might have played it, so you can see what notes like these do for you later: “From your sessions” in Stories picks from them. Running this session yourself? Clear this box first.
+
+The letter said nothing. Marrow read it twice and told the yard, "Good news. We've been paid." Varra laughed first, and then nobody did.
+
+Sallow bought a round at the Last Candle with silver so new it squeaked. Tick put one of the coins in his pocket "for later". Hennet saw, and added it to his tab.
+
+Bray picked on Borrin, who let him. Varra did not. Two rounds of it, a bench, somebody's tooth, and Hennet ended it with the ladle.
+
+Three and three on the Treaty Bell at noon. Dannic Rook sat up on the shingle with an eel in his collar. It took all five of them, and Gerda bellowing about the lamps, to put him down.
+
+Quorl knelt by him and said the rhyme. "It's cold," Dannic told him. "It's cold under the glass." Quorl wrote it down and did not read it back to anyone.
+
+Tick kept looking at the third pier. He would not say at what.
+
+They went in by the culvert at dusk. Ada Pennock had asked them about a tin, and they came out without it. They mean to go back.
+
+The Glass Chapel. Quorl took the words of all forty at once and had to be helped to a pew. He still has not told the others what they said.
+
+Down the cold stair, a captain on a stone chair asked which lantern is lit. Ysse held hers up in both hands and said, "The Ninth." He sat down again. Nobody drew a blade.
+
+A tin with a grey wax moth on it. When Ysse lifted it, the room got warmer, and all of them wished it hadn't.
+
+Halfway up the hill the lantern went blue, and then it went out. One breath. All five of their lamps went with it. Then it came back, and Tallow was holding the bars with both hands.
+
+"Someone has been feeding my flame ash," he said, and he looked at Ysse when he said it.
 
 == Strong start ==
 

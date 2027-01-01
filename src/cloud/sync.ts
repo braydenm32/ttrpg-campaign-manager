@@ -6,12 +6,14 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
 import { sendOnce } from './live'
 import { binRemovedElsewhere } from '../bin'
-import { dropWarning, onToastChange, undoShowing, warnUntilClosed } from '../undo'
+import { freshBlob, freshRow } from '../keptFiles'
+import { dropWarning, fileRefused, onToastChange, undoShowing, warnUntilClosed } from '../undo'
 import { supabase, cloudErrorMessage, isDeviceFull } from './client'
 import { deleteMyPackFiles, shareWorldPacks } from '../packs/store'
 import { cleanEntity, cleanMap, cleanWorld } from '../incoming'
 import { changeCollector, type Changes } from './changes'
 import { partyPictures, pictureWait } from './pictureHold'
+import { SHOWN, shownChanged } from './shown'
 import {
   TRANSCRIPTS,
   cleanTranscript,
@@ -25,6 +27,7 @@ import {
   transcriptWorld,
   transcriptsIn,
 } from './transcriptRows'
+import { cloudLimit, heldNotes, type Held } from './cloudLimits'
 import { fullWhy, isFull, refusedUpload, waitsForRoom, worldStorage, type Space } from './storageSpace'
 
 /**
@@ -37,7 +40,9 @@ import { fullWhy, isFull, refusedUpload, waitsForRoom, worldStorage, type Space 
  *  - If a row changed on this device and in the cloud, this device's edit wins (it gets pushed).
  *  - Deletes are uploaded as tombstones so other devices remove the row too.
  *  - Files (assets) go to Supabase Storage at <world id>/<asset id>.
- * Other devices hear about changes instantly via Realtime, with a slow poll as a safety net.
+ * Other devices hear that something changed over a private Realtime channel only the world's GMs may
+ * listen on (20261231200000_gms_hear_changes.sql), and fetch it within a few seconds. Where the server
+ * refuses the channel, or it drops, the slow poll brings the change instead. `listening` says which it is.
  *
  * Cost: a sync only downloads rows changed since the last one, and only uploads rows whose
  * fingerprint changed, so a quiet world costs almost nothing. The safety-net poll runs every few
@@ -71,6 +76,8 @@ let wholeNext = false
 /** Each world's files that couldn't upload, and its files this device couldn't download, as the last whole read found them. */
 const failedBefore = new Map<string, Map<string, string>>()
 const missingBefore = new Map<string, number>()
+/** Each world's things the cloud has no room for (its limits, src/cloud/cloudLimits.ts): kept here, tried again on each whole read. */
+const heldRows = new Map<string, Held>()
 
 interface Row {
   table: CloudTable
@@ -89,6 +96,8 @@ export type SyncState = {
   waiting?: boolean
   /** What the last sync read to find what changed: rows compared, and worlds read whole. */
   looked?: { rows: number; whole: number }
+  /** The worlds whose changes elsewhere are heard of as they happen, right now: the others wait for the next look. */
+  listening?: string[]
 }
 
 // ---------- status store (read by React with useSyncExternalStore) ----------
@@ -882,7 +891,7 @@ async function applyRow(
 
   if (deleted || !data) {
     if (local) {
-      if (BINNED.has(table)) removed?.push({ table: table as Removed[number]['table'], row: local })
+      if (BINNED.has(table)) removed?.push({ table: table as Removed[number]['table'], row: await freshRow(local) })
       await tableOf(table).delete(id)
     }
     await db.syncMeta.put({ key, worldId, hash: '', deleted: true })
@@ -891,21 +900,29 @@ async function applyRow(
   if (table === 'assets') {
     // Only the details changed (a new name or tags): keep the file already here instead of downloading it again.
     const have = local as unknown as Asset | undefined
+    // (made afresh from its bytes, src/keptFiles.ts; one that can't be read is downloaded again)
+    let file: Blob | null | undefined
     if (have?.blob && have.size === data.size && have.updatedAt === data.updatedAt) {
-      await db.assets.put({ ...(data as unknown as Asset), blob: have.blob })
-    } else {
+      file = await freshBlob(have.blob).catch(() => undefined)
+      // Changed here while it was being read: that edit stays, and this one is looked at again by the next pull.
+      const now = await tableOf(table).get(id)
+      if (!now || fingerprint(toData(table, now)) !== localHash) return false
+    }
+    if (!file) {
       gotSomewhere()
-      const { data: file, error } = await supabase.storage.from('assets').download(storagePath(worldId, id))
-      if (error || !file) return false
-      try {
-        await db.assets.put({ ...(data as unknown as Asset), blob: file })
-      } catch (err) {
-        // No room on this device for the file: like a failed download, it's tried again later, and the
-        // rest of the sync (this device's own edits included) carries on.
-        if (!isDeviceFull(err)) throw err
-        noRoom.set(worldId, (noRoom.get(worldId) ?? 0) + 1)
-        return false
-      }
+      const { data: got, error } = await supabase.storage.from('assets').download(storagePath(worldId, id))
+      if (error || !got) return false
+      file = got
+    }
+    try {
+      await db.assets.put({ ...(data as unknown as Asset), blob: file })
+    } catch (err) {
+      // No room on this device for the file, or the browser refused the picture: like a failed download, it's
+      // tried again later, and the rest of the sync (this device's own edits included) carries on. The row
+      // that was here is as it was.
+      if (isDeviceFull(err)) noRoom.set(worldId, (noRoom.get(worldId) ?? 0) + 1)
+      else if (!fileRefused(err)) throw err
+      return false
     }
   } else if (table === 'worlds') {
     // Never switches sync back on: a world row only arrives for a world that's syncing (or being downloaded).
@@ -1083,6 +1100,8 @@ async function planPush(worldId: string, look?: Changes) {
   /** Files that couldn't upload before and haven't changed since, by their sync key. */
   const failed = new Map<string, string>()
   let forPlayers = false
+  // What's on players' screens is different now: they're told so at once (src/cloud/shown.ts).
+  let shown = false
   let pictures: Set<string> | undefined
   const pictureForPlayers = (id: string) => (pictures ??= picturesForPlayers(rows)).has(id)
   const faces = mapFacesForPlayers(rows)
@@ -1125,6 +1144,7 @@ async function planPush(worldId: string, look?: Changes) {
       meta: { key, worldId: r.table === TRANSCRIPTS ? TW(worldId) : worldId, hash, base: r.data },
       label: r.table === TRANSCRIPTS ? `the transcript of ${labelOf('sessions', sessionsHere.get(r.data.sessionId as string), r.id)}` : labelOf(r.table, r.data, r.id),
     }
+    if (r.table === 'worlds' && shownChanged(meta && !meta.deleted ? meta.base : undefined, r.data)) shown = true
     // A row synced before this device kept its last version can't be compared, so count it.
     if (!forPlayers)
       forPlayers =
@@ -1171,7 +1191,7 @@ async function planPush(worldId: string, look?: Changes) {
     await quietly(async () => {
       for (const m of putBack) await setTranscript(worldId, m.base!.sessionId as string, m.base!.assetId as string, transcriptOf(m.base!))
     })
-  return { records, files, failed, missing, forPlayers, looked: rows.length }
+  return { records, files, failed, missing, forPlayers, shown, looked: rows.length }
 }
 
 /** Remembers rows just sent, so their Realtime echoes are recognised. */
@@ -1231,6 +1251,13 @@ async function sendFiles(worldId: string, files: FileSend[]) {
     uploadTries.delete(f.meta.key)
     pictureSent.set(f.meta.key, Date.now())
     const { error: rowError } = await supabase.from('records').upsert(f.upsert, { onConflict: 'table_name,id' })
+    if (rowError && cloudLimit(rowError)) {
+      const why = rowError.message
+      failures.set(f.meta.key, `${f.label} (${why})`)
+      uploadTries.set(f.meta.key, UPLOAD_TRIES)
+      await db.syncMeta.put({ key: f.meta.key, worldId, hash: f.meta.hash, failed: why })
+      continue
+    }
     if (rowError) throw new Error(`“${f.label}” couldn’t be saved to the cloud: ${cloudErrorMessage(rowError, { reader: 'gm', doing: 'refreshing' })}`)
     await db.syncMeta.put(f.meta)
     pushed([f.upsert])
@@ -1238,7 +1265,12 @@ async function sendFiles(worldId: string, files: FileSend[]) {
   return failures
 }
 
-/** Sends rows in chunks, remembering each chunk once it's in. A chunk the cloud refuses is sent a row at a time, to name the row at fault. */
+/**
+ * Sends rows in chunks, remembering each chunk once it's in. A chunk the cloud refuses is sent a row at a
+ * time, to name the row at fault. What it has no room for (one row too big, or new things in a full
+ * world) is held here and noted while the rest goes up; never a transcript, whose session must not go
+ * up without it.
+ */
 async function sendRecords(worldId: string, records: Send[]) {
   for (let i = 0; i < records.length; i += 200) {
     await stillSyncing(worldId)
@@ -1250,13 +1282,38 @@ async function sendRecords(worldId: string, records: Send[]) {
       { onConflict: 'table_name,id' },
     )
     if (error) {
+      const limit = cloudLimit(error)
+      if (limit && !chunk.some((r) => r.upsert.table_name === TRANSCRIPTS && !r.upsert.deleted)) {
+        const hold = (r: Send) => heldFor(worldId).set(r.meta.key, { label: r.label, why: limit })
+        if (chunk.length === 1) {
+          hold(chunk[0])
+          continue
+        }
+        if (limit === 'world-full') {
+          // Only new things are refused: changes and deletes of what the cloud has still go.
+          const known = await db.syncMeta.bulkGet(chunk.map((r) => r.meta.key))
+          const there = chunk.filter((_, k) => known[k])
+          if (there.length < chunk.length) {
+            chunk.filter((_, k) => !known[k]).forEach(hold)
+            await sendRecords(worldId, there)
+            continue
+          }
+        }
+      }
       if (chunk.length === 1) throw new Error(`“${chunk[0].label}” couldn’t be saved to the cloud: ${cloudErrorMessage(error, { reader: 'gm', doing: 'refreshing' })}`)
       for (const r of chunk) await sendRecords(worldId, [r])
       continue
     }
     await db.syncMeta.bulkPut(chunk.map((r) => r.meta))
+    for (const r of chunk) heldRows.get(worldId)?.delete(r.meta.key)
     pushed(chunk.map((r) => r.upsert))
   }
+}
+
+const heldFor = (worldId: string) => {
+  const held: Held = heldRows.get(worldId) ?? new Map()
+  heldRows.set(worldId, held)
+  return held
 }
 
 /** The cloud refusing a kind of row it doesn't know yet. */
@@ -1303,9 +1360,9 @@ async function sendTranscripts(worldId: string, records: Send[]) {
  * copy, and a map's picture never changes in place while the cloud still tells players it's theirs
  * (adding the first secret to a shown map, say).
  */
-async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: number; forPlayers: boolean; failed: string[]; missing: number; looked: number }> {
+async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: number; forPlayers: boolean; shown: boolean; failed: string[]; missing: number; looked: number }> {
   let plan = await planPush(worldId, look)
-  const forPlayers = plan.forPlayers
+  const { forPlayers, shown } = plan
   let looked = plan.looked
   const started = Date.now()
   const firsts = plan.files.filter((f) => f.first)
@@ -1325,7 +1382,17 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
   // device puts the session in its Recently deleted with its transcripts still on it.
   // (In the same request, so they share the cloud's time, and every device reads sessions first.)
   const transcripts = plan.records.filter((r) => r.upsert.table_name === TRANSCRIPTS)
-  await sendTranscripts(worldId, transcripts.filter((r) => !r.upsert.deleted))
+  // What was held back by a limit is found again by this read, or isn't there any more.
+  if (!look) heldRows.delete(worldId)
+  else for (const [table, ids] of look.rows) for (const id of ids) heldRows.get(worldId)?.delete(metaKey(table, id))
+  try {
+    await sendTranscripts(worldId, transcripts.filter((r) => !r.upsert.deleted))
+  } catch (e) {
+    // A full world with a new transcript: what was deleted here still goes, or it could never make room.
+    if (/most the cloud keeps for one world/.test(String((e as Error)?.message)))
+      await sendRecords(worldId, plan.records.filter((r) => r.upsert.deleted && r.upsert.table_name !== TRANSCRIPTS && r.upsert.table_name !== 'sessions'))
+    throw e
+  }
   await sendTranscripts(worldId, [
     ...plan.records.filter((r) => !NEWER.has(r.upsert.table_name) && r.upsert.table_name !== TRANSCRIPTS),
     ...transcripts.filter((r) => r.upsert.deleted),
@@ -1344,7 +1411,7 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
   for (const [k, v] of [...plan.failed, ...failures]) failed.set(k, v)
   failedBefore.set(worldId, failed)
   if (!look) missingBefore.set(worldId, plan.missing)
-  return { sent, forPlayers: forPlayers || plan.forPlayers, failed: [...new Set(failed.values())], missing: missingBefore.get(worldId) ?? plan.missing, looked }
+  return { sent, forPlayers: forPlayers || plan.forPlayers, shown: shown || plan.shown, failed: [...new Set(failed.values())], missing: missingBefore.get(worldId) ?? plan.missing, looked }
 }
 
 // ---------- engine ----------
@@ -1595,6 +1662,7 @@ async function syncAll() {
     confirmed.clear()
     recheckedGone.clear()
     scanned.clear()
+    refusedSignal.clear()
   }
   setState({ status: 'syncing' })
   try {
@@ -1637,13 +1705,13 @@ async function syncAll() {
         // (One waiting for room in the cloud is looked at again on the next whole read, not every sync.)
         const retrying = [...(failedBefore.get(id) ?? [])].some(([key, text]) => !text.includes(TOO_BIG) && !waitsForRoom(text) && (uploadTries.get(key) ?? 0) < UPLOAD_TRIES)
         const look = whole || retrying || last === undefined || readAt - last >= WHOLE_EVERY ? undefined : run
-        const { forPlayers, failed, missing, looked: rows } = await pushWorld(id, look)
+        const { forPlayers, shown, failed, missing, looked: rows } = await pushWorld(id, look)
         scanned.set(id, look ? last! : readAt)
         looked.rows += rows
         if (!look) looked.whole++
         gotSomewhere()
         // Players only refresh when something they can see changed. Telling them doesn't hold up the next world.
-        if (forPlayers) void notifyShareViewers(id).catch(() => {})
+        if (forPlayers) void notifyShareViewers(id, shown).catch(() => {})
         const waiting = failed.filter(waitsForRoom)
         const others = failed.filter((f) => !waitsForRoom(f))
         if (waiting.length) {
@@ -1656,7 +1724,9 @@ async function syncAll() {
           )
         }
         if (others.length) notes.push(`“${name}”: some files couldn’t upload, so other devices and players don’t get them: ${others.join('; ')}.`)
-        if (failed.length) unsent.push(name)
+        const held = heldNotes(name, heldRows.get(id))
+        notes.push(...held)
+        if (failed.length || held.length) unsent.push(name)
         const clashes = keptTheirs.get(id)
         keptTheirs.delete(id)
         if (clashes?.length) {
@@ -1712,19 +1782,35 @@ function scheduleWhole(delay: number) {
   schedule(delay)
 }
 
-/** Worlds whose "something changed" room the server refused this visit: not asked for again until the app is opened again. */
-const refusedSignal = new Set<string>()
+/**
+ * Worlds whose "something changed" room the server refused, and when: a server without the rule for it
+ * (20261231200000_gms_hear_changes.sql), or a sign-in that ran out while the device slept. Asked for
+ * again no sooner than the slow look comes round, so a refusal never turns into asking all day.
+ */
+const refusedSignal = new Map<string, number>()
+
+/** Worlds whose room this app is in, so a change made elsewhere is heard of as it happens. */
+const heard = new Set<string>()
+const listening = (id: string, yes: boolean) => {
+  if (heard.has(id) === yes) return
+  if (yes) heard.add(id)
+  else heard.delete(id)
+  setState({ listening: [...heard] })
+}
 
 async function subscribeRealtime(worldIds: string[]) {
   for (const [id, ch] of channels)
     if (!worldIds.includes(id)) {
       supabase.removeChannel(ch)
       channels.delete(id)
+      listening(id, false)
     }
   for (const id of worldIds) {
-    if (channels.has(id) || refusedSignal.has(id)) continue
+    if (channels.has(id) || Date.now() - (refusedSignal.get(id) ?? -Infinity) < POLL_EVERY - 1000) continue
+    let was = false
     const ch = supabase
-      .channel(`records:${id}`)
+      // Private: the server lets only this world's GMs in, and sends a changed row only to who may read it.
+      .channel(`records:${id}`, { config: { private: true } })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'records', filter: `world_id=eq.${id}` }, (payload) => {
         // Our own uploads come straight back; only changes from another device or a co-GM need a pull.
         // The echo is recognised by what it holds, so a co-GM's quick edit to the same row still comes through.
@@ -1733,33 +1819,45 @@ async function subscribeRealtime(worldIds: string[]) {
         if (mine && Date.now() - mine.at < 15_000 && mine.sig === signature(row.data ?? null, !!row.deleted)) return
         schedule(800)
       })
-      // The server saying no is final for this visit (LIVE-1: today it refuses this room outright, and the
-      // app went on asking every ten seconds for as long as the tab was open). Changes still come at the
-      // next sync: on an edit here, Sync now, the app back in front, or the five-minute look.
+      // The server saying no is not asked about again until the slow look (LIVE-1: the app went on asking
+      // every ten seconds for as long as the tab was open). Changes still come at the next sync: on an
+      // edit here, Sync now, the app back in front, or the five-minute look.
       .subscribe((status, err) => {
+        if (channels.get(id) !== ch) return
+        listening(id, status === 'SUBSCRIBED')
+        if (status === 'SUBSCRIBED') {
+          // Back after a drop: what changed meanwhile was not heard.
+          if (was) schedule(800)
+          was = true
+        }
         if (status !== 'CHANNEL_ERROR' || !/PrivateOnly|private channels|Unauthorized/i.test(err?.message ?? '')) return
-        refusedSignal.add(id)
-        if (channels.get(id) === ch) channels.delete(id)
+        refusedSignal.set(id, Date.now())
+        channels.delete(id)
         void supabase.removeChannel(ch)
       })
     channels.set(id, ch)
   }
 }
 
-/** Tells anyone viewing this world's share link, and any players who joined it, to refresh. */
-async function notifyShareViewers(worldId: string) {
+/**
+ * Tells anyone viewing this world's share link, and any players who joined it, to refresh. When what is
+ * on players' screens changed (`shown`), the players' apps are told in the GM's room first, and fetch at once.
+ */
+async function notifyShareViewers(worldId: string, shown: boolean) {
+  const push = shown ? newId() : undefined
+  if (push) void sendOnce(`table:${worldId}`, SHOWN, { push })
+  await broadcastChanged(`members:${worldId}`, push)
   const { data } = await supabase.from('cloud_worlds').select('share_token').eq('id', worldId).maybeSingle()
   const token = data?.share_token as string | undefined
-  const names = [`members:${worldId}`, ...(token ? [`share:${token}`] : [])]
-  await Promise.all(names.map(broadcastChanged))
+  if (token) await broadcastChanged(`share:${token}`)
 }
 
 /** Tells the players who joined a world to refresh their copy (after the GM answers a question, say). */
 export const tellPlayers = (worldId: string) => broadcastChanged(`members:${worldId}`)
 
-async function broadcastChanged(name: string) {
+async function broadcastChanged(name: string, push?: string) {
   // Never wait more than a few seconds: a lost connection must not hold up syncing.
-  await sendOnce(name, 'changed')
+  await sendOnce(name, 'changed', push ? { push } : {})
 }
 
 /** Starts background syncing. Safe to call more than once. */
@@ -1794,7 +1892,8 @@ export function stopSync() {
   clearTimeout(timer)
   for (const ch of channels.values()) supabase.removeChannel(ch)
   channels.clear()
-  setState({ status: 'off' })
+  heard.clear()
+  setState({ status: 'off', listening: undefined })
 }
 
 // ---------- opting worlds in and out ----------
@@ -1864,6 +1963,7 @@ export async function disableCloud(worldId: string, forget = false) {
     if (ch) {
       supabase.removeChannel(ch)
       channels.delete(worldId)
+      listening(worldId, false)
     }
   } finally {
     closing.delete(worldId)

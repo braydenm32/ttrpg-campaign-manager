@@ -19,12 +19,16 @@ import { fightPlayersSee, judgeMove, type MoveCase, type MoveVerdict, type Token
 /** Which session's fight the turn rule is judged on: the one this tab is live with (as players' phones are told it), or the one the table screen follows (the master screen: ownTableSession). */
 export type FightFrom = 'live' | 'table'
 
-/** The fight players are told about, from the session `from` says, as stored now (none while the Lectern shares nothing or the curtain is down). */
+/**
+ * The fight players are told about, from the session `from` says, as stored now (none while the Lectern
+ * shares nothing or the curtain is down). `showNames`: that session is there and doesn't hide the names of
+ * foes and allies, so a token called "Enemy 1" goes by its page's name once the page is revealed (nameNow).
+ */
 export async function fightFor(worldId: string, from: FightFrom) {
   const w = await db.worlds.get(worldId)
   const live = liveSessionOf(worldId)
   const session = from === 'table' ? await ownTableSession(worldId, live) : live ? await db.sessions.get(live) : undefined
-  return { fight: fightPlayersSee(session, w), world: w }
+  return { fight: fightPlayersSee(session, w), world: w, showNames: !!session && !session.lectern?.share?.hideNames }
 }
 
 export interface TryAt {

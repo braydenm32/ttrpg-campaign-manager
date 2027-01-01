@@ -5,6 +5,7 @@ import { WorldToday } from './calendar'
 import { db, type Campaign, type Entity, type Session, type World } from './db'
 import { Help } from './help'
 import { featuredInPlay, inHand, markPlayed, notesFromPlay, unmarkPlayed } from './sessions'
+import { dayIsOver } from './playDate'
 import { Ico } from './icons'
 import { Broadcast, CheckCircle, Eye, EyeSlash, FlagCheckered, ListChecks, Lock } from '@phosphor-icons/react'
 import { worldPath } from './paths'
@@ -16,10 +17,11 @@ import { toast, warnUntilClosed } from './undo'
 import { showDay } from './text'
 import { jumpTo } from './jump'
 import { WhoWasThere } from './attendance'
-import { offerGroupPost } from './groupPost'
+import { linkInNote } from './groupPost'
 import { pauseGameClock } from './gameClock'
 import { clearPlayersScreens, onScreensNow } from './showing'
 import { ResetButton } from './oneShotPanel'
+import { sureToShowCampaign } from './secondCampaign'
 import { oneShotOf } from './oneShot'
 
 /**
@@ -81,6 +83,8 @@ export function useFinish(session: Session) {
         warnUntilClosed(`#${session.number} is marked played, but ${lost?.() || 'the rest'} wasn’t saved. (${err instanceof Error ? err.message : String(err)})`)
       }
       // The in-game clock stops with the session, so it hasn't run on for days by next time.
+      // Nor do players go on reading today as the next game (a day set on the Desk; src/playDate.ts).
+      const dayBack = await dayIsOver({ campaignId: session.campaignId, date: session.date }).catch(() => undefined)
       const paused = await pauseGameClock(session.worldId).catch(() => undefined)
       // The table is over: the last handout and the clock come off players' screens (Undo puts them back).
       // Not when the GM is only answering about a day gone by: what's up now belongs to another night.
@@ -91,6 +95,7 @@ export function useFinish(session: Session) {
       toast(`#${session.number} marked played. Next up: #${next.number} ${next.title}${brought ? `, with ${brought} carried over` : ''}.${unclear ? ' Players’ screens are clear.' : ''}${paused ? ' The time of day is paused.' : ''}${more?.words ? ` ${more.words}` : ''}`, async () => {
         await more?.undo()
         await undo()
+        await dayBack?.()
         await unclear?.()
         if (wasLive) setLiveSession(session.worldId, session.id)
       })
@@ -139,7 +144,7 @@ export function ShowToPlayers({
   const set = (visibility: Session['visibility']) => db.sessions.update(session.id, { visibility })
   const hiddenCampaign = campaign?.visibility === 'gm' ? campaign : undefined
   const showCampaign = async () => {
-    if (!hiddenCampaign) return
+    if (!hiddenCampaign || !(await sureToShowCampaign(hiddenCampaign))) return
     await db.campaigns.update(hiddenCampaign.id, { visibility: 'players' })
     toast(`Players can see “${hiddenCampaign.name}” and the sessions you’ve revealed.`, () => db.campaigns.update(hiddenCampaign.id, { visibility: 'gm' }))
   }
@@ -209,6 +214,8 @@ export function ShowToPlayers({
             await set('players')
             if (withCampaign) await db.campaigns.update(hiddenCampaign.id, { visibility: 'players' })
             setReview(false)
+            // (before the note, which takes the button)
+            if (!hiddenCampaign || withCampaign) linkInNote(await db.worlds.get(session.worldId), `The recap of #${session.number} ${session.title} is up in the Common Room.`)
             toast(
               withCampaign ? `Players can read #${session.number} and see “${hiddenCampaign.name}” now.` : hiddenCampaign ? `#${session.number} is revealed, but players won’t see it until “${hiddenCampaign.name}” is.` : `Players can read #${session.number} now.`,
               async () => {
@@ -216,7 +223,6 @@ export function ShowToPlayers({
                 if (withCampaign) await db.campaigns.update(hiddenCampaign.id, { visibility: 'gm' })
               },
             )
-            if (!hiddenCampaign || withCampaign) offerGroupPost(await db.worlds.get(session.worldId), `The recap of #${session.number} ${session.title} is up in the Common Room.`)
           }}
         >
           <Ico as={Eye} /> Reveal to players

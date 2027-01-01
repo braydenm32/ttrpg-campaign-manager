@@ -1,6 +1,6 @@
 /* A map shown to players (src/liveMap.tsx): on a phone, a box to drag and pinch; on the players' TV screen, the whole map. */
 .live-map-wrap { display: flex; flex-direction: column; gap: .4em; width: 100%; }
-.live-map { flex: none; width: 100%; height: auto; min-height: 11rem; max-height: min(62vh, 32rem); border-radius: var(--radius); background: #0d0d12 !important; z-index: 0; }
+.live-map { flex: none; width: 100%; height: auto; min-height: 11rem; max-height: min(62vh, 32rem); border-radius: var(--radius); background: var(--map-bg) !important; z-index: 0; }
 .live-map-foot { margin: 0; }
 .live-map .live-patch, .live-map .live-picture { image-rendering: auto; }
 /* Pins here are only looked at: the map under them takes the drag. */
@@ -11,7 +11,7 @@
 .leaflet-tooltip.name-top { translate: -50% -100%; translate: round(-50%, 1px) round(-100%, 1px); }
 .leaflet-tooltip.name-center { translate: -50% -50%; translate: round(-50%, 1px) round(-50%, 1px); }
 .showing-modal .live-map { max-height: min(64vh, 36rem); }
-.handout-paper .live-map-foot { font-family: var(--font); font-size: .82rem; }
+.handout-paper .live-map-foot { font-family: var(--font-body); font-size: .82rem; }
 
 /* The players' screen: as much of the window as there is, under the heading. */
 .players-screen .showing-view:has(.live-map-wrap) { width: 100%; flex: 1; }
@@ -23,28 +23,28 @@
 .spread-item .live-map.big, .players-screen .spread-item .live-map.big { height: 100%; min-height: 0; max-height: none; border-radius: 4px; background: transparent !important; pointer-events: none; }
 
 /* On the map's own toolbar, while it's on players' screens. */
-.map-live-chip { display: inline-flex; align-items: center; gap: .35em; padding: .2em .7em; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent-text, var(--accent)); font-size: .85rem; white-space: nowrap; }
+.map-live-chip { display: inline-flex; align-items: center; gap: .35em; padding: .2em .7em; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent-text); font-size: .85rem; white-space: nowrap; }
 .print-choice { display: flex; flex-direction: column; gap: .6em; }
 .print-choice .button, .print-choice button { justify-content: flex-start; text-align: left; white-space: normal; min-height: 44px; }
 .print-choice small { display: block; font-weight: 400; }
 
 /* Turn order and timers on the players' screen (src/screenTable.tsx): beside what's shown, big enough to read across a room. */
-.screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: rgb(13 13 18 / .88); color: #f3e7cc; font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; box-shadow: 0 6px 24px rgb(0 0 0 / .45); }
-.screen-table h2 { margin: 0; font-size: max(.8rem, .8em); letter-spacing: .08em; text-transform: uppercase; color: #d8ccb3; display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
+.screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: var(--glass); color: var(--glass-ink); font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; box-shadow: 0 6px 24px var(--glass-shadow); }
+.screen-table h2 { margin: 0; font-size: max(.8rem, .8em); letter-spacing: .08em; text-transform: uppercase; color: var(--glass-muted); display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
 .screen-table h2 span { text-transform: none; letter-spacing: 0; }
 .screen-table .turn-order { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
 .screen-table .turn-order > .muted { display: none; }
 .screen-table .turn-order ol { margin: 0; gap: .25em; }
-.screen-table .turn-order li { background: rgb(255 255 255 / .08); color: inherit; padding: .3em .6em; border-left-width: .3em; }
-.screen-table .turn-order li.active { background: #f3e7cc; color: #1b1508; outline: none; font-weight: 700; }
+.screen-table .turn-order li { background: var(--glass-raised); color: inherit; padding: .3em .6em; border-left-width: .3em; }
+.screen-table .turn-order li.active { background: var(--glass-ink); color: var(--glass-accent-ink); outline: none; font-weight: 700; }
 .screen-table .turn-order li .small { font-size: max(.8rem, .7em); text-transform: uppercase; letter-spacing: .06em; }
-.screen-table .turn-order li .muted { color: #d8ccb3; }
+.screen-table .turn-order li .muted { color: var(--glass-muted); }
 .screen-table .timer-list { margin: 0; gap: .25em; }
-.screen-table .timer-list li { background: rgb(255 255 255 / .08); padding: .3em .6em; }
+.screen-table .timer-list li { background: var(--glass-raised); padding: .3em .6em; }
 .screen-table .timer-time { font-size: 1.35em; }
 .screen-table .timer-list li.done { background: color-mix(in srgb, var(--danger) 45%, transparent); }
-.screen-table .timer-list li.done .timer-time { color: #fff; }
-.screen-table .timer-list .muted { color: #d8ccb3; }
+.screen-table .timer-list li.done .timer-time { color: var(--on-picture); }
+.screen-table .timer-list .muted { color: var(--glass-muted); }
 /* What's shown moves over rather than sitting under it; the in-game clock steps aside too. */
 .players-screen:has(.screen-table), .players-screen.with-spread:has(.screen-table) { padding-right: calc(clamp(15rem, 24cqw, 30rem) + 2rem); }
 .players-screen:has(.screen-table) .screen-clock-corner:is(.at-tr, .at-br) { right: calc(clamp(15rem, 24cqw, 30rem) + 2rem); }
@@ -87,16 +87,17 @@ body:has(.live-map-layer) { overflow: hidden; }
 /* Over the map, the gold "Your turn" chip says it: the roll call still comes up, the second "your turn" box doesn't. */
 body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { display: none; }
 .live-map-layer {
-  position: fixed; inset: 0; z-index: 1900; display: flex; flex-direction: column; background: #0d0d12; color: var(--chrome-ink, #ece6da);
+  position: fixed; inset: 0; z-index: 1900; display: flex; flex-direction: column; background: var(--stage); color: var(--chrome-ink);
   padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); overscroll-behavior: contain;
 }
 .live-map-layer-bar {
-  flex: none; display: grid; grid-template-columns: minmax(5.5em, 1fr) minmax(0, auto) minmax(5.5em, 1fr); align-items: center; gap: .4em;
-  padding: env(safe-area-inset-top, 0px) .4em 0; min-height: 52px; background: var(--chrome, #1a171f); border-bottom: 1px solid var(--chrome-line, #36303f);
+  flex: none; display: grid; grid-template-columns: minmax(5.5em, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: .4em;
+  padding: env(safe-area-inset-top, 0px) .4em 0; min-height: 52px; background: var(--chrome); border-bottom: 1px solid var(--chrome-line);
 }
-.live-map-layer-bar h2 { margin: 0; font-size: 1.1rem; letter-spacing: .03em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--chrome-ink, #ece6da); }
-.live-map-back { justify-self: start; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .3em; color: var(--chrome-ink, #ece6da); font-size: 1rem; }
-.live-map-live { justify-self: end; display: inline-flex; align-items: center; gap: .45em; padding: 0 .7em; font-size: .92rem; color: var(--chrome-muted, #a9a092); }
+.live-map-layer-bar h2 { margin: 0; font-size: 1.1rem; letter-spacing: .03em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--chrome-ink); }
+.live-map-back { justify-self: start; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .3em; color: var(--chrome-ink); font-size: 1rem; }
+.live-map-end { justify-self: end; display: inline-flex; align-items: center; }
+.live-map-live { display: inline-flex; align-items: center; gap: .45em; padding: 0 .7em; font-size: .92rem; color: var(--chrome-muted); }
 .live-map-layer > .live-map-wrap { flex: 1; min-height: 0; gap: 0; }
 .live-map-layer > .live-map-wrap > p.muted { margin: auto; padding: 1em; text-align: center; }
 .live-map-wrap.fill > .live-map, .live-map-play-map > .live-map { flex: 1; height: auto; min-height: 0; max-height: none; border-radius: 0; }
@@ -109,32 +110,32 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .live-map.play .leaflet-marker-icon.map-token-icon.has-health { pointer-events: auto; }
 .turn-chip {
   position: absolute; z-index: 2; top: .75em; left: 50%; transform: translateX(-50%); max-width: calc(100% - 2em); padding: .45em 1.2em; border-radius: 999px;
-  background: rgb(20 18 26 / .88); color: #f3e7cc; font-weight: 600; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 10px rgb(0 0 0 / .45); pointer-events: none;
+  background: var(--glass-chip); color: var(--glass-ink); font-weight: 600; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 10px var(--glass-shadow); pointer-events: none;
 }
-.turn-chip.yours { background: #e0b354; color: #1b1508; }
+.turn-chip.yours { background: var(--glass-accent); color: var(--glass-accent-ink); }
 .live-map-note {
   position: absolute; z-index: 2; left: 50%; bottom: .8em; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2em); margin: 0; padding: .5em .9em; border-radius: 10px;
-  background: rgb(20 18 26 / .92); color: #f3e7cc; text-align: center; box-shadow: 0 2px 10px rgb(0 0 0 / .45); pointer-events: none;
+  background: var(--glass-chip); color: var(--glass-ink); text-align: center; box-shadow: 0 2px 10px var(--glass-shadow); pointer-events: none;
 }
 .play-strip {
   flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4em .8em; padding: .55em .8em calc(.55em + env(safe-area-inset-bottom, 0px));
-  background: var(--chrome, #1a171f); border-top: 1px solid var(--chrome-line, #36303f); color: var(--chrome-ink, #ece6da);
+  background: var(--chrome); border-top: 1px solid var(--chrome-line); color: var(--chrome-ink);
 }
 .play-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35em; flex: 1 1 12em; min-width: 0; }
 .play-strip li { display: flex; align-items: center; gap: .6em; min-width: 0; }
 .play-strip-who { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .5em; min-width: 0; }
 .play-strip-who strong { font-size: 1.05rem; }
-.play-strip .tag { color: inherit; background: rgb(255 255 255 / .06); border-color: var(--chrome-line, #36303f); }
+.play-strip .tag { color: inherit; background: var(--chrome-on); border-color: var(--chrome-line); }
 .play-strip .you-hp { margin-left: auto; display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
-.play-strip .you-hp-temp { color: #9fd8cf; }
+.play-strip .you-hp-temp { color: var(--chrome-cool); }
 /* A foe they tapped: how hurt it looks, in the same calm colours as under its token. */
 .map-token-health-word { font-weight: 700; font-size: .92rem; }
-.map-token-health-word.health-unhurt { color: #b9d8b0; }
-.map-token-health-word.health-hurt { color: #ecd49a; }
-.map-token-health-word.health-bloodied { color: #f2a99f; }
-.map-token-health-word.health-down { color: #c9c3bb; font-style: italic; }
+.map-token-health-word.health-unhurt { color: var(--chrome-good); }
+.map-token-health-word.health-hurt { color: var(--chrome-warn); }
+.map-token-health-word.health-bloodied { color: var(--chrome-bad); }
+.map-token-health-word.health-down { color: var(--chrome-muted); font-style: italic; }
 .play-strip-looked button { margin-left: auto; min-height: 44px; min-width: 44px; }
-.play-strip-held { flex: 1 1 100%; order: 3; color: var(--chrome-muted, #a9a092); }
+.play-strip-held { flex: 1 1 100%; order: 3; color: var(--chrome-muted); }
 .play-undo { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .4em; }
 .play-face { flex: none; box-sizing: border-box; width: 2.6em; height: 2.6em; border-radius: 50%; border: 3px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: max(.8rem, .85em); font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }
 .play-face img { width: 100%; height: 100%; object-fit: cover; }
@@ -160,7 +161,7 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .ruler-chip-at { pointer-events: none; }
 .ruler-chip {
   position: absolute; left: 10px; top: -30px; white-space: nowrap; padding: .15em .6em; border-radius: 999px; font-size: .9rem; font-weight: 600;
-  background: rgb(20 18 26 / .9); color: #f3e7cc; border: 2px solid var(--c, #d9ad55); box-shadow: 0 2px 8px rgb(0 0 0 / .45);
+  background: var(--glass-chip); color: var(--glass-ink); border: 2px solid var(--c, var(--glass-accent)); box-shadow: 0 2px 8px var(--glass-shadow);
 }
 /* (near the right edge it stands to the left of the ruler's end, or a phone cut its words off: MAPSPLAY-26) */
 .ruler-chip.left { left: auto; right: 10px; }
@@ -169,29 +170,29 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 /* The map's tools on a player's full-screen map (src/liveMapPlay.tsx): Move, Ruler, Draw, Ping along the very bottom, the tool's own row above. */
 .play-tools {
   flex: none; display: flex; gap: .3em; padding: .35em .5em calc(.35em + env(safe-area-inset-bottom, 0px));
-  background: var(--chrome, #1a171f); border-top: 1px solid var(--chrome-line, #36303f);
+  background: var(--chrome); border-top: 1px solid var(--chrome-line);
 }
 .play-tools button {
   flex: 1 1 0; min-width: 0; min-height: 44px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: .1em; padding: .2em .3em;
-  font-size: .85rem; line-height: 1.1; background: transparent; color: var(--chrome-ink, #ece6da); border: 1px solid transparent; border-radius: 10px; box-shadow: none;
+  font-size: .85rem; line-height: 1.1; background: transparent; color: var(--chrome-ink); border: 1px solid transparent; border-radius: 10px; box-shadow: none;
 }
 .play-tools button svg { font-size: 1.25rem; }
-.play-tools button.on { background: #e0b354; color: #1b1508; border-color: #e0b354; }
+.play-tools button.on { background: var(--chrome-accent); color: var(--chrome-accent-ink); border-color: var(--chrome-accent); }
 /* With the tools there, the strip's own bottom edge needn't clear the phone's home bar. */
 .live-map-play:has(.play-tools) .play-strip { padding-bottom: .55em; }
 .play-tool-row {
   flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4em .5em; padding: .45em .6em;
-  background: var(--chrome, #1a171f); border-top: 1px solid var(--chrome-line, #36303f); color: var(--chrome-ink, #ece6da);
+  background: var(--chrome); border-top: 1px solid var(--chrome-line); color: var(--chrome-ink);
 }
-.play-tool-row .muted { color: var(--chrome-muted, #a9a092); }
+.play-tool-row .muted { color: var(--chrome-muted); }
 .play-tool-name { display: inline-flex; align-items: center; gap: .3em; }
 .play-tool-row button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .3em; padding: .2em .6em; }
-.play-tool-row .segmented { border-color: var(--chrome-line, #36303f); }
-.play-tool-row .segmented button { color: var(--chrome-ink, #ece6da); }
-.play-tool-row .segmented button.on { background: #e0b354; color: #1b1508; }
+.play-tool-row .segmented { border-color: var(--chrome-line); }
+.play-tool-row .segmented button { color: var(--chrome-ink); }
+.play-tool-row .segmented button.on { background: var(--chrome-accent); color: var(--chrome-accent-ink); }
 .play-tool-row .segmented small { font-size: .8rem; opacity: .8; }
-.play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink, #ece6da); border-color: var(--chrome-line, #36303f); }
-.play-tool-off { color: #ecd49a; font-weight: 600; }
+.play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink); border-color: var(--chrome-line); }
+.play-tool-off { color: var(--chrome-warn); font-weight: 600; }
 .play-colour { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }
 
 /* Doors (src/mapDoorsLayer.tsx): a round badge on each door, a solid door when shut and an empty frame with the door swung out when open. The GM clicks one to open or shut it; players' are only looked at. */
@@ -202,4 +203,4 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .door-badge.for-gm { cursor: pointer; }
 /* the GM's badge sits in a see-through ring 40 px across, all of it to click or tap */
 .door-hit { display: grid; place-items: center; border-radius: 50%; cursor: pointer; background: transparent; }
-.leaflet-marker-icon:focus-visible .door-badge { outline: 3px solid var(--accent, #ffd36b); outline-offset: 2px; }
+.leaflet-marker-icon:focus-visible .door-badge { outline: 3px solid var(--accent); outline-offset: 2px; }

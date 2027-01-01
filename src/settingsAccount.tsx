@@ -5,6 +5,8 @@ import { useAiSettings } from './ai/settings'
 import { useAiHidden } from './ai/hidden'
 import { Help } from './help'
 import { worldPath } from './paths'
+import { ReportButton, SUPPORT } from './report'
+import { appVersion } from './version'
 
 /**
  * World settings › Account: the account box (src/cloud/auth.tsx) laid out on the page: who is signed
@@ -49,9 +51,27 @@ export function AboutSettings({ worldId }: { worldId: string }) {
       <p>
         <strong>The Warded Atlas</strong> keeps your worlds on this device first, and in the cloud only when you switch sync on.
       </p>
+      <p className="muted small">Version: {appVersion()}</p>
+      <h3 id="settings-report">
+        Something not working? <Help topic="report" />
+      </h3>
+      <p className="row wrap">
+        <ReportButton className="" about={{ kind: 'problem' }}>
+          Report a problem
+        </ReportButton>
+        <span className="muted small write-to">
+          or write to <a href={`mailto:${SUPPORT}`}>{SUPPORT}</a>
+        </span>
+      </p>
       <ul className="settings-about-links">
         <li>
           <Link to={`${worldPath(worldId)}?start=1`}>Getting started</Link> <span className="muted small">· the first steps for a world, on the Desk</span>
+        </li>
+        <li>
+          <a href={`${base}support.html`} target="_blank" rel="noreferrer">
+            Support
+          </a>{' '}
+          <span className="muted small">· common questions, and how to reach us</span>
         </li>
         <li>
           <a href={`${base}privacy.html`} target="_blank" rel="noreferrer">
@@ -62,6 +82,12 @@ export function AboutSettings({ worldId }: { worldId: string }) {
           <a href={`${base}terms.html`} target="_blank" rel="noreferrer">
             Terms of service
           </a>
+        </li>
+        <li>
+          <a href={`${base}licences.html`} target="_blank" rel="noreferrer">
+            Licences
+          </a>{' '}
+          <span className="muted small">· the free code, fonts and game rules the app is made with</span>
         </li>
         <li>
           <a href={`${base}data-deletion.html`} target="_blank" rel="noreferrer">

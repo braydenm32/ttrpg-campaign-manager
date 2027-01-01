@@ -48,8 +48,8 @@ test('a tip that names “Players and sharing” has a worldbuilding wording tha
 })
 
 test('a worldbuilding wording speaks of readers, not of the GM, players, sessions or the party (WORDS-2)', () => {
-  // These few say what starting a campaign would bring, so they name it.
-  const aboutTheGame = new Set(['liveMap', 'gameSystem', 'readAloud', 'discord'])
+  // These few say what starting a campaign would bring, so they name it (and one stands by the heading Co-GMs).
+  const aboutTheGame = new Set(['coGM', 'liveMap', 'gameSystem', 'readAloud', 'discord'])
   for (const [topic, text] of Object.entries(BUILDING_HELP)) {
     if (aboutTheGame.has(topic)) continue
     expect(text, topic).not.toMatch(/\b(GM|GMs|co-GMs?|players?|player’s|players’|sessions?|party|campaigns?|NPCs?)\b/)

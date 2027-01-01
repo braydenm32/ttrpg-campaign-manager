@@ -46,12 +46,26 @@ const MAX_ANSWER = 6000
 
 // ---------- Prices (the same as src/ai/claude.ts) ----------
 
-type Prices = { input: number; output: number; cachedRead: number; cacheWrite: number }
-/** The two models a GM can pick, in US dollars per million tokens. */
+type Price = { input: number; output: number; cachedRead: number; cacheWrite: number }
+/** `long`: what a model charges instead once one request reads more than LONG_PROMPT tokens (cached ones too). */
+type Prices = Price & { long?: Price }
+export const LONG_PROMPT = 100_000
+/**
+ * The models a GM can pick, in US dollars per million tokens (Anthropic's price list, read on 30
+ * December 2026). The two 5.5 ones are no longer offered, but a world set to one keeps it. The
+ * database takes only these names too: archivist_settings, 20261231206000_newest_claudes.sql.
+ */
 export const MODELS: Record<string, Prices> = {
+  'claude-opus-5-6': { input: 4, output: 20, cachedRead: 0.2, cacheWrite: 5 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cachedRead: 0.1, cacheWrite: 2.5 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, cachedRead: 0.01, cacheWrite: 0.125, long: { input: 0.5, output: 2.5, cachedRead: 0.05, cacheWrite: 0.625 } },
   'claude-opus-5-5': { input: 4, output: 20, cachedRead: 0.2, cacheWrite: 5 },
   'claude-sonnet-5-5': { input: 2, output: 10, cachedRead: 0.1, cacheWrite: 2.5 },
 }
+/** What a world that names no model, or one this function doesn't know, is answered by. */
+export const USUAL = 'claude-sonnet-5-6'
+/** Models with no stand-in at Anthropic: asking for one is refused, so nothing is asked for. */
+const NO_STAND_IN = new Set(['claude-haiku-5-5'])
 /** Models that can answer instead when the asked one declines (fallbacks: 'default'), at their own prices. */
 const FALLBACKS: Record<string, Prices> = {
   'claude-opus-5': { input: 5, output: 25, cachedRead: 0.5, cacheWrite: 6.25 },
@@ -66,6 +80,10 @@ const FALLBACKS: Record<string, Prices> = {
  */
 const DEAREST: Prices = { input: 5, output: 25, cachedRead: 0.5, cacheWrite: 6.25 }
 export const WORST: Record<string, { input: number; output: number }> = {
+  'claude-opus-5-6': { input: 5 + 6.25, output: 20 + 25 },
+  'claude-sonnet-5-6': { input: 2.5 + 2.5, output: 10 + 10 },
+  // Nobody stands in for Haiku; its dearer prices, for a long request, count as the most it could be.
+  'claude-haiku-5-5': { input: 0.625, output: 2.5 },
   'claude-opus-5-5': { input: 5 + 6.25, output: 20 + 25 },
   'claude-sonnet-5-5': { input: 2.5 + 2.5, output: 10 + 10 },
 }
@@ -79,8 +97,9 @@ export function replyCost(message: any, asked: string): number {
   const listed = Array.isArray(usage.iterations) ? usage.iterations.filter((it: any) => typeof it?.input_tokens === 'number' && typeof it?.output_tokens === 'number') : []
   let usd = 0
   for (const it of listed.length ? listed : [usage]) {
-    const p = pricesOf(it.model ?? message?.model, asked)
     const n = (x: unknown) => (typeof x === 'number' && x > 0 ? x : 0)
+    const priced = pricesOf(it.model ?? message?.model, asked)
+    const p = priced.long && n(it.input_tokens) + n(it.cache_read_input_tokens) + n(it.cache_creation_input_tokens) > LONG_PROMPT ? priced.long : priced
     usd += (n(it.input_tokens) * p.input + n(it.output_tokens) * p.output + n(it.cache_read_input_tokens) * p.cachedRead + n(it.cache_creation_input_tokens) * p.cacheWrite) / 1e6
   }
   return usd
@@ -104,7 +123,7 @@ export const READ_LIMIT = 20000
  * go past it, so the month's cap holds even while several questions are being answered at once.
  */
 export function worstCost(model: string, sent: string) {
-  const p = WORST[model] ?? WORST['claude-opus-5-5']
+  const p = WORST[model] ?? WORST['claude-opus-5-6']
   const start = tokens(sent)
   let input = 0
   for (let r = 0; r < ROUNDS; r++) input += start + r * roundGrowth
@@ -116,7 +135,7 @@ const roundGrowth = READ_LIMIT + MAX_TOKENS + 400
 
 /** The most the next round could cost, from what the last one really read (`usage`) and how much it may grow. */
 export function nextRoundCost(model: string, lastMessage: any) {
-  const p = WORST[model] ?? WORST['claude-opus-5-5']
+  const p = WORST[model] ?? WORST['claude-opus-5-6']
   const u = lastMessage?.usage ?? {}
   const n = (x: unknown) => (typeof x === 'number' && x > 0 ? x : 0)
   const read = n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens)
@@ -461,7 +480,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     ? `<earlier_conversation>\n${history.map((t) => `The player asked: ${t.q}\nThe answer was: ${t.a}`).join('\n\n').replace(/<(?=\s*\/?\s*earlier_conversation\b)/gi, '‹')}\n</earlier_conversation>\n\n`
     : ''
   const messages: any[] = [{ role: 'user', content: `${earlier}${history.length ? 'The player now asks: ' : ''}${question}` }]
-  const model = MODELS[settings.model] ? settings.model : 'claude-sonnet-5-5'
+  const model = MODELS[settings.model] ? settings.model : USUAL
   const estimate = worstCost(model, system + JSON.stringify(messages) + JSON.stringify(tools.map(({ name, description, input_schema }) => ({ name, description, input_schema }))))
 
   const { data: booked, error: bookError } = await admin.rpc('archivist_reserve', { wid, uid: view.me, estimate })
@@ -497,8 +516,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
       const message = await claude.beta.messages.create({
         model: asked,
         max_tokens: MAX_TOKENS,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
+        ...(NO_STAND_IN.has(asked) ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
         system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
         tools: tools.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
         ...(last ? { tool_choice: { type: 'none' } } : {}),

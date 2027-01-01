@@ -1,7 +1,7 @@
 import { parse as parseYaml, YAMLParseError } from 'yaml'
 import type { CalDate, EntityType, LifeStatus, SheetField, WorldCalendar } from '../db.ts'
 import { readArms } from '../arms/model.ts'
-import { KIT_SURPRISES, type ExAge, type ExampleContent, type ExFoe, type ExKit, type ExPage, type ExScene, type ExSession, type ExWorld, type KitSurprise } from './types.ts'
+import { KIT_SURPRISES, type ExAge, type ExampleContent, type ExFoe, type ExKind, type ExKit, type ExPage, type ExScene, type ExSession, type ExWorld, type KitSurprise } from './types.ts'
 
 /**
  * Reads an example world written as Markdown files (see docs/EDITING.md):
@@ -30,6 +30,11 @@ export interface Problem {
 const TYPES = Object.keys({
   location: 1, npc: 1, pc: 1, faction: 1, item: 1, event: 1, quest: 1, shop: 1, deity: 1, lore: 1, table: 1, custom: 1,
 } satisfies Record<EntityType, 1>)
+/** Kinds that live in the app as a page of type 'custom': a story, its chapters, and the ready-made Beast and Family. */
+const KINDS = Object.keys({ story: 1, chapter: 1, beast: 1, family: 1 } satisfies Record<ExKind, 1>) as ExKind[]
+/** The kinds that can have a sheet in world.md beside the app's own types (a story has none). */
+const SHEET_TYPES = [...TYPES, 'beast', 'family']
+const ALL_TYPES = [...TYPES, ...KINDS]
 const STATUS = Object.keys({ alive: 1, dead: 1, missing: 1, captured: 1 } satisfies Record<LifeStatus, 1>)
 const QUEST = Object.keys({ open: 1, active: 1, done: 1, failed: 1, dropped: 1 } satisfies Record<NonNullable<ExPage['questStatus']>, 1>)
 /** Loose threads were a kind of their own until they became quests; a file written then still reads, as a quest at the same stage. */
@@ -41,7 +46,7 @@ const ART = ['sil', 'crest', 'holy', 'item', 'handout', 'cover']
 const PAGE_SETTINGS = [
   'type', 'name', 'players', 'summary', 'parent', 'aliases', 'tags', 'gmTags', 'image', 'status', 'statusKnown', 'age', 'when', 'until', 'date', 'order',
   'questStatus', 'threadStatus', 'threadUrgency', 'raisedIn', 'tiedOffIn', 'heldBy', 'quantity', 'template', 'fields', 'gmFields', 'relations', 'clocks', 'arms',
-  'shopOpen', 'hooks', 'gmHooks',
+  'shopOpen', 'hooks', 'gmHooks', 'steps', 'gmSteps', 'rewards', 'gmRewards', 'session',
 ]
 const SESSION_SETTINGS = ['number', 'title', 'players', 'worldDate', 'pages', 'encounters', 'lectern']
 const WORLD_SETTINGS = ['version', 'name', 'system', 'color', 'cover', 'campaign', 'calendar', 'ages', 'sheets', 'safety', 'partyCoin', 'kit']
@@ -407,8 +412,9 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
   checkParts(split, report, ['gm notes', 'entries'])
   const written = r.text('type', true)
   if (written === 'thread') report('Loose threads are quests now: write "type: quest" (and "questStatus" for "threadStatus"). It is read as a quest.', 'type', 'warning')
-  const type = written === 'thread' ? 'quest' : written
-  if (type && !TYPES.includes(type)) report(`"type" can be ${TYPES.join(', ')}, not "${type}".`, 'type')
+  const kind = KINDS.find((k) => k === written)
+  const type = written === 'thread' ? 'quest' : kind ? 'custom' : written
+  if (type && !TYPES.includes(type)) report(`"type" can be ${ALL_TYPES.join(', ')}, not "${type}".`, 'type')
   const name = r.text('name', true)
   if (!type || !TYPES.includes(type) || !name) return undefined
 
@@ -453,9 +459,13 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
   const gmHooks = r.list('gmHooks')
   for (const k of ['hooks', 'gmHooks'] as const)
     if (r.s[k] !== undefined && type !== 'pc') report(`"${k}" (wants and hooks) only show on a player character (type: pc).`, k, 'warning')
+  // A quest's steps and rewards (the Objectives and Rewards boxes on its page): the players' own, and the GM's.
+  const lines = Object.fromEntries((['steps', 'gmSteps', 'rewards', 'gmRewards'] as const).map((k) => [k, r.list(k)]))
+  for (const k of Object.keys(lines)) if (r.s[k] !== undefined && type !== 'quest') report(`"${k}" only shows on a quest (type: quest).`, k, 'warning')
   const page: ExPage = {
     key,
     type: type as EntityType,
+    kind,
     name,
     summary: r.text('summary'),
     body: split.text || undefined,
@@ -487,12 +497,17 @@ function readPage(key: string, split: Split, report: Report, months: string[]): 
     shopOpen: shopOpen || undefined,
     hooks: hooks?.length ? hooks : undefined,
     gmHooks: gmHooks?.length ? gmHooks : undefined,
+    ...Object.fromEntries(Object.entries(lines).filter(([, v]) => v?.length)),
+    session: r.num('session'),
     template: r.yes('template'),
   }
   if (type === 'event' && page.order === undefined)
     report('Timeline events need an "order" (a number): events in the same part of history are shown smallest first.', undefined, 'warning')
-  if (type !== 'event' && (page.age || page.when || page.until || page.date || page.order !== undefined))
-    report('"age", "when", "until", "date" and "order" only do anything on events (type: event).', undefined, 'warning')
+  if (type !== 'event' && (page.age || page.when || page.until || page.date || (page.order !== undefined && kind !== 'chapter')))
+    report('"age", "when", "until", "date" and "order" only do anything on events (type: event), and "order" on a story\'s chapters.', undefined, 'warning')
+  if (kind === 'chapter' && !page.parent) report('A chapter needs a "parent": the key of the story it is in.')
+  if (kind === 'chapter' && page.order === undefined) report('A chapter needs an "order" (a number): a story\'s chapters are read smallest first.', undefined, 'warning')
+  if (page.session !== undefined && kind !== 'chapter') report('"session" is for a story\'s chapter: the session it draws on.', 'session', 'warning')
   if (page.until && !page.when) report('"until" (the day an event ended) needs a "when" (the day it started).', undefined, 'warning')
   if (page.until && page.when && [page.until.year - page.when.year, page.until.month - page.when.month, page.until.day - page.when.day].find((n) => n !== 0)! < 0)
     report('"until" is before "when": an event ends after it starts.', undefined, 'warning')
@@ -740,9 +755,9 @@ function readSheets(raw: unknown, report: Report): Record<string, SheetField[]> 
   if (typeof raw !== 'object' || Array.isArray(raw)) return void report('"sheets" should have a kind of page (location, npc, faction…) indented under it, then its details as a list.', 'sheets')
   const out: Record<string, SheetField[]> = {}
   for (const [type, rows] of Object.entries(raw)) {
-    if (!TYPES.includes(type)) {
-      const near = nearest(type, TYPES)
-      report(`sheets: "${type}" isn't a kind of page. The kinds are ${TYPES.join(', ')}.${near ? ` Did you mean "${near}"?` : ''}`, 'sheets')
+    if (!SHEET_TYPES.includes(type)) {
+      const near = nearest(type, SHEET_TYPES)
+      report(`sheets: "${type}" isn't a kind of page. The kinds are ${SHEET_TYPES.join(', ')}.${near ? ` Did you mean "${near}"?` : ''}`, 'sheets')
       continue
     }
     if (!Array.isArray(rows)) {
@@ -811,7 +826,7 @@ function applySheets(pages: (ExPage & { file: string })[], world: ExWorld | unde
   const byName = new Map<string, ExPage>()
   for (const p of pages) for (const n of [p.key, p.name, ...(p.aliases ?? [])]) if (!byName.has(n.trim().toLowerCase())) byName.set(n.trim().toLowerCase(), p)
   for (const p of pages) {
-    const sheet = world.sheets[p.type]
+    const sheet = world.sheets[p.kind ?? p.type]
     if (!sheet || !p.fields) continue
     const rows = new Map(sheet.map((x) => [x.name.trim().toLowerCase(), x]))
     p.fields = p.fields.flatMap((f) => {
@@ -870,7 +885,8 @@ function checkReferences(
     if (p.parent === p.key) err(p.file, 'A page can\'t sit inside itself ("parent" is its own key).')
     if (p.age && p.age !== 'campaign' && !ages.has(p.age))
       err(p.file, `"age": no age with the key "${p.age}". The ages in world.md are ${[...ages].join(', ')}, or use "campaign" for something that happens in play.`)
-    for (const n of [p.raisedIn, p.tiedOffIn]) if (n !== undefined && !numbers.has(n)) err(p.file, `There is no session number ${n}.`)
+    if (p.kind === 'chapter' && p.parent && byKey.has(p.parent) && pages.find((q) => q.key === p.parent)?.kind !== 'story') err(p.file, `"parent": "${p.parent}" isn't a story, so this chapter would be in no book.`)
+    for (const n of [p.raisedIn, p.tiedOffIn, p.session]) if (n !== undefined && !numbers.has(n)) err(p.file, `There is no session number ${n}.`)
   }
   // A loop of parents (a town inside a region inside the town) would hang the sidebar.
   for (const p of pages) {
@@ -942,14 +958,18 @@ function checkReferences(
   // [[Links]] go by name or alias. A link to a page nobody has written yet is allowed, so only warn.
   // Until every page can be read, the names aren't all known, so this waits.
   if (unreadable.size) return
-  const names = new Set(pages.flatMap((p) => [p.name, ...(p.aliases ?? [])]).map((n) => n.trim().toLowerCase()))
+  // (a story and its chapters are pages in the database, but links don't reach them: src/links.ts gets the pages without them)
+  const isStory = (p: ExPage) => p.kind === 'story' || p.kind === 'chapter'
+  const names = new Set(pages.filter((p) => !isStory(p)).flatMap((p) => [p.name, ...(p.aliases ?? [])]).map((n) => n.trim().toLowerCase()))
+  const stories = new Set(pages.filter(isStory).map((p) => p.name.trim().toLowerCase()))
   const linkCheck = (file: string, text: string | undefined) => {
     for (const m of (text ?? '').matchAll(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g)) {
       const name = m[1].trim()
-      if (!names.has(name.toLowerCase())) err(file, `The link [[${name}]] has no page with that name or alias.`, 'warning')
+      if (stories.has(name.toLowerCase())) err(file, `The link [[${name}]] is to a story, and links don't reach stories: write its name in bold and say it is in Stories.`, 'warning')
+      else if (!names.has(name.toLowerCase())) err(file, `The link [[${name}]] has no page with that name or alias.`, 'warning')
     }
   }
-  for (const p of pages) [p.body, p.gmNotes, p.summary, ...(p.entries ?? [])].forEach((t) => linkCheck(p.file, t))
+  for (const p of pages) [p.body, p.gmNotes, p.summary, ...(p.entries ?? []), ...(p.steps ?? []), ...(p.gmSteps ?? []), ...(p.rewards ?? []), ...(p.gmRewards ?? [])].forEach((t) => linkCheck(p.file, t))
   for (const s of sessions) [s.notes, s.happened, s.recap, s.prep?.strongStart, ...(s.prep?.scenes ?? []).flatMap((sc) => [sc.text, sc.readAloud]), ...(s.prep?.clues ?? []), s.lectern?.sceneText].forEach((t) => linkCheck(s.file, t))
 }
 

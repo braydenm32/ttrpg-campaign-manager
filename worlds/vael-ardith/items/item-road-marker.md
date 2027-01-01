@@ -42,7 +42,7 @@ The Lithic of Ul-Tarran built nine roads, one to each of the Great Wards, wide e
 Laid flat, it points along the Ninth Road toward the Ninth Stone, wherever you are in the March: not as the crow flies but as the road runs, under the ground, which in the open ash is near enough the same and in the dark under Fort Mercy is the difference between the Cold Seam and a grave. It is a route-finder for the covered ways, and a compass in a greywind. And it warms when a spell is cast near it, a little for a cantrip, like a hand held near a fire for anything larger: it is feeling the ward being drawn on, and it does not like it.
 
 ### Quirks
-Gerda Hollin, if she sees it, will not touch it and will not let anyone else touch it in her sight, and will ask, with real anger, who took it off its road. A Lithic, if the party ever meets one, would read the script as the name of the road, the waystation's name, and the rota: who stood at Ambercote's station, and when, and the last line, which is blank.
+Gerda Hollin, if she sees it, will not touch it and will not let anyone else touch it in her sight, and will ask, with real anger, who took it off its road. A Lithic, if you ever meet one, would read the script as the name of the road, the waystation's name, and the rota: who stood at Ambercote's station, and when, and the last line, which is blank.
 
 :::gm
 [[Warden Uthrem]], shown it in session 6, says the station's name aloud, which nobody has heard spoken for a thousand years, and then asks, very slowly, to have it put back.

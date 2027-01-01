@@ -8,8 +8,10 @@
  */
 import { supabase } from '../cloud/client'
 import { isFull, myStorage, refusedUpload } from '../cloud/storageSpace'
-import { BUILTIN_PACK, builtinFileUrl } from './builtin'
+import { BUILTIN_PACK, builtinFileUrl, packFetch } from './builtin'
 import { designsOf, pictureFor, type PackLook } from './looks'
+import { changeScreen } from '../changeScreen'
+import { packFileSent } from '../keptFiles'
 import { db, newId, type MapPack, type PackFile, type PackPiece, type PackScene, type PackVersion, type World } from '../db'
 
 const BUCKET = 'map-packs'
@@ -219,7 +221,7 @@ export function pushPacks(): Promise<void> {
               .from(BUCKET)
               .upload(pathOf(me, x.id, Number(rev), Number(version), kind as 'full' | 'thumb', ext), f.blob, { upsert: true, contentType: f.blob.type || `image/${ext}` })
             if (error) throw error
-            await db.packFiles.update(f.key, { unsent: false })
+            await packFileSent(f.key)
           })
         } catch (e) {
           // Refused because the space is full: this piece waits, the rest carry on. Anything else stops
@@ -331,8 +333,10 @@ export async function fetchPackFile(piece: PackPiece, rev: number, version: numb
   if (here) return here.blob
   const ext = (rev === piece.rev ? piece.versions : (piece.older?.[rev] ?? piece.versions))[version]?.ext ?? 'png'
   if (piece.packId === BUILTIN_PACK) {
-    const res = await fetch(builtinFileUrl(piece.id, rev, version, kind, ext))
-    if (!res.ok) return undefined
+    const res = await fetch(builtinFileUrl(piece.id, rev, version, kind, ext)).catch(() => undefined)
+    // (one picture missing from the pack is not the pack being out of reach)
+    packFetch.say(!!res)
+    if (!res?.ok) return undefined
     const blob = await res.blob()
     await db.packFiles.put({ key: k, pieceId: piece.id, blob })
     return blob
@@ -393,17 +397,20 @@ export const worldPacks = (w: World | undefined) => {
  */
 export async function setWorldPack(world: World, packId: string, on: boolean) {
   if (packId === BUILTIN_PACK) {
-    const off = new Set(world.gmScreen?.packsOff ?? [])
-    if (on) off.delete(packId)
-    else off.add(packId)
-    await db.worlds.update(world.id, { gmScreen: { pages: [], rolls: [], ...(world.gmScreen ?? {}), packsOff: [...off] }, updatedAt: Date.now() })
+    await changeScreen(world.id, (g) => {
+      const off = new Set(g.packsOff ?? [])
+      if (on) off.delete(packId)
+      else off.add(packId)
+      g.packsOff = [...off]
+    })
     return
   }
-  const now = new Set(world.gmScreen?.mapPacks ?? [])
-  if (on) now.add(packId)
-  else now.delete(packId)
-  const gmScreen = { pages: [], rolls: [], ...(world.gmScreen ?? {}), mapPacks: [...now] }
-  await db.worlds.update(world.id, { gmScreen, updatedAt: Date.now() })
+  await changeScreen(world.id, (g) => {
+    const now = new Set(g.mapPacks ?? [])
+    if (on) now.add(packId)
+    else now.delete(packId)
+    g.mapPacks = [...now]
+  })
   if (world.cloud?.enabled) void tellCloud(world.id, packId, on)
 }
 

@@ -1,3 +1,4 @@
+import { changeScreen } from './changeScreen'
 import { db, newId, saveEntity, type Entity, type Hook, type Session, type World } from './db'
 import { isPlayed } from './sessions'
 
@@ -49,34 +50,34 @@ export function hooksText(e: Entity, world: Pick<World, 'gmScreen'>, sessions: S
   return ['Wants and hooks:', ...list.filter((h) => !h.done).map(line), ...list.filter((h) => h.done).map(line)].join('\n')
 }
 
-/** Puts a character's wants and hooks back where each belongs, in one go: known ones on the page, the rest in gmScreen. */
-export async function saveHooks(e: Entity, list: PlacedHook[]) {
+/**
+ * Changes a character's wants and hooks from the ones saved now, and puts each back where it belongs in one
+ * write: known ones on the page, the rest in gmScreen. (Two ticked quickly are both ticked.)
+ */
+export async function changeHooks(e: Pick<Entity, 'id' | 'worldId'>, change: (now: PlacedHook[]) => PlacedHook[]) {
   const strip = ({ known: _k, ...h }: PlacedHook): Hook => h
-  const known = list.filter((h) => h.known).map(strip)
-  const mine = list.filter((h) => !h.known).map(strip)
-  const now = await db.entities.get(e.id)
-  if (!now) return
-  if (JSON.stringify(now.hooks ?? []) !== JSON.stringify(known)) await saveEntity({ ...now, hooks: known.length ? known : undefined, updatedAt: Date.now() })
-  await db.worlds
-    .where('id')
-    .equals(e.worldId)
-    .modify((w) => {
-      const all = { ...w.gmScreen?.hooks }
-      if (JSON.stringify(all[e.id] ?? []) === JSON.stringify(mine)) return
+  await db.transaction('rw', db.entities, db.worlds, db.history, async () => {
+    const now = await db.entities.get(e.id)
+    const world = await db.worlds.get(e.worldId)
+    if (!now || !world) return
+    const list = change(hooksOf(now, world))
+    const known = list.filter((h) => h.known).map(strip)
+    const mine = list.filter((h) => !h.known).map(strip)
+    if (JSON.stringify(now.hooks ?? []) !== JSON.stringify(known)) await saveEntity({ ...now, hooks: known.length ? known : undefined, updatedAt: Date.now() })
+    if (JSON.stringify(world.gmScreen?.hooks?.[e.id] ?? []) === JSON.stringify(mine)) return
+    await changeScreen(e.worldId, (g) => {
+      const all = { ...g.hooks }
       if (mine.length) all[e.id] = mine
       else delete all[e.id]
-      w.gmScreen = { pages: [], rolls: [], ...w.gmScreen, hooks: all }
-      w.updatedAt = Date.now()
+      g.hooks = all
     })
+  })
 }
 
 /** Undo for a removed want or hook: puts it back, read fresh, unless it's already there. */
 export async function putBackHook(entityId: string, h: PlacedHook) {
   const e = await db.entities.get(entityId)
-  const world = e && (await db.worlds.get(e.worldId))
-  if (!e) return
-  const list = hooksOf(e, world)
-  if (!list.some((x) => x.id === h.id)) await saveHooks(e, [...list, h])
+  if (e) await changeHooks(e, (list) => (list.some((x) => x.id === h.id) ? list : [...list, h]))
 }
 
 /** A new want or hook, not yet kept anywhere. Starts as the GM's own, like everything new. */

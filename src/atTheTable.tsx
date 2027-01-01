@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { changeInspiration } from './inspiration'
+import { onePress } from './onePress'
 import { db, type Entity, type Session, type World } from './db'
 import { roll, rollName, statRoll, typedRoll, type Roll } from './dice'
 import { DiceRoller, RollResult, useDeviceRolls, type ShownRoll } from './diceRoller'
@@ -26,12 +28,13 @@ import {
 import { useCharacterOwners } from './players/owners'
 import { playingUnsaved, usePlaying } from './sound/player'
 import { Ico } from './icons'
-import { Broadcast, Coffee, DiceFive, HandWaving, Megaphone, Path, ShoppingBag, Sparkle, Sword, Timer } from '@phosphor-icons/react'
+import { Broadcast, Coffee, DiceFive, HandWaving, MapTrifold, Megaphone, Path, ShoppingBag, Sparkle, Sword, Timer } from '@phosphor-icons/react'
 import { pagePath, worldPath } from './paths'
 import { askQuestion, claimedCharacters } from './cloud/players'
 import { priceOf } from './shopStock'
 import { conditionsFor } from './sheetSetup'
 import { fightForPlayers } from './mapTokens.ts'
+import { isLiveMap, SEE_THE_MAP } from './liveMap'
 import { systemOf } from './gameSystem'
 import { plainLinks } from './text'
 import { stripForTable } from './Markdown'
@@ -187,8 +190,7 @@ export function TableSignals({ world }: { world: World }) {
           {s.kind === 'inspiration' && s.entityId && (
             <button
               onClick={async () => {
-                const e = await db.entities.get(s.entityId!)
-                if (e) await db.entities.update(e.id, { inspiration: Math.max(0, (e.inspiration ?? 0) - 1), updatedAt: Date.now() })
+                await onePress(`inspiration:${s.id}`, () => changeInspiration(s.entityId!, -1))
                 answerSignal(world.id, s.id)
               }}
             >
@@ -382,6 +384,17 @@ function YourTurn({ world, cloudId }: { world: World; cloudId: string }) {
     <div className="your-turn" role="alert">
       <Ico as={Sword} /> <strong>Your turn, {name.split(' ')[0]}!</strong>
       <span className="muted small">Round {combat!.round}</span>
+      {/* A map is up: where the turn is played (LIVE-14). */}
+      {!world.spread && isLiveMap(world.showing) && (
+        <button
+          onClick={() => {
+            setClosed(key)
+            window.dispatchEvent(new Event(SEE_THE_MAP))
+          }}
+        >
+          <Ico as={MapTrifold} /> See the map
+        </button>
+      )}
       <button onClick={() => setClosed(key)}>OK</button>
     </div>
   )

@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ClaimNameClash, MyNewCharacters } from './NewCharacters'
+import { onNowTab } from './onNowTab'
 import { cloudErrorMessage } from '../cloud/client'
 import { Help } from '../help'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { approveClaim, CharacterClash, claimCharacter, editMyCharacter, releaseCharacter, savePlayerNotes, setMyPortrait, sheetFields, type Sheet } from '../cloud/players'
+import { approveClaim, CharacterClash, claimCharacter, editMyCharacter, isMyPortrait, releaseCharacter, savePlayerNotes, setMyPortrait, sheetFields, takeOffMyPortrait, type Sheet } from '../cloud/players'
 import { Modal } from '../components'
 import { db, type Entity, type World } from '../db'
 import { useCharacterOwners } from './owners'
@@ -14,6 +15,7 @@ import { playerSheet } from '../sheets/apply'
 import { pagePath, resolvePage, worldPath } from '../paths'
 import { TextArea } from '../stretch'
 import { sure } from '../review'
+import { onePress } from '../onePress'
 
 // The sheet importer (the readers for every kind of sheet) is fetched when a player opens it.
 const ImportSheet = lazy(() => import('../sheets/ImportSheet').then((m) => ({ default: m.ImportSheet })))
@@ -292,17 +294,17 @@ const choseLater = (worldId: string) => {
 /**
  * In a world you've joined: a one-line nudge along the top to pick your character until you have
  * one. “Later” is remembered on this device, and it stays away from a character's own page (its
- * Player box has the same button) and from the Me tab (which has the full list).
+ * Player box has the same button) and from the Now and Me tabs (which have the full list).
  */
 export function ChooseCharacterBanner({ world }: { world: World }) {
   const [hidden, setHidden] = useState(() => choseLater(world.id))
   const { search, pathname } = useLocation()
-  // The Common Room's Me tab has the same choice in the page itself.
-  const onMe = pathname === worldPath(world.id) && new URLSearchParams(search).get('tab') === 'me'
+  // The Common Room's Now and Me tabs have the same choice in the page itself, so it is said once there (JOURNEYS-30, PLAYERS-14).
+  const inPage = onNowTab(world.id, pathname, search) || (pathname === worldPath(world.id) && new URLSearchParams(search).get('tab') === 'me')
   const slug = pathname.match(/\/p\/([^/]+)/)?.[1]
   const pageId = slug ? resolvePage(world.id, decodeURIComponent(slug)) : undefined
   const onCharacterPage = useLiveQuery(async () => (pageId ? (await db.entities.get(pageId))?.type === 'pc' : false), [pageId])
-  if (hidden || onMe || onCharacterPage) return null
+  if (hidden || inPage || onCharacterPage) return null
   return (
     <ChooseCharacter
       world={world}
@@ -445,7 +447,16 @@ export function ChooseCharacter({ world, banner, onLater }: { world: World; bann
  * saved straight away (shrunk on the device first), apart from the rest of the form.
  */
 function PortraitPicker({ entity, cloudId }: { entity: Entity; cloudId: string }) {
-  const [state, setState] = useState<'' | 'sending' | 'done'>('')
+  const me = useLiveQuery(() => db.worlds.get(entity.worldId), [entity.worldId])?.shared?.me
+  const [mine, setMine] = useState<string>()
+  useEffect(() => {
+    let live = true
+    void isMyPortrait(entity.imageId, me).then((yes) => live && setMine(yes ? entity.imageId : undefined))
+    return () => {
+      live = false
+    }
+  }, [entity.imageId, me])
+  const [state, setState] = useState<'' | 'sending' | 'done' | 'taking' | 'off'>('')
   const [error, setError] = useState('')
   const pick = async (f: File | undefined) => {
     if (!f) return
@@ -459,15 +470,33 @@ function PortraitPicker({ entity, cloudId }: { entity: Entity; cloudId: string }
       setError(cloudErrorMessage(err))
     }
   }
+  const takeOff = () =>
+    onePress(`portrait-off:${entity.id}`, async () => {
+      setState('taking')
+      setError('')
+      try {
+        await takeOffMyPortrait(cloudId, entity.id)
+        setState('off')
+      } catch (err) {
+        setState('')
+        setError(cloudErrorMessage(err))
+      }
+    })
   return (
     <div className="portrait-pick">
       <label className="button">
         <Ico as={UserSquare} /> {entity.imageId ? 'A new picture' : 'Add a picture'}
         <input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp,image/gif" aria-label={`Picture of ${entity.name}`} onChange={(e) => (void pick(e.target.files?.[0]), (e.target.value = ''))} />
       </label>
+      {mine && mine === entity.imageId && (
+        <button type="button" className="ghost" disabled={state === 'taking' || state === 'sending'} onClick={() => void takeOff()}>
+          {state === 'taking' ? 'Taking it off…' : 'Take it off'}
+        </button>
+      )}
       <Help topic="myPortrait" keep />
       {state === 'sending' && <span className="muted small"> Sending…</span>}
       {state === 'done' && <span className="small"> ✓ Your GM and the table see it now.</span>}
+      {state === 'off' && <span className="small"> ✓ Taken off, and deleted from the cloud.</span>}
       {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )

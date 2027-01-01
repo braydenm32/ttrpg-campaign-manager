@@ -4,7 +4,7 @@ import L from 'leaflet'
 import { partyIcon } from './partyIcon'
 import 'leaflet/dist/leaflet.css'
 import { RoomForNames } from './mapNames'
-import { Fragment, useEffect, useMemo, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ImageOverlay, MapContainer, Marker, Pane, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
 import type { LivePin, MapPatch } from './cloud/liveMap'
 import type { MapGrid, WorldMap } from './db'
@@ -18,6 +18,9 @@ import { DrawCatcher, StoreDrawings, TapCatcher, type CatchDrag, type DrawnOn } 
 import type { LiveDoor } from './cloud/livePins'
 import { PlayersDoors } from './mapDoorsLayer'
 import { OwnCover } from './ownCover'
+import { WholeMapButton } from './wholeMap'
+import { frameFor, useSeenGround, type Box } from './seenGround'
+import { glide } from './jump'
 import type { Cover } from './ownView'
 
 /**
@@ -64,6 +67,7 @@ export default function LiveMapView({
   onTapMap,
   extra,
   zoomButtons = true,
+  fillSeen = false,
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
@@ -104,10 +108,17 @@ export default function LiveMapView({
   extra?: ReactNode
   /** Leaflet's own + and − (off: the screen has its own, the master screen's corner). */
   zoomButtons?: boolean
+  /** The table screen comes in on the ground players can see instead of keeping the whole map in view (World.screen.fillMap, src/seenGround.ts). */
+  fillSeen?: boolean
 }) {
   const [h, w] = size
   const hx = useHexes(hexMap ?? { width: w, height: h })
   const bounds = useMemo(() => L.latLngBounds([0, 0], [h, w]), [h, w])
+  const seen = useSeenGround(fillSeen, url, patches, size)
+  const [frame, setFrame] = useState<Box>()
+  const nextFrame = fillSeen ? frameFor(seen, pins.flatMap((p): [number, number][] => (p.position ? [[p.position[1] / w, 1 - p.position[0] / h]] : [])), w / h, frame) : undefined
+  if (JSON.stringify(nextFrame) !== JSON.stringify(frame)) setFrame(nextFrame)
+  const view = useMemo(() => (frame ? L.latLngBounds([(1 - frame[3]) * h, frame[0] * w], [(1 - frame[1]) * h, frame[2] * w]) : bounds), [frame, bounds, h, w])
   // Tokens are drawn as tokens, never as pins too: the name under each is what players see.
   const tokens: TokenView[] = useMemo(
     () =>
@@ -164,9 +175,10 @@ export default function LiveMapView({
       // The page behind scrolls with the wheel; the map zooms with its buttons, a pinch or a double tap.
       scrollWheelZoom={false}
     >
-      <Fit bounds={bounds} always={!!big} resize={!!fill} />
+      <Fit bounds={view} always={!!big} resize={!!fill} />
       {/* Out of the way of names near the map's top left, and under a thumb. */}
       {!big && zoomButtons && <ZoomControl position="bottomright" />}
+      {!big && zoomButtons && <WholeMapButton bounds={bounds} />}
       <RoomForNames />
       {url && <ImageOverlay url={url} bounds={bounds} alt={title} className="live-picture" />}
       {patches.map((p) => (
@@ -227,7 +239,7 @@ export default function LiveMapView({
               key={p.id}
               positions={p.points}
               interactive={false}
-              pathOptions={p.piece ? { color: '#ffd36b', weight: 1.5, opacity: 0.5, fillOpacity: 0 } : { color: colourOf(p.color), weight: 1.5, fillOpacity: 0.15 }}
+              pathOptions={p.piece ? { color: 'var(--pick)', weight: 1.5, opacity: 0.5, fillOpacity: 0 } : { color: colourOf(p.color), weight: 1.5, fillOpacity: 0.15 }}
             >
               <Tooltip permanent direction="center" className={p.number ? 'pin-number' : 'pin-name'} interactive={false}>
                 {p.number ? Math.round(p.number) : label}
@@ -278,13 +290,28 @@ function pinIcon(p: LivePin) {
  * goes) the whole map is brought into view each time the box changes only until the player first
  * touches the map; from then on it just keeps up with its box, where they had moved it, and never by
  * a timer (a fit a moment after they took hold of a token would pull it out from under their finger).
+ * “Whole map” (src/wholeMap.tsx) puts it back as it opened, so it is fitted again from then on.
  */
 function Fit({ bounds, always, resize }: { bounds: L.LatLngBounds; always: boolean; resize?: boolean }) {
   const map = useMap()
+  const was = useRef(bounds)
   useEffect(() => {
     const fit = () => {
       map.invalidateSize()
       map.fitBounds(bounds, { animate: false, padding: [0, 0] })
+    }
+    // The table screen filled with what's seen (`fillSeen`): more of the map comes into view smoothly.
+    const moved = always && was.current !== bounds
+    was.current = bounds
+    if (moved && glide() === 'smooth') {
+      const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => (first ? (first = false) : fit())) : undefined
+      let first = true
+      map.flyToBounds(bounds, { duration: 0.9, padding: [0, 0] })
+      watch?.observe(map.getContainer())
+      return () => {
+        watch?.disconnect()
+        map.stop()
+      }
     }
     fit()
     const watched = typeof ResizeObserver === 'function'
@@ -298,8 +325,13 @@ function Fit({ bounds, always, resize }: { bounds: L.LatLngBounds; always: boole
       for (const e of HOLDS) box.addEventListener(e, touch, { capture: true, passive: true })
       const watch = new ResizeObserver(() => (touched ? map.invalidateSize() : fit()))
       watch.observe(box)
+      const whole = () => {
+        touched = false
+      }
+      map.on('wholemap', whole)
       return () => {
         watch.disconnect()
+        map.off('wholemap', whole)
         for (const e of HOLDS) box.removeEventListener(e, touch, { capture: true })
       }
     }

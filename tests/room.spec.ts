@@ -308,7 +308,7 @@ test('a joined player whose copy has no campaign in it keeps the whole room: the
   const copy = await makePlayerCopy(page, world, 'member')
   try {
     await open(page, `/w/${copy.id}`)
-    await expect(page.getByRole('heading', { level: 1, name: /Before next session/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /Welcome/ })).toBeVisible()
     await expect(answers(page)).toContainText('Next session')
     await expect(answers(page)).toContainText('Recap')
     await expect(page.locator('.room-dice-foot')).toBeVisible()
@@ -338,7 +338,7 @@ test('a joined player: a welcome once (and back on asking), the X-card in reach,
     const xcard = page.getByRole('button', { name: 'X-card' })
     if (device === 'phone') {
       await page.evaluate(() => window.scrollTo(0, 0))
-      await expect(page.locator('.room-head').getByRole('button', { name: 'X-card' })).toBeInViewport()
+      await expect(page.locator('.room-head-xcard').getByRole('button', { name: 'X-card' })).toBeInViewport()
     } else {
       await expect(page.locator('.sidebar-foot').getByRole('button', { name: 'X-card' })).toBeVisible()
       await expect(page.locator('.sidebar-foot').getByRole('button', { name: 'Leave this world' })).toHaveCount(0)

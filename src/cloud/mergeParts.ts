@@ -121,6 +121,7 @@ const GM_BY_ID: readonly (keyof GmScreen)[] = [
   'storyNotes',
   'hooks',
   'brought',
+  'planners',
   'happened',
   'tokenLoans',
   'tokenDark',

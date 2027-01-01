@@ -1,3 +1,5 @@
+import looksCss from '../looks.css?raw'
+
 /**
  * The look and the few moving parts of a world saved as one web page (src/export/oneFile.ts): its
  * stylesheet and its script, both written into the file itself, so it needs nothing else. The
@@ -10,11 +12,12 @@
  * bytes (a hash): change a character and the hash follows, since it is worked out when a file is made.
  */
 
-export const WIKI_CSS = `
-:root{--bg:#16141a;--panel:#1d1a22;--panel-2:#26222d;--border:#36303f;--text:#ece6da;--muted:#a9a092;--accent:#d9ad55;--link:#f0e0bb;--link-line:rgb(217 173 85/.5);--heading:#ead9b4;--secret-bg:#132523;--secret-border:#2e5a55;--secret-ink:#7cc4b8;--ward:#4f9a8e;--map-bg:#0e0d11;
---display:'Cinzel',Georgia,'Times New Roman',serif;--book:'EB Garamond','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--ui:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color-scheme:dark}
-@media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f3ecdd;--panel:#fbf7ee;--panel-2:#efe6d3;--border:#d9cbb0;--text:#2b2420;--muted:#675b4e;--accent:#8a6418;--link:#4a3010;--link-line:rgb(138 100 24/.55);--heading:#3a2a1c;--secret-bg:#e7f0eb;--secret-border:#9cc4bb;--secret-ink:#2d6b62;--ward:#2d6b62;--map-bg:#e6dcc6;color-scheme:light}}
-:root[data-theme=light]{--bg:#f3ecdd;--panel:#fbf7ee;--panel-2:#efe6d3;--border:#d9cbb0;--text:#2b2420;--muted:#675b4e;--accent:#8a6418;--link:#4a3010;--link-line:rgb(138 100 24/.55);--heading:#3a2a1c;--secret-bg:#e7f0eb;--secret-border:#9cc4bb;--secret-ink:#2d6b62;--ward:#2d6b62;--map-bg:#e6dcc6;color-scheme:light}
+/*
+ * The two looks the file can wear are the app's own Candlelit and Parchment, taken from the one place
+ * they are written (src/looks.css) when a file is made: each block's variables, without its comments,
+ * and only those this stylesheet uses.
+ */
+const STYLES = `
 *{box-sizing:border-box}
 html{scroll-padding-top:4.5rem}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 var(--ui)}
@@ -46,7 +49,7 @@ footer{margin-left:15rem;padding:1.2rem 1.4rem 2rem;border-top:1px solid var(--b
 .prose img{max-width:100%;height:auto;border-radius:8px}
 .prose table{border-collapse:collapse;font-size:1rem}.prose td,.prose th{border:1px solid var(--border);padding:.3em .6em}
 .prose blockquote{margin:1em 0;padding:.1em 1em;border-left:3px solid var(--accent);color:var(--heading);font-style:italic}
-.prose code,.roll{font:.9em ui-monospace,Menlo,Consolas,monospace;background:var(--panel-2);padding:.05em .35em;border-radius:4px}
+.prose code,.roll{font:.9em var(--mono);background:var(--panel-2);padding:.05em .35em;border-radius:4px}
 .wikilink.missing{color:inherit}
 .arms-badge{display:inline-block;vertical-align:middle;margin-right:.3rem}
 .arms-lent{margin:-.3rem 0 .6rem;font-size:.85rem;color:var(--muted)}
@@ -69,6 +72,8 @@ ul.rows.top>li{border-bottom:1px solid var(--border);padding:.5rem 0}
 .sum{font-size:.92rem}
 .cover-link{display:block}
 .lede{font-size:1.1rem}
+.start-here{display:flex;flex-direction:column;gap:.2rem;margin:1.4rem 0;padding:1rem 1.2rem;border:1px solid var(--accent);border-radius:12px;background:var(--panel);text-decoration:none;color:var(--text)}
+.start-here b{font-size:1.2rem;overflow-wrap:anywhere}
 ul.rows.top>li.with-cover{overflow:hidden}
 .book-cover{float:left;width:4.5rem;aspect-ratio:2/3;object-fit:cover;margin:0 .9rem .3rem 0;border-radius:6px;border:1px solid var(--border)}
 .tiles{list-style:none;margin:1.4rem 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:.8rem}
@@ -78,12 +83,12 @@ ul.rows.top>li.with-cover{overflow:hidden}
 .tiles img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
 .events{list-style:none;margin:0;padding:0 0 0 1rem;border-left:2px solid var(--border)}
 .events li{display:grid;grid-template-columns:11rem 1fr;gap:.2rem 1rem;padding:.45rem 0}
-.events .when{color:var(--accent);font-size:.9rem}
+.events .when{color:var(--accent-text);font-size:.9rem}
 h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .bar button .icon{vertical-align:-.2em}
 .ticks,.clocks,.highlights{list-style:none;padding:0}
 .ticks li.done{color:var(--muted)}
-.pips{color:var(--accent);letter-spacing:.1em}
+.pips{color:var(--accent-text);letter-spacing:.1em}
 .table-lines li{padding:.15rem 0}
 .session{border-top:1px solid var(--border);padding-top:.4rem;margin-top:1.4rem}
 .player-written{border-left:3px solid var(--accent);padding-left:1rem}
@@ -114,22 +119,22 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .tl-band.odd{background:var(--panel-2)}
 .tl-band b{font:600 .95rem var(--display);color:var(--heading)}
 .tl-tick{position:absolute;bottom:.3rem;height:1.4rem;padding-left:.3rem;border-left:1px solid var(--border);color:var(--muted);font-size:.75rem;line-height:1.4rem;white-space:nowrap}
-.tl-today{position:absolute;top:2.3rem;bottom:1.9rem;padding-left:.25rem;border-left:2px solid var(--accent);color:var(--accent);font-size:.75rem;white-space:nowrap}
+.tl-today{position:absolute;top:2.3rem;bottom:1.9rem;padding-left:.25rem;border-left:2px solid var(--accent);color:var(--accent-text);font-size:.75rem;white-space:nowrap}
 .tl-today{z-index:0;font-size:.75rem}
 .tl-ev{z-index:1}
 :is(.tl-ev:not(.bar),.tl-ev.name-after) span{padding:0 .25rem;border-radius:4px;background:var(--panel)}
 .tl-tools button[aria-pressed=false]{opacity:1}
-.tl-tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.tl-tools button[aria-pressed=true]{border-color:var(--accent);color:var(--accent-text)}
 .tl-ev{position:absolute;display:flex;align-items:center;gap:.35rem;height:1.6rem;margin-left:-.45rem;white-space:nowrap;text-decoration:none;color:var(--text);font-size:.85rem}
 .tl-ev i{flex:none;width:.9rem;height:.9rem;border-radius:999px;background:var(--accent);border:2px solid var(--panel)}
 .tl-ev.guess i{background:var(--panel);border-color:var(--accent)}
-.tl-ev.bar{margin-left:0;min-width:.9rem;padding:0 .5rem;border:1px solid var(--accent);border-radius:999px;background:rgb(217 173 85/.25)}
+.tl-ev.bar{margin-left:0;min-width:.9rem;padding:0 .5rem;border:1px solid var(--accent);border-radius:999px;background:color-mix(in srgb,var(--accent) 25%,transparent)}
 .tl-ev.bar i{display:none}
 .tl-ev.private i{background:var(--ward)}.tl-ev.private.bar{border-color:var(--ward);background:var(--secret-bg)}
 .tl-ev span{max-width:14rem;overflow:hidden;text-overflow:ellipsis}
 .tl-ev.bar:not(.name-after) span{overflow:visible}
 .tl-ev.bar.name-after{padding:0;border:0;background:none}
-.tl-ev.bar.name-after i{display:block;width:100%;height:100%;border:1px solid var(--accent);background:rgb(217 173 85/.25)}
+.tl-ev.bar.name-after i{display:block;width:100%;height:100%;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 25%,transparent)}
 .tl-ev.bar.name-after.private i{border-color:var(--ward);background:var(--secret-bg)}
 .tl-ev.bar.name-after span{flex:none}
 .tl-ev:hover span{text-decoration:underline}
@@ -155,8 +160,26 @@ h1{font-size:1.55rem}.world-name{font-size:1.9rem}
 .details{grid-template-columns:1fr}.details dd{margin-bottom:.5rem}
 .map-time{flex-wrap:nowrap}.map-time select{flex:1 1 0}
 }
-@media print{.bar,#nav,footer,.map-tools,.tl-frame{display:none}.js #timeline .tl-list{display:block!important}main{margin:0}.js .view{display:block}.view{break-after:page}body{background:#fff;color:#000}}
+@media print{:root:root{color-scheme:light;--bg:#fff;--panel:#fff;--panel-2:#f3f3f3;--border:#bbb;--text:#000;--muted:#555;--heading:#000;--link:#000;--link-line:transparent;--accent:#7a5712;--accent-text:#5f430d;--secret-bg:#f4f4f4;--secret-border:#888;--secret-ink:#2d5a50;--ward:#2d5a50;--map-bg:#fff}.bar,#nav,footer,.map-tools,.tl-frame{display:none}.js #timeline .tl-list{display:block!important}main{margin:0}.js .view{display:block}.view{break-after:page}body{background:#fff;color:#000}}
 `
+
+/** One look's variables, as text to stand between { and }. */
+function look(id: 'candlelit' | 'parchment') {
+  const block = new RegExp(`\\[data-theme='${id}'\\][^{]*\\{([^}]*)\\}`).exec(looksCss.replace(/\/\*[\s\S]*?\*\//g, ''))?.[1]
+  if (!block) throw new Error(`No look called ${id} in src/looks.css`)
+  return block
+    .split(';')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('color-scheme') || STYLES.includes(`var(${line.split(':')[0]})`))
+    .join(';')
+}
+
+/** Candlelit, unless the device is in light mode or the reader pressed the button; the script always writes the look's name on the page, so the media query is only for a browser with scripts off. */
+export const WIKI_CSS = `
+:root{--display:'Cinzel',Georgia,'Times New Roman',serif;--book:'EB Garamond','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--ui:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace;${look('candlelit')}}
+@media (prefers-color-scheme:light){:root:not([data-theme]){${look('parchment')}}}
+:root[data-theme=parchment]{${look('parchment')}}
+${STYLES}`
 
 export const WIKI_SCRIPT = `
 (function () {
@@ -198,14 +221,16 @@ export const WIKI_SCRIPT = `
   doc.getElementById('nav').addEventListener('click', closeMenu);
   doc.getElementById('main').addEventListener('click', closeMenu);
 
+  var saved = '';
   try {
-    var saved = localStorage.getItem('warded-wiki-theme');
-    if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
+    saved = localStorage.getItem('warded-wiki-theme');
+    if (saved === 'light') saved = 'parchment';
+    if (saved === 'dark') saved = 'candlelit';
   } catch (e) {}
+  if (saved !== 'parchment' && saved !== 'candlelit') saved = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'parchment' : 'candlelit';
+  root.setAttribute('data-theme', saved);
   theme.addEventListener('click', function () {
-    var now = root.getAttribute('data-theme');
-    var dark = now ? now === 'dark' : !(window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
-    var next = dark ? 'light' : 'dark';
+    var next = root.getAttribute('data-theme') === 'parchment' ? 'candlelit' : 'parchment';
     root.setAttribute('data-theme', next);
     try { localStorage.setItem('warded-wiki-theme', next); } catch (e) {}
   });

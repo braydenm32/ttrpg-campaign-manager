@@ -1,6 +1,8 @@
-import { db, keepVersion, type Campaign, type Entity, type KitCardNames, type Pin, type Session, type World, type WorldMap } from '../db'
+import { db, keepVersion, type Asset, type Campaign, type Entity, type KitCardNames, type Pin, type Session, type World, type WorldMap } from '../db'
 import { setPages } from '../paths'
 import { partyPages } from '../addParty'
+import { freshRow, freshRows, withFresh } from '../keptFiles'
+import { setPlayDate } from '../playDate'
 import { firstNamePair, swapDeep, swapNames } from './kitNames'
 
 /** What the card asks for in one go. */
@@ -25,6 +27,12 @@ interface Before {
   added: string[]
 }
 
+/** Reads these files' pictures now, and answers with a way to give a row its fresh picture inside a write. */
+async function freshFiles(which: (a: Asset) => boolean) {
+  const fresh = new Map((await freshRows(await db.assets.filter(which).toArray())).map((a) => [a.id, a]))
+  return (a: Asset) => freshRow(withFresh(a, fresh.get(a.id)))
+}
+
 /**
  * Renames a kit world's pages and swaps each whole name everywhere it lives (src/kit/kitNames.ts
  * swapNames): every page's name, text, notes, details, relationships, other names, tables and clocks;
@@ -39,6 +47,11 @@ interface Before {
 export async function applyKitNames(worldId: string, answer: KitAnswer) {
   const before: Before = { entities: [], sessions: [], campaigns: [], pins: [], maps: [], assets: [], world: { name: '', description: '' }, added: [] }
   let renamed = 0
+  // A file's row is saved with its picture made afresh (src/keptFiles.ts), read before the write begins: the
+  // files that carry a word of a name about to change.
+  const pages = await db.entities.bulkGet(answer.names.map((n) => n.id))
+  const words = answer.names.flatMap((n, i) => (pages[i] && n.to.trim() !== pages[i].name.trim() ? pages[i].name.trim().split(/\s+/) : []))
+  const files = await freshFiles((a) => a.worldId === worldId && words.some((w) => a.name.includes(w)))
   await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.campaigns, db.pins, db.maps, db.assets, db.history], async () => {
     const world = await db.worlds.get(worldId)
     if (!world) throw new Error('This world is gone.')
@@ -118,13 +131,12 @@ export async function applyKitNames(worldId: string, answer: KitAnswer) {
         await db.maps.update(m.id, { name })
       }
       // Files are named for their pages (“Marta Hale.png”): only the name changes, never the file.
-      await db.assets
-        .where({ worldId })
-        .filter((a) => swapNames(a.name, pairs) !== a.name)
-        .modify((a) => {
-          before.assets.push({ id: a.id, name: a.name })
-          a.name = swapNames(a.name, pairs)
-        })
+      for (const a of await db.assets.where({ worldId }).toArray()) {
+        const name = swapNames(a.name, pairs)
+        if (name === a.name) continue
+        before.assets.push({ id: a.id, name: a.name })
+        await db.assets.put({ ...(await files(a)), name })
+      }
     }
     // The world takes the town's new name when it is named after it, and the swap in its blurb.
     const town = rows.find((r) => r.from === world.name.trim())
@@ -147,11 +159,15 @@ export async function applyKitNames(worldId: string, answer: KitAnswer) {
     if (answer.date && sessions[0]) {
       const s = before.sessions.find((x) => x.id === sessions[0].id) ? undefined : sessions[0]
       if (s) before.sessions.push(s)
-      await db.sessions.update(sessions[0].id, { date: answer.date })
+      const c = await db.campaigns.get(sessions[0].campaignId)
+      if (c && !before.campaigns.some((x) => x.id === c.id)) before.campaigns.push(c)
+      await setPlayDate(sessions[0], answer.date)
     }
   })
   setPages(worldId, await db.entities.where({ worldId }).toArray())
   const undo = async () => {
+    const names = new Map(before.assets.map((a) => [a.id, a.name]))
+    const files = await freshFiles((a) => names.has(a.id))
     await db.transaction('rw', [db.worlds, db.entities, db.sessions, db.campaigns, db.pins, db.maps, db.assets], async () => {
       await db.entities.bulkDelete(before.added)
       await db.entities.bulkPut(before.entities)
@@ -159,7 +175,7 @@ export async function applyKitNames(worldId: string, answer: KitAnswer) {
       await db.campaigns.bulkPut(before.campaigns)
       await db.pins.bulkPut(before.pins)
       for (const m of before.maps) await db.maps.update(m.id, { name: m.name })
-      for (const a of before.assets) await db.assets.update(a.id, { name: a.name })
+      for (const a of await db.assets.where('id').anyOf([...names.keys()]).toArray()) await db.assets.put({ ...(await files(a)), name: names.get(a.id)! })
       await db.worlds
         .where({ id: worldId })
         .modify((w) => {

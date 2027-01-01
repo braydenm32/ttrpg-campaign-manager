@@ -8,7 +8,7 @@ import { Ico } from './icons'
 import { LecternPanel } from './lecternPanel'
 import { RollHow, TypedTag } from './diceRoller'
 import { useTable } from './cloud/table'
-import { callBonus, callDie, callExpr, goalWords, parseCall, passes, readCallDice } from './rollCall'
+import { callBonus, callDie, callExpr, countedDice, goalWords, parseCall, passes, readCallDice } from './rollCall'
 import { gameOf } from './sheetSetup'
 
 type Edit = (fn: (l: LecternState) => void) => unknown
@@ -101,6 +101,9 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
   const [showDc, setShowDc] = useState(false)
   const [problem, setProblem] = useState('')
   const parsed = line.trim() ? parseCall(line, party, system) : null
+
+  // A pool's number goes to players with the dice, whatever the tick says: said beside the tick (review-secrets N3).
+  const counted = !showDc && countedDice(parsed ? parsed.dice : readCallDice(dice, undefined, system).dice, system)
 
   const start = (c: Omit<RollCall, 'id' | 'at' | 'answers'>) => {
     try {
@@ -269,6 +272,7 @@ export function CallForRoll({ lectern, edit, party, live, system }: { lectern: L
               <input type="checkbox" checked={showDc} onChange={(e) => setShowDc(e.target.checked)} /> {under ? 'Tell them the number' : 'Tell them the DC'}
             </label>
           </div>
+          {counted && <p className="muted small">Players see the number inside these dice: it’s how each die is counted.</p>}
           {problem && <p className="error small" role="alert">{problem}</p>}
         </>
       )}

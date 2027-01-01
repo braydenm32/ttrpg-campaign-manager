@@ -20,6 +20,10 @@
   .muted { color: var(--muted); font-size: 14px; }
   nav { margin-top: 24px; font-size: 14px; }
   nav a { margin-right: 16px; }
+  article { overflow-wrap: break-word; }
+  li { margin: 4px 0; }
+  @media (max-width: 480px) { article { padding: 20px 18px; } ul { padding-left: 22px; } }
+  @media (pointer: coarse) { header a, nav a { display: inline-flex; align-items: center; min-height: 44px; } }
 </style>
 </head>
 <body>
@@ -27,56 +31,97 @@
   <header><img src="icon-512.png" alt=""><a href="./">The Warded Atlas</a></header>
   <article>
     <h1>Terms of service</h1>
-    <p class="muted">Last updated 3 December 2026</p>
-    <p>These terms are the agreement between you and Brayden (“we”, “us”), who makes the Warded Atlas. By using the app you agree to them. If you don’t agree, please don’t use it.</p>
+    <p class="muted">Last updated 30 December 2026</p>
+    <p>The Warded Atlas is run by Brayden Moran, Australia. On this page, “we”, “us” and “our” mean Brayden. These terms are the agreement between you and us. By using the app you agree to them. If you don’t agree, please don’t use it.</p>
 
-    <h2>The app</h2>
-    <p>The Warded Atlas helps you organise tabletop roleplaying campaigns: worlds, maps, notes, sessions and sharing with your players. It is currently free. If we ever add paid features, we’ll tell you first and you won’t be charged without agreeing.</p>
+    <h2 id="app">The app</h2>
+    <p>The Warded Atlas helps you build worlds and run tabletop roleplaying games: pages, maps, notes, sessions, and sharing with your players. It is free. You will never be charged for anything without agreeing to it first.</p>
 
-    <h2>Your account</h2>
-    <p>You need an account only for cloud sync and sharing. Keep your sign-in details safe, and tell us if you think someone else is using your account. You must be at least 13 to make an account, and old enough under your local laws to agree to these terms.</p>
+    <h2 id="account">Your account</h2>
+    <p>You need an account only to sync, to share a world with players, or to join one. You must be at least 13. If you’re under 18, ask a parent or guardian to read these terms with you and agree to them. If the law where you live says you must be older, or need a parent’s OK, follow that law.</p>
+    <p>Keep your password to yourself. Tell us if you think someone else is using your account.</p>
 
-    <h2>Your content</h2>
-    <p>What you create is yours. You give us only the permission we need to store it, sync it and show it to the people you choose to share it with. You are responsible for what you upload and share, and for having the right to use it (for example, maps or art made by someone else).</p>
+    <h2 id="content">What you make is yours</h2>
+    <p>Everything you write, draw, record and upload stays yours. You let us store it, copy it and show it, only so the app can do its job: keep it, sync it, and show it to the people you share it with. That permission ends when you delete it, apart from what <a href="privacy.html#delete">the privacy policy</a> says stays behind.</p>
+    <p>You are responsible for what you add and share. Use only things you made, or have the right to use.</p>
 
-    <h2>Recordings and other people’s information</h2>
-    <p>If you record a session, you must tell everyone taking part and get their agreement first, and a parent’s or guardian’s agreement for anyone under 18. Tell them where it goes: the audio stays on your device unless you send it to AssemblyAI (in the United States) for a transcript; the transcript, with who said what, syncs with the world, where any co-GM can read it; and it goes to Anthropic (also in the United States) if you ask Claude for a recap. Recording a private conversation without consent is an offence in several Australian states and in many other places. You are responsible for any recordings you make, and for any information about real people you put in your worlds, including what you send to AI services.</p>
-
-    <h2>Fair use</h2>
-    <p>Please don’t use the Warded Atlas to:</p>
+    <h2 id="rules">What you may not do</h2>
+    <p>Dark stories are fine. Hurting real people is not. Don’t use the Warded Atlas to:</p>
     <ul>
-      <li>break the law or infringe anyone’s rights, including copyright;</li>
-      <li>harass, threaten or share private information about other people;</li>
-      <li>upload malware, or try to break into accounts, worlds or our systems;</li>
-      <li>overload the service or use it to store files unrelated to your games.</li>
+      <li>bully, threaten or harass anyone, or share hatred against a group of people;</li>
+      <li>share anything sexual that involves someone under 18, real or made up, or show sexual content to someone under 18;</li>
+      <li>share someone’s private information, picture or voice without their OK;</li>
+      <li>break the law, or use other people’s work without the right to;</li>
+      <li>spread viruses, or try to get into accounts, worlds or systems that aren’t yours;</li>
+      <li>overload the service, or use it to store files that have nothing to do with your worlds.</li>
     </ul>
-    <p>We may remove content or suspend accounts that break these rules.</p>
 
-    <h2>Players and sharing</h2>
-    <p>Game masters decide what players see. Share links and invites work for anyone who has them, so only send them to people you trust, and turn them off when you’re done.</p>
+    <h2 id="report">Reporting and blocking</h2>
+    <ul>
+      <li><strong>Report it.</strong> If something breaks these rules, use Report in the app, or write to <a href="mailto:support@wardedatlas.com">support@wardedatlas.com</a>. You can report a world, a page, a person or an answer from the Archivist. We read every report, and look first at those where someone could get hurt.</li>
+      <li><strong>Block them.</strong> The owner of a world can remove someone and block them from joining it again. A player can leave a world at any time.</li>
+      <li><strong>What we can do.</strong> We can take content down, turn off a link, or suspend or close an account. We’ll tell you why, unless the law or someone’s safety stops us. If you think we got it wrong, write to us and we’ll look again.</li>
+    </ul>
+    <p>If someone is in danger now, call the emergency number where you are first (000 in Australia).</p>
 
-    <h2>Third-party services</h2>
-    <p>Some optional features connect to other services using your own accounts or keys, such as Google sign-in, AssemblyAI transcription, Anthropic’s Claude for recaps and other writing tools, D&amp;D Beyond and Pathbuilder character imports, Discord and Syrinscape. Their own terms apply to that use, and any charges from them are between you and them. What Claude writes is a draft: check it before you keep it, as it can be wrong.</p>
+    <h2 id="copyright">If someone has used your work</h2>
+    <p>If something in the Warded Atlas uses your work without your OK, email <a href="mailto:support@wardedatlas.com?subject=Copyright">support@wardedatlas.com</a> with:</p>
+    <ul>
+      <li>what your work is, and where we can see it;</li>
+      <li>where the copy is: its link, or the names of the world and the page;</li>
+      <li>your name, and how to reach you;</li>
+      <li>a sentence saying that the work is yours, or that you act for its owner, and that what you say is true.</li>
+    </ul>
+    <p>We’ll look at it within a few days and take the copy down if the complaint looks right. We may tell the person who added it. If your content was taken down and you think that was a mistake, write to the same address and say why.</p>
 
-    <h2>Availability and backups</h2>
-    <p>We work to keep the app running and your data safe, but we can’t promise it will always be available or error free. Your worlds are stored on your device first, and you can export a backup at any time. Please do, regularly. We may change or stop features, and if we ever shut down the cloud service we’ll give reasonable notice so you can export your data.</p>
+    <h2 id="names">Names that belong to others</h2>
+    <p>Names of other games and worlds belong to their owners. The Warded Atlas isn’t made or endorsed by them. That includes Wizards of the Coast (Dungeons &amp; Dragons and D&amp;D Beyond), Paizo (Pathfinder and Starfinder), Darrington Press (Daggerheart), Chaosium (Call of Cthulhu) and every other publisher, wiki, museum or tool the app names. We name them only to say what the app works with.</p>
 
-    <h2>Liability</h2>
-    <p>The app is provided “as is”. To the extent the law allows, we aren’t liable for indirect or consequential loss, or for lost data, and our total liability is limited to the amount you paid us in the last 12 months (currently nothing). Nothing in these terms limits rights you have under the Australian Consumer Law or other laws that can’t be excluded.</p>
+    <h2 id="made">What comes with the app</h2>
+    <p>The map pieces that come with the app and the portraits in the example worlds were made with AI picture tools. You can use them in the worlds you make here.</p>
+    <p>Some rules and some of the app’s code come from other people, who let everyone use them under their own licences. The <a href="/licences">Licences page</a> lists them. Those licences apply to those parts.</p>
 
-    <h2>Ending things</h2>
-    <p>You can stop using the app and delete your account at any time. We may suspend or close accounts that break these terms.</p>
+    <h2 id="recording">Recordings and other people’s information</h2>
+    <p>Before you record a session, tell everyone taking part and get their OK, and a parent’s or guardian’s OK for anyone under 18. In many places, recording a private conversation without that is a crime. Tell them where it goes:</p>
+    <ul>
+      <li>the sound stays on your device, unless you send it to AssemblyAI in the United States to be turned into text;</li>
+      <li>the transcript, with who said what, syncs with the world, and any co-GM can read it;</li>
+      <li>it goes to Anthropic in the United States if you ask Claude to work with it.</li>
+    </ul>
+    <p>You are responsible for the recordings you make, and for what you write about real people.</p>
 
-    <h2>Changes</h2>
-    <p>We may update these terms. We’ll change the date above, and for big changes we’ll let account holders know. Continuing to use the app means you accept the new terms.</p>
+    <h2 id="ai">AI features</h2>
+    <p>Claude’s tools and cloud transcription work with your own Anthropic and AssemblyAI keys. Those companies charge you, not us, and their terms apply. When players ask the Archivist, it uses the key the game master saved, so the game master pays, up to the limit they set.</p>
+    <p>Claude’s tools and the Archivist are only for people 18 and over. The app asks players before the Archivist opens. Please answer truthfully. If you are a game master and your players are under 18, leave the Archivist switched off for them.</p>
+    <p>AI can be wrong. Read what it writes before you keep it or rely on it.</p>
 
-    <h2>Law</h2>
-    <p>These terms are governed by the laws of Australia.</p>
+    <h2 id="others">Other services</h2>
+    <p>Some features connect to other services, such as Google, Discord, Syrinscape or D&amp;D Beyond. Their own terms apply, and some have a higher age limit than ours. Check before you sign up with them.</p>
 
-    <h2>Contact</h2>
-    <p><a href="mailto:brayden.m.32@gmail.com">brayden.m.32@gmail.com</a></p>
+    <h2 id="sharing">Sharing a world</h2>
+    <p>The game master decides what players see. Invites and public links work for anyone who has them, so send them only to people you trust, and turn them off when you’re done.</p>
+
+    <h2 id="backups">Backups, and no promises</h2>
+    <p>We work to keep the app running and your worlds safe, but we can’t promise that it will always work, never have faults, or never lose anything. The app comes as it is. Please save a backup file now and then: <strong>World settings → Data and backups</strong>.</p>
+    <p>We may change or stop a feature. If we ever close the cloud service, we’ll tell you in good time so you can save your worlds.</p>
+
+    <h2 id="liability">If something goes wrong</h2>
+    <p>As far as the law allows, we don’t have to pay for lost worlds or other data, or for losses that follow on from a fault. The most we would owe you is what you paid us in the last 12 months, which today is nothing.</p>
+    <p>Some rights can’t be taken away by terms like these, such as your rights under the Australian Consumer Law. Nothing here takes them away.</p>
+
+    <h2 id="ending">Leaving</h2>
+    <p>You can stop using the app and <a href="data-deletion.html">delete your account</a> at any time. We may close an account that breaks these terms.</p>
+
+    <h2 id="changes">Changes to these terms</h2>
+    <p>When we change these terms, we change the date at the top. For a big change, we’ll tell people with an account by email or with a note in the app before it starts. If you keep using the app after that, you agree to the new terms.</p>
+
+    <h2 id="law">Law</h2>
+    <p>These terms follow the law of New South Wales, Australia, and its courts can decide a dispute. If the law where you live gives you rights that can’t be signed away, you keep them.</p>
+
+    <h2 id="contact">Contact</h2>
+    <p>Brayden Moran, Australia: <a href="mailto:support@wardedatlas.com">support@wardedatlas.com</a></p>
   </article>
-  <nav><a href="./">Open the app</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a><a href="data-deletion.html">Delete your data</a></nav>
+  <nav><a href="./">Open the app</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of service</a><a href="licences.html">Licences</a><a href="support.html">Support</a><a href="data-deletion.html">Delete your data</a></nav>
 </main>
 </body>
 </html>

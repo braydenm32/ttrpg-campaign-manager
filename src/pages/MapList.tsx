@@ -94,7 +94,6 @@ export default function MapList() {
         </h1>
         {isGM && (
           <div className="row">
-          <button className="primary" onClick={() => setDrawing(true)}><Ico as={PencilSimple} /> Draw a new map</button>
           <label className="button">
             {busy ? 'Uploading…' : '+ Upload map image'}
             <input
@@ -109,6 +108,7 @@ export default function MapList() {
               }}
             />
           </label>
+          <button className="primary" onClick={() => setDrawing(true)}><Ico as={PencilSimple} /> Draw a new map</button>
           </div>
         )}
       </header>

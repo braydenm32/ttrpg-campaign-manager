@@ -3,6 +3,7 @@ import { withoutAi } from './hidden'
 import { ArrowSquareOut, ClipboardText } from '@phosphor-icons/react'
 import { Help } from '../help'
 import { Ico } from '../icons'
+import { agree, agreedTo } from './agreed'
 
 /**
  * The free way to use Claude (or ChatGPT): open a new chat with everything already typed in.
@@ -79,10 +80,20 @@ function OpenInChatWithAi({ text, onOpened, disabled, help = true }: { text: () 
       e.preventDefault()
       return
     }
+    // The first time on this device: what goes, and to which company. OK presses the link again.
+    if (!agreedTo(app)) {
+      e.preventDefault()
+      const link = e.currentTarget
+      void agree(app).then((ok) => ok && link.click())
+      return
+    }
     const t = text()
     const { href, filled } = chatLink(app, t)
-    // Changed before the browser follows the link, so it opens the filled-in chat.
-    e.currentTarget.href = href
+    // Changed before the browser follows the link, so it opens the filled-in chat; and empty again right
+    // after, so no other way to open it (a middle click, once the OK was taken back) sends those words.
+    const link = e.currentTarget
+    link.href = href
+    setTimeout(() => (link.href = CHAT_APPS[app].home), 0)
     void copyNow(t).then((copied) => onOpened({ app, filled, copied }))
   }
   const link = (app: ChatApp) => (

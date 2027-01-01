@@ -56,6 +56,8 @@ create table storage.objects (
   bucket_id text references storage.buckets (id),
   name text,
   owner uuid,
+  -- Who sent the file, as text: what the portrait functions read (Supabase keeps both, owner is the older one).
+  owner_id text,
   metadata jsonb,
   created_at timestamptz default now(),
   updated_at timestamptz default now(),

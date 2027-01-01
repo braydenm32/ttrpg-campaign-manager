@@ -10,13 +10,22 @@ image: sil:borrin
 status: alive
 statusKnown: true
 fields:
+  AC: 15
+  HP: 13
   Ancestry: Dwarf (Returned)
   Role: Recruit, scout
-  Class (5e): Ranger
+  Class: Ranger
   Level: 1
-  Background: Outlander
+  Background: Soldier (pathfinder)
+  Initiative: "+3"
+  Speed: 30 ft
+  Passive Perception: 14
+  Spell save DC: 12
 gmFields:
-  5e: AC 15 (studded leather), HP 13. STR 13, DEX 16, CON 15, INT 10, WIS 14, CHA 8. Longbow 1d8+3, two handaxes. Favoured Enemy (undead); Natural Explorer (underground); darkvision 60 ft; dwarven resilience vs poison.
+  5e: "Studded leather. STR 13, DEX 16, CON 14, INT 10, WIS 14, CHA 8. Proficiency bonus +2. Saves: STR +3, DEX +5. Skills: Athletics +3, Intimidation +1, Perception +4, Stealth +5, Survival +4. Darkvision 120 ft."
+  Attacks: "Longbow +5, 1d8+3 piercing, 150/600 ft, Slow (10 ft off the target's speed). Two handaxes +3, 1d6+1 slashing, thrown 20/60 ft, Vex (a hit gives advantage on his next attack against the same target); the second axe is a bonus action for 1d6."
+  Spells: "Spell attack +4; two 1st-level slots. Hunter's mark is always prepared (1d6 more force damage each time he hits the marked target): twice per long rest without a slot, or with one. Prepared alarm, cure wounds (2d8+2)."
+  Features: "Favoured Enemy (the free castings of hunter's mark). Weapon Mastery (longbow and handaxe). Dwarf: Dwarven Resilience (resistance to poison damage, advantage on saves against being poisoned); Dwarven Toughness (1 more HP each level, already counted); Stonecunning (bonus action while touching stone: tremorsense 60 ft for 10 minutes, twice per long rest). Soldier, for his years in the high passes and on the deep road: Savage Attacker (once a turn when a weapon hits, roll its damage dice twice and use either)."
 relations:
   - to: f-ninth-lantern
     kind: serves

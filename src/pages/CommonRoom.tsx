@@ -37,6 +37,7 @@ import { systemOf } from '../gameSystem'
 import { AskArchivistCard } from '../ai/playersAsk'
 import { Ico } from '../icons'
 import {
+  Article,
   Backpack,
   BookOpenText,
   CalendarBlank,
@@ -52,15 +53,16 @@ import {
   Newspaper,
   Notepad,
   NotePencil,
+  ProjectorScreen,
   Question,
   Scroll,
   Shield,
   Sparkle,
   Spiral,
   Sword,
+  Target,
   Television,
   UsersThree,
-  Target,
 } from '@phosphor-icons/react'
 import { pagePath, screenPath, worldPath } from '../paths'
 import { JumpRow, useKeepScroll } from '../jump'
@@ -77,8 +79,13 @@ import { MySessionNote } from '../players/SessionNote'
 import { PartyReputationCard, useCharacterFame } from '../reputation'
 import { MyStory } from '../players/myStory'
 import { journalPart, JournalTabs, usePhoneLayout } from '../players/journalTabs'
-import { RoomWelcome, WelcomeAgain } from '../players/roomWelcome'
+import { RoomWelcome, useWelcomeOpen, WelcomeAgain } from '../players/roomWelcome'
+import { oursTable } from '../players/liveNow'
+import { isDayOnly } from '../players/datePlanner'
+import { NewsBanner } from '../players/News'
+import { BringBackHand } from '../players/redHand'
 import { LeaveWorld } from '../players/leaveWorld'
+import { tableScreenOpens } from '../appKind'
 
 /**
  * The Common Room: the players' home in a world, made for a phone in one hand. Its tabs (Now, Me,
@@ -130,10 +137,7 @@ export default function CommonRoom({ world }: { world: World }) {
   const mineIds = new Set(mine.map((c) => gmIdOf(c.id)))
   const who = memberOf ? me.who : mine.length ? mine.map((c) => c.name.split(' ')[0]).join(' & ') : 'You'
   // A world with several groups: another campaign's session isn't yours to see as "playing now".
-  // (One in a campaign the GM keeps hidden comes with no campaign: it's for players whose campaign they can't see.)
-  const ours = (campaignId?: string) =>
-    !campaignId || (anyTable!.session.campaignId ? gmIdOf(campaignId) === anyTable!.session.campaignId : !allCampaigns.some((k) => k.id === campaignId))
-  const table = anyTable && (!mine.length || mine.some((c) => ours(c.campaignId))) ? anyTable : null
+  const table = oursTable(anyTable, mine, allCampaigns)
 
   // The campaigns that matter to this player: the one being played, else their characters', else all they can see.
   const liveCampaign = table ? allCampaigns.find((c) => gmIdOf(c.id) === table.session.campaignId) : undefined
@@ -214,7 +218,8 @@ const exactly = (key: string) => new RegExp(`^${key.trim().replace(/[.*+?^${}()|
 const roomLink = (worldId: string, tab: Tab, at?: string) => (tab === 'now' ? worldPath(worldId) : `${worldPath(worldId)}?tab=${tab}${at ? `&at=${at}` : ''}`)
 
 /** "in 2 hours", "tomorrow", "in 3 days" (counted in days on the calendar, so Saturday evening is "in 3 days" all Wednesday). */
-function until(t: number) {
+function until(t: number, wholeDay = false) {
+  if (wholeDay && t <= Date.now()) return 'today'
   const ms = t - Date.now()
   if (ms <= 15 * 60_000) return 'starting now'
   const h = ms / 3_600_000
@@ -279,7 +284,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
   const scheduler = voting.length > 0 && (
     <div id="when" className="room-when">
       {voting.map((c) => (
-        <SessionScheduler key={c.id} world={world} campaign={c} isGM={false} onBook={async () => {}} heading={voting.length > 1 ? `Next session: ${c.name}` : 'When can you play?'} />
+        <SessionScheduler key={c.id} world={world} campaign={c} isGM={false} heading={voting.length > 1 ? `Next session: ${c.name}` : 'When can you play?'} />
       ))}
     </div>
   )
@@ -291,46 +296,80 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
     if (toWhen) document.getElementById('when')?.scrollIntoView({ block: 'start' })
   }, [toWhen])
   const showing = world.showing || world.spread ? <OnTheTable world={world} entities={ctx.entities} big={stage === 'during'} /> : null
+  // Someone new here (JOURNEYS-30): no game seen on this device yet, and no character of their own or the
+  // welcome still up. Their Now is headed Welcome, then their character, then the dates. It stays so until
+  // they leave the page, so closing the welcome never shuffles what's under it.
+  const welcomeUp = useWelcomeOpen(worldId)
+  const [cameNew] = useState(welcomeUp)
+  const neverPlayed = !!memberOf && !liveSeenAt(worldId)
+  const newHere = neverPlayed && stage !== 'during' && (welcomeUp || cameNew || !ctx.mine.length)
+  const xcard = !!memberOf && !!world.safety?.xcard && stage !== 'during' && (
+    <span className="room-head-xcard">
+      <XCardButton cloudId={memberOf} small />
+      <BringBackHand world={world} />
+    </span>
+  )
+  const you = (!ctx.noGame || ctx.mine.length > 0 || ctx.party.length > 0) && <YouCard ctx={ctx} />
+  const welcome = memberOf && <RoomWelcome worldId={worldId} worldName={world.name} />
+  const clocks = (
+    <>
+      <ApprovedCharacterNotes world={world} />
+      <TodayInWorld world={world} />
+      <GameTimeBar world={world} />
+    </>
+  )
 
   return (
     <>
-      <TabHead title={ctx.noGame ? 'Now' : stage === 'during' ? 'Playing now' : stage === 'after' ? 'After the game' : 'Before next session'} help="roomNow">
+      <TabHead title={newHere ? 'Welcome' : ctx.noGame ? 'Now' : stage === 'during' ? 'Playing now' : stage === 'after' ? 'After the game' : 'Before next session'} help="roomNow">
         <span className="room-sub muted small">
           {campaign?.name}
         </span>
-        {/* On a phone between sessions the X-card is at the top of Now (18e); live, it is in Tell your GM; a laptop's sidebar has one. */}
-        {memberOf && world.safety?.xcard && stage !== 'during' && (
-          <span className="room-head-xcard">
-            <XCardButton cloudId={memberOf} small />
-          </span>
-        )}
+        {/* On a phone between sessions the X-card is at the top of Now (18e), under the welcome before a first game (JOURNEYS-30); live, it is in Tell your GM and the red hand; a laptop's sidebar has one. */}
+        {!neverPlayed && xcard}
       </TabHead>
       <Said
         at={world.spread ? `spread ${world.spread.at}` : world.showing ? `${world.showing.id} ${world.showing.at}` : ''}
         text={world.spread ? `On the table now: ${world.spread.title?.trim() || 'several handouts'}` : world.showing ? `On the table now: ${world.showing.title}` : ''}
       />
       <SignedOutCard world={world} />
-      {/* A first word on what the room and its tabs are, once per world on this device (18d). */}
-      {memberOf && <RoomWelcome worldId={worldId} worldName={world.name} noCharacter={!ctx.mine.length} />}
-      <ApprovedCharacterNotes world={world} />
-      <TodayInWorld world={world} />
-      <GameTimeBar world={world} />
-      {joined && <InstallCard place="joined" />}
+      {/* A first word on what the room and its tabs are, once per world on this device (18d). During a game the table comes first (LIVE-15). */}
+      {stage !== 'during' && (
+        <>
+          {welcome}
+          {neverPlayed && xcard}
+          {!newHere && clocks}
+          {joined && !newHere && <InstallCard place="joined" />}
+        </>
+      )}
       {stage === 'during' && (
         <>
           <LiveTable ctx={ctx} />
           {showing}
           {/* Your numbers are what you look at mid-fight, so they sit right under the live card. */}
           <YouCard ctx={ctx} />
+          {clocks}
+          {welcome}
+          {memberOf && <NewsBanner world={world} />}
+          {joined && <InstallCard place="joined" />}
         </>
       )}
       <div className={`room-now ${stage === 'during' ? 'one' : ''}`}>
         <div className="room-main">
+          {newHere && (
+            <>
+              {you}
+              {!ctx.noGame && <Answers ctx={ctx} poll={polled ? scheduler : undefined} />}
+              {!polled && scheduler}
+              {clocks}
+              {joined && <InstallCard place="joined" />}
+            </>
+          )}
           {stage === 'after' && <LastTimeFull ctx={ctx} />}
           {stage !== 'during' && showing}
-          {!ctx.noGame && <Answers ctx={ctx} poll={polled ? scheduler : undefined} />}
+          {!newHere && !ctx.noGame && <Answers ctx={ctx} poll={polled ? scheduler : undefined} />}
           {stage !== 'during' && ctx.last && <StarsAndWishesCard world={world} session={ctx.last} mine={ctx.mine} stage={stage} />}
-          {stage !== 'during' && !polled && scheduler}
+          {stage !== 'during' && !newHere && !polled && scheduler}
           {(!ctx.noGame || openLeads(ctx.entities).length > 0) && <DoingCard ctx={ctx} />}
           {stage === 'after' && <AfterLoot ctx={ctx} />}
           {stage === 'after' && memberOf && (
@@ -341,7 +380,7 @@ function NowTab({ ctx }: { ctx: RoomContext }) {
         </div>
         {stage !== 'during' && (
           <aside className="room-side">
-            {(!ctx.noGame || ctx.mine.length > 0 || ctx.party.length > 0) && <YouCard ctx={ctx} />}
+            {!newHere && you}
             {memberOf && <TellYourGm ctx={ctx} />}
           </aside>
         )}
@@ -373,7 +412,7 @@ function Answers({ ctx, poll }: { ctx: RoomContext; poll?: ReactNode }) {
         <div className="answer-text">
           {next.kind === 'booked' ? (
             <>
-              <b>{showDate(next.at)}</b> <span className="muted small">· {until(next.time)}</span>
+              <b>{showDate(next.at)}</b> <span className="muted small">· {until(next.time, isDayOnly(next.at))}</span>
               {next.at.note && <div className="muted small">{next.at.note}</div>}
               <div>
                 <AddToCalendar title={next.campaign.name} at={next.at} details={next.at.note} link={appLink(worldPath(worldId))} />
@@ -545,6 +584,7 @@ function LiveTable({ ctx }: { ctx: RoomContext }) {
         <Card title="Tell your GM" icon={ChatCircleDots} help="tableSignals">
           <SignalButtons cloudId={memberOf ? cloudId : undefined} who={ctx.who} />
           {memberOf && world.safety?.xcard && <XCardButton cloudId={memberOf} />}
+          {memberOf && world.safety?.xcard && <BringBackHand world={world} />}
           {memberOf && (
             <Link className="room-more" to={`${worldPath(world.id)}/questions`}>
               Ask your GM something privately
@@ -575,8 +615,8 @@ function PlayerTables({ ctx }: { ctx: RoomContext }) {
 function TableScreenLink({ worldId }: { worldId: string }) {
   return (
     <span className="row table-screen-link">
-      <Link className="button small" to={screenPath(worldId)} target="_blank" title="Opens what your GM shows the table, full size, in a new tab: for a laptop or TV of your own">
-        <Ico as={Television} /> Table screen
+      <Link className="button small" to={screenPath(worldId)} target="_blank" title={`Opens what your GM shows the table, full size, ${tableScreenOpens()}: for a laptop or TV of your own`}>
+        <Ico as={ProjectorScreen} /> Table screen
       </Link>
       <Help topic="playersScreen" />
     </span>
@@ -670,7 +710,7 @@ function YouCard({ ctx }: { ctx: RoomContext }) {
   if (!c)
     return (
       <Card title="You" icon={Shield} to={roomLink(worldId, 'me')} more="Me">
-        <NoCharacter ctx={ctx} />
+        {ctx.memberOf ? <ChooseCharacter world={ctx.world} /> : <NoCharacter ctx={ctx} />}
       </Card>
     )
   const secrets = onlyYouKnow(entities, ctx.previewNames).length + entities.filter((e) => e.secretForYou).length
@@ -755,7 +795,7 @@ function LookItUpLink({ worldId, noGame }: { worldId: string; noGame?: boolean }
   return (
     <p className="room-lookup small">
       <Link to={`${worldPath(worldId)}/lookup`}>
-        <Ico as={BookOpenText} /> Look it up
+        <Ico as={Article} /> Look it up
       </Link>
       <span className="muted">{noGame ? ': search Wikipedia, Beast lore and the other worldbuilding references.' : ': search the rules and wikis for your game (spells, monsters, conditions, lore).'}</span>
     </p>
@@ -775,8 +815,8 @@ function RoomFoot({ ctx }: { ctx: RoomContext }) {
       )}
       {/* Live, the table screen is in the session's own card. */}
       {ctx.memberOf && ctx.stage !== 'during' && (
-        <Link to={screenPath(worldId)} target="_blank" title="Opens what your GM shows the table, full size, in a new tab: for a laptop or TV of your own">
-          <Ico as={Television} /> Table screen
+        <Link to={screenPath(worldId)} target="_blank" title={`Opens what your GM shows the table, full size, ${tableScreenOpens()}: for a laptop or TV of your own`}>
+          <Ico as={ProjectorScreen} /> Table screen
         </Link>
       )}
       {handouts > 0 && (
@@ -860,20 +900,8 @@ function CharacterHead({ ctx, c, big }: { ctx: RoomContext; c: Entity; big?: boo
   )
 }
 
+/** The GM previewing with no character picked: why there is no “you”. (A joined player gets ChooseCharacter.) */
 function NoCharacter({ ctx }: { ctx: RoomContext }) {
-  const { memberOf, owners, worldId } = ctx
-  const pending = [...owners.values()].some((o) => o.mine && o.pending)
-  if (memberOf)
-    return pending ? (
-      <p className="muted small">You’ve asked to play a character. Once your GM approves it, it shows here.</p>
-    ) : (
-      <>
-        <p className="muted small">Which character are you playing? Pick yours and your GM approves it.</p>
-        <Link className="button" to={roomLink(worldId, 'me')}>
-          <Ico as={Shield} /> Choose your character
-        </Link>
-      </>
-    )
   // A world with no game (the owner's preview as a reader): readers have no character to be (WORLDBUILDING-1).
   if (ctx.noGame && !ctx.party.length)
     return <p className="muted small">Previewing as a reader. A world with no game has no characters to play, so there’s no “you” here: readers read the world itself, under The World.</p>

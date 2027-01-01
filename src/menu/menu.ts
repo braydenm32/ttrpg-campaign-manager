@@ -71,7 +71,7 @@ export function coinsFor(system: string): MenuCoins {
 /** A setting read back: a number above nothing and a coin of at most 20 plain letters, else the start. */
 export function cleanCoins(c: Partial<MenuCoins> | undefined, start: MenuCoins = MENU_COINS): MenuCoins {
   const ale = Number(c?.ale)
-  // Only the letters the shop's own reader (readPrice) and the server's price reader know.
+  // Only the letters the shop's own reader (readPrices) and the server's price reader know.
   const coin = typeof c?.coin === 'string' ? c.coin.replace(/[^A-Za-z ]/g, '').replace(/ +/g, ' ').trim().slice(0, 20) : ''
   return { ale: Number.isFinite(ale) && ale > 0 ? Math.min(ale, 100000) : start.ale, coin: coin || start.coin }
 }

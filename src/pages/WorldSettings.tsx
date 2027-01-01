@@ -1,6 +1,6 @@
 import { ArmsSettings } from '../arms/ArmsSettings'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
@@ -25,29 +25,30 @@ import { DiscordSettings } from '../discord'
 import { ImportPages } from '../ImportPages'
 import { Ico, PageIcon } from '../icons'
 import {
+  Blueprint,
   CalendarBlank,
   DownloadSimple,
   FileArrowUp,
   GearSix,
-  PuzzlePiece,
   GlobeHemisphereWest,
   Info,
   MagnifyingGlass,
   Monitor,
   Notebook,
-  Ruler,
+  PuzzlePiece,
   ToggleRight,
   Trash,
+  type Icon as PhosphorIcon,
   UserCircle,
   UsersThree,
-  type Icon as PhosphorIcon,
+  SlidersHorizontal,
 } from '@phosphor-icons/react'
 import { pagePath, typePath, worldPath } from '../paths'
 import { exampleOf, exampleUpdated, resetExampleWorld } from '../example/load'
 import { DraftText, Skeleton } from '../components'
 import { useViewMode } from '../viewMode'
 import { starterTemplates } from '../prompts'
-import { WorldPacks } from '../packs/WorldPacks'
+import { ErrorBoundary } from '../ErrorBoundary'
 import { OneShotSettings } from '../oneShotPanel'
 import { OneFilePanel } from '../export/OneFilePanel'
 import { MakeKitSection } from '../kit/MakeKit'
@@ -61,6 +62,11 @@ import { AT_TAB, findSettings, sectionAs, sectionMatches, SETTINGS_GROUPS, SETTI
 import { sure } from '../review'
 import { errorText } from '../errorWords'
 import { NotForPlayers } from '../NotForPlayers'
+import { CoarseWordsSetting } from '../softWordsUi'
+
+// Map pieces brings the map builder's art (680 KB) with it, which isn't kept for offline until it is first used:
+// loaded only when Advanced is opened, so the rest of World settings opens with no internet.
+const WorldPacks = lazy(() => import('../packs/WorldPacks').then((m) => ({ default: m.WorldPacks })))
 
 /**
  * World settings. On a laptop: the list of sections down the left, with "Find a setting" at its
@@ -176,7 +182,7 @@ export default function WorldSettings() {
         <header className="page-header">
           <div>
             <h1>
-              World settings <Help topic="settings" />
+              <Ico as={SlidersHorizontal} /> World settings <Help topic="settings" />
             </h1>
             <p className="lead">Pick what you want to change. Each one opens a short screen of its own.</p>
           </div>
@@ -200,7 +206,7 @@ export default function WorldSettings() {
 
   const heading = (
     <h1>
-      {screen.label} <Help topic={HELP_FOR[screen.id] ?? 'settings'} />
+      <Ico as={ICONS[screen.id]} /> {screen.label} <Help topic={HELP_FOR[screen.id] ?? 'settings'} />
     </h1>
   )
   const body = (
@@ -254,7 +260,7 @@ export default function WorldSettings() {
               ? 'What a person or one of your own kinds is in this world: its sheet and its templates.'
               : 'What a person, a player character or one of your own kinds is in this world: its sheet, its conditions in a fight, and its templates.'}
           </p>
-          <CustomTypes world={world} update={update} />
+          <CustomTypes world={world} />
           <div id="settings-sheets">
             <SheetSetupEditor world={world} />
           </div>
@@ -278,11 +284,20 @@ export default function WorldSettings() {
           {/* A one-shot is a game run again for another table: not offered in a world with no game (the owner's 6a),
               but one made a one-shot already keeps its reset here. */}
           {(!building || !!oneShotOf(world)) && <OneShotSettings world={world} />}
-          <WorldPacks world={world} />
+          <ErrorBoundary quiet fallback={<p className="muted small">Map pieces couldn’t be loaded. They need the internet the first time you open them on this device.</p>}>
+            <Suspense fallback={null}>
+              <WorldPacks world={world} />
+            </Suspense>
+          </ErrorBoundary>
         </>
       )}
 
-      {tab === 'players' && <CloudSettings world={world} />}
+      {tab === 'players' && (
+        <>
+          <CloudSettings world={world} />
+          <CoarseWordsSetting world={world} update={update} />
+        </>
+      )}
 
       {tab === 'account' && <AccountSettings worldId={worldId} />}
 
@@ -549,7 +564,7 @@ function WorldName({ world, update }: { world: World; update: (patch: Partial<Wo
   )
 }
 
-function CustomTypes({ world, update }: { world: World; update: (patch: Partial<World>) => unknown }) {
+function CustomTypes({ world }: { world: World }) {
   const types = world.customTypes ?? []
   const [draft, setDraft] = useState<Omit<CustomType, 'id'>>({ one: '', many: '', icon: '📄' })
   const counts =
@@ -561,7 +576,15 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
           .toArray(),
       [world.id],
     ) ?? []
-  const set = (next: CustomType[]) => update({ customTypes: next })
+  // From the kinds saved now, so a name typed in one box and then another are both kept.
+  const set = (next: (now: CustomType[]) => CustomType[]) =>
+    db.worlds
+      .where('id')
+      .equals(world.id)
+      .modify((w) => {
+        w.customTypes = next(w.customTypes ?? [])
+        w.updatedAt = Date.now()
+      })
   return (
     <div>
       <h3>
@@ -573,7 +596,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
             // Pages of the kind, never its templates (PAGES-18: a new Family kind said “1 page”); a template still keeps the kind.
             const all = counts.filter((e) => e.customType === c.id)
             const n = all.filter((e) => !e.template).length
-            const change = (patch: Partial<CustomType>) => set(types.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+            const change = (patch: Partial<CustomType>) => set((now) => now.map((x) => (x.id === c.id ? { ...x, ...patch } : x)))
             return (
               <li key={c.id} className="row">
                 <DraftText className="icon-input" value={c.icon} onCommit={(icon) => change({ icon })} aria-label="Icon" />
@@ -588,7 +611,7 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
                   aria-label={`Remove the kind ${c.many}`}
                   disabled={all.length > 0}
                   onClick={async () => {
-                    await set(types.filter((x) => x.id !== c.id))
+                    await set((now) => now.filter((x) => x.id !== c.id))
                     toast(`Kind of page “${c.many}” removed`, () =>
                       db.worlds
                         .where('id')
@@ -615,7 +638,8 @@ function CustomTypes({ world, update }: { world: World; update: (patch: Partial<
           e.preventDefault()
           const one = draft.one.trim()
           if (!one) return
-          set([...types, { id: newId(), one, many: draft.many.trim() || `${one}s`, icon: draft.icon.trim() || '📄' }])
+          const made = { id: newId(), one, many: draft.many.trim() || `${one}s`, icon: draft.icon.trim() || '📄' }
+          void set((now) => [...now, made])
           setDraft({ one: '', many: '', icon: '📄' })
         }}
       >
@@ -646,7 +670,7 @@ function Templates({ world, building }: { world: World; building: boolean }) {
   return (
     <div>
       <h3>
-        <Ico as={Ruler} /> Templates <Help topic="templates" />
+        <Ico as={Blueprint} /> Templates <Help topic="templates" />
       </h3>
       {templates.length === 0 ? (
         <>

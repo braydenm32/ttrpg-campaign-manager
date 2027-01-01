@@ -13,6 +13,7 @@ import { hrefFor, pagePath } from './paths'
 import { MakePagePopover } from './wanted'
 import { clickInlineRoll, inlineRolls } from './inlineRolls'
 import { splitSecrets } from './secretText'
+import { withoutEmptyHeadings } from './emptyHeadings'
 
 export { CLOSER, forNames, readOpener, splitSecrets } from './secretText'
 
@@ -58,6 +59,8 @@ export interface RenderOptions {
   stillLinks?: boolean
   /** A player wrote it: see the Markdown component. */
   playerWritten?: boolean
+  /** Keep headings with nothing under them for readers too: see the Markdown component. */
+  allHeadings?: boolean
   /** The GM's own view (not the player view, not previewing as a player). */
   gmView: boolean
   /** The previewed player's character names, lower case, for ":::for" passages. */
@@ -94,6 +97,8 @@ export function renderMarkdown(text: string, o: RenderOptions): string {
   // A player's words have no secret passages: ":::gm", ":::for" and ":::foryou" stay as typed, so
   // nobody can pass off a line as the GM's or as a secret "just for you".
   let src = o.playerWritten ? text : render(text)
+  // Readers and players never see a heading with nothing under it (once the secrets are out): src/emptyHeadings.ts.
+  if (!o.showSecrets && !o.playerWritten && !o.allHeadings) src = withoutEmptyHeadings(src)
   // Pictures from the world's files: filled in from this device's copy once on screen.
   src = src.replace(/!\[([^\]]*)\]\(asset:([0-9a-fA-F-]{36})\)/g, (raw, alt: string, id: string) => put({ tag: 'img', attrs: { class: 'inline-picture', 'data-asset': id, alt } }, raw))
   src = src.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (raw, name: string, label?: string) => {
@@ -222,6 +227,7 @@ export function Markdown({
   showSecrets,
   stillLinks,
   playerWritten,
+  allHeadings,
 }: {
   text: string
   entities: Entity[]
@@ -231,6 +237,11 @@ export function Markdown({
   stillLinks?: boolean
   /** A player wrote it (not the GM, the app or Claude): see above. */
   playerWritten?: boolean
+  /**
+   * Every heading, also one with nothing under it, which readers and players otherwise don't get
+   * (src/emptyHeadings.ts): for a story's chapter ("The End") and words typed for a handout ("KEEP OUT").
+   */
+  allHeadings?: boolean
 }) {
   const navigate = useNavigate()
   // Previewing as one player: passages for their characters show as they would for them.
@@ -240,8 +251,8 @@ export function Markdown({
   const [making, setMaking] = useState<{ name: string; left: number; top: number }>()
   const forViewer = (previewAs ? characterNames(previewAs.characterNames) : []).join('\n')
   const html = useMemo(
-    () => renderMarkdown(text, { entities, worldId, showSecrets, stillLinks, playerWritten, gmView, viewer: new Set(forViewer.split('\n').filter(Boolean)) }),
-    [text, entities, worldId, showSecrets, forViewer, stillLinks, playerWritten, gmView],
+    () => renderMarkdown(text, { entities, worldId, showSecrets, stillLinks, playerWritten, allHeadings, gmView, viewer: new Set(forViewer.split('\n').filter(Boolean)) }),
+    [text, entities, worldId, showSecrets, forViewer, stillLinks, playerWritten, allHeadings, gmView],
   )
 
   // Hovering a link shows a peek at the page it goes to.
@@ -329,7 +340,7 @@ function LinkPeek({ entity: e, left, top, below }: { entity: Entity; left: numbe
   const { isGM } = useViewMode()
   const image = useAssetUrl(e.imageId)
   // Never secrets, even for the GM: the peek is a quick reminder, not the page.
-  const text = plainLinks(stripSecrets(e.body))
+  const text = plainLinks(isGM ? stripSecrets(e.body) : withoutEmptyHeadings(stripSecrets(e.body)))
     .replace(/[#>*_`~[\]()|-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

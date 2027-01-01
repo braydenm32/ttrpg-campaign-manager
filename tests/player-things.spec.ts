@@ -204,6 +204,7 @@ async function pretendServer(page: Page) {
 }
 
 test('in a joined player’s copy: buy in an open shop, add your own want, send a new character with a picture', async ({ page, world }) => {
+  test.setTimeout(120_000)
   await offline(page)
   const server = await pretendServer(page)
   await page.goto('/')
@@ -257,6 +258,8 @@ test('in a joined player’s copy: buy in an open shop, add your own want, send 
       wid: 'testcopy',
       eid: item,
       price: '5 gp',
+      // What the app read in the price, so a server that reads something else sells nothing (CODE-8).
+      reading: [{ amount: 5, coin: 'gp' }],
     })
     await expect.poll(() => server.asked.filter((a) => a.what === 'signal').map((a) => JSON.stringify(a.body))).toContainEqual(expect.stringContaining('"kind":"bought"'))
     // It names the shop's own item, which the GM's device has already, so the GM's note can say what was bought (LIVE-10).
@@ -313,7 +316,10 @@ test('in a joined player’s copy: buy in an open shop, add your own want, send 
     await expect(box).toContainText('Your GM changed these a moment ago')
     await expect(box.getByLabel('A new want or hook')).toHaveValue('Another one')
 
-    // A new character, with a picture: it goes up first, under Sam's own name, and the request names it.
+    // A new character, with a picture: it goes up first, under a name only Sam can use, and the request names it.
+    // The server's tag stands in for Sam's account number, which would go wherever the picture goes (LIVE-8).
+    const tag = '7a1c0d52-9e4b-4c1f-8a55-3f2b1c0d9e8f'
+    server.answers.my_portrait_tag = tag
     server.answers.request_character = 'r-new'
     await open(page, `/w/${copy.id}?tab=me`)
     await page.getByRole('button', { name: 'Make a new character' }).first().click()
@@ -325,10 +331,87 @@ test('in a joined player’s copy: buy in an open shop, add your own want, send 
     await form.getByRole('button', { name: 'Send to my GM' }).click()
     await expect(form).toHaveCount(0)
     const upload = server.asked.find((a) => a.what.startsWith('upload '))!.what
-    expect(upload).toMatch(new RegExp(`^upload testcopy/portrait-${server.sam.id}-[0-9a-f-]{36}$`))
+    expect(upload).toMatch(new RegExp(`^upload testcopy/portrait-${tag}-[0-9a-f-]{36}$`))
+    expect(upload).not.toContain(server.sam.id)
     const request = server.asked.find((a) => a.what === 'request_character')?.body as { wid: string; sheet: { name: string; portrait?: string } }
     expect(request.sheet.name).toBe('Pell Marsh')
     expect(`upload testcopy/${request.sheet.portrait}`).toBe(upload)
+
+    // A server that gives no tags yet takes only the account number, as before.
+    delete server.answers.my_portrait_tag
+    server.asked.length = 0
+    await open(page, `/w/${copy.id}?tab=me`)
+    await page.getByRole('button', { name: 'Make a new character' }).first().click()
+    await form.getByLabel('Name').fill('Odo Marsh')
+    await form.getByLabel('Picture of your new character').setInputFiles({ name: 'odo.png', mimeType: 'image/png', buffer: png })
+    await form.getByRole('button', { name: 'Send to my GM' }).click()
+    await expect(form).toHaveCount(0)
+    expect(server.asked.find((a) => a.what.startsWith('upload '))!.what).toMatch(new RegExp(`^upload testcopy/portrait-${server.sam.id}-[0-9a-f-]{36}$`))
+  } finally {
+    await putBack(page, 'entities', [[item, null]])
+    await copy.remove()
+  }
+})
+
+test('in a joined player’s copy: a price is paid as it reads, two coins too, and never through a server that reads it another way', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  await offline(page)
+  const server = await pretendServer(page)
+  await page.goto('/')
+  const copy = await makePlayerCopy(page, world, 'member')
+  const shopHere = `${world.dump.entities.find((e) => e.type === 'shop' && e.visibility === 'players')!.id}@mtestcop`
+  const item = 'buy-test-lantern@mtestcop'
+  const stock = page.locator('#page-stock')
+  try {
+    await patchRecord(page, 'entities', shopHere, { shopOpen: true })
+    await patchRecord(page, 'worlds', copy.id, { partyCoin: [{ name: 'gp', amount: 12 }, { name: 'sp', amount: 8 }] })
+    await putBack(page, 'entities', [
+      [item, { id: item, worldId: copy.id, type: 'item', name: 'Test Lantern', summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [{ key: 'Price', value: '5 gp' }], heldBy: shopHere, createdAt: 1, updatedAt: 1 } as Row],
+    ])
+    // A server from before prices were read this way doesn't know the call: asked the old way, for a price both read the same.
+    const calls: Record<string, unknown>[] = []
+    await page.route('**/rest/v1/rpc/buy_item', (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      calls.push(body)
+      return 'reading' in body
+        ? route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function public.buy_item(eid, price, reading, wid) in the schema cache' }) })
+        : route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, id: 'buy-test-lantern', name: 'Test Lantern', amount: 5, coin: 'gp', left: 7 }) })
+    })
+    await patchRecord(page, 'entities', item, { quantity: 1 })
+    await open(page, `/w/${copy.id}/p/${shopHere}`)
+    await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()
+    await stock.getByRole('button', { name: 'Buy for 5 gp' }).click()
+    await expect(page.getByText('You bought “Test Lantern” for 5 gp.')).toBeVisible()
+    expect(calls.map((c) => Object.keys(c).sort())).toEqual([['eid', 'price', 'reading', 'wid'], ['eid', 'price', 'wid']])
+    // “2,5 gp” was 25 gp to that server, and “1 gp 5 sp” only 1 gp: it is never asked for those.
+    for (const [price, words] of [
+      ['2,5 gp', '2.5 gp'],
+      ['1 gp 5 sp', '1 gp, 5 sp'],
+    ]) {
+      calls.length = 0
+      await patchRecord(page, 'entities', item, { fields: [{ key: 'Price', value: price }] })
+      await open(page, `/w/${copy.id}/p/${shopHere}`)
+      await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()
+      await stock.getByRole('button', { name: `Buy for ${words}` }).click()
+      await expect(stock).toContainText('A price written like this can’t be bought here yet. Ask your GM for it instead.')
+      expect(calls.map((c) => 'reading' in c), price).toEqual([true])
+    }
+    await page.unroute('**/rest/v1/rpc/buy_item')
+    // Two coins on a server that reads them: both leave the purse, and the note says so.
+    server.answers.buy_item = {
+      ok: true, id: 'buy-test-lantern', name: 'Test Lantern', amount: 1, coin: 'gp', left: 11,
+      paid: [{ amount: 1, coin: 'gp', left: 11 }, { amount: 5, coin: 'sp', left: 3 }],
+    }
+    await open(page, `/w/${copy.id}/p/${shopHere}`)
+    await stock.getByRole('button', { name: 'Buy Test Lantern' }).click()
+    await stock.getByRole('button', { name: 'Buy for 1 gp, 5 sp' }).click()
+    await expect(page.getByText('You bought “Test Lantern” for 1 gp, 5 sp. It’s in the party’s stash; the purse has 11 gp, 3 sp left.')).toBeVisible()
+    // A price that could be read two ways has no Buy: the player asks for it instead.
+    await patchRecord(page, 'entities', item, { fields: [{ key: 'Price', value: '5 gp or 60 sp' }] })
+    await open(page, `/w/${copy.id}/p/${shopHere}`)
+    await expect(stock).toContainText('5 gp or 60 sp')
+    await expect(stock.getByRole('button', { name: 'Buy Test Lantern' })).toHaveCount(0)
+    await expect(stock.getByRole('button', { name: 'I’d like Test Lantern' })).toBeVisible()
   } finally {
     await putBack(page, 'entities', [[item, null]])
     await copy.remove()

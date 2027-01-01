@@ -4,6 +4,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { Entity, World as WorldRecord } from '../src/db'
 import { generateNpc, generateShop, generateTavern, npcMarkdown, npcToEntity } from '../src/generators'
 import { generateName, NAME_STYLES, type NameStyle } from '../src/names'
+import { CALENDAR_PRESETS } from '../src/calendar'
 import { withA } from '../src/saying'
 import { generateTreasure } from '../src/treasure'
 import { gameOf, starterSheet } from '../src/sheetSetup'
@@ -54,6 +55,42 @@ test('names made in every style read as names: no “Joriie”, “Millley” or
     }
   }
   expect(slips).toEqual([])
+})
+
+test('no name dealt belongs to someone else’s book, and the ready-made calendars go by their own names with the keys worlds keep (WORDS-4)', () => {
+  const taken: string[] = []
+  for (const style of Object.keys(NAME_STYLES) as NameStyle[])
+    for (let i = 0; i < 4000; i++) {
+      for (const kind of ['person', 'place', 'tavern'] as const) {
+        const name = generateName(kind, style)
+        if (/galadriel|gimli|bilbo|samwise|khazad-?dum|malbolge|prancing/i.test(name)) taken.push(name)
+      }
+    }
+  expect(taken).toEqual([])
+  // A world keeps the key: changing one would lose its calendar's name.
+  expect(Object.keys(CALENDAR_PRESETS)).toEqual(['harptos', 'golarion', 'eberron', 'greyhawk', 'exandria', 'earth', 'custom'])
+  for (const [key, p] of Object.entries(CALENDAR_PRESETS)) {
+    expect(p.calendar.preset).toBe(key)
+    expect(p.label).not.toMatch(/realms|golarion|eberron|greyhawk|exandria|tal.dorei/i)
+  }
+})
+
+test('a world already on a ready-made calendar keeps it, under its new name (WORDS-4)', async ({ page, world }) => {
+  await page.goto('/')
+  const own = structuredClone(CALENDAR_PRESETS.eberron.calendar)
+  own.months[2].name = 'Our Therendor'
+  const before = await patchRecord(page, 'worlds', world.id, { calendar: { ...own, today: { year: 999, month: 2, day: 5 } } })
+  try {
+    await open(page, `/w/${world.slug}/date?calendar=edit`)
+    const which = page.getByLabel('Which calendar')
+    await expect(which).toHaveValue('eberron')
+    await expect(which.locator('option:checked')).toHaveText('Galifar')
+    await expect(which).not.toContainText(/Forgotten Realms|Golarion|Eberron|Greyhawk|Exandria/)
+    await expect(page.getByText('5 Our Therendor 999 YK').first()).toBeVisible()
+    expect((await getRecord(page, 'worlds', world.id))!.calendar).toMatchObject({ preset: 'eberron', months: own.months })
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
 })
 
 test('a small stash holds nothing worth over 500 gp, and no pile holds the same art, oddity or magic thing twice (WORLDBUILDING-17)', () => {

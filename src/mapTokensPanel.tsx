@@ -1,5 +1,6 @@
 import { EyeSlash, Plus, Sword, UsersThree } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { binPin, deletedNote } from './bin'
 import { DraftText } from './components'
@@ -29,6 +30,7 @@ import {
   TOKEN_SIZES,
   tokenFor,
   tokenPatch,
+  nameNow,
   wouldBeNamed,
   type Health,
   type TokenSide,
@@ -54,7 +56,7 @@ export type Armed =
   | { kind: 'fighter'; id: string }
   | { kind: 'page'; id: string; side: TokenSide }
   | { kind: 'quick'; name: string; side: TokenSide }
-  | { kind: 'party' }
+  | { kind: 'party'; /** Started from What players see, which comes back once they are down. */ back?: boolean }
 
 /**
  * The bar while the Tokens tool is on: one row, so the map keeps its room in a fight (the owner's 11a):
@@ -639,6 +641,14 @@ function TokenCard({
     await sightWrite(map.id, () => db.pins.update(token.id, { token: cleanToken({ ...rest, ...(to ? { size: to } : {}) }), ...(token.position ? { position: resizedSpot(map, token.position, size, to) } : {}) }))
     toast(to ? `“${name}” is ${TOKEN_SIZES[to].label} now.` : `“${name}” takes one square again.`, () => sightWrite(map.id, () => db.pins.update(token.id, was)))
   }
+  // Still "Enemy 1" from before its page was revealed: players read the page's name in the turn order and on the live map now (nameNow).
+  const givenWay = useLiveQuery(
+    async () => {
+      const now = nameNow(token, page, { campaigns: await db.campaigns.where({ worldId: token.worldId }).toArray(), fighters: fighter ? [fighter] : [] })
+      return now === token.label.trim() ? '' : now
+    },
+    [token, page, fighter],
+  )
   // opened from the map or the list, the card is brought into view inside its panel or the phone's sheet
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -674,6 +684,11 @@ function TokenCard({
           Players see
           <DraftText value={token.label} saveOn="leave" maxLength={80} aria-label="The name players see" onCommit={(v) => db.pins.update(token.id, tokenPatch(token, { label: v.trim().slice(0, 80) || token.label }))} />
         </label>
+      )}
+      {givenWay && side !== 'pc' && (
+        <p className="muted small token-name-now">
+          Its page is revealed, so players read “{givenWay}” in the turn order and on the live map (unless you hide the names of foes and allies). To keep it a stranger, type another name here.
+        </p>
       )}
       <label>
         Size

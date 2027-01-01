@@ -7,7 +7,7 @@ import { history, redo, redoDepth, undo, undoDepth } from 'prosemirror-history'
 import type { Node as PMNode } from 'prosemirror-model'
 import { type Command, EditorState, NodeSelection, Plugin, TextSelection } from 'prosemirror-state'
 import { EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view'
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { db } from '../db'
 import { Help } from '../help'
@@ -16,6 +16,7 @@ import { Ico, TypeIcon } from '../icons'
 import { findLinkPages, shortNames, useLinkPages, type LinkPage } from '../linkPages'
 import { forNames } from '../secretText'
 import { saveFailed, toast } from '../undo'
+import { placeCaret } from './caretPlace'
 import {
   addColumn,
   addRow,
@@ -49,6 +50,7 @@ import {
   wordsGuard,
 } from './commands'
 import './editor.css'
+import type { Handover } from './handover'
 import { foundIn, marginKey, marginPlugin, pickedWords, showNote, type Margin } from './margin'
 import { fragmentMarkdown, parseMarkdown, schema, serializeMarkdown, type Sources } from './markdownDoc'
 
@@ -78,6 +80,8 @@ export interface FormattedEditorProps {
   inserter?: RefObject<Inserter | null>
   /** Comments in the margin (the story writer): the words they are on are marked, and a Comment button is added. See margin.ts. */
   margin?: Margin
+  /** What was typed in the plain box that stood here while this was being fetched, and where its caret was: taken once, as the editor opens. */
+  handover?: RefObject<Handover | null>
 }
 
 /** Puts Markdown into the text from outside the editor. */
@@ -120,7 +124,7 @@ interface Around {
  *
  * Loaded only when an editor opens (src/TextEditor.tsx), so the rest of the app stays light.
  */
-export default function FormattedEditor({ worldId, value, onChange, label, rows = 10, placeholder, secrets = true, building = false, inserter, margin }: FormattedEditorProps) {
+export default function FormattedEditor({ worldId, value, onChange, label, rows = 10, placeholder, secrets = true, building = false, inserter, margin, handover }: FormattedEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -171,15 +175,27 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
     return out
   }
 
+  const withLastLine = (doc: PMNode) => (needsLastLine(doc) ? doc.copy(doc.content.addToEnd(N.paragraph.create())) : doc)
   const read = (text: string) => {
     written.current = new WeakMap()
     const { doc, sources: s } = parseMarkdown(text)
     sources.current = s
-    return needsLastLine(doc) ? doc.copy(doc.content.addToEnd(N.paragraph.create())) : doc
+    return withLastLine(doc)
   }
 
-  useEffect(() => {
+  // (a layout effect: the plain box before it has just gone, and the next key must find the editor)
+  useLayoutEffect(() => {
     let refusedAt = 0
+    // What was typed before this was here, which the saved text may not have caught up with yet.
+    const handed = handover?.current
+    if (handover) handover.current = null
+    if (handed?.text !== undefined) {
+      current.current = handed.text
+      caught.current = handed.text === value
+    }
+    const caret = handed?.caret && placeCaret(current.current, handed.caret, !!handed.wrote)
+    const doc = caret ? withLastLine(caret.doc) : read(current.current)
+    if (caret) sources.current = caret.sources
     const plugins = [
       typingRules(),
       ...editorKeys(() => openLink.current()),
@@ -208,7 +224,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       marginPlugin(marginNow),
     ]
     const v = new EditorView(host.current!, {
-      state: EditorState.create({ doc: read(current.current), plugins }),
+      state: EditorState.create({ doc, plugins, selection: caret ? TextSelection.create(doc, caret.pos) : undefined }),
       // Keep the line being typed clear of what sticks over the text: the buttons above it, the Save bar below (PAGES-6).
       scrollThreshold: clearOfBars(host),
       scrollMargin: clearOfBars(host),
@@ -325,6 +341,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
     }
     setShow((id) => showNote(v, id))
     report(v.state)
+    if (handed?.caret) v.focus()
     redraw((n) => n + 1)
     return () => {
       if (inserter) inserter.current = null

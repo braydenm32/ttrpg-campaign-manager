@@ -26,6 +26,8 @@ import { Ico } from '../icons'
 import { MaskHappy, Plus, UserCirclePlus, UserSquare } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { TextArea } from '../stretch'
+import { useSoftWords } from '../softWords'
+import { SoftWordsNote } from '../softWordsUi'
 
 /**
  * Players making their own characters. A player writes one up and sends it; the GM reads it,
@@ -343,6 +345,7 @@ export function ReviewCharacter({ world, request, player, onClose, onDone }: { w
   const [error, setError] = useState('')
   const [made, setMade] = useState<string>()
   const s = request.sheet
+  const soft = useSoftWords()
   const [name, setName] = useState(s.name.trim())
   // A new character sharing a full name or first name with another would get the passages written for them.
   const clashes = nameClashes(name, useVisibleEntities(world.id))
@@ -385,19 +388,20 @@ export function ReviewCharacter({ world, request, player, onClose, onDone }: { w
     <Modal title={`${player}’s new character`} onClose={onClose}>
       <div className="review-character">
         {s.portrait && <RequestPicture worldId={world.id} file={s.portrait} name={s.name} />}
-        <h3>{s.name}</h3>
-        {s.summary && <p className="lead">{s.summary}</p>}
+        <h3>{soft(s.name)}</h3>
+        {s.summary && <p className="lead">{soft(s.summary)}</p>}
         {s.fields.length > 0 && (
           <dl className="room-facts">
             {s.fields.map((f, i) => (
               <div key={i}>
-                <dt>{f.key}</dt>
-                <dd>{f.value}</dd>
+                <dt>{soft(f.key)}</dt>
+                <dd>{soft(f.value)}</dd>
               </div>
             ))}
           </dl>
         )}
-        {s.playerBody && <p className="pre-wrap">{s.playerBody}</p>}
+        {s.playerBody && <p className="pre-wrap">{soft(s.playerBody)}</p>}
+        <SoftWordsNote texts={[s.name, s.summary, s.playerBody, ...s.fields.map((f) => `${f.key} ${f.value}`)]} />
         <label className="form">
           Name on their page
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />

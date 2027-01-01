@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The pages search engines may list. Cloudflare serves support.html as /support, so the short address is the one given. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://wardedatlas.com/</loc></url>
+  <url><loc>https://wardedatlas.com/support</loc></url>
+  <url><loc>https://wardedatlas.com/privacy</loc></url>
+  <url><loc>https://wardedatlas.com/terms</loc></url>
+  <url><loc>https://wardedatlas.com/licences</loc></url>
+  <url><loc>https://wardedatlas.com/data-deletion</loc></url>
+</urlset>

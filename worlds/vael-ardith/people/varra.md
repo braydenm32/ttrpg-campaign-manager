@@ -9,13 +9,20 @@ image: sil:varra
 status: alive
 statusKnown: true
 fields:
+  AC: 16
+  HP: 13
   Ancestry: Orc
   Role: Recruit, heavy infantry
-  Class (5e): Fighter
+  Class: Fighter
   Level: 1
   Background: Soldier
+  Initiative: "+1"
+  Speed: 30 ft
+  Passive Perception: 11
 gmFields:
-  5e: AC 16 (chain mail), HP 12. STR 16, DEX 12, CON 15, INT 8, WIS 13, CHA 10. Greatsword 2d6+3. Second Wind (bonus action, 1d10+1 HP); Great Weapon Fighting; orc Relentless Endurance (drop to 1 HP instead of 0, once per long rest).
+  5e: "Chain mail. STR 16, DEX 12, CON 16, INT 8, WIS 13, CHA 10. Proficiency bonus +2. Saves: STR +5, CON +5. Skills: Athletics +5, Insight +3, Intimidation +2, Survival +3; a set of dice. Darkvision 120 ft."
+  Attacks: "Greatsword +5, 2d6+3 slashing, Graze (a miss still deals 3). 8 javelins +5, 1d6+3 piercing, thrown 30/120 ft, Slow (10 ft off the target's speed). Her third mastery is the pike (Push), which she carried before she could read."
+  Features: "Second Wind (bonus action, 1d10+1 HP; twice, one use back on a short rest, both on a long rest). Fighting style: Great Weapon Fighting (a 1 or 2 on the greatsword's damage dice counts as a 3). Weapon Mastery (the three above). Orc: Adrenaline Rush (Dash as a bonus action, with 2 temporary HP; twice per short or long rest); Relentless Endurance (drop to 1 HP instead of 0, once per long rest). Soldier: Savage Attacker (once a turn when a weapon hits, roll its damage dice twice and use either)."
 hooks:
   - Find out what Sergeant Vosk knows about her family, and why he won't say it.
   - Collect what she is owed (the red thread round her little finger), whoever owes it.
