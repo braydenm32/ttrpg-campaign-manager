@@ -136,6 +136,8 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
   .kit-part:first-of-type { border-top: 1px solid var(--border); }
   .kit-roller .dice-buttons { gap: 8px; }
   .kit-roller .dice-buttons button, .kit-roller :is(input, button), .kit-note :is(input, button), .kit-hit :is(input, button), .kit-show-roll { min-height: 44px; height: 44px; }
+  /* (a short word such as Add is a letter's width under 44 in some typefaces) */
+  .kit-note button, .kit-hit button { min-width: 44px; }
   .kit-label-row a { display: inline-flex; align-items: center; min-height: 44px; }
   .kit-show-roll { width: 44px; }
   .kit-label-row { align-items: center; }

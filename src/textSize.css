@@ -50,6 +50,8 @@
 :root[data-text='larger'] {
   & .layout-body { --side-w: 292px; }
   & :is(.playing-dock, .topbar) { --side-w: 292px; }
+  /* beside the wider list of settings a long button takes two lines on a tablet held upright, rather than push the page sideways ("Download pages as Markdown (.zip)") */
+  & .settings-split :is(button, .button) { white-space: normal; max-width: 100%; }
 }
 
 @media (max-width: 800px) {

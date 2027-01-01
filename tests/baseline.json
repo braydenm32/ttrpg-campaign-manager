@@ -5,7 +5,7 @@
   },
   "phone gm /w/:worldId/date": {
     "problems": [],
-    "smallTargets": 5
+    "smallTargets": 8
   },
   "phone gm /w/:worldId/s/:sessionId/lectern": {
     "problems": [],
