@@ -145,7 +145,8 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
   .kit-label-row a, .kit-music p a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; justify-content: flex-end; }
   .kit-music button, .kit-fighter, .kit-every, .kit-show { min-height: 44px; }
   .kit-roller :is(.type-in-open, .type-in button) { min-height: 44px; }
-  .kit-roller .type-in button[aria-label="Close"] { min-width: 44px; }
+  /* (every button of the typed-in roll: “Add” is 43 wide in some typefaces) */
+  .kit-roller .type-in button { min-width: 44px; }
   .kit-note .play-note { flex: none; flex-wrap: wrap; }
   .kit-note .play-note .hap-from-note { position: static; flex: 1 1 100%; max-width: 100%; }
   .kit-bookmarks a { min-height: 44px; gap: 10px; }

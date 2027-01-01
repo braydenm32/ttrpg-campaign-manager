@@ -3471,6 +3471,7 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
 .play-status { gap: .4em; align-items: center; max-width: 100%; }
 @media (max-width: 800px) {
   .stat-roll, .stat-roll-box :is(button, input), .type-in :is(button, input), .just-to-gm input { min-height: 44px; }
+  .type-in button { min-width: 44px; }
   .stat-roll { min-width: 44px; }
 }
 
