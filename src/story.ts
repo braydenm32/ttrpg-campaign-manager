@@ -50,6 +50,18 @@ export function moveChapter(chapters: Entity[], id: string, by: -1 | 1): Record<
   return patch
 }
 
+/** The same after putting a chapter (or a part) right before another one, or last. */
+export function placeChapter(chapters: Entity[], id: string, before: string | undefined): Record<string, number> {
+  const moved = chapters.find((c) => c.id === id)
+  if (!moved || before === id) return {}
+  const order = chapters.filter((c) => c.id !== id)
+  const at = before === undefined ? order.length : order.findIndex((c) => c.id === before)
+  if (at < 0) return {}
+  order.splice(at, 0, moved)
+  if (order.every((c, i) => c === chapters[i])) return {}
+  return Object.fromEntries(order.flatMap((c, i) => (c.storyOrder === i + 1 ? [] : [[c.id, i + 1]])))
+}
+
 /** A chapter's name on screen: its own, or "Chapter 3" while it has none. */
 export const chapterTitle = (c: Pick<Entity, 'name'>, n: number) => c.name.trim() || `Chapter ${n}`
 

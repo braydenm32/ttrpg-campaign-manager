@@ -1,12 +1,13 @@
-import { Lock, Stack } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { ImageSquare, Lock, Stack } from '@phosphor-icons/react'
+import { useState, type ReactNode } from 'react'
 import { DraftText } from './components'
 import { useWords } from './building'
 import { changeScreen } from './changeScreen'
-import { db, type MapLayer, type Pin, type World } from './db'
+import { db, type MapLayer, type PictureLayer, type Pin, type World } from './db'
 import { layerOf, layersOf, NO_LAYER, type LayerRow } from './mapLayerList'
 import { Help } from './help'
 import { Ico } from './icons'
+import { pictureKey } from './pictureLayerList'
 import { toast } from './undo'
 
 /**
@@ -20,7 +21,7 @@ import { toast } from './undo'
  */
 
 /** The row above the map: a chip for each layer, lit while it shows. */
-export function LayersBar({ layers, hidden, setHidden, fold }: { layers: LayerRow[]; hidden: Set<string>; setHidden: (next: Set<string>) => void; fold?: boolean }) {
+export function LayersBar({ layers, pictures = [], hidden, setHidden, fold }: { layers: LayerRow[]; /** The pictures laid over the map: the GM's own screen only (src/pictureLayers.ts). */ pictures?: PictureLayer[]; hidden: Set<string>; setHidden: (next: Set<string>) => void; fold?: boolean }) {
   const words = useWords()
   // fold: on a phone the row is left to the Layers tool while every layer shows (17j); a hidden one keeps it up.
   return (
@@ -49,6 +50,27 @@ export function LayersBar({ layers, hidden, setHidden, fold }: { layers: LayerRo
             }}
           >
             {l.secret && <Ico as={Lock} />} {l.name === NO_LAYER ? 'No layer' : l.name} <span className="muted">{l.count}</span>
+          </button>
+        )
+      })}
+      {pictures.map((l) => {
+        const key = pictureKey(l)
+        const shown = !hidden.has(key)
+        return (
+          <button
+            key={key}
+            type="button"
+            className={`chip ${shown ? 'on' : ''}`}
+            aria-pressed={shown}
+            title={`A picture over the map. ${shown ? 'Showing: tap to hide it' : 'Hidden: tap to show it'} on your own screen. ${l.players ? `${words.building ? 'Readers' : 'Players'} see it on this map.` : `It is ${words.hidden === 'Private' ? 'private' : words.hidden}.`}`}
+            onClick={() => {
+              const next = new Set(hidden)
+              if (shown) next.add(key)
+              else next.delete(key)
+              setHidden(next)
+            }}
+          >
+            <Ico as={ImageSquare} /> {!l.players && <Ico as={Lock} />} {l.name}
           </button>
         )
       })}
@@ -112,6 +134,7 @@ export function LayersPanel({
   mapId,
   pins,
   elsewhere = [],
+  pictures,
   hidden,
   setHidden,
   onClose,
@@ -122,6 +145,8 @@ export function LayersPanel({
   pins: Pin[]
   /** Layers the world's other maps have and this one doesn't, to add with a tap. */
   elsewhere?: string[]
+  /** The pictures laid over the map (src/pictureLayersPanel.tsx), on a map that takes them. */
+  pictures?: ReactNode
   hidden: Set<string>
   setHidden: (next: Set<string>) => void
   onClose: () => void
@@ -202,7 +227,9 @@ export function LayersPanel({
           ×
         </button>
       </header>
-      {!named.length && <p className="muted small">No layers yet. Add one here, then pick it as the Layer of a pin, region or line. A new road, river or realm goes on a layer of its own by itself.</p>}
+      {pictures}
+      {pictures && <h3 className="layers-named">Pins, roads and realms</h3>}
+      {!named.length && <p className="muted small">{pictures ? 'No layers for these yet' : 'No layers yet'}. Add one here, then pick it as the Layer of a pin, region or line. A new road, river or realm goes on a layer of its own by itself.</p>}
       <ul className="layer-list">
         {named.map((r, i) => (
           <li key={r.name}>

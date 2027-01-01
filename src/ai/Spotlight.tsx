@@ -11,6 +11,7 @@ import { stripSecrets } from '../Markdown'
 import { speakerName } from './transcript'
 import { hooksOf, changeHooks, sessionsSince } from '../wants'
 import { toast } from '../undo'
+import { firstName } from '../firstName'
 
 /**
  * Spotlight: who got time at the table. Worked out on this device from the transcripts (how long
@@ -27,7 +28,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Every name a character might be called by: full name, first name and nicknames. */
 function callNames(e: Entity) {
-  const first = e.name.replace(/^(the|sir|lady|lord|brother|sister)\s+/i, '').split(/\s+/)[0]
+  const first = firstName(e.name)
   return [...new Set([e.name, first, ...(e.aliases ?? [])].filter((n) => n.length >= 3))]
 }
 
@@ -146,7 +147,7 @@ export function SpotlightPanel({ session, entities }: { session: Session; entiti
             {open.slice(0, 12).map(({ pc, h, waited }) => (
               <li key={h.id}>
                 <span className="wants-text">
-                  <b>{pc.name.split(/\s+/)[0]}</b>: {h.text}
+                  <b>{firstName(pc.name)}</b>: {h.text}
                   {/* “Came up lately” only once the GM said it came up; a want no session has passed since says nothing. */}
                   {(waited > 0 || !!h.touched) && (
                     <span className="muted small"> · {waited === 0 ? 'came up lately' : waited === 1 ? 'untouched for 1 session' : `untouched for ${waited} sessions`}</span>

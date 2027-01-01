@@ -1,4 +1,5 @@
 import { blankEntity, type Entity } from './db'
+import { saidFor } from './generatorWords'
 
 /**
  * Starter random tables: ready-made, editable tables a GM can add to a world in one click, so the
@@ -270,6 +271,10 @@ export const BEAST_TABLES: StarterTable[] = [
     ],
   },
 ]
+
+/** The starter tables as this world should read them: a world with no game speaks of people and stories, not of a party (WORLDBUILDING-13). */
+export const starterTablesFor = (building: boolean): StarterTable[] =>
+  building ? STARTER_TABLES.map((t) => ({ name: saidFor(t.name, { building }), summary: saidFor(t.summary, { building }), entries: t.entries.map((x) => saidFor(x, { building })) })) : STARTER_TABLES
 
 /** A starter table as a GM-only random-table page. */
 export function starterTableEntity(worldId: string, t: StarterTable): Entity {

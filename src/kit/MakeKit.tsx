@@ -120,7 +120,7 @@ function MakeKit({ world, onClose }: { world: World; onClose: () => void }) {
           {full && <p className="muted small">That is as many as one card asks for ({NAMES_MOST}).</p>}
         </fieldset>
         <p className="muted small">
-          It keeps the places, people, factions, quests and other pages, the sessions not yet played as plans, the maps and their pins, and the pictures they use, all GM only, with the first campaign for players as a new world’s is. It leaves out the player characters, your players and who saw what, players’ writing, recordings and transcripts, played sessions and what happened in them, stories, the fog as played, tokens, the table’s safety tools (lines and veils), the soundboard, reputation and your own settings.
+          It keeps the places, people, factions, quests and other pages, the sessions not yet played as plans, the maps and their pins, and the pictures they use, all GM only, with the first campaign for players as a new world’s is. It leaves out the player characters, your players and who saw what, players’ writing, recordings and transcripts, played sessions and what happened in them, stories, the fog as played, tokens, the table’s safety tools (lines and veils), the music, reputation and your own settings.
         </p>
         {problem && (
           <p className="error" role="alert">

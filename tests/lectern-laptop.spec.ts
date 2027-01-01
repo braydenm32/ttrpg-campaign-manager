@@ -62,10 +62,10 @@ for (const view of ['panels', 'tonight'] as const) {
     const w0 = (await getRecord(page, 'worlds', world.id))!
     try {
       await open(page, lectern)
-      // Before the start the bar is already there, so Start combat doesn't move anything down.
+      // Before the start the bar is already there, so Start the fight doesn't move anything down.
       const bar = page.getByRole('toolbar', { name: 'Combat' })
       await expect(bar).toContainText('10 in it, not started')
-      await bar.getByRole('button', { name: 'Start combat ▶' }).click()
+      await bar.getByRole('button', { name: 'Start the fight ▶' }).click()
       await expect(bar).toContainText('ZZFighter 0')
       const next = bar.getByRole('button', { name: 'Next ▶' })
       const panelNext = panel(page, view).getByRole('button', { name: 'Next turn ▶' })
@@ -105,7 +105,7 @@ for (const view of ['panels', 'tonight'] as const) {
       await page.evaluate(() => scrollTo(0, 0))
       await open(page, lectern)
       if (view === 'tonight') await page.getByRole('navigation', { name: 'Open a panel beside the scene' }).getByRole('button', { name: 'Show players', exact: true }).click()
-      await expect(page.locator('#lectern-show .show-live')).toHaveText('On screen')
+      await expect(page.locator('#lectern-show .show-live')).toHaveText('Ready to show')
       await expect(page.locator('.showing-banner')).toBeHidden()
       await open(page, `/w/${world.slug}/maps`)
       await expect(page.locator('.showing-banner')).toBeVisible()
@@ -152,7 +152,7 @@ for (const view of ['panels', 'tonight'] as const) {
       expect(inits).toEqual({ ZZGoblin: 12, ZZAlder: 15, ZZBryn: 3, ZZCass: 18 })
 
       // Damage: a run of presses on one combatant is one note, and its Undo puts it all back.
-      await panel(page, view).getByRole('button', { name: 'Start combat ▶' }).click()
+      await panel(page, view).getByRole('button', { name: 'Start the fight ▶' }).click()
       const hit = (name: string, n: number) => panel(page, view).getByRole('button', { name: `Damage ${name} by ${n}`, exact: true })
       await hit('ZZAlder', 1).click()
       await hit('ZZAlder', 1).click()

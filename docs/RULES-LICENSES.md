@@ -8,8 +8,9 @@ The app shows these notices on its **Licences page** (`licences.html`), made wit
 `scripts/licences.ts`: the free code really in that build (a new package gets on by itself; one that
 doesn't name its licence stops the build), the fonts, the two D&D SRD notices
 (`src/lookup/srdNotices.ts`) and, word for word from this file, the sections “Vael Ardith’s five
-characters (SRD 5.2.1)”, “Pathfinder and Starfinder (ORC)” and “Daggerheart (DPCGL)” below: keep those
-three headings. The page is a file of its own, linked
+characters (SRD 5.2.1)”, “Pathfinder and Starfinder (ORC)”, “Pathfinder 1e and Starfinder 1e (Open Game
+License)”, “Blades in the Dark (CC BY 3.0)” and “Daggerheart (DPCGL)” below: keep those five headings. It
+also prints `public/rules/OGL.txt` whole. The page is a file of its own, linked
 from the Terms and World settings › About. The desktop and phone apps also contain free code written in
 Rust, which the page doesn't list yet.
 
@@ -18,6 +19,10 @@ Rust, which the page doesn't list yet.
 | `daggerheart.json` | Daggerheart SRD 1.0 | `scripts/build-daggerheart.mjs` | Darrington Press Community Gaming License (DPCGL) |
 | `pf2e.json` | Pathfinder 2e: Player Core, Player Core 2, GM Core, Monster Core, Monster Core 2, NPC Core | `scripts/build-paizo.mjs` | ORC License |
 | `sf2e.json` | Starfinder 2e: Player Core, GM Core, Alien Core, Tech Core (and Pathfinder Player Core's conditions) | `scripts/build-paizo.mjs` | ORC License |
+| `pf1e.json` | Pathfinder 1e: Core Rulebook, Advanced Player's Guide, GameMastery Guide, Ultimate Magic, Ultimate Combat, Ultimate Equipment, Bestiary 1 to 4 | `scripts/build-pathfinder1.mjs` | Open Game License 1.0a (`OGL.txt`) |
+| `sf1e.json` | Starfinder 1e: Core Rulebook, Alien Archive 1 to 4, Armory, Character Operations Manual | `scripts/build-starfinder1.mjs` | Open Game License 1.0a (`OGL.txt`) |
+| `OGL.txt` | The Open Game License and the copyright notice of the two files above | `scripts/build-ogl.mjs` | |
+| `blades.json` | Blades in the Dark System Reference Document | `scripts/build-blades.mjs` | Creative Commons Attribution 3.0 |
 | `bestiary.json` | Beast lore (not a game's rules: Worldbuilding references) | `scripts/build-bestiary.mjs`, from `reference/bestiary/` | The app's own words; see below |
 
 ## Beast lore (the app's own)
@@ -92,7 +97,7 @@ https://creativecommons.org/licenses/by/4.0/legalcode.
 
 Only the remastered core rulebooks are built in, and only entries the data marks as that book's ORC
 Licensed Material. Every other Paizo book (the Lost Omens setting books, adventures, and the older
-books under the OGL) is left to Archives of Nethys, which Look it up links to. The rules are read from
+second edition books under the OGL) is left to Archives of Nethys, which Look it up links to. The rules are read from
 the data of the Foundry VTT Pathfinder 2e game system (github.com/foundryvtt/pf2e), which keeps both
 games' rules with the book and licence of each entry.
 
@@ -125,6 +130,46 @@ and everything in it other than the rules text above.
 
 The Warded Atlas is not published, endorsed or approved by Paizo. Pathfinder and Starfinder are
 trademarks of Paizo Inc.
+
+## Pathfinder 1e and Starfinder 1e (Open Game License)
+
+The first editions' rules are Open Game Content, used under the Open Game License version 1.0a. The
+license and the whole copyright notice it asks for (its section 15) are in one file beside the rules,
+`rules/OGL.txt`, and are printed below on the Licences page. A page saved from these rules is Open Game
+Content too: if you share it, share that file with it.
+
+**Open Game Content.** All of the text in `public/rules/pf1e.json` and `public/rules/sf1e.json`: the
+rules' names, numbers and words, cut into entries, trimmed and reordered for the app. Nothing else in the
+app is Open Game Content.
+
+**Product Identity.** Paizo's trademarks, proper names (characters, deities and so on), dialogue, plots,
+storylines, locations, artworks and trade dress are not licensed and are not meant to be in the files.
+The scripts leave out creatures' own stories, peoples' histories and every sentence that names a god, a
+world, an organisation or a person of the setting, and drop an entry that is named for one. The setting is
+left to PathfinderWiki and Starfinder Wiki, and the books that aren't built in to Archives of Nethys; Look
+it up links to all of them.
+
+**Where the text comes from.**
+
+- Pathfinder 1e: Paizo's Pathfinder RPG Reference Document, as data (github.com/devonjones/PSRD-Data,
+  commit 76ea4784604145ba3dea40eb56f83bb904759467, 8 May 2015).
+- Starfinder 1e: the data of the Foundry VTT Starfinder game system
+  (github.com/foundryvtt-starfinder/foundryvtt-starfinder, commit
+  0c1753c9c7ac088c944923dc05641087ce6573ab, 24 August 2026), which names the book and page of each entry.
+
+The Warded Atlas is not published, endorsed or approved by Paizo. Pathfinder and Starfinder are
+trademarks of Paizo Inc., named only to say whose rules these are.
+
+## Blades in the Dark (CC BY 3.0)
+
+This work is based on Blades in the Dark (found at http://www.bladesinthedark.com/), product of One Seven
+Design, developed and authored by John Harper, and licensed for our use under the Creative Commons
+Attribution 3.0 Unported license (http://creativecommons.org/licenses/by/3.0/).
+
+The text is the Blades in the Dark System Reference Document (github.com/amazingrando/blades-in-the-dark-srd-content,
+commit f141ed2c4ed8061b6833a57e37a314a03e4166ce, 8 April 2022). What was changed: it is cut into one entry
+a heading, its notes to its own editors and its blank templates are left out, and what each level of harm
+does is said beside its examples. The Warded Atlas is not made or endorsed by One Seven Design.
 
 ## Daggerheart (DPCGL)
 

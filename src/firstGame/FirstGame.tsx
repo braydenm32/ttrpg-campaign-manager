@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Buildings, CheckCircle, DiceFive, Eye, FilmSlate, Flag, Plus, Sword, UsersThree, X } from '@phosphor-icons/react'
+import { ArrowLeft, ArrowRight, Buildings, CheckCircle, DiceFive, Eye, FilmSlate, Flag, NotePencil, Plus, Sword, UsersThree, X } from '@phosphor-icons/react'
 import { db, GAME_SYSTEMS, newId, type World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { TextArea } from '../stretch'
-import { toast } from '../undo'
-import { gamesInOrder, notListed, suggestedCampaignName } from '../firstRun'
+import { saving, toast } from '../undo'
+import { suggestedCampaignName } from '../firstRun'
+import { asListed, GamePicker } from '../gamePicker'
 import { makeParty, partyNames } from '../addParty'
 import { useReview } from '../reveal'
 import { revealPicked, TickBox, TickGroup } from '../playersWillSee'
 import { StartPlayingButton } from '../startPlaying'
+import { datePlayersSee, setPlayDate } from '../playDate'
 import { pagePath, worldPath } from '../paths'
 import { onPhone } from '../onPhone'
 import { foesOf, foeWords, foeOf, makeWords, progressOf, readWalk, STEP_IDS, writeDraft, writeWalk, type StepId, type Walk } from './walk'
@@ -18,10 +20,12 @@ import { capital, personWithLook } from '../saying'
 import { doneOf, STEPS, useMade, type Made } from './lead'
 import { makeCampaign, makePages, makeSession, type PageRow } from './make'
 import type { PlaceKind, TownKind } from './surprise'
+import { systemOf } from '../gameSystem'
+import { WrittenForDnd } from '../writtenForDnd'
 
 /**
  * Your first game (the owner's answers 11a to 15b, December 2026): a new game world asks six short
- * things in a row and ends on Start playing. Two shapes of the same parts and the same code: the
+ * things in a row and ends on When do you play?, with Start prep. Two shapes of the same parts and the same code: the
  * full-screen walk, one step at a time (first), and, once left for now, one page on the Desk with the
  * parts in any order. Getting started (src/gettingStarted.tsx) offers it in a game world with no
  * session yet, and leads with it while it waits.
@@ -292,8 +296,9 @@ function GameStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
   const [draft, setDraft, clear] = useDraft(world, 'game', () => (c ? { name: c.name, system: c.system === GAME_SYSTEMS[0] ? '' : c.system } : { name: suggestedCampaignName(made.campaigns.length), system: world.system === GAME_SYSTEMS[0] ? '' : world.system }))
   const { name, system } = draft
   const othersSee = !c && made.campaigns.some((x) => x.visibility !== 'gm')
-  const changed = !!c && (c.name !== name.trim() || c.system !== (system || GAME_SYSTEMS[0]))
-  useFoot(setFoot, c ? (changed ? 'Save and go on' : 'Next') : 'Make the campaign', !name.trim())
+  const game = system ? asListed(system) : GAME_SYSTEMS[0]
+  const changed = !!c && (c.name !== name.trim() || c.system !== game)
+  useFoot(setFoot, c ? (changed ? 'Save and go on' : 'Next') : 'Start the campaign', !name.trim())
   // The made campaign's own name and game, once it is made here or elsewhere.
   useEffect(() => {
     if (c) clear({ name: c.name, system: c.system === GAME_SYSTEMS[0] ? '' : c.system })
@@ -304,12 +309,12 @@ function GameStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
     if (c) {
       if (changed) {
         const was = { name: c.name, system: c.system }
-        await db.campaigns.update(c.id, { name: name.trim(), system: system || GAME_SYSTEMS[0] })
+        await db.campaigns.update(c.id, { name: name.trim(), system: game })
         toast(`Saved the campaign “${name.trim()}”.`, () => db.campaigns.update(c.id, was))
       }
       return onDone()
     }
-    const { campaign, undo } = await makeCampaign(world.id, name.trim(), system)
+    const { campaign, undo } = await makeCampaign(world.id, name.trim(), game)
     const before = readWalk(world.id) ?? walk
     writeWalk(world.id, { campaignId: campaign.id })
     toast(`Made the campaign “${campaign.name}”.${campaign.visibility === 'players' ? ' Players can see its name.' : ''}`, async () => {
@@ -324,19 +329,8 @@ function GameStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
         What’s the campaign called?
         <input value={name} onFocus={(e) => e.target.select()} onChange={(e) => setDraft({ name: e.target.value, system })} placeholder="e.g. The Lantern Gutters" />
       </label>
-      <label>
-        Which game?
-        <select value={system} onChange={(e) => setDraft({ name, system: e.target.value })}>
-          {!system && <option value="">Not picked yet (no rules in particular)</option>}
-          {/* The world's own words for its game, when they aren't on the list: without their line the browser shows the first game while another is kept (WORLDBUILDING-2). */}
-          {notListed(GAME_SYSTEMS, system, world.system).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-          {gamesInOrder(GAME_SYSTEMS).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-      </label>
+      {/* The world's own words for its game keep a line, when they aren't on the list: without it the browser shows the first game while another is kept (WORLDBUILDING-2). */}
+      <GamePicker title="Which game?" value={system} onChange={(system) => setDraft({ name, system })} own={[world.system]} unpicked="Not picked yet (no rules in particular)" />
       <p className="fg-gm-note small">
         <Ico as={Eye} />{' '}
         {othersSee || c?.visibility === 'gm'
@@ -354,7 +348,7 @@ function PartyStep({ world, made, formId, onDone, setFoot }: StepProps) {
   const [text, setText, clear] = useDraft(world, 'party', () => '')
   const names = partyNames(text)
   const c = made.campaign
-  useFoot(setFoot, !c ? 'Make the campaign first' : names.length ? `Add ${names.length === 1 ? names[0] : `${names.length} characters`}` : made.party.length ? 'Next' : 'Skip for now', !c)
+  useFoot(setFoot, !c ? 'Start the campaign first' : names.length ? `Add ${names.length === 1 ? names[0] : `${names.length} characters`}` : made.party.length ? 'Next' : 'Skip for now', !c)
   const save = async () => {
     if (!c) return
     if (!names.length) return onDone()
@@ -519,7 +513,8 @@ function TownStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
         // An inn and a shop are shops, as the Generators page makes them; the rest are places.
         type: r.kind === 'Inn' || r.kind === 'Shop' ? 'shop' : 'location',
         line: r.line.trim(),
-        tags: [r.kind === 'Inn' ? 'tavern' : r.kind === 'Other place' ? 'place' : r.kind.toLowerCase(), ...(body ? ['generated'] : [])],
+        tags: [r.kind === 'Inn' ? 'tavern' : r.kind === 'Other place' ? 'place' : r.kind.toLowerCase()],
+        gmTags: body ? ['generated'] : undefined,
         body,
         parentId: townId,
       })
@@ -532,7 +527,8 @@ function TownStep({ world, walk, made, formId, onDone, setFoot }: StepProps) {
         name: r.name.trim(),
         type: 'npc',
         line: r.line.trim(),
-        tags: body ? ['generated'] : [],
+        tags: [],
+        gmTags: body ? ['generated'] : undefined,
         body,
         fields: [...(body && r.ancestry ? [{ key: 'Ancestry', value: r.ancestry }] : []), ...(r.role.trim() ? [{ key: 'Role', value: r.role.trim() }] : [])],
         // Located in its place (the person's “Located in”), or in the town.
@@ -717,7 +713,7 @@ function SessionStep({ world, walk, made, formId, onDone, setFoot }: StepProps) 
   const c = made.campaign
   const filled = d.scenes.filter((r) => r.text.trim())
   const foes = foesOf(d.fight.foes)
-  useFoot(setFoot, !c ? 'Make the campaign first' : has ? 'Next' : 'Make the session', !c)
+  useFoot(setFoot, !c ? 'Start the campaign first' : has ? 'Next' : 'Make the session', !c)
   const wheres = [...(made.town ? [made.town] : []), ...made.places]
   const setFight = (f: Partial<SessionDraft['fight']>) => setD((x) => ({ ...x, fight: { ...x.fight, ...f } }))
 
@@ -864,6 +860,7 @@ function SessionStep({ world, walk, made, formId, onDone, setFoot }: StepProps) 
           </label>
         </div>
         <span className="small muted">Who’s in it, a line each: how many, what, and HP and AC if you like.</span>
+        <WrittenForDnd what="The foes Suggest scenes puts here are" system={systemOf(world, c)} />
         {d.fight.foes.map((line, i) => {
           const f = foeOf(line)
           return (
@@ -990,11 +987,13 @@ function PlayersStep({ world, walk, made, formId, onDone, setFoot }: StepProps) 
   )
 }
 
-// ---------- 6. start playing ----------
+// ---------- 6. when do you play ----------
 
 function PlayStep({ world, walk, made }: StepProps) {
   const s = made.session
   const shownPages = made.all.filter((e) => e.visibility === 'players').length
+  // “System agnostic” is what a campaign gets when no game was picked in step 1: said here, before the first session is prepared.
+  const noGame = made.campaign?.system === GAME_SYSTEMS[0]
   return (
     <div className="fg-ready">
       <ul className="fg-sum">
@@ -1003,7 +1002,15 @@ function PlayStep({ world, walk, made }: StepProps) {
           <span>
             {made.campaign ? (
               <>
-                <strong>{made.campaign.name}</strong> · {made.campaign.system}
+                <strong>{made.campaign.name}</strong> · {noGame ? 'no game picked, so no rules in particular' : made.campaign.system}
+                {noGame && walk.state === 'on' && (
+                  <>
+                    {'. '}
+                    <button type="button" className="link" onClick={() => writeWalk(world.id, { step: 0 })}>
+                      Pick a game
+                    </button>
+                  </>
+                )}
               </>
             ) : (
               'No campaign yet'
@@ -1050,19 +1057,57 @@ function PlayStep({ world, walk, made }: StepProps) {
         </li>
       </ul>
       {s ? (
-        <div className="fg-go">
-          <StartPlayingButton session={s} className="primary fg-big" />
-          <Link className="button" to={`${worldPath(world.id)}/s/${s.id}?tab=prep`} onClick={() => writeWalk(world.id, { state: 'away' })}>
-            Open the plan first
-          </Link>
-          <button type="button" className="ghost" onClick={() => writeWalk(world.id, { state: 'done' })}>
-            Go to the Desk
-          </button>
-        </div>
+        <>
+          <PlayDay session={s} made={made} />
+          <div className="fg-go">
+            <Link className="button primary fg-big" to={`${worldPath(world.id)}/s/${s.id}?tab=prep`} onClick={() => writeWalk(world.id, { state: 'away' })}>
+              <Ico as={NotePencil} /> Start prep
+            </Link>
+            {/* (tonight's game: no day to wait for) */}
+            <StartPlayingButton session={s} className="" />
+            <button type="button" className="ghost" onClick={() => writeWalk(world.id, { state: 'done' })}>
+              Go to the Desk
+            </button>
+          </div>
+        </>
       ) : (
-        <p className="muted">Plan the first session (step 4) and Start playing waits here.</p>
+        <p className="muted">Make the first session (step 4), and the day you play it is picked here.</p>
       )}
       <p className="small muted">Whenever you like: a map in Atlas, and inviting your players. Getting started on the Desk keeps what is left.</p>
+    </div>
+  )
+}
+
+/** The day of the first session: its own date box, as on the session's page, saved as it is picked. */
+function PlayDay({ session, made }: { session: NonNullable<Made['session']>; made: Made }) {
+  const [typing, setTyping] = useState<string>()
+  const seen = made.campaign && datePlayersSee(session, made.campaign)
+  const words =
+    seen === 'yes' ? 'Players see this date as their next game.' : seen ? 'Players don’t see this date yet.' : session.date ? '' : 'Not sure yet? Leave it empty: the Desk asks again.'
+  return (
+    <div className="fg-day">
+      <label>
+        The day you play
+        <input
+          type="date"
+          value={typing ?? session.date}
+          onChange={(e) => {
+            // Typed on a keyboard, a year arrives a digit at a time (“0002”): kept in the box until it is one.
+            const date = e.target.value
+            setTyping(date)
+            if (date >= '1900') saving(setPlayDate(session, date))
+          }}
+          onBlur={() => {
+            if (typing === '' && session.date) saving(setPlayDate(session, ''))
+            setTyping(undefined)
+          }}
+        />
+      </label>
+      {words && (
+        <p className="small muted" role="status">
+          {words}
+        </p>
+      )}
     </div>
   )
 }

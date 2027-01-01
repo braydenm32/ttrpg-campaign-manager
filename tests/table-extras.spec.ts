@@ -5,6 +5,8 @@ import type { Entity } from '../src/db'
 import { cleanChoices, passes } from '../src/tableChoices'
 import { cleanTag, tagChanges, tagCounts, withoutTag, withRenamed, withTag } from '../src/tags'
 import { fold } from '../src/text'
+import { setAside, withKind } from '../src/kindChange'
+import { afterKindChanges } from '../src/nesting'
 
 /**
  * The table of pages, the leftovers (on a laptop): a filter on each column, choices kept with the
@@ -17,7 +19,9 @@ import { fold } from '../src/text'
  *
  * In the example world: filters narrow the factions and are remembered with the world, not the
  * device (a player's stay on their device and never touch the world); ticked factions are revealed
- * after the same review a page gets, tagged, moved under another and deleted, each with an Undo;
+ * after the same review a page gets, tagged, moved under another and deleted, each with an Undo; ticked
+ * pages are given another kind, which names what the new kind has no place for and never lets anyone
+ * read more (JOURNEYS-31);
  * the tag manager renames a tag everywhere, folds it into another and takes it off; two factions
  * are copied into a second world as GM-only pages that keep their tie to each other. Each test puts
  * back what it changed.
@@ -509,5 +513,116 @@ test('a choice made a moment before the screen is left is not lost: it is kept h
   } finally {
     await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith(`atlas:table:${id}:`)).forEach((k) => localStorage.removeItem(k)), world.id)
     await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('another kind for many pages, the sums: nothing of a page is lost, what stops showing is named, and pages move up only where they must', () => {
+  const page = (id: string, type: Entity['type'], more: Partial<Entity> = {}) => ({ id, worldId: 'w', type, name: id, summary: '', body: 'words', gmNotes: 'notes', visibility: 'gm', tags: ['t'], fields: [{ key: 'Seat', value: 'x', gm: true }], createdAt: 5, updatedAt: 5, ...more }) as Entity
+  const quest = page('q', 'quest', { questStatus: 'done', objectives: [{ id: '1', text: 'a', done: true }], rewards: [{ id: '2', text: 'b' }], visibility: 'players', revealedTo: ['u'] })
+  const lore = withKind(quest, { type: 'lore' })
+  expect(lore).toEqual({ ...quest, type: 'lore', customType: undefined })
+  expect(setAside(quest, { type: 'lore' })).toEqual(['its steps', 'its rewards', 'how far along it is'])
+  expect(setAside(quest, { type: 'quest' })).toEqual([])
+  expect(setAside(page('n', 'npc', { status: 'dead' }), { type: 'pc' })).toEqual([])
+  expect(setAside(page('n', 'npc', { status: 'dead' }), { type: 'faction' })).toEqual(['whether they are alive'])
+  // A new kind starts as a new page of it does, never over what the page already had.
+  expect(withKind(page('l', 'lore'), { type: 'quest' }).questStatus).toBe('open')
+  expect(withKind(page('l', 'lore', { questStatus: 'done' }), { type: 'quest' }).questStatus).toBe('done')
+  expect(withKind(page('l', 'lore'), { type: 'event' })).toMatchObject({ eventEra: 'pre', eventOrder: 5 })
+
+  // A guild, its two chapters and a cell under one of them; a tavern with a person in it.
+  const all = [page('guild', 'faction'), page('a', 'faction', { parentId: 'guild' }), page('b', 'faction', { parentId: 'guild' }), page('cell', 'faction', { parentId: 'b' }), page('inn', 'location'), page('ada', 'npc', { parentId: 'inn' })]
+  const to = (...ids: string[]) => afterKindChanges(all.filter((e) => ids.includes(e.id)).map((e) => withKind(e, { type: 'lore' })), all)
+  // All of them together: nobody moves.
+  expect(to('guild', 'a', 'b', 'cell')).toEqual([])
+  // One chapter: it leaves the guild, and its cell goes back up to the guild.
+  expect(to('b')).toEqual([{ id: 'b', from: 'guild', to: undefined }, { id: 'cell', from: 'b', to: 'guild' }])
+  // A person in a tavern stays in it, whatever kind they become; the tavern as lore holds nobody.
+  expect(to('ada')).toEqual([])
+  expect(to('inn')).toEqual([{ id: 'ada', from: 'inn', to: undefined }])
+})
+
+test('ticked pages are given another kind: what has no place is said first and kept, secrets stay secret, Undo puts it all back, and nobody reads more (JOURNEYS-31)', async ({ page, world }) => {
+  test.setTimeout(120_000)
+  const ids = ['kind-test-quest', 'kind-test-moor', 'kind-test-vault']
+  const base = (id: string, name: string, type: string, more: object = {}): Row => ({ id, worldId: world.id, type, name, summary: '', body: '', gmNotes: '', visibility: 'gm', tags: [], fields: [], createdAt: 1, updatedAt: 1, ...more })
+  const quest = base(ids[0], 'Kind Test Bell', 'quest', {
+    visibility: 'players',
+    questStatus: 'active',
+    body: 'The bell is missing.\n\n:::gm\nVarnholt has it.\n:::',
+    gmNotes: 'Ask about Ormsgard.',
+    objectives: [{ id: 'o1', text: 'Find the rope', done: false, known: true }, { id: 'o2', text: 'Betray Quillon', done: false }],
+    fields: [{ key: 'Patron', value: 'Thessaly Crane', gm: true }, { key: 'Seen at', value: 'The old tower' }],
+  })
+  await open(page, `/w/${world.slug}`)
+  await putBack(page, 'campaigns', [['kind-test-campaign', { id: 'kind-test-campaign', worldId: world.id, name: 'Kind Test Hidden Table', system: '', status: 'active', visibility: 'gm', description: '', createdAt: 1 }]])
+  await putBack(page, 'entities', [
+    [ids[0], quest],
+    [ids[1], base(ids[1], 'Kind Test Moor', 'quest', { questStatus: 'open' })],
+    [ids[2], base(ids[2], 'Kind Test Vault', 'quest', { questStatus: 'open', visibility: 'players', campaignId: 'kind-test-campaign' })],
+  ])
+  try {
+    await open(page, `/w/${world.slug}/quests?view=table`)
+    const table = page.getByRole('region', { name: 'Quests as a table' })
+    const bar = page.getByRole('group', { name: 'The ticked pages' })
+    const pick = async (kind: string) => {
+      await bar.getByRole('button', { name: 'Kind', exact: true }).click()
+      await bar.getByLabel('The new kind for the ticked pages').selectOption({ label: kind })
+      await bar.getByRole('button', { name: 'Change kind' }).click()
+    }
+    await table.getByRole('checkbox', { name: 'Tick Kind Test Bell' }).check()
+    await table.getByRole('checkbox', { name: 'Tick Kind Test Moor' }).check()
+    await pick('Legend')
+    const ask = page.getByRole('dialog', { name: 'Turn 2 pages into legends?' })
+    await expect(ask).toContainText('Kind Test Bell: its steps and how far along it is')
+    await expect(ask).not.toContainText('Kind Test Moor:')
+    await expect(ask).toContainText('Players can read 1 of them')
+    // Cancel changes nothing.
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    expect((await row(page, ids[0])).type).toBe('quest')
+    await bar.getByRole('button', { name: 'Change kind' }).click()
+    await ask.getByRole('button', { name: 'Change 2 pages' }).click()
+    await expect(toast(page)).toContainText('2 pages are legends now.')
+    const now = await row(page, ids[0])
+    // Only the kind changed: every word, lock, step and who may read it is as it was.
+    expect({ ...now, updatedAt: 1, type: 'quest', customType: undefined, parentId: undefined }).toEqual({ ...quest, customType: undefined, parentId: undefined })
+    expect((await row(page, ids[1])).visibility).toBe('gm')
+
+    // A player reads the page as lore, with none of what was secret, and still not the other one.
+    await setView(page, world, 'player')
+    await open(page, `/w/${world.slug}/p/kind-test-bell`)
+    await expect(page.getByRole('heading', { name: 'Kind Test Bell', level: 1 })).toBeVisible()
+    await expect(page.locator('main')).toContainText('The old tower')
+    for (const secret of ['Varnholt', 'Ormsgard', 'Quillon', 'Thessaly']) await expect(page.locator('body')).not.toContainText(secret)
+    await open(page, `/w/${world.slug}/lore`)
+    await expect(page.locator('main')).toContainText('Kind Test Bell')
+    await expect(page.locator('body')).not.toContainText('Kind Test Moor')
+    await setView(page, world, 'gm')
+
+    // Back again with Undo, from the list they are in now; a page hidden meanwhile stays hidden.
+    await open(page, `/w/${world.slug}/lore?view=table`)
+    const lore = page.getByRole('region', { name: 'Legends as a table' })
+    await lore.getByRole('checkbox', { name: 'Tick Kind Test Bell' }).check()
+    await pick('Event')
+    await page.getByRole('dialog').getByRole('button', { name: 'Change its kind' }).click()
+    await expect(toast(page)).toContainText('“Kind Test Bell” is an event now.')
+    expect(await row(page, ids[0])).toMatchObject({ type: 'event', eventEra: 'pre' })
+    await patchRecord(page, 'entities', ids[0], { visibility: 'gm' })
+    await toast(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await row(page, ids[0])).type).toBe('lore')
+    expect(await row(page, ids[0])).toMatchObject({ visibility: 'gm' })
+    expect((await row(page, ids[0])).eventEra).toBeUndefined()
+
+    // A page of a campaign some players don't get would reach all of them as a player character: it stays as it is.
+    await open(page, `/w/${world.slug}/quests?view=table`)
+    await table.getByRole('checkbox', { name: 'Tick Kind Test Vault' }).check()
+    await pick('Player character')
+    await expect(toast(page)).toContainText('“Kind Test Vault” stays as it is: it belongs to a campaign some players don’t get')
+    expect((await row(page, ids[2])).type).toBe('quest')
+  } finally {
+    await setView(page, world, 'gm')
+    await page.evaluate((id) => Object.keys(localStorage).filter((k) => k.startsWith(`atlas:table:${id}:`)).forEach((k) => localStorage.removeItem(k)), world.id)
+    await putBack(page, 'entities', ids.map((id): [string, null] => [id, null]))
+    await putBack(page, 'campaigns', [['kind-test-campaign', null]])
   }
 })

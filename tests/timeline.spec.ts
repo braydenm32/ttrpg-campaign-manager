@@ -3,6 +3,8 @@ import { getRecord, patchRecord, putBack } from './lib/records'
 import { CALENDAR_PRESETS, formatDate, formatSpan, toDays } from '../src/calendar'
 import { ageOfDate, buildLine, dateForNew, eventDays, inTimeOrder, ticks, yearsIn, type Era } from '../src/timelineScale'
 import type { Entity, WorldCalendar } from '../src/db'
+import { LOOKS } from '../src/looks'
+import { faintEdges } from './lib/paint'
 
 /**
  * The timeline's Line view (src/timelineLine.tsx, src/timelineScale.ts), on a laptop.
@@ -206,7 +208,7 @@ test('a double-click on an empty spot of the line opens a new event in that age,
   const form = page.locator('form.editor')
   await expect(form.locator('label', { hasText: 'Age of history' }).locator('select')).toHaveValue((world.world.ages as { id: string; name: string }[]).find((a) => a.name === 'The Imperial Age')!.id)
   // From this far out the event gets a year, somewhere in the Imperial Age (1740 to 2981).
-  const written = await form.getByLabel('Or describe when').inputValue()
+  const written = await form.getByLabel('When, in words').inputValue()
   expect(written).toMatch(/^\d+ AW$/)
   expect(Number.parseInt(written)).toBeGreaterThan(1740)
   expect(Number.parseInt(written)).toBeLessThan(2981)
@@ -376,6 +378,73 @@ test('nothing on the Line is printed over anything else: names, Today, session m
       await page.waitForTimeout(350)
       expect(await clashes()).toEqual([])
     }
+  }
+})
+
+test('a name on the Line lies on its own ground, so no age’s edge or Today line crosses its letters', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/timeline?view=line`)
+  await expect(page.locator('.tl-ev').first()).toBeVisible()
+  // (a name written inside its own bar has the bar behind it)
+  const bare = () => page.locator('.tl-ev:not(.label-in) > .tl-name').evaluateAll((els) => els.filter((el) => /^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(el).backgroundColor)).map((el) => el.textContent))
+  for (const id of LOOKS.map((l) => l.id)) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), id)
+    expect(await bare(), id).toEqual([])
+  }
+  // And it lies over the edges, not under them.
+  const under = await page.locator('.tl-ev:not(.label-in) > .tl-name').evaluateAll((els) =>
+    els.flatMap((el) => {
+      const r = el.getBoundingClientRect()
+      const box = el.closest('.tl-box')!.getBoundingClientRect()
+      const x = r.left + r.width / 2
+      if (r.width < 4 || x < box.left || x > box.right || r.bottom > innerHeight) return []
+      return document.elementFromPoint(x, r.top + r.height / 2)?.closest('.tl-ev') ? [] : [el.textContent]
+    }),
+  )
+  expect(under).toEqual([])
+})
+
+test('“Today” is a whole line in the blue of “here” in every look, unlike what is GM only and unlike the accent; and a session’s mark has an edge one can see', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/timeline?view=line`)
+  await expect(page.locator('.tl-today')).toBeVisible()
+  await expect(page.locator('.tl-played').first()).toBeVisible()
+  for (const { id } of LOOKS) {
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), id)
+    const got = await page.locator('.tl-today').evaluate((el) => {
+      const probe = el.appendChild(document.createElement('i'))
+      const colour = (v: string) => ((probe.style.color = v), getComputedStyle(probe).color)
+      const line = getComputedStyle(el), here = colour('var(--here)')
+      // How far apart two colours are to the eye (CIE76, from Lab): 2 can just be told apart, 20 is another colour.
+      const lab = (c: string) => {
+        const [r, g, b] = c.match(/[\d.]+/g)!.map((x) => ((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))(+x / 255))
+        const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883].map((v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116))
+        return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+      }
+      const near = ['--ward', '--secret-ink', '--accent'].filter((v) => Math.hypot(...lab(here).map((n, i) => n - lab(colour(`var(${v})`))[i])) < 20)
+      const out = { style: line.borderLeftStyle, line: line.borderLeftColor === here, word: getComputedStyle(el.querySelector('span')!).color === here, near }
+      probe.remove()
+      return out
+    })
+    expect(got, id).toEqual({ style: 'solid', line: true, word: true, near: [] })
+    expect((await faintEdges(page)).filter((x) => x.includes('tl-played')), id).toEqual([])
+  }
+})
+
+test('on a phone the timeline keeps to the page with a very long place name in its list, and “+ New event” is in sight', async ({ page, world }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const place = world.dump.entities.find((e) => e.type === 'location' && !(e as { template?: boolean }).template)!
+  const was = await patchRecord(page, 'entities', place.id, { name: 'The Long Wet Causeway of the Seventh Lantern Keeper and All Her Many Sisters' })
+  try {
+    for (const view of ['line', 'list']) {
+      await open(page, `/w/${world.slug}/timeline?view=${view}`)
+      await expect(page.locator('.timeline-controls select').first()).toBeVisible()
+      expect(await page.locator('.content, .app-shell').evaluateAll((els) => els.map((e) => e.scrollWidth - e.clientWidth).filter((d) => d > 1)), view).toEqual([])
+      const wide = await page.locator('.timeline-controls, .timeline-controls select, main .page-header button.primary').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width && (r.right > innerWidth + 1 || r.left < -1)).length)
+      expect(wide, view).toBe(0)
+      await expect(page.getByRole('button', { name: /New event/ }).first()).toBeInViewport({ ratio: 1 })
+    }
+  } finally {
+    await putBack(page, 'entities', [[place.id, was]])
   }
 })
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BrowserRouter, HashRouter, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, HashRouter, Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useBuilding } from './building'
 import { useWorld } from './hooks'
 import { AreaSidebar, AreaTabs, BottomBar, FrameProvider, frameLinks, isDeep, phoneTabIds, useFrame, useRouteFocus, useScreenTitle, WhereYouAre, WorldDate, WorldTile } from './Sidebar'
@@ -7,9 +7,10 @@ import { inApp } from './saveFile'
 import { inTableWindow } from './appKind'
 import { ToastHost } from './undo'
 import { AskHost } from './review'
-import { StatusBarColour } from './theme'
+import { LookOfThePlace } from './theme'
+import { WorldLookNote } from './lookPicker'
 import { useTuckingTopBar } from './phoneFrame'
-import { TipsSwitch } from './help'
+import { TipsSwitch, useHelpTextSoon } from './help'
 import type { AreaId } from './nav'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
@@ -17,6 +18,7 @@ import { ForcePlayerView, useViewMode, ViewModeProvider, WorldViewMode } from '.
 import { finishSignInRedirect, useAuthSession, verifyEmailLink } from './cloud/auth'
 import { startAccountKeys, stopAccountKeys } from './ai/accountKeys'
 import { cloudErrorMessage, PASSWORD_MIN, PASSWORD_RULE, passwordProblem, supabase } from './cloud/client'
+import { goneWords } from './cloud/gone'
 import { watchPlayerCopy } from './cloud/share'
 import { startSync, stopSync } from './cloud/sync'
 import { Modal, Skeleton } from './components'
@@ -26,6 +28,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { RecordingBar } from './RecordingBar'
 import { PlayingBar } from './playingBar'
 import { SearchButton } from './search'
+import { ShortcutsHost } from './shortcutsHost'
 import SharedWorld from './pages/SharedWorld'
 import JoinWorld from './pages/JoinWorld'
 import { ChooseCharacterBanner } from './players/Characters'
@@ -75,6 +78,7 @@ import { ShowingBanner, ShowingPopup } from './showing'
 import { LeaveTableScreen, PlayersScreen } from './tvScreen'
 import { LiveMapHost } from './liveMap'
 import { PartySightHost } from './partySightHost'
+import { PictureLayersHost } from './pictureLayersHost'
 import { GameClockWatcher } from './gameClock'
 import { LiveBadge, PlayerTableLink, TableHost, TableSignals, TimerWatcher } from './atTheTable'
 // (after Safety and the table's own parts, whose styles they bring: tests/style-order.spec.ts)
@@ -89,6 +93,7 @@ import SessionLanding from './pages/SessionLanding'
 import { finishExampleWorld } from './example/load'
 import { WorldLoadingNote } from './WorldLoadingNote'
 import { NothingHere } from './NothingHere'
+import { PasswordInput } from './passwordInput'
 import './small.css'
 import { hashRouting, setPages, tidyPath, usePathsVersion } from './paths'
 import { ClaudeJobChips, LeaveGuard } from './ai/LeaveGuard'
@@ -109,7 +114,7 @@ export default function App() {
       {/* Where a question asked by askFirst() shows, over every screen (src/review.tsx). */}
       <AskHost />
       <Router>
-        <StatusBarColour />
+        <LookOfThePlace />
         <SiteNoticeBanner />
         <Routes>
           <Route path="/" element={<Home />} />
@@ -176,7 +181,7 @@ export default function App() {
             <Route path="session" element={<SessionLanding />} />
             <Route path="*" element={<NothingHere />} />
           </Route>
-          <Route path="*" element={<Home />} />
+          <Route path="*" element={<Home lost />} />
         </Routes>
       </Router>
     </ViewModeProvider>
@@ -244,7 +249,7 @@ function CloudBoot() {
       >
         <label>
           New password
-          <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput label="New password" autoComplete="new-password" minLength={PASSWORD_MIN} required value={password} onChange={(e) => setPassword(e.target.value)} />
           <small>{PASSWORD_RULE}</small>
         </label>
         {error && <p className="error" role="alert">{error}</p>}
@@ -311,6 +316,9 @@ function ScreenRoute() {
         <div className="players-screen-idle" role="status">
           <h1>World not found.</h1>
           <p className="muted">This world isn’t on this device. Open the table screen from the GM’s own copy of the world.</p>
+          <Link className="button" to="/">
+            Go to your worlds
+          </Link>
         </div>
       </div>
     ) : (
@@ -382,6 +390,7 @@ function WorldShell() {
   const frame = useFrame(world)
   const { facts, spot } = frame
   useScreenTitle(world, frame)
+  useHelpTextSoon()
   useRouteFocus()
   const shell = useRef<HTMLDivElement>(null)
   useTuckingTopBar(shell, !!world)
@@ -399,9 +408,9 @@ function WorldShell() {
 
   if (world === undefined) return <Skeleton />
   if (world === null)
-    return worldId.startsWith('member-') ? (
+    return worldId.startsWith('member-') || worldId.startsWith('shared-') ? (
       <div className="loading">
-        <p>You’re no longer a player in this world. Ask your GM for a new invite if that’s a mistake.</p>
+        <p>{goneWords(worldId)}</p>
         <button onClick={() => navigate('/')}>Go to your worlds</button>
       </div>
     ) : (
@@ -417,6 +426,7 @@ function WorldShell() {
     <div ref={shell} className={`layout app-shell viewer-${facts.viewer} ${isGM ? '' : 'player-mode'} ${phoneTabs.size > 1 ? 'with-phone-tabs' : ''} ${facts.viewer === 'wiki' ? '' : 'with-bottom-bar'}`}>
       <SkipLink />
       <LeaveGuard />
+      <WorldLookNote world={world} />
       <header className="topbar">
         <Part>
           <WorldTile world={world} frame={frame} deep={deep} />
@@ -437,6 +447,7 @@ function WorldShell() {
         <Part>
           <SearchButton worldId={worldId} world={world} />
         </Part>
+        <ShortcutsHost />
         {ownWorld && world.cloud?.enabled && (
           <Part>
             <LiveBadge world={world} />
@@ -535,6 +546,12 @@ function WorldShell() {
           {!shared && (
             <Part>
               <PartySightHost world={world} />
+            </Part>
+          )}
+          {/* The picture players get of a map with layers, kept in step with the GM's list whatever screen is open (src/pictureSettle.ts). */}
+          {!shared && (
+            <Part>
+              <PictureLayersHost world={world} say={isGM} />
             </Part>
           )}
           {isGM && !shared && world.cloud?.enabled && (

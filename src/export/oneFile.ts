@@ -4,8 +4,13 @@ import { renderPlayerFog } from '../fog'
 import { privateIds, publicCopy, type LeftOut, type WorldRows } from './publicCopy'
 import { buildWiki } from './wiki'
 import { loadArms } from '../arms/lib'
-import { fontFaces, WIKI_CSS, WIKI_SCRIPT } from './wikiShell'
+import { lookOfWorld } from '../looks'
+import { fontFaces, wikiLooks, WIKI_SCRIPT } from './wikiShell'
+import { writtenOn } from '../paintedNames'
 import { saveFile } from '../saveFile'
+import { paintForGm } from '../pictureLayers'
+import { layeredMaps, settlePictures } from '../pictureSettle'
+import { picturesOver, shownPictures, visiblePictures } from '../pictureLayerList'
 
 /**
  * A world as one web page: a single .html file with every page, the lists, the timeline and the
@@ -111,6 +116,8 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   const world = await db.worlds.get(worldId)
   if (!world) throw new Error('This world isn’t on this device any more.')
   if (world.shared) throw new Error('Only the world’s owner can save it as a file.')
+  // (and each map's picture for readers has the layers shown to them on it as they are now: src/pictureLayers.ts)
+  if (!whole) for (const mapId of await layeredMaps(worldId, true)) await settlePictures(mapId, true).catch(() => {})
   // A fogged map goes out as its fogged picture: make sure each one is there and up to date first.
   if (!whole) for (const m of await db.maps.where({ worldId }).toArray()) if (m.visibility === 'players' && m.fog?.on) await renderPlayerFog(m.id).catch(() => {})
   const everyPage = await db.entities.where({ worldId }).toArray()
@@ -130,12 +137,21 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
   const secret = open ? privateIds(all, open.rows) : new Set<string>()
 
   const files = new Map<string, Asset>((await db.assets.where({ worldId }).toArray()).map((a) => [a.id, a]))
+  // Your own copy has the pictures you laid over a map on it, but for those that start hidden (the public copy's map picture has the shown ones already).
+  if (whole && pictures)
+    for (const m of all.maps) {
+      const own = files.get(m.imageId)
+      const over = own && (await paintForGm(m, visiblePictures(picturesOver(world, m.id))).catch(() => undefined))
+      if (own && over) files.set(m.imageId, { ...own, blob: over, size: over.size, mime: over.type })
+    }
   const canEmbed = (id: string) => pictures && !secret.has(id) && /^image\//i.test(files.get(id)?.mime ?? '')
   say('Writing the pages…')
   const madeAt = new Date()
   // The pages are drawn in one go, with no second look: the code that draws coats of arms has to be here first.
   if (rows.entities.some((e) => e.arms)) await loadArms()
-  const wiki = await buildWiki({ rows, whole, words, canEmbed, madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
+  // The names each map's picture writes itself, worked out here: the public rows have no drawing to ask.
+  const writes = new Map(all.maps.map((m) => [m.id, writtenOn(m, whole, (whole ? visiblePictures : shownPictures)(picturesOver(world, m.id)).length > 0)]))
+  const wiki = await buildWiki({ rows, whole, words, canEmbed, writes: (mapId, name) => pictures && !!writes.get(mapId)?.(name), madeOn: madeAt.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) })
 
   // Each picture, at each size it is shown, once.
   const urls = new Map<string, string>()
@@ -152,10 +168,12 @@ export async function makeOneFile(worldId: string, { whole = false, pictures = t
 
   say('Putting the file together…')
   const csp = `default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; font-src data:; script-src 'sha256-${await sha256(WIKI_SCRIPT)}'; base-uri 'none'; form-action 'none'`
+  // The file wears the look the GM gave the world, if any (rows.world is the public copy's own world).
+  const looks = wikiLooks(lookOfWorld(rows.world))
   const head =
-    `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n` +
+    `<!doctype html>\n<html lang="en" ${looks.page}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n` +
     `<meta http-equiv="Content-Security-Policy" content="${esc(csp)}">\n<meta name="referrer" content="no-referrer">\n<meta name="generator" content="The Warded Atlas">\n` +
-    `<title>${esc(wiki.title)}</title>\n<style>${await fonts()}${WIKI_CSS}</style>\n</head>\n<body${whole ? ' class="whole"' : ''}>\n`
+    `<title>${esc(wiki.title)}</title>\n<style>${await fonts()}${looks.css}</style>\n</head>\n<body${whole ? ' class="whole"' : ''}>\n`
   // The page's own words and each picture in turn, so a big world is never one enormous string.
   const parts: string[] = [head]
   const text: string[] = [head]

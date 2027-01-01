@@ -180,16 +180,16 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
     {
       id: 'campaign',
       icon: Flag,
-      title: 'Make a campaign',
+      title: 'Start a campaign',
       text: 'One group’s story in this world.',
-      action: <button className="small" onClick={onNewCampaign}>Make a campaign</button>,
+      action: <button className="small" onClick={onNewCampaign}>Start a campaign</button>,
       done: campaigns.length > 0 || !!campaignCount,
     },
     {
       id: 'party',
       icon: UsersThree,
       title: 'Add the party',
-      text: campaign ? partyText : 'Your players’ characters. Make the campaign first; they join it.',
+      text: campaign ? partyText : 'Your players’ characters. Start the campaign first; they join it.',
       action: campaign ? (
         <button className="small" aria-expanded={naming} onClick={() => setNaming(!naming)}>
           {naming ? 'Close' : 'Add player characters'}
@@ -201,7 +201,7 @@ export function GettingStarted({ world, entities, campaigns, onNewCampaign, buil
       id: 'session',
       icon: BookOpenText,
       title: 'Plan your first session',
-      text: campaign ? 'Its Prepare tab holds the scenes, clues and fights; Play is the Lectern at the table; Wrap up keeps what happened.' : 'Sessions belong to a campaign. Make the campaign first.',
+      text: campaign ? 'Its Prepare tab holds the scenes, clues and fights; Play is the Lectern at the table; Wrap up keeps what happened.' : 'Sessions belong to a campaign. Start the campaign first.',
       action: campaign ? (
         <button
           className="small"

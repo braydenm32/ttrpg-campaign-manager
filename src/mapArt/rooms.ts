@@ -8,7 +8,7 @@
 import { Atlas, type InkStyle, type Point } from './atlas'
 import { makeNoise, traceLoops } from './geometry'
 import { blur, mottle } from './ground'
-import type { Drawing, Shape } from '../mapDrawing'
+import { gmOnly, type Drawing, type RoomStroke, type Shape } from '../mapDrawing'
 
 export interface RoomMap {
   key: string
@@ -22,6 +22,8 @@ export interface RoomMap {
   away: Float32Array
   /** The walls: loops round each stretch of floor, and round rock left standing inside one. */
   walls: Point[][]
+  /** Open runs of wall across the floor: where a secret room, or one the players found, keeps its wall against its neighbour (MAPSBUILD-21). */
+  inner: Point[][]
   /** The floor, to fill or clip with (even-odd). */
   path: Path2D
 }
@@ -184,13 +186,72 @@ function tidyLoop(loop: Point[], s: number): Point[] {
   return out
 }
 
-/** Work out the floor and the walls. Cheap enough to redo after every stroke. */
-export function buildRooms(d: Drawing, W: number, H: number, key: string): RoomMap {
-  const g = d.gridSize || 70
-  const ss = Math.max(g / 10, Math.sqrt((W * H) / 400_000))
-  const ms = 1 / ss
-  const mw = Math.max(2, Math.ceil(W * ms))
-  const mh = Math.max(2, Math.ceil(H * ms))
+/**
+ * What a room is walled off with: nothing for an ordinary room (those that touch join up), the find it
+ * came to light in for one the players found, and one name for every secret room still hidden.
+ */
+export const walledWith = (r: RoomStroke) => (gmOnly(r) ? 'secret' : (r.found ?? ''))
+
+/**
+ * The walls a secret room keeps. Ordinary rooms that touch join into one floor, but a secret room is behind
+ * a wall the players see: the outline of the floor they know. So the outline of the ordinary rooms is traced
+ * by itself, and every stretch of it with floor on both sides is a wall; then the same with each set of
+ * rooms found together added, and the ones still secret last. `floorWith` digs only the rooms it is told to.
+ */
+function innerWalls(d: Drawing, g: number, floorWith: (these: (r: RoomStroke) => boolean) => { data: Uint8ClampedArray; mw: number; mh: number; ms: number }, ss: number): Point[][] {
+  const dug = (d.rooms ?? []).filter((r) => r.mode !== 'fill')
+  const sets = [...new Set(dug.map(walledWith))].filter((w) => w && w !== 'secret')
+  if (dug.some(gmOnly)) sets.push('secret')
+  // nothing is walled off, or there is nothing for it to be walled off from
+  if (!sets.length || (sets.length === 1 && dug.every((r) => walledWith(r) === sets[0]))) return []
+  const known = new Set([''])
+  let before = floorWith((r) => r.mode === 'fill' || known.has(walledWith(r)))
+  const out: Point[][] = []
+  for (const set of sets) {
+    known.add(set)
+    const after = floorWith((r) => r.mode === 'fill' || known.has(walledWith(r)))
+    const isFloor = (x: number, y: number) => {
+      const mx = Math.floor(x * after.ms)
+      const my = Math.floor(y * after.ms)
+      return mx >= 0 && my >= 0 && mx < after.mw && my < after.mh && after.data[(my * after.mw + mx) * 4 + 3] > 127
+    }
+    for (const traced of traceLoops(before.data, before.mw, before.mh, before.ms, 2)) {
+      const loop = tidyLoop(simplifyLoop(traced, 0.3 * ss), ss)
+      const runs: Point[][] = []
+      let run: Point[] | undefined
+      loop.forEach((a, i) => {
+        const b = loop[(i + 1) % loop.length]
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+        if (!len) return
+        const at = (t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+        // looked at in short steps, just off the wall on either side of it
+        const [nx, ny] = [(-(b[1] - a[1]) / len) * 0.25 * g, ((b[0] - a[0]) / len) * 0.25 * g]
+        const n = Math.max(1, Math.ceil(len / (0.06 * g)))
+        for (let k = 0; k < n; k++) {
+          const [x, y] = at((k + 0.5) / n)
+          const wall = isFloor(x + nx, y + ny) && isFloor(x - nx, y - ny)
+          if (wall && !run) runs.push((run = [at(k / n)]))
+          else if (wall && !k) run!.push(a)
+          else if (!wall && run) {
+            run.push(at(k / n))
+            run = undefined
+          }
+        }
+      })
+      if (run) {
+        run.push(loop[0])
+        // the loop began in the middle of this wall: its two halves are one
+        if (runs.length > 1 && runs[0][0][0] === loop[0][0] && runs[0][0][1] === loop[0][1]) runs[0] = [...runs.pop()!, ...runs[0].slice(1)]
+      }
+      out.push(...runs.filter((l) => l.reduce((sum, q, i) => (i ? sum + Math.hypot(q[0] - l[i - 1][0], q[1] - l[i - 1][1]) : 0), 0) > 0.2 * g))
+    }
+    before = after
+  }
+  return out
+}
+
+/** The floor as a mask: the rooms asked for, dug out and filled in, in the order they were drawn. */
+function digRooms(d: Drawing, these: (r: RoomStroke) => boolean, g: number, mw: number, mh: number, ms: number): Uint8ClampedArray {
   const canvas = document.createElement('canvas')
   canvas.width = mw
   canvas.height = mh
@@ -199,6 +260,7 @@ export function buildRooms(d: Drawing, W: number, H: number, key: string): RoomM
   let n = 0
   for (const s of d.rooms ?? []) {
     n++
+    if (!these(s)) continue
     ctx.globalCompositeOperation = s.mode === 'fill' ? 'destination-out' : 'source-over'
     ctx.fillStyle = ctx.strokeStyle = '#000'
     const [[ax, ay], [bx, by]] = [s.points[0], s.points[s.points.length - 1]]
@@ -228,7 +290,18 @@ export function buildRooms(d: Drawing, W: number, H: number, key: string): RoomM
       ctx.restore()
     }
   }
-  const data = ctx.getImageData(0, 0, mw, mh).data
+  return ctx.getImageData(0, 0, mw, mh).data
+}
+
+/** Work out the floor and the walls. Cheap enough to redo after every stroke. */
+export function buildRooms(d: Drawing, W: number, H: number, key: string): RoomMap {
+  const g = d.gridSize || 70
+  const ss = Math.max(g / 10, Math.sqrt((W * H) / 400_000))
+  const ms = 1 / ss
+  const mw = Math.max(2, Math.ceil(W * ms))
+  const mh = Math.max(2, Math.ceil(H * ms))
+  const floorWith = (these: (r: RoomStroke) => boolean) => ({ data: digRooms(d, these, g, mw, mh, ms), mw, mh, ms })
+  const { data } = floorWith(() => true)
   const floor = new Float32Array(mw * mh)
   for (let i = 0; i < floor.length; i++) floor[i] = data[i * 4 + 3] / 255
   const walls = traceLoops(data, mw, mh, ms, 2)
@@ -245,7 +318,7 @@ export function buildRooms(d: Drawing, W: number, H: number, key: string): RoomM
   }
   const away = distanceOut(floor, mw, mh)
   for (let i = 0; i < away.length; i++) away[i] *= ss
-  return { key, ms, mw, mh, floor, away, walls, path }
+  return { key, ms, mw, mh, floor, away, walls, inner: innerWalls(d, g, floorWith, ss), path }
 }
 
 /** Where a straight line through (ox, oy) heading (dx, dy) crosses a convex polygon, as distances along it. */
@@ -280,7 +353,7 @@ export const rockColour = (st: InkStyle) => mix(st.tint.rock, '#3b352d', 0.5)
  * (ink) or dark stone (colour), with the clusters of short pen strokes old dungeon maps hatch along
  * the outside of the walls.
  */
-export function drawRock(rm: RoomMap, d: Drawing, W: number, H: number, scale: number, st: InkStyle): HTMLCanvasElement {
+export function* drawRock(rm: RoomMap, d: Drawing, W: number, H: number, scale: number, st: InkStyle): Generator<void, HTMLCanvasElement> {
   const out = document.createElement('canvas')
   out.width = Math.max(1, Math.round(W * scale))
   out.height = Math.max(1, Math.round(H * scale))
@@ -314,7 +387,8 @@ export function drawRock(rm: RoomMap, d: Drawing, W: number, H: number, scale: n
   }
   const gap = 0.068 * g
   ctx.beginPath()
-  for (let j = -1; j * c < H + c; j++)
+  for (let j = -1; j * c < H + c; j++) {
+    yield
     for (let i = -1; i * c < W + c; i++) {
       const q = [jit(i, j), jit(i + 1, j), jit(i + 1, j + 1), jit(i, j + 1)]
       const cx = (q[0][0] + q[2][0]) / 2
@@ -339,6 +413,8 @@ export function drawRock(rm: RoomMap, d: Drawing, W: number, H: number, scale: n
         ctx.lineTo(ox + dx * t1, oy + dy * t1)
       }
     }
+  }
+  yield
   ctx.lineCap = 'round'
   ctx.lineWidth = 0.9 * st.line * Math.max(0.8, u)
   ctx.strokeStyle = colour ? mix(rock, '#140f0a', 0.8) : st.ink

@@ -148,7 +148,8 @@ test('each address lights the right area and tab, player view and wiki', () => {
     // Players keep Stories as a tab of The World.
     [`${W}/stories`, 'world/stories'],
     [`${W}/stories/st`, 'world/stories'],
-    [`${W}/more`, 'world/more'],
+    // A player has no More page (question 29); a reader's is below.
+    [`${W}/more`, undefined],
     // Relationships and Date and time live under People and Timeline (18h).
     [`${W}/web`, 'world/people'],
     [`${W}/date`, 'world/timeline'],
@@ -161,6 +162,7 @@ test('each address lights the right area and tab, player view and wiki', () => {
   const wiki = help('wiki')
   expect(where(W, wiki)).toBe('world/front')
   expect(where(`${W}/maps`, wiki)).toBe('world/maps')
+  expect(where(`${W}/more`, wiki)).toBe('world/more')
   expect(where(`${W}/threads`, wiki)).toBe('world')
 })
 

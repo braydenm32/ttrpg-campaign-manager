@@ -1,5 +1,6 @@
 import { blankEntity, db, type Entity } from './db'
 import { secretNamesInPlain } from './links'
+import { noteInPlay } from './inPlay'
 import type { Review } from './review'
 import { toast } from './undo'
 
@@ -32,9 +33,13 @@ export async function giveNewItem({ worldId, name, holder, campaignId, secret = 
   }
   const e: Entity = { ...blankEntity(worldId, 'item', name), heldBy: holder ? holder.id : 'party', visibility: keep ? 'gm' : 'players', ...(campaignId ? { campaignId } : {}) }
   await db.entities.add(e)
+  const unline = await noteInPlay(worldId, `“${name}” given to ${toWords}.`)
   toast(
     keep ? `“${name}” given to ${toWords}, kept secret (GM only until you reveal it).` : `“${name}” given to ${toWords}. Players can see it in Party loot now.`,
-    () => db.entities.delete(e.id),
+    async () => {
+      await db.entities.delete(e.id)
+      await unline()
+    },
   )
   return true
 }

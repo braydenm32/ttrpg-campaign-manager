@@ -1,6 +1,7 @@
 import { liveQuery } from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { db, type Entity, type EntityType, type World } from './db'
+import { keepWorldLooks } from './worldLooks'
 
 /**
  * Short, readable addresses: /w/eldoria/locations or /w/eldoria/p/rusty-tankard instead of long codes.
@@ -157,6 +158,8 @@ function setWorlds(worlds: World[]) {
     )
   })
   saveAliases(aliases)
+  // Which look each world was given, for the page and for public/look.js (which finds the world by these same names).
+  keepWorldLooks(worlds)
   changed()
 }
 
@@ -252,11 +255,19 @@ const COPY_TAIL = /@(?:m[0-9a-f]{8}|[\w-]{8})$/
  */
 export const idHere = (id: string, tail: string) => id.replace(COPY_TAIL, '') + tail
 
+/** The world an address is in, as the address names it (its screens, its table screens, its printed pages), or undefined outside one. public/look.js reads addresses the same way. */
+export function worldInAddress(): string | undefined {
+  const at = hashRouting ? window.location.hash.slice(1) : window.location.pathname
+  return /^\/(?:w|screen|master)\/([^/?#]+)/.exec(at)?.[1]
+}
+
 export const worldPath = (worldId: string) => `/w/${worldSlug.get(worldId) ?? worldId}`
 /** The table screen (for a TV, or a player's own laptop): a window of its own, outside the world's menus. */
 export const screenPath = (worldId: string) => `/screen${worldPath(worldId).slice(2)}`
 /** The master screen (a touchscreen in the middle of the table, src/masterScreen.tsx): a window of its own, outside the world's menus, only for the GM. */
 export const masterPath = (worldId: string) => `/master${worldPath(worldId).slice(2)}`
+/** A player's questions for the GM: a part of their Journal (`/questions` is the GM's Inbox, and sends a player here). */
+export const askGmPath = (worldId: string) => `${worldPath(worldId)}?tab=journal&at=questions`
 export const pagePath = (worldId: string, entityId: string) => `${worldPath(worldId)}/p/${pageSlug.get(entityId) ?? entityId}`
 /** The Stories screen, one story (its id is in the address, like a map's), or one chapter of it. */
 export const storyPath = (worldId: string, storyId?: string, chapterId?: string) =>
@@ -266,6 +277,9 @@ export function typePath(worldId: string, type: string, customId?: string) {
   if (type !== 'custom' || !customId) return `${worldPath(worldId)}/${section}`
   return `${worldPath(worldId)}/${section}/${customSlug.get(`${worldId}/${customId}`) ?? customId}`
 }
+
+/** The pages the last import brought in, together in a table (src/newPages.tsx). */
+export const newPagesPath = (worldId: string) => `${worldPath(worldId)}/everything?new=1`
 
 /**
  * The tidy form of an address inside a world: names instead of codes, section words instead of

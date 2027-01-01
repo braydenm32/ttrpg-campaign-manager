@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Storefront } from '@phosphor-icons/react'
 import { DraftText } from './components'
@@ -7,6 +8,7 @@ import { Help } from './help'
 import { WantThis } from './atTheTable'
 import { BuyThis } from './players/buyThis'
 import { Ico } from './icons'
+import { PagePicker } from './PagePicker'
 import { pagePath } from './paths'
 import { coinKey, editPurse, moneyWords, purseWords, readPrices, tidyPurse, type Money } from './purse'
 import { toast } from './undo'
@@ -82,10 +84,50 @@ async function sellToParty(shown: Entity, shownWorld: World) {
   )
 }
 
-/** The Stock table on a shop's (or any other holder's) page. Shown only when something is held there. */
+/** “+ Add an item” under a shop's stock (PAGES-21): an item page of the world, or a new one made by its name. */
+function AddStock({ holder, entities }: { holder: Entity; entities: Entity[] }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    box.current?.querySelector('input')?.focus()
+    // Room for the list under the box, clear of a phone’s bottom bar.
+    box.current?.scrollIntoView({ block: 'center' })
+  }, [open])
+  if (!open)
+    return (
+      <button className="small" onClick={() => setOpen(true)}>
+        + Add an item
+      </button>
+    )
+  const add = async (id: string, made?: Entity) => {
+    const item = made ?? entities.find((x) => x.id === id)
+    if (!item) return
+    let was = item.heldBy
+    await changeEntity(id, (now) => {
+      was = now.heldBy
+      return { ...now, heldBy: holder.id }
+    })
+    // A page just made says so in its own note; there is nowhere to put it back.
+    if (made) return
+    const from = was && was !== holder.id ? (was === 'party' ? 'the party' : entities.find((x) => x.id === was)?.name) : undefined
+    toast(`“${item.name}” is for sale at ${holder.name} now${from ? `, taken from ${from}` : ''}.`, () => changeEntity(id, (now) => ({ ...now, heldBy: was })))
+  }
+  return (
+    <div className="row wrap add-stock" ref={box}>
+      <PagePicker entities={entities.filter((x) => x.type === 'item' && !x.template && x.heldBy !== holder.id)} onPick={(id, made) => void add(id, made)} placeholder="Find an item, or name a new one…" label="An item to sell here" make={[{ type: 'item' }]} recent />
+      <button className="small" onClick={() => setOpen(false)}>
+        Done
+      </button>
+    </div>
+  )
+}
+
+/** The Stock table on a shop's (or any other holder's) page. An empty shop shows it to its GM, with a way to stock it; anywhere else it waits for something to be held there. */
 export function StockTable({ holder, entities, world, isGM }: { holder: Entity; entities: Entity[]; world: World | null | undefined; isGM: boolean }) {
   const items = entities.filter((x) => x.type === 'item' && x.heldBy === holder.id && !x.template).sort((a, b) => a.name.localeCompare(b.name))
-  if (!items.length) return null
+  const stocks = isGM && holder.type === 'shop' && !holder.template
+  if (!items.length && !stocks) return null
   const purse = tidyPurse(world?.partyCoin).filter((c) => c.amount)
   // A player who joined the world can ask for what a shop sells, or buy it when the GM opened the shop for that.
   const wants = !isGM && holder.type === 'shop' && !!world?.shared?.memberOf
@@ -95,7 +137,8 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
       <h2>
         <Ico as={Storefront} /> {holder.type === 'shop' ? 'Stock' : 'Kept here'} <Help topic={wants ? (open ? 'buyHere' : 'wantThis') : 'stock'} />
       </h2>
-      {isGM && holder.type === 'shop' && (
+      {!items.length && <p className="muted">Nothing for sale yet.</p>}
+      {isGM && holder.type === 'shop' && items.length > 0 && (
         <label className="check small">
           <input type="checkbox" checked={open} onChange={(ev) => {
             const shopOpen = ev.target.checked || undefined
@@ -104,48 +147,51 @@ export function StockTable({ holder, entities, world, isGM }: { holder: Entity; 
           <Help topic="shopOpen" />
         </label>
       )}
-      {(isGM || (wants && open)) && purse.length > 0 && <p className="muted small">The party’s purse: {purseWords(purse)}</p>}
-      <div className="table-scroll">
-        <table className="stock-table">
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>How many</th>
-              <th>Price</th>
-              {isGM ? <th aria-label="Sell" /> : wants && <th aria-label={open ? 'Buy it' : 'Ask for it'} />}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((i) => (
-              <tr key={i.id}>
-                <td>
-                  <Link to={pagePath(i.worldId, i.id)}>{i.name}</Link>
-                  {isGM && i.visibility !== 'players' && <span className="muted small"> (GM only)</span>}
-                  {i.summary && <div className="muted small">{i.summary}</div>}
-                </td>
-                <td>{i.quantity ?? 1}</td>
-                <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => changeEntity(i.id, (now) => withPrice(now, v))} /> : priceOf(i, false) || '—'}</td>
-                {!isGM && wants && world && (
-                  <td>
-                    {i.quantity === 0 ? <span className="muted small">None left</span> : open && readPrices(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
-                  </td>
-                )}
-                {isGM && (
-                  <td>
-                    {/* The last one has gone (CAMPAIGN-3): one more can't be sold until there is one. */}
-                    {i.quantity === 0 && <span className="muted small">None left</span>}
-                    {world && i.quantity !== 0 && (
-                      <button className="small" onClick={() => void onePress(`sell:${i.id}`, () => sellToParty(i, world))} title="Into the party stash, and the price out of the purse">
-                        Sold to the party
-                      </button>
-                    )}
-                  </td>
-                )}
+      {items.length > 0 && ((isGM && purse.length > 0) || (wants && open)) && <p className="muted small">The party’s purse: {purse.length ? purseWords(purse) : 'nothing in it yet'}</p>}
+      {items.length > 0 && (
+        <div className="table-scroll">
+          <table className={`stock-table ${isGM ? 'sells' : ''}`}>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>How many</th>
+                <th>Price</th>
+                {isGM ? <th aria-label="Sell" /> : wants && <th aria-label={open ? 'Buy it' : 'Ask for it'} />}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {items.map((i) => (
+                <tr key={i.id}>
+                  <td>
+                    <Link to={pagePath(i.worldId, i.id)}>{i.name}</Link>
+                    {isGM && i.visibility !== 'players' && <span className="muted small"> (GM only)</span>}
+                    {i.summary && <div className="muted small">{i.summary}</div>}
+                  </td>
+                  <td>{i.quantity ?? 1}</td>
+                  <td>{isGM ? <DraftText value={priceOf(i)} placeholder="e.g. 25 gp" aria-label={`Price of ${i.name}`} saveOn="leave" onCommit={(v) => changeEntity(i.id, (now) => withPrice(now, v))} /> : priceOf(i, false) || '—'}</td>
+                  {!isGM && wants && world && (
+                    <td>
+                      {i.quantity === 0 ? <span className="muted small">None left</span> : open && readPrices(priceOf(i, false)) ? <BuyThis world={world} item={i} /> : <WantThis world={world} item={i} shop={holder} />}
+                    </td>
+                  )}
+                  {isGM && (
+                    <td>
+                      {/* The last one has gone (CAMPAIGN-3): one more can't be sold until there is one. */}
+                      {i.quantity === 0 && <span className="muted small">None left</span>}
+                      {world && i.quantity !== 0 && (
+                        <button className="small" onClick={() => void onePress(`sell:${i.id}`, () => sellToParty(i, world))} title="Into the party stash, and the price out of the purse">
+                          Sold to the party
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {stocks && <AddStock holder={holder} entities={entities} />}
     </section>
   )
 }

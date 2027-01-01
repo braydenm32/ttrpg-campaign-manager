@@ -22,6 +22,7 @@ export function cleanWorld<T extends object>(world: T): T {
   const out: Loose = { ...w, name: text(w.name) }
   for (const k of ['description', 'system'] as const) if (w[k] !== undefined && typeof w[k] !== 'string') out[k] = text(w[k])
   if (w.coverId !== undefined && typeof w.coverId !== 'string') delete out.coverId
+  if (w.look !== undefined && typeof w.look !== 'string') delete out.look
   for (const [k, ok] of Object.entries(LISTS)) {
     const v = w[k]
     if (Array.isArray(v)) out[k] = v.filter(ok)

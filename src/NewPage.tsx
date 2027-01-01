@@ -13,10 +13,10 @@ import { openNewPage } from './pendingPages'
 export function useCreatePage(world: World | null | undefined) {
   const navigate = useNavigate()
   const building = useBuilding(world)
-  return async (type: EntityType, customType?: string, template?: Entity) => {
+  return async (type: EntityType, customType?: string, template?: Entity, name?: string) => {
     if (!world) return
     const label = typeLabel({ type, customType }, world)
-    const e = template ? fromTemplate(template) : { ...blankEntity(world.id, type, `New ${label.one}`), ...(customType ? { customType } : {}) }
+    const e = template ? fromTemplate(template, `New ${label.one}`) : { ...blankEntity(world.id, type, name ?? `New ${label.one}`), ...(customType ? { customType } : {}) }
     // A new event starts on the world's today, in the part of the timeline today is in.
     if (type === 'event' && !template) Object.assign(e, eventToday(world, building))
     // A player character's page is its player's own, so in a game world it starts visible to players

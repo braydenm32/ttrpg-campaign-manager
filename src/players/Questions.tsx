@@ -12,7 +12,7 @@ import { pagePath } from '../paths'
 import { TextArea } from '../stretch'
 
 /**
- * Players' questions to the GM. A player asks about a page (or anything, from the Questions page);
+ * Players' questions to the GM. A player asks about a page (or anything, from the Journal);
  * only the GM sees it, and only that player sees the answer.
  */
 

@@ -1,10 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState, type TextareaHTMLAttributes } from 'react'
 import { Help } from './help'
-import { findLinkPages, GM_PLACEHOLDER, shortNames, useLinkPages } from './linkPages'
+import { findLinkPages, GM_PLACEHOLDER, secretHint, secretMissed, shortNames, useLinkPages } from './linkPages'
 import { saveFileAsAsset } from './hooks'
 import { saveFailed, toast } from './undo'
 import { CLOSER, forNames, readOpener } from './Markdown'
-import { Ico, TypeIcon } from './icons'
+import { Ico } from './icons'
+import { LinkSuggestions, spotInBox } from './linkSuggestions'
 import { EyeClosed, Image, Lock, Shield } from '@phosphor-icons/react'
 import { TextArea } from './stretch'
 
@@ -108,6 +109,8 @@ export function SecretTextarea({
     const at = t ? t.selectionStart : value.length
     const end = t ? t.selectionEnd : at
     const picked = value.slice(at, end)
+    // (nothing picked, in a line already written: that line stays as open as it was, HISTORY-26)
+    if (kind === 'gm' && !picked && value.slice(value.lastIndexOf('\n', at - 1) + 1).split('\n')[0].trim()) toast(secretMissed(building))
     const lead = at > 0 && value[at - 1] !== '\n' ? '\n' : ''
     const head = kind === 'gm' ? ':::gm' : ':::for '
     // With nothing chosen, a GM-only passage starts with a line saying what it is, chosen so typing replaces it.
@@ -195,26 +198,7 @@ export function SecretTextarea({
         }}
       />
       {pageHits.length > 0 && (
-        <div className="name-suggestions page-suggestions" role="listbox" id={hitsId} aria-label="Link to a page">
-          <span className="small muted">Link to:</span>
-          {pageHits.map((p, i) => (
-            <button
-              key={p.id}
-              id={`${hitsId}-${i}`}
-              type="button"
-              role="option"
-              aria-selected={i === Math.min(active, pageHits.length - 1)}
-              className={`chip ${i === Math.min(active, pageHits.length - 1) ? 'on' : ''}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => linkTo(p.link)}
-            >
-              <TypeIcon type={p.type} /> {p.name}
-              {/* Found by another name: say which. */}
-              {p.alias && <span className="muted"> ({p.alias})</span>}
-            </button>
-          ))}
-          <span className="small muted">↑↓ to choose, Enter to link, Esc to close</span>
-        </div>
+        <LinkSuggestions id={hitsId} hits={pageHits} active={active} onPick={linkTo} caret={() => (ref.current ? spotInBox(ref.current, mentionAt) : null)} />
       )}
       {suggestions.length > 0 ? (
         <div className="name-suggestions" role="group" aria-label="Characters">
@@ -257,7 +241,7 @@ export function SecretTextarea({
         </p>
       )}
       <div className="row wrap secret-buttons">
-        <button type="button" className="ghost small" title={building ? 'Keep a passage to yourself: it is never in a wiki you share' : 'Hide a passage from every player'} onClick={() => insertBlock('gm')}>
+        <button type="button" className="ghost small" title={secretHint(building)} onClick={() => insertBlock('gm')}>
           <Ico as={Lock} /> {building ? 'Private passage' : 'GM-only passage'}
         </button>
         {!building && <button

@@ -41,7 +41,7 @@ export function PrintedNames({
   const realms = named.flatMap((p) => {
     const name = nameOf(p).trim()
     if (!isRealm(p) || !p.points || realmSkip(name)) return []
-    const at = realmNameSpot(p.points, name, spots, unit)
+    const at = realmNameSpot(p.points, name, spots, unit, p.straight)
     return at ? [{ p, name, at }] : []
   })
   // a name several linked pieces share (nine wards linked to one page) is left to the key, as the map leaves it to the zoom
@@ -53,7 +53,7 @@ export function PrintedNames({
         if (isRealm(p) || skip(name) || (p.pieceId && (shared.get(name) ?? 0) > 1)) return []
         if (p.position) return [{ p, name, at: p.position, point: true }]
         // (a region's name keeps off the pins and theirs, as a realm's does; a linked piece's stays by its piece: MAPSBUILD-14)
-        const clear = p.points && !p.pieceId ? realmNameSpot(p.points, name, spots, unit) : undefined
+        const clear = p.points && !p.pieceId ? realmNameSpot(p.points, name, spots, unit, p.straight) : undefined
         const onPaper = clear && clear[0] > 0 && clear[0] < height && clear[1] > 0 && clear[1] < width
         return p.points?.length ? [{ p, name, at: onPaper ? clear : middle(p.points), point: false }] : []
       })

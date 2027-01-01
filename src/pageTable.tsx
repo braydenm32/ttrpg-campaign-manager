@@ -34,14 +34,16 @@ interface Column {
   /** A detail column: the sheet's field for it, or the detail's name as pages write it. */
   field?: SheetField
   key?: string
-  builtIn?: 'summary' | 'tags' | 'where'
+  builtIn?: 'summary' | 'tags' | 'where' | 'kind'
 }
 
 type Saved = TableChoices
 
 /** Every column the pages could have: the sheet's details, then other details by how many pages have them, then summary, tags and where it sits. */
-function columnsFor(pages: Entity[], sheet: SheetField[], byId: Map<string, Entity>): Column[] {
-  const out: Column[] = sheetDetails(sheet).map((x) => ({ id: `d:${detailKey(x.name)}`, label: x.name, kind: columnKindOf(x) ?? 'text', field: x }))
+function columnsFor(pages: Entity[], sheet: SheetField[], byId: Map<string, Entity>, kinds = false): Column[] {
+  // Pages of many kinds together (what an import brought in): which kind each is comes first.
+  const out: Column[] = kinds ? [{ id: 'b:kind', label: 'Kind', kind: 'text', builtIn: 'kind' }] : []
+  out.push(...sheetDetails(sheet).map((x) => ({ id: `d:${detailKey(x.name)}`, label: x.name, kind: columnKindOf(x) ?? 'text', field: x }) satisfies Column))
   const others = new Map<string, { label: string; n: number; details: Detail[] }>()
   for (const p of pages)
     for (const f of p.fields) {
@@ -68,13 +70,16 @@ function startColumns(all: Column[], pages: Entity[]) {
   const sheet = all.filter((c) => c.field && c.field.kind !== 'long' && filled(c))
   const common = all.filter((c) => c.key && pages.filter((p) => p.fields.some((f) => detailKey(f.key) === c.key && f.value.trim())).length >= Math.max(1, Math.ceil(pages.length / 3)))
   const picked = [...sheet, ...(sheet.length < 3 ? common : [])].slice(0, 5)
+  const kind = all.filter((c) => c.builtIn === 'kind')
+  if (kind.length) return [...kind, ...all.filter((c) => c.builtIn === 'summary' || c.builtIn === 'tags' || c.builtIn === 'where')].map((c) => c.id)
   return (picked.length ? picked : all.filter((c) => c.builtIn === 'summary' || c.builtIn === 'tags')).map((c) => c.id)
 }
 
 const detailIn = (p: Entity, c: Column) => (c.field ? detailFor(p, c.field) : c.key ? p.fields.find((f) => detailKey(f.key) === c.key) : undefined)
 
 /** What a cell says in words: for sorting by, searching, grouping and the spreadsheet. */
-function cellText(p: Entity, c: Column, byId: Map<string, Entity>, byName?: Map<string, Entity>) {
+function cellText(p: Entity, c: Column, byId: Map<string, Entity>, byName?: Map<string, Entity>, kindOf?: (p: Entity) => string) {
+  if (c.builtIn === 'kind') return kindOf?.(p) ?? ''
   if (c.builtIn === 'summary') return p.summary.trim()
   if (c.builtIn === 'tags') return p.tags.join(', ')
   if (c.builtIn === 'where') return (p.parentId && byId.get(p.parentId)?.name) || ''
@@ -101,6 +106,7 @@ export function PageTable({
   filter,
   kept,
   picks,
+  kindOf,
 }: {
   worldId: string
   /** The kind of page, as its sheet is kept ("faction", "custom:<id>"): what the choices are remembered under. */
@@ -126,12 +132,14 @@ export function PageTable({
    * them all, it draws what can be done with them together (src/pageTablePicks.tsx).
    */
   picks?: (ticked: Entity[], clear: () => void) => ReactNode
+  /** Pages of many kinds in one table: each one's kind in words, in a column of its own. What is chosen in such a table isn't kept: the next one holds other pages. */
+  kindOf?: (p: Entity) => string
 }) {
   const byId = useMemo(() => new Map(all.map((p) => [p.id, p])), [all])
   const byName = useMemo(() => (ownPages ? nameIndex(all) : undefined), [all, ownPages])
   // Words that are exactly the name of a page the reader has link to it (PAGES-14).
   const named = useMemo(() => nameIndex(all), [all])
-  const columns = useMemo(() => columnsFor(pages, ownPages ? sheet : [], byId), [pages, sheet, ownPages, byId])
+  const columns = useMemo(() => columnsFor(pages, ownPages ? sheet : [], byId, !!kindOf), [pages, sheet, ownPages, byId, kindOf])
   // What was chosen here wins for as long as the table is open; until then, what was kept.
   const [chosen, setChosen] = useState<Saved>()
   const saved = chosen ?? kept
@@ -140,12 +148,12 @@ export function PageTable({
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
   // A choice made a moment before this screen was last left may not have reached the world yet.
   useEffect(() => {
-    if (ownPages) finishKeeping(worldId, kind)
-  }, [ownPages, worldId, kind])
+    if (ownPages && !kindOf) finishKeeping(worldId, kind)
+  }, [ownPages, worldId, kind, kindOf])
   const save = (patch: Partial<Saved>) => {
     const next = { ...saved, ...patch }
     setChosen(next)
-    void keepChoices(worldId, kind, next, ownPages)
+    if (!kindOf) void keepChoices(worldId, kind, next, ownPages)
   }
   const start = useMemo(() => startColumns(columns, pages), [columns, pages])
   const shownIds = (saved.cols ?? start).filter((id) => columns.some((c) => c.id === id))
@@ -153,7 +161,7 @@ export function PageTable({
   const sortCol = saved.sort && saved.sort !== 'name' ? shown.find((c) => c.id === saved.sort) : undefined
   const groupCol = saved.group ? columns.find((c) => c.id === saved.group) : undefined
 
-  const text = (p: Entity, c: Column) => cellText(p, c, byId, byName)
+  const text = (p: Entity, c: Column) => cellText(p, c, byId, byName, kindOf)
   const order = (p: Entity, c: Column) => (c.builtIn || c.kind === 'link' || c.kind === 'text' ? text(p, c).toLowerCase() || undefined : sortValue(detailIn(p, c), c.kind, calendar, c.field?.options))
   // A filter on a column counts only while its column shows (the name always does).
   const filters = Object.fromEntries(Object.entries(saved.filters ?? {}).filter(([id]) => id === 'name' || shownIds.includes(id)))
@@ -179,7 +187,7 @@ export function PageTable({
     if (!groupCol) return [{ name: '', rows }]
     const found = new Map<string, { name: string; at: number | string | undefined; rows: Entity[] }>()
     for (const p of rows) {
-      const name = cellText(p, groupCol, byId, byName)
+      const name = text(p, groupCol)
       const g = found.get(name.toLowerCase()) ?? { name, at: name ? (groupCol.kind === 'pick' ? sortValue(detailIn(p, groupCol), 'pick', calendar, groupCol.field?.options) : name.toLowerCase()) : undefined, rows: [] }
       g.rows.push(p)
       found.set(name.toLowerCase(), g)
@@ -257,6 +265,7 @@ export function PageTable({
     </th>
   )
   const cell = (p: Entity, c: Column) => {
+    if (c.builtIn === 'kind') return kindOf?.(p)
     if (c.builtIn === 'summary') return <span className="page-table-long">{p.summary}</span>
     if (c.builtIn === 'tags')
       return (

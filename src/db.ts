@@ -1,8 +1,10 @@
+import type { OwnSend } from './cloud/ownSends'
 import type { Arms } from './arms/model'
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import type { Drawing } from './mapDrawing'
 import type { TokenSize } from './tokenSizes'
 import { above, newHome } from './nesting'
+import { isSummaryPrompt } from './summaryPrompt'
 import { transcriptWorld } from './cloud/transcriptRows'
 
 /** Who can see a piece of content. GM-only content never appears in the player view. */
@@ -293,6 +295,12 @@ export interface World {
   coverId?: string
   /** The world's own colour, one of WORLD_COLORS, for its cover and book. */
   color?: string
+  /**
+   * The look the GM gave the world (an id from src/looks.ts, never a High contrast one; read it with
+   * lookOfWorld). Everyone who opens the world sees it, players and readers too, unless they keep their
+   * own on their device (src/theme.tsx). Unset: none.
+   */
+  look?: string
   /** Bookmarks at the Lectern (pinned pages) and the GM's saved rolls ("My rolls"). GM-only, never sent to players. */
   gmScreen?: GmScreen
   /**
@@ -398,6 +406,11 @@ export interface World {
      * turns reading everything; an older version keeps this as it is.
      */
     transcriptRows?: boolean
+    /**
+     * This device has sent the whole world at least once since sync was switched on. Until then its first sync may
+     * have been cut off, and lastPulledAt doesn't say so: the pull comes before the send (keepNews in src/cloud/sync.ts).
+     */
+    sentWhole?: boolean
     /** Set when the cloud copy turned out to be gone (deleted on another device, or this GM was removed): sync stops until the GM decides. */
     gone?: boolean
     /** The account (user id) that turned sync on here: the world only syncs while that account is signed in. */
@@ -519,6 +532,11 @@ export interface GmScreen {
    */
   conditions?: string[]
   /**
+   * Conditions with a number whose way the GM turned round, by name (“burning”): true goes down by one each
+   * turn, false is a level that stays. Unset: the game's own way (src/conditions.ts).
+   */
+  conditionCounts?: Record<string, boolean>
+  /**
    * Boards for showing several handouts at once (src/showBoard.tsx), each named ("Crime scene",
    * "The letters") so they can be set up in prep and put up with one tap. Kept here because
    * public.player_view never sends gmScreen, so nothing on them reaches players until Show.
@@ -534,10 +552,23 @@ export interface GmScreen {
   mapLayers?: Record<string, MapLayer[]>
   /**
    * Each map's earlier pictures, by map id (src/mapAges.tsx): how the land itself looked up to a date,
-   * shown when the time bar is on a date that far back. Only the owner sees them: kept here, and not
-   * on the map, because public.player_view sends a map whole and players get today's picture only.
+   * shown when the time bar is on a date that far back. The owner's own list: kept here, and not on the
+   * map, because public.player_view sends a map whole. One shown to players is a pin with no place on
+   * the map as well (`Pin.picture`, src/mapPictures.ts).
    */
   mapAges?: Record<string, MapAge[]>
+  /**
+   * The pictures laid over each uploaded map, by map id, the top one first (src/pictureLayers.ts): a
+   * roof, a floor above, the GM's key. The owner's own list, never on the map (public.player_view sends
+   * a map whole): players get one picture with the shown ones painted in (`WorldMap.playerImageId`).
+   */
+  pictureLayers?: Record<string, PictureLayer[]>
+  /**
+   * How many times who sees each of those layers has been changed, by the layer's id, and what it came to (a deleted
+   * one: nobody). Two devices that send in the same moment write over each other's list; by this the one whose
+   * change is gone knows, and puts it back (`whoSees` in src/cloud/mergeParts.ts).
+   */
+  pictureTurns?: Record<string, { n: number; players: boolean }>
   /**
    * Each hex map's hexcrawl, by map id (src/hexcrawl.tsx): the ground in each hex, how long a hex
    * takes, and the encounter roll. The GM's own: terrain can give away what the fog still hides.
@@ -697,7 +728,7 @@ export interface MasterPin {
 
 /**
  * The GM's switches for players on a map shown to them (GmScreen.tokenRules): Hold still, the opposite
- * of "In a fight, only on their own turn", and the opposite of "Can draw" (noDraw: players' drawings
+ * of "In a fight, only on their own turn", and the opposite of "Players can draw" (noDraw: players' drawings
  * and rulers are left out on every screen, src/tableMarks.ts).
  */
 export interface TokenRules {
@@ -1173,6 +1204,8 @@ export interface Entity {
   /** Items: who carries it (a character's page id, or 'party' for the shared stash), and how many. */
   heldBy?: string
   quantity?: number
+  /** Factions, in Blades in the Dark: this is the players' own crew, so its page has the crew's boxes (src/sheetSetup.ts, crewBoxes). No secret: it reaches players with the page. */
+  playersCrew?: boolean
   /** Shops: players who joined the world can buy what it sells themselves (buy_item on the server takes the price from the party's purse). */
   shopOpen?: boolean
   /** The page readers of the wiki or the saved web page are sent to first, and when it was picked (src/startHere.tsx). Kept here, not on the world, so it never goes out without its page. */
@@ -1320,6 +1353,7 @@ export interface WorldMap {
   /**
    * A drawn map with secrets on it (secret doors, traps, anything ticked GM only): the picture
    * players get, drawn without them. The GM's picture (imageId) then never reaches players.
+   * A map with picture layers the GM shows has one too, with those painted on it (src/pictureLayers.ts).
    */
   playerImageId?: string
   /** Fog of war: players see only the areas the GM has uncovered. */
@@ -1492,7 +1526,7 @@ export interface MapLight {
   level: 'day' | 'dim' | 'dark'
   lights: LightSource[]
   /** The light the party carries, on the party marker. */
-  party?: { kind: string; bright: number; dim: number }
+  party?: { kind: string; bright: number; dim: number } & LightLook
   /**
    * What each token carries ("Carries" on its card, src/mapTokensPanel.tsx): token pin id → a kind of
    * light (a key of LIGHT_KINDS in src/mapLight.ts), its reach worked out on the map as it is. Kept here,
@@ -1500,12 +1534,29 @@ export interface MapLight {
    * carriedLights). None: the token carries nothing.
    */
   carried?: Record<string, string>
+  /**
+   * What each token's carried light looks like (its colour, whether it flickers), by pin id, beside
+   * `carried` (so an app of the version before, which knows only kinds, goes on reading `carried`). Read
+   * with carriedLooksOf (src/lightColour.ts). Kept here, in the fog, never on the pin.
+   */
+  carriedLook?: Record<string, LightLook>
   /** Fog was switched on only for the lighting: daylight switches it off again. */
   fogForLight?: boolean
 }
 
+/**
+ * How a light looks (src/lightColour.ts), both unset for a plain, steady one. `colour`: a named colour's id
+ * (LIGHT_COLOURS) or the GM's own as #rrggbb; it tints the ground the light reaches, in the players'
+ * painted picture too. `flicker`: its edge wavers on the GM's screens and the table screen; a show, never
+ * part of what is seen, and never sent.
+ */
+export interface LightLook {
+  colour?: string
+  flicker?: true
+}
+
 /** A light on a map: where it is (map point [y, x]) and how far its bright light and then its dim light reach, in picture pixels. */
-export interface LightSource {
+export interface LightSource extends LightLook {
   id: string
   kind: string
   at: [number, number]
@@ -1534,6 +1585,11 @@ export interface Pin {
    * not set; see `LINE_WIDTHS` in src/mapLineKinds.ts). Players get it with the pin.
    */
   width?: number
+  /**
+   * A realm's outline runs straight from corner to corner, as a region's does. Not set (every realm made
+   * before this choice), it is a flowing curve, which swells a little past its corners. Players get it with the pin.
+   */
+  straight?: boolean
   color: string
   visibility: Visibility
   entityId?: string
@@ -1584,6 +1640,11 @@ export interface Pin {
    */
   party?: boolean
   /**
+   * Not a pin at all: an earlier picture of the map that the GM shows to players (src/mapPictures.ts),
+   * with no place on it. `note` is only the picture, `since` and `until` its days. Never listed or drawn as a pin.
+   */
+  picture?: boolean
+  /**
    * A token: someone standing on the map (src/mapTokens.ts). Everything in here goes to players with
    * the pin, so it never holds anything GM only. Its `label` is the name players see ("Enemy 1" for
    * a foe whose page they don't know), `color` its ring and `entityId` the page it stands for.
@@ -1610,6 +1671,8 @@ export interface MapAge {
   until: PinWhen
   /** The picture (a file of the world, GM only). */
   imageId: string
+  /** The map's file this one is a copy of (src/mapPictures.ts `ownFile`): where that may never go to players, nor may the copy be shown. */
+  from?: string
 }
 
 export interface PinWhen {
@@ -1635,6 +1698,21 @@ export interface MapLayer {
   name: string
   /** Hidden when the map opens, until its chip is tapped (on the GM's own screens). */
   off?: boolean
+}
+
+/** A picture laid over a map, the size of the map's own (src/pictureLayers.ts). See `GmScreen.pictureLayers`. */
+export interface PictureLayer {
+  id: string
+  /** What the GM calls it. Never leaves the GM's devices. */
+  name: string
+  /** The picture (a file of the world, GM only: players never get the file itself). */
+  imageId: string
+  /** Painted into the picture players get. Unset: GM only. */
+  players?: true
+  /** Hidden when the map opens, on the GM's own screens. Changes nothing for players. */
+  off?: true
+  /** How solid it is drawn, 0.1 to 1. Unset: 1. */
+  opacity?: number
 }
 
 export interface Bookmark {
@@ -2135,6 +2213,8 @@ export interface Asset {
   createdAt: number
   /** Bumped when the file itself changes (e.g. a drawn map is re-rendered), so sync re-uploads it. */
   updatedAt?: number
+  /** Of a players' copy with picture layers on it: what it was painted from (src/pictureLayers.ts), to know when it is out of date. The server never sends it on. */
+  paintedFrom?: string
 }
 
 /**
@@ -2334,6 +2414,14 @@ export interface SyncMeta {
   base?: Record<string, unknown>
   /** A transcript's: the last copy that came inside an older version's session and was kept in Recently deleted, so it's kept once. */
   seen?: string
+  /**
+   * What makes every hit count once on several devices (src/cloud/ownSends.ts): the mark the session last came
+   * with (which device's sends are in it), the number of this device's last send that is in `base`, and what
+   * this device sent lately, written down before it is sent. Device-only, like the rest of a sync note.
+   */
+  sends?: Record<string, number>
+  upto?: number
+  own?: OwnSend[]
 }
 
 export const db = new Dexie('ttrpg-campaign-manager') as Dexie & {
@@ -2652,9 +2740,10 @@ export function templateOf(t: Entity): Entity {
   }
 }
 
-/** A new page that starts as a copy of a template. */
-export function fromTemplate(t: Entity, name = `New ${t.name}`): Entity {
-  return { ...templateOf(t), name }
+/** A new page that starts as a copy of a template. A prompt in the template's summary stays a prompt (PAGES-43). */
+export function fromTemplate(t: Entity, name: string): Entity {
+  const e = { ...templateOf(t), name }
+  return isSummaryPrompt(e.summary) ? { ...e, summary: '' } : e
 }
 
 export async function deleteWorld(worldId: string) {

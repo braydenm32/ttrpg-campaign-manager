@@ -2,7 +2,7 @@
  * Merges a page's details (HP, AC, level…) changed on two devices since they last agreed, detail by
  * detail rather than all of them as one piece. A GM's tracker writing a character's hit points and
  * the player changing another detail on their phone both survive. Where both changed the same
- * detail, this device's value is kept and it counts as a clash (the other version goes in the
+ * detail, this device's value is kept (hit points apart, which add up: bothHits) and it counts as a clash (the other version goes in the
  * page's History). Details have no ids, so they're matched by name (the first “HP”, the second “HP”…).
  */
 
@@ -27,6 +27,25 @@ function named(list: Detail[]) {
 
 export const isDetailList = (v: unknown): v is Detail[] => Array.isArray(v) && v.every((d) => !!d && typeof d === 'object' && typeof (d as Detail).key === 'string' && typeof (d as Detail).value === 'string')
 
+/** Hit points as a page writes them, “9 / 13”, or a lone “13” (nobody hurt yet): the number now, the most, and the words around them. */
+function hitPoints(d: Detail) {
+  if (d.gm || !/^(hp|hit points|health)/i.test(d.key.trim())) return undefined
+  const m = d.value.match(/(\d+)(\s*(?:\/|of|out of)\s*(\d+))?/i)
+  return m ? { now: Number(m[1]), most: Number(m[3] ?? m[1]), pair: !!m[2], around: d.value.replace(m[0], '#'), put: (n: number) => d.value.replace(m[0], `${n}${m[2] ?? ''}`) } : undefined
+}
+
+/**
+ * Hit points changed on both devices, with nothing else in the detail touched: both count (a hit here and
+ * a hit there, or a player's healing), the same sum the fight itself makes (src/cloud/mergeLectern.ts). The
+ * same number on both is two hits as well: 5 here and 5 there is 10. This device's own change is never what
+ * it is added to: src/cloud/ownSends.ts tells the two apart before anything is merged.
+ */
+function bothHits(b: Detail | undefined, m: Detail, t: Detail | undefined): Detail | undefined {
+  const [B, M, T] = [b, m, t].map((d) => (d ? hitPoints(d) : undefined))
+  if (!B || !M || !T || !M.pair || !T.pair || M.most !== T.most || B.most !== M.most || B.around !== M.around || M.around !== T.around) return undefined
+  return { ...m, value: M.put(Math.min(Math.max(M.most, B.now, M.now, T.now), Math.max(0, M.now + T.now - B.now))) }
+}
+
 export function mergeFields(base: Detail[], mine: Detail[], theirs: Detail[]): { value: Detail[]; clash: boolean } {
   const ids = { b: named(base), m: named(mine), t: named(theirs) }
   const B = new Map(ids.b.map((id, i) => [id, base[i]]))
@@ -38,9 +57,12 @@ export function mergeFields(base: Detail[], mine: Detail[], theirs: Detail[]): {
     const m = M.get(id)
     const t = T.get(id)
     if (same(m, b)) return t
-    if (same(t, b) || same(m, t)) return m
+    if (same(t, b)) return m
     // Both changed it: removed here but changed there keeps theirs (nothing is lost); otherwise this device's.
     if (!m) return t
+    const hits = bothHits(b, m, t)
+    if (hits) return hits
+    if (same(m, t)) return m
     clash = true
     return m
   }

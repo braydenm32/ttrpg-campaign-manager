@@ -25,7 +25,7 @@ export default function Sounds() {
   const playing = usePlaying()
   const [group, setGroup] = useState('Ambience')
   const [busy, setBusy] = useState(false)
-  if (!isGM) return <NotForPlayers what="The soundboard is" />
+  if (!isGM) return <NotForPlayers what="The music page is" />
 
   const groups = [...new Set([...GROUPS, ...sounds.map((s) => s.group).filter(Boolean)])]
   const update = (id: string, patch: Partial<Sound>) => db.sounds.update(id, patch)
@@ -34,7 +34,7 @@ export default function Sounds() {
     <div className="page more-screen">
       <header className="page-header">
         <h1>
-          <Ico as={MusicNotes} /> Soundboard <Help topic="soundboard" />
+          <Ico as={MusicNotes} /> Music <Help topic="soundboard" />
         </h1>
         {playing.length > 0 && <button onClick={() => stopAll()}>■ Stop all</button>}
       </header>

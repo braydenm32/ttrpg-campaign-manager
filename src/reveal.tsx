@@ -323,7 +323,8 @@ export function VisibilityControl({
       const lists = { see, kept: more?.kept ?? kept, warn, more: more?.node }
       const ok = await ask(words.building ? { title: `Make ${name} public?`, ...lists, confirm: 'Make it public' } : { title: `Reveal ${name} to players?`, ...lists, confirm: 'Reveal to players' })
       if (!ok) return
-      await onChange('players')
+      // (a plain no from it: nothing was revealed, and whoever asked says why)
+      if ((await onChange('players')) === false) return
       const with_ = await more?.done()
       const pins = with_ ? `, with ${plural(with_.count, 'pin')}` : ''
       toast(words.building ? `${name.charAt(0).toUpperCase()}${name.slice(1)} is public${pins}.` : `Revealed ${name} to players${pins}.`, async () => {

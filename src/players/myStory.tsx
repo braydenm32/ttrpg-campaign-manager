@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { showDayOf } from '../text'
 import { Link } from 'react-router-dom'
 import { BookBookmark } from '@phosphor-icons/react'
 import type { Entity, Session } from '../db'
@@ -6,17 +7,18 @@ import { Help } from '../help'
 import { Ico } from '../icons'
 import { worldPath } from '../paths'
 import { isPlayed } from '../sessions'
+import { firstName } from '../firstName'
 
 /** Whether a highlight's "who" ("Wren", "Wren and Ash", "Wren Halloway") names this character. */
 function names(who: string | undefined, c: Pick<Entity, 'name'>) {
   if (!who) return false
   const full = c.name.trim().toLowerCase()
-  const first = full.split(/\s+/)[0]
+  const first = [full.split(/\s+/)[0], firstName(full)]
   return who
     .toLowerCase()
     .split(/,|&|\band\b/)
     .map((w) => w.trim())
-    .some((w) => w === full || w === first)
+    .some((w) => w === full || first.includes(w))
 }
 
 /**
@@ -31,7 +33,7 @@ export function MyStory({ c, sessions, worldId, fame }: { c: Entity; sessions: S
   const awards = played.flatMap((s) => (s.highlights ?? []).filter((h) => h.kind === 'award' && names(h.who, c)).map((h) => ({ s, h })))
   const quotes = played.flatMap((s) => (s.highlights ?? []).filter((h) => h.kind === 'quote' && names(h.who, c)).map((h) => ({ s, h })))
   if (!played.length && !fame) return null
-  const first = c.name.split(' ')[0]
+  const first = firstName(c.name)
   return (
     <details className="my-story">
       <summary>
@@ -64,7 +66,7 @@ export function MyStory({ c, sessions, worldId, fame }: { c: Entity; sessions: S
               <Link to={`${worldPath(worldId)}/s/${s.id}`}>
                 #{s.number} {s.title}
               </Link>
-              {s.playedAt && <span className="muted"> · {new Date(s.playedAt).toLocaleDateString()}</span>}
+              {s.playedAt && <span className="muted"> · {showDayOf(s.playedAt)}</span>}
             </li>
           ))}
         </ol>

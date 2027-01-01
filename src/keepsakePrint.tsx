@@ -7,8 +7,8 @@ import { Markdown, stripForTable } from './Markdown'
 import { linkWordsOnly } from './links'
 import { worldPath } from './paths'
 import { asPlayersRead, partyOf } from './sessions'
-import { showDay } from './text'
-import { awardsByWinner, bookSessions, givenWords, keepsakeNumbers } from './keepsake'
+import { showDay, titleOf } from './text'
+import { awardsByWinner, bookSessions, givenWords, howManyNumbers, keepsakeNumbers } from './keepsake'
 import { useViewMode } from './viewMode'
 import './keepsake.css'
 
@@ -36,6 +36,7 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
   const party = partyOf(entities, id)
   const numbers = keepsakeNumbers(sessions, entities, party)
   const awards = awardsByWinner(sessions)
+  const counted = howManyNumbers(numbers)
   return (
     <article className="print-book keepsake">
       <section className="print-book-title keepsake-title">
@@ -52,7 +53,9 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
         {isGM && mine && <p className="muted small no-print">This is how players will read it. {campaign.keepsake ? 'They have it.' : 'They can’t open it until you give it to them on the campaign’s page.'}</p>}
       </section>
 
-      <section className="print-book-chapter keepsake-numbers">
+      {/* Nothing to say leaves a part out, and one with only a few words shares the page before it (the owner's question 29, PAINT-9). */}
+      {counted > 0 && (
+      <section className={`print-book-chapter keepsake-numbers${counted < 4 ? ' keepsake-short' : ''}`}>
         <h2>By the numbers</h2>
         <dl>
           <Num n={numbers.sessions} one="session played" many="sessions played" />
@@ -67,6 +70,7 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
           {numbers.fallen.length > 0 && <Fact label="In memory of">{inWords(numbers.fallen)}</Fact>}
         </dl>
       </section>
+      )}
 
       {campaign.storySoFar?.trim() && (
         <section className="print-book-chapter">
@@ -75,13 +79,13 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
         </section>
       )}
 
+      {sessions.length > 0 && (
       <section className="print-book-chapter keepsake-sessions">
         <h2>Session by session</h2>
-        {sessions.length === 0 && <p className="muted">No sessions were shared with players.</p>}
         {sessions.map((s) => (
           <div key={s.id} className="keepsake-session">
             <h3>
-              #{s.number} {s.title}
+              #{s.number} {titleOf(s)}
             </h3>
             {s.date && <p className="muted small">{showDay(s.date)}</p>}
             {s.recap.trim() ? <Markdown text={stripForTable(s.recap)} entities={entities} worldId={world.id} showSecrets={false} stillLinks /> : <p className="muted">No recap.</p>}
@@ -99,9 +103,10 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
           </div>
         ))}
       </section>
+      )}
 
       {awards.length > 0 && (
-        <section className="print-book-chapter keepsake-awards">
+        <section className={`print-book-chapter keepsake-awards${awards.length < 3 ? ' keepsake-short' : ''}`}>
           <h2>The awards</h2>
           {awards.map(([who, list]) => (
             <div key={who}>
@@ -128,7 +133,7 @@ export function PrintKeepsake({ world, id }: { world: World; id: string }) {
       )}
 
       {words.closing && (
-        <section className="print-book-chapter keepsake-closing">
+        <section className={`print-book-chapter keepsake-closing${words.closing.length < 300 ? ' keepsake-short' : ''}`}>
           <h2>From your GM</h2>
           <Markdown text={words.closing} entities={entities} worldId={world.id} showSecrets={false} stillLinks />
         </section>

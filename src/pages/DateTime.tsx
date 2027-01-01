@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { CalendarBlank } from '@phosphor-icons/react'
 import { CalendarEditor, cleanCalendar, MonthGrid, WorldToday } from '../calendar'
 import { Empty, Skeleton } from '../components'
@@ -6,6 +6,7 @@ import { GameClockCard, GameTimeBar } from '../gameClock'
 import { Help } from '../help'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { Ico } from '../icons'
+import { newEventOn } from '../newEvent'
 import { worldPath } from '../paths'
 import { useWorldSessions } from '../threads'
 import { useViewMode } from '../viewMode'
@@ -26,6 +27,7 @@ export default function DateTime() {
   const entities = useVisibleEntities(worldId)
   const sessions = useWorldSessions(worldId)
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   // A world with no game keeps no time of day for players' screens: the page is its Calendar (the owner's 6a).
   const building = useBuilding()
   if (!world) return <Skeleton />
@@ -84,7 +86,7 @@ export default function DateTime() {
             </span>
           </div>
           {/* Keyed by today's month, so moving the date on into a new month shows that month. */}
-          <MonthGrid key={`${cal.today.year}-${cal.today.month}`} world={{ ...world, calendar: cal }} events={events} sessions={sessions} />
+          <MonthGrid key={`${cal.today.year}-${cal.today.month}`} world={{ ...world, calendar: cal }} events={events} sessions={sessions} onAdd={gm ? (on) => newEventOn(navigate, world, building, on) : undefined} />
         </section>
       )}
     </div>

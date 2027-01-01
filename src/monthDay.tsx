@@ -10,7 +10,7 @@ import { useWords } from './building'
  * a phone that cuts names to "The P…" in the grid can still read and open them. It lists only what the
  * grid was given, so players get exactly the events and sessions they can already see.
  */
-export function DayList({ worldId, title, runs, evs, ses, named, spanOf, onClose }: { worldId: string; title: string; runs: { e: Entity }[]; evs: Entity[]; ses: Session[]; named: string[]; spanOf: (e: Entity) => string; onClose: () => void }) {
+export function DayList({ worldId, title, runs, evs, ses, named, spanOf, onClose, onAdd }: { worldId: string; title: string; runs: { e: Entity }[]; evs: Entity[]; ses: Session[]; named: string[]; spanOf: (e: Entity) => string; onClose: () => void; /** Makes a new event on this day (the owner only). */ onAdd?: () => void }) {
   const words = useWords()
   const none = !runs.length && !evs.length && !ses.length && !named.length
   return (
@@ -50,6 +50,11 @@ export function DayList({ worldId, title, runs, evs, ses, named, spanOf, onClose
             </li>
           ))}
         </ul>
+      )}
+      {onAdd && (
+        <button type="button" className="small" onClick={onAdd}>
+          + New event on this day
+        </button>
       )}
     </section>
   )

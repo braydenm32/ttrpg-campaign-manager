@@ -24,6 +24,9 @@ interface Group {
   items: { id: string; name: string }[]
 }
 
+/** How many the card lists before “Show all” (SESSION-36: a long night can leave twenty-five). */
+const SHOWN = 10
+
 /** The ticked list: scenes, clues and fights, each with a tick (all ticked to start with). */
 function CarryList({ groups, off, setOff }: { groups: Group[]; off: Set<string>; setOff: (s: Set<string>) => void }) {
   const flip = (id: string) => {
@@ -32,13 +35,26 @@ function CarryList({ groups, off, setOff }: { groups: Group[]; off: Set<string>;
     else next.add(id)
     setOff(next)
   }
+  const [all, setAll] = useState(false)
+  const total = groups.reduce((n, g) => n + g.items.length, 0)
+  // (one or two more than ten are simply shown)
+  const folds = total > SHOWN + 2
+  let room = folds && !all ? SHOWN : total
+  const shown = groups.map((g) => {
+    const items = g.items.slice(0, room)
+    room -= items.length
+    return { label: g.label, of: g.items.length, items }
+  })
   return (
     <div className="carry-list">
-      {groups
+      {shown
         .filter((g) => g.items.length)
         .map((g) => (
           <fieldset key={g.label}>
-            <legend>{g.label}</legend>
+            <legend>
+              {g.label}
+              {folds && ` (${g.of})`}
+            </legend>
             {g.items.map((x) => (
               <label key={x.id} className="carry-item">
                 <input type="checkbox" checked={!off.has(x.id)} onChange={() => flip(x.id)} />
@@ -47,6 +63,14 @@ function CarryList({ groups, off, setOff }: { groups: Group[]; off: Set<string>;
             ))}
           </fieldset>
         ))}
+      {folds && (
+        <p className="small">
+          <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Show fewer' : `Show all ${total}`}
+          </button>
+          {!all && <span className="muted"> {total - SHOWN} more aren’t listed here.</span>}
+        </p>
+      )}
     </div>
   )
 }

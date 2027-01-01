@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { DiceFive, HandPointing, X } from '@phosphor-icons/react'
-import { diceExample, quickDice, roll, rollName, typedRoll, type Roll } from './dice'
+import { readPool, writePool } from './actionRoll'
+import { FIRST_POOL, PoolPicker } from './actionRollPicker'
+import { rollExample } from './gameWords'
+import { diceExample, naturalWord, quickDice, roll, rollName, typedRoll, type Roll } from './dice'
 import { Said } from './said'
 import { Ico } from './icons'
 import { removeWithUndo } from './undo'
@@ -8,7 +11,8 @@ import { removeWithUndo } from './undo'
 /**
  * The one dice roller: the same buttons, box and result for the GM at the Lectern and for players
  * on their phones. The quick buttons follow the game (Hope and Fear for Daggerheart, pools for
- * Vampire, d100 for Call of Cthulhu, Advantage for D&D). "My rolls" keeps rolls you make again and
+ * Vampire, d100 for Call of Cthulhu, Advantage for D&D, and Blades in the Dark's rolls with their
+ * position and effect). "My rolls" keeps rolls you make again and
  * again as buttons. "Rolled real dice?" lets anyone type in what their own dice showed: it's marked
  * as typed in wherever it shows, so it's never taken for a roll the app made.
  */
@@ -89,13 +93,17 @@ export function DiceRoller({
       setBusy(false)
     }
   }
-  const quick = quickDice(system)
+  // Blades in the Dark: the buttons are how many dice, rolled as the picker above them says.
+  const [pool, setPool] = useState(FIRST_POOL)
+  const quick = quickDice(system).map((d) => ({ ...d, pooled: !!readPool(d.expr) }))
+  const exprOf = (d: { expr: string; pooled: boolean }) => (d.pooled ? writePool({ ...pool, dice: readPool(d.expr)?.dice }) : d.expr)
   const [first, ...rest] = log
   return (
     <div className={`dice-roller ${className}`}>
+      {quick.some((d) => d.pooled) && <PoolPicker value={pool} onChange={setPool} />}
       <div className="row wrap dice-buttons">
         {quick.map((d) => (
-          <button key={d.expr} title={d.title} disabled={busy} onClick={() => go(() => roll(d.expr))}>
+          <button key={d.expr} title={d.title} disabled={busy} onClick={() => go(() => roll(exprOf(d)))}>
             {d.label}
           </button>
         ))}
@@ -112,7 +120,7 @@ export function DiceRoller({
           <Ico as={DiceFive} /> Roll
         </button>
       </form>
-      {mine && <MyRollButtons mine={mine} busy={busy} onRoll={(r) => go(() => ({ ...roll(r.expr), expr: `${r.name}: ${r.expr}` }))} />}
+      {mine && <MyRollButtons system={system} mine={mine} busy={busy} onRoll={(r) => go(() => ({ ...roll(r.expr), expr: `${r.name}: ${r.expr}` }))} />}
       <TypeInRoll busy={busy} onAdd={(total, what) => go(() => typedRoll(total, what))} />
       {extra}
       {note && <p className="muted small dice-note">{note}</p>}
@@ -159,7 +167,8 @@ function TypeInRoll({ onAdd, busy }: { onAdd: (total: number, what: string) => u
 }
 
 /** "My rolls": saved rolls as buttons, with a small form to save another. */
-function MyRollButtons({ mine, busy, onRoll }: { mine: MyRolls; busy: boolean; onRoll: (r: SavedRoll) => unknown }) {
+function MyRollButtons({ system, mine, busy, onRoll }: { system?: string; mine: MyRolls; busy: boolean; onRoll: (r: SavedRoll) => unknown }) {
+  const example = rollExample(system)
   const [name, setName] = useState('')
   const [expr, setExpr] = useState('')
   const [editing, setEditing] = useState(false)
@@ -211,8 +220,8 @@ function MyRollButtons({ mine, busy, onRoll }: { mine: MyRolls; busy: boolean; o
             setAdding(false)
           }}
         >
-          <input value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Goblin attack" aria-label="Roll name" />
-          <input className="hp-input wide-dice" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="d20+4" aria-label="Dice" />
+          <input value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder={`Name, e.g. ${example.name}`} aria-label="Roll name" />
+          <input className="hp-input wide-dice" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder={example.dice} aria-label="Dice" />
           <button disabled={!expr.trim()}>Save</button>
           <button type="button" className="ghost small" onClick={() => setAdding(false)}>
             Cancel
@@ -220,14 +229,14 @@ function MyRollButtons({ mine, busy, onRoll }: { mine: MyRolls; busy: boolean; o
         </form>
       )}
       {error && <p className="error small" role="alert">{error}</p>}
-      {!mine.list.length && !adding && <p className="muted small my-rolls-hint">Save rolls you make again and again, like “Goblin attack d20+4”. Each becomes a button.</p>}
+      {!mine.list.length && !adding && <p className="muted small my-rolls-hint">Save rolls you make again and again, like “{example.name} {example.dice}”. Each becomes a button.</p>}
     </div>
   )
 }
 
 /** The newest roll, said to a screen reader as it lands. */
 export function SaidRoll({ r }: { r?: ShownRoll }) {
-  return <Said at={r?.id ?? ''} text={r ? `${rollName(r.expr)}: ${r.total}${r.outcome ? `, ${r.outcome}` : ''}` : ''} />
+  return <Said at={r?.id ?? ''} text={r ? `${rollName(r.expr)}: ${r.total}${r.outcome || naturalWord(r) ? `, ${r.outcome || naturalWord(r)}` : ''}` : ''} />
 }
 
 /** The newest roll, large: its total, what it means, and how it came out. */
@@ -236,7 +245,7 @@ export function RollResult({ r }: { r: ShownRoll }) {
     <div className={`roll-result ${r.crit ?? ''}`}>
       <span className="roll-total">{r.total}</span>
       <span className="small">
-        {r.outcome && <b className="roll-outcome">{r.outcome} </b>}
+        {(r.outcome || naturalWord(r)) && <b className="roll-outcome">{r.outcome || naturalWord(r)} </b>}
         {r.who && <span>{r.who} </span>}
         <span className="muted">
           {r.typed ? <>{rollName(r.expr)}: <TypedTag /></> : <RollHow expr={r.expr} detail={stripOutcome(r.detail, r.outcome)} />}
@@ -265,7 +274,7 @@ export function RollLog({ rolls, limit = 8, quiet }: { rolls: ShownRoll[]; limit
     <ul className="roll-log table-rolls" aria-live={quiet ? undefined : 'polite'}>
       {rolls.slice(0, limit).map((r) => (
         <li key={r.id} className={r.crit ?? ''}>
-          <b className="roll-total-small">{r.total}</b> {r.who && <span>{r.who}</span>} {r.outcome && <b className="small roll-outcome">{r.outcome}</b>}{' '}
+          <b className="roll-total-small">{r.total}</b> {r.who && <span>{r.who}</span>} {(r.outcome || naturalWord(r)) && <b className="small roll-outcome">{r.outcome || naturalWord(r)}</b>}{' '}
           <span className="muted small">
             {r.typed ? <>{rollName(r.expr)}: <TypedTag /></> : <RollHow expr={r.expr} detail={stripOutcome(r.detail, r.outcome)} />}
           </span>

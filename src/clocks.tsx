@@ -1,4 +1,5 @@
 import { revealDue } from './revealDue'
+import { useReading } from './building'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Empty } from './components'
@@ -298,6 +299,7 @@ export default function ClocksPage() {
   const { isGM } = useViewMode()
   const entities = useVisibleEntities(worldId)
   const all = allClocks(entities)
+  const reading = useReading(world)
   const [making, setMaking] = useState(false)
   // A clock that fills while this page is open stays where it was, under the finger pressing it, until the
   // page is opened again (the owner's answer 16i): every clock seen ticking here is kept in the first grid.
@@ -307,7 +309,7 @@ export default function ClocksPage() {
   const ticking = all.filter(({ clock }) => isTicking(clock) || seen.includes(clock.id))
   const done = all.filter(({ clock }) => !isTicking(clock) && !seen.includes(clock.id))
   // The party's clocks are the table's business, not a public wiki link's.
-  if (world?.shared?.token) return <Empty>Clocks are for the players at the table.</Empty>
+  if (reading) return <Empty>Clocks are for the players at the table.</Empty>
   return (
     <div className="page clocks-page">
       <header className="page-header">

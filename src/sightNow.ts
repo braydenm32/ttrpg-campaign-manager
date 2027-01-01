@@ -15,9 +15,10 @@
 import { db, type Pin, type TokenLoans, type WorldMap } from './db'
 import { lightOn } from './fog'
 import { carriedLights, carriesForPlayers, lit, litAt, type Segment } from './mapLight'
-import { eyesOf, indexWalls, latticeOf, noWalls, ownView, partyView, seenByLine, seesFar, seesOf, sightMeasure, sightOf, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
+import { eyesOf, indexWalls, latticeOf, noWalls, ownView, partyView, seenByLine, seesFar, seesOf, sightMeasure, sightOf, squareFeet, tokenSpots, viewFrom, wholeMap, type Eye, type Lattice, type View, type WallIndex } from './mapSight'
 import type { EyeSight } from './ownView'
 import { gridOf } from './mapSquares'
+import { lightForSight } from './lightColour'
 import { wallsOf } from './mapWalls'
 import { darkFeet, eyesFor, pagesOf } from './partyEyes'
 
@@ -67,6 +68,7 @@ export function hashOf(s: string) {
  * players (where each carrier stands and how far its light reaches: a carrier moved, hidden or shown
  * changes what is lit). Foes are in it only as carriers of a light players get, or as eyes when lent
  * to a player (`loans`, the GM's gmScreen.tokenLoans: a loan given or taken back changes the eyes).
+ * A light's colour and flicker are no part of it (lightForSight): they change nothing anyone sees.
  * And "They see" (seesOf) with the measure it is in (sightMeasure: a scale bar drawn on the map counts),
  * only on a map with no walls (`bare`: noWalls of the walls the other fingerprint is made of), the only
  * one it counts on, so on a map with walls a new number works nothing out again.
@@ -83,7 +85,7 @@ export function inputsKey(map: WorldMap, pins: Pin[], feet: Map<string, number>,
   // (Each their own adds its own word at the end, and so do carried lights and "They see", so the fingerprint of any other map is the one the version before made)
   const sees = bare ? seesOf(f) : undefined
   const more = [...(ownView(map) ? ['each'] : []), ...(carried.length ? [carried] : []), ...(sees !== undefined ? [['sees', sees, sightMeasure(map) ?? null]] : [])]
-  return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, f?.light ?? null, party, eyes, ...more]))
+  return hashOf(JSON.stringify([map.width, map.height, gridOf(map) ?? null, map.hexes ?? null, map.scale ?? null, !!f?.on, f?.uncover ?? null, f?.doors ?? null, lightForSight(f?.light) ?? null, party, eyes, ...more]))
 }
 
 /**
@@ -177,7 +179,7 @@ export async function sightNow(map: WorldMap, given?: Pin[]): Promise<Sight | un
   const pages = await pagesOf(pins, loans)
   const { walls, pieces } = await wallsOf(map)
   const bare = noWalls(walls)
-  const inputs = inputsKey(map, pins, darkFeet(pins, mine, pages, loans), loans, bare)
+  const inputs = inputsKey(map, pins, darkFeet(pins, mine, pages, loans, squareFeet(map)), loans, bare)
   const wk = wallsKeyOf(walls, pieces)
   const key = `${inputs}|${wk}`
   const had = kept.get(map.id)

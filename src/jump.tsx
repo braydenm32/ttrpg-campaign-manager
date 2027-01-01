@@ -73,7 +73,10 @@ export function useCutEdges(ref: RefObject<HTMLElement | null>) {
     if (!box) return
     const cut = () => {
       const left = box.scrollLeft > 2
-      const right = box.scrollWidth - box.clientWidth - box.scrollLeft > 2
+      // (a row's own “?” stays in sight at its end, so there is more only where a part runs in under it)
+      const help = box.querySelector(':scope > .help')
+      const part = help?.previousElementSibling
+      const right = help && part ? part.getBoundingClientRect().right - help.getBoundingClientRect().left > 8 : box.scrollWidth - box.clientWidth - box.scrollLeft > 2
       const v = [left && 'left', right && 'right'].filter(Boolean).join(' ')
       if (v) box.setAttribute('data-cut', v)
       else box.removeAttribute('data-cut')

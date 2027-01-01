@@ -47,20 +47,20 @@ export function squaresAlong(map: Pick<WorldMap, 'grid' | 'drawing' | 'height'>,
     const [b0, b1] = cell(points[i])
     squares += Math.max(Math.abs(a0 - b0), Math.abs(a1 - b1))
   }
-  return { squares, feet: Math.round(squares * feet * 100) / 100, straight: (pathPixels([...points]) / g.size) * feet }
+  return { squares, feet: Math.round(squares * feet * 100) / 100, straight: points.length ? (pathPixels([points[0], points[points.length - 1]]) / g.size) * feet : 0 }
 }
 
 /**
  * What a ruler says on a map with squares: "15 ft · 3 squares", as a token's drag says it, with the
- * straight distance after it when that differs ("15 ft · 3 squares · 21.2 ft straight"). Undefined on a
- * map with no squares.
+ * straight distance from its first point to its last after it when the way bends and that is shorter
+ * ("35 ft · 7 squares · 25 ft straight"). Undefined on a map with no squares.
  */
 export function squaresText(map: Pick<WorldMap, 'grid' | 'drawing' | 'height'>, points: readonly [number, number][]): string | undefined {
   const by = squaresAlong(map, points)
   if (!by) return undefined
   const words = `${distanceText(by.feet, 'ft')} · ${by.squares} ${by.squares === 1 ? 'square' : 'squares'}`
-  const straight = distanceText(by.straight, 'ft')
-  return straight === distanceText(by.feet, 'ft') ? words : `${words} · ${straight} straight`
+  // (squares counted slantwise come out shorter than the line itself: a straight way longer than the way walked reads as a mistake, so it isn't said then, MAPSPLAY-26)
+  return by.straight >= by.feet || distanceText(by.straight, 'ft') === distanceText(by.feet, 'ft') ? words : `${words} · ${distanceText(by.straight, 'ft')} straight`
 }
 
 /** Length of a path in image pixels. Points are [y, x], like pins. */

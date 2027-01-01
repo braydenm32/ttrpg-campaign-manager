@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { TimerList, timeLeft, TurnOrder, useNow } from './atTheTable'
 import { linkAsPlayer, localIdOf, ownTableSession, tableStateFor, useLiveSession, useSharedRolls, useTable, type TableRoll, type TableState } from './cloud/table'
 import { db, type Entity, type World } from './db'
+import { naturalWord } from './dice'
 import { conditionsFor } from './sheetSetup'
 import { systemOf } from './gameSystem'
 import { fightForPlayers } from './mapTokens.ts'
@@ -113,7 +114,7 @@ export function ScreenRolls({ rolls, max = 4 }: { rolls: TableRoll[]; max?: numb
           <li key={r.id} className={r.crit ? `crit-${r.crit}` : ''}>
             <span className="screen-roll-who">{r.who}</span>
             <b>{r.total}</b>
-            <span className="screen-roll-what">{r.typed ? 'real dice' : (r.outcome ?? r.expr)}</span>
+            <span className="screen-roll-what">{r.typed ? 'real dice' : (r.outcome ?? naturalWord(r) ?? r.expr)}</span>
           </li>
         ))}
       </ul>

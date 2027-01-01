@@ -35,6 +35,8 @@ export interface PageRow {
   type: 'location' | 'shop' | 'npc'
   line: string
   tags: string[]
+  /** Tags only the GM sees (“generated”, for a row Surprise me filled). */
+  gmTags?: string[]
   /** The page's text (a generator's, with its secrets in a GM-only passage). */
   body?: string
   fields?: { key: string; value: string }[]
@@ -49,6 +51,7 @@ export async function makePages(worldId: string, rows: (PageRow & { id?: string 
     summary: r.line,
     body: r.body ?? '',
     tags: r.tags,
+    ...(r.gmTags ? { gmTags: r.gmTags } : {}),
     fields: r.fields ?? [],
     ...(r.parentId ? { parentId: r.parentId } : {}),
   }))

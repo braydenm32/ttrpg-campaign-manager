@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
+import { canvasMost } from './canvasMost'
 import { Modal } from './components'
 import { db, type MapFog } from './db'
 import { pinRevealed, renderPlayerFog } from './fog'
@@ -13,18 +14,18 @@ import type { VttParts } from './mapArt/vtt'
 import type { KeyEntry } from './mapKey'
 import { saveFile } from './saveFile'
 import { writesRealm } from './paintedNames'
+import { picturesOver, shownPictures, visiblePictures } from './pictureLayerList'
 
 type Parts = VttParts & { feet: number; from: Drawing }
 
-/** The most we'll try to draw: past this, browsers run short of memory or quietly hand back a blank picture. */
-const MAX_PIXELS = 40_000_000
+/** The longest side we'll try to draw (and canvasMost, how much in all): past this, browsers run short of memory or quietly hand back a blank picture. */
 const MAX_SIDE = 16_000
 
 /** What each size is good for, on battle maps (pixels to a square). */
 const FOR: Record<number, string> = { 70: 'Roll20', 100: 'Foundry', 140: 'printing', 200: 'big prints' }
 
 /** Sizes to offer: on battle maps, pixels to a square, the way virtual tabletops count; otherwise times as big. */
-function sizesFor(d: Drawing, W: number, H: number) {
+export function sizesFor(d: Drawing, W: number, H: number) {
   const g = d.gridSize || 70
   const list =
     d.scene === 'battle'
@@ -32,10 +33,21 @@ function sizesFor(d: Drawing, W: number, H: number) {
           .sort((a, b) => a - b)
           .map((ppg) => ({ scale: ppg / g, label: `${ppg} px a square`, note: [FOR[ppg], ppg === g && 'as drawn'].filter(Boolean).join(', ') }))
       : [1, 2, 3].map((k) => ({ scale: k, label: k === 1 ? 'As drawn' : `${k} times as big`, note: '' }))
-  return list.map((s) => {
-    const [w, h] = [Math.round(W * s.scale), Math.round(H * s.scale)]
-    return { ...s, w, h, fits: w * h <= MAX_PIXELS && Math.max(w, h) <= MAX_SIDE }
-  })
+  const at = (scale: number) => {
+    const [w, h] = [Math.round(W * scale), Math.round(H * scale)]
+    return { w, h, fits: w * h <= canvasMost() && Math.max(w, h) <= MAX_SIDE }
+  }
+  const sized = list.map((s) => ({ ...s, ...at(s.scale) }))
+  // A map too big for this device at every size (over 16.7 million dots on an iPhone or iPad, whose browser
+  // hands back a blank picture without a word) is offered at the biggest it can make: whole pixels to a
+  // square on a battle map, as a tabletop counts them.
+  if (sized.some((s) => s.fits)) return sized
+  const most = Math.min(1, Math.sqrt(canvasMost() / (W * H)), MAX_SIDE / Math.max(W, H))
+  const ppg = d.scene === 'battle' ? Math.max(1, Math.floor(g * most)) : 0
+  let scale = ppg ? ppg / g : most
+  // (a side rounded up can come out a line over)
+  while (!at(scale).fits && scale > 0.001) scale *= 0.999
+  return [{ scale, label: ppg ? `${ppg} px a square` : 'Smaller than drawn', note: 'the most this device can make', ...at(scale) }, ...sized]
 }
 
 /** The players' copy also leaves out what stands in secret rooms (worked out by the map drawer, loaded only when needed). */
@@ -131,9 +143,17 @@ export function ExportMap({
   const privateLines = lines.some((l) => l.gm !== l.players)
   // …and so do key entries that are yours alone
   const privateKey = !!mapKey?.some((k) => !playersKey?.some((x) => x.pin.id === k.pin.id))
+  // the pictures laid over the map (src/pictureLayers.ts): yours as the map shows them now, theirs the ones you show them
+  const over = useLiveQuery(async () => {
+    const map = mapId ? await db.maps.get(mapId) : undefined
+    return map ? picturesOver(await db.worlds.get(map.worldId), map.id) : []
+  }, [mapId])
+  const myLayers = visiblePictures(over ?? [], hiddenLayers)
+  const theirLayers = shownPictures(over ?? [])
+  const layersDiffer = myLayers.map((l) => l.id).join() !== theirLayers.map((l) => l.id).join()
   const secrets = hasSecrets(drawing)
   // something on the map is yours alone: the dialog then offers your own copy beside the players'
-  const yours = secrets || privateLines || privateKey
+  const yours = secrets || privateLines || privateKey || layersDiffer
   // a map with secrets on it goes out as the players' copy unless you ask for your own
   // 'fogged' is the picture players are sent now, fog and all (PNG only: it is made already)
   const [copy, setCopy] = useState<'players' | 'gm' | 'fogged'>('players')
@@ -142,7 +162,8 @@ export function ExportMap({
   const chosen = useMemo(() => (copy === 'gm' ? drawing : forPlayers(drawing)), [copy, drawing])
   const [found, setParts] = useState<Parts>()
   const parts = found?.from === chosen ? found : undefined
-  const size = sizes.find((s) => s.scale === scale) ?? sizes[0]
+  // the size asked for if this device can make it, else the biggest it can: never one that comes out blank
+  const size = sizes.find((s) => s.fits && s.scale === scale) ?? sizes.findLast((s) => s.fits) ?? sizes[0]
 
   useEffect(() => {
     if (format !== 'vtt') return
@@ -180,9 +201,9 @@ export function ExportMap({
       const drawn = format === 'png' && withLines ? lines.filter((l) => (copy === 'gm' ? l.gm : l.players)).map((l) => {
               const named = copy === 'gm' ? l.name : l.playersName
               // a realm whose name the picture writes itself isn't written again (17h)
-              return { pin: l.pin, name: isRealm(l.pin) && writesRealm(chosen, named, copy === 'gm') ? '' : named }
+              return { pin: l.pin, name: isRealm(l.pin) && !(copy === 'gm' ? myLayers : theirLayers).length && writesRealm(chosen, named, copy === 'gm') ? '' : named }
             }) : undefined
-      await exportMap(copy === 'gm' ? `${name} (GM)` : name, await finish(chosen, drawing, width, height), width, height, { format, scale: size.scale, grid, key, lines: drawn })
+      await exportMap(copy === 'gm' ? `${name} (GM)` : name, await finish(chosen, drawing, width, height), width, height, { format, scale: size.scale, grid, key, lines: drawn, over: copy === 'gm' ? myLayers : theirLayers })
       onClose()
     } catch (e) {
       console.warn('Map export failed', e)
@@ -254,11 +275,11 @@ export function ExportMap({
                 : copy === 'gm'
                   ? secrets
                     ? 'Keep this one to yourself: secret doors go in a tabletop file as doors players can see.'
-                    : 'Keep this one to yourself: it has the roads, realms and key entries you haven’t revealed.'
+                    : `Keep this one to yourself: it has the ${layersDiffer ? 'layers as your map shows them, and any ' : ''}roads, realms and key entries you haven’t revealed.`
                   : secrets
-                    ? 'Without the secret doors, traps and anything else that’s GM only.'
+                    ? `Without the secret doors, traps and anything else that’s GM only.${theirLayers.length ? ' The picture layers you show are on it.' : ''}`
                     : yours
-                      ? 'Without the roads, realms and key entries you haven’t revealed.'
+                      ? `Without the ${layersDiffer ? 'layers, ' : ''}roads, realms and key entries you haven’t revealed.`
                       : 'The whole map, as drawn.'}
             </span>
             {fog && !fogged && <span className="muted small">Fog of war isn’t included (virtual tabletops add their own).</span>}
@@ -329,7 +350,7 @@ export function ExportMap({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="primary" disabled={busy} onClick={download}>
+          <button type="button" className="primary" disabled={busy || !over} onClick={download}>
             {busy ? 'Drawing it…' : 'Download'}
           </button>
         </div>

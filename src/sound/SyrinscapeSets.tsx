@@ -119,7 +119,7 @@ export function SyrinscapeSets({ worldId, compact }: { worldId: string; compact?
       </div>
       {error && (
         <p className="error small" role="alert">
-          {error} {compact && <Link to={`${worldPath(worldId)}/sounds`}>Open the Soundboard</Link>}
+          {error} {compact && <Link to={`${worldPath(worldId)}/sounds`}>Open Music</Link>}
         </p>
       )}
       {chosen && !list && !moodError && <p className="muted small">Loading the moods in {chosen.name}…</p>}

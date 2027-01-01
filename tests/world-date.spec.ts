@@ -124,7 +124,7 @@ test('the Lectern’s Date and time panel: old addresses land in it, Next mornin
     // The old Journey address opens the Travel fold.
     await open(page, `${w}/s/${s1.id}/lectern?at=lectern-journey`)
     await expect(page.locator('#lectern-journey')).toHaveAttribute('open', '')
-    await expect(page.locator('#lectern-journey').getByRole('button', { name: 'Set off' })).toBeVisible()
+    await expect(page.locator('#lectern-journey').getByRole('button', { name: 'Set out' })).toBeVisible()
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])
   }

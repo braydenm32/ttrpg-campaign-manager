@@ -1,8 +1,12 @@
 import { Help } from '../help'
 import '../more.css'
 import { Link, useNavigate } from 'react-router-dom'
-import { db, kindLabel } from '../db'
-import { useWords } from '../building'
+import { useMemo } from 'react'
+import { db, kindLabel, type Entity, type World } from '../db'
+import { useNoCampaign, useWords } from '../building'
+import { peoplesOf, type Telling } from '../generatorWords'
+import { onePress } from '../onePress'
+import { toast } from '../undo'
 import { Empty } from '../components'
 import { useViewMode } from '../viewMode'
 import {
@@ -30,7 +34,7 @@ import { Ico } from '../icons'
 import { BeerStein, Coins, DiceFive, DownloadSimple, IdentificationCard, MapTrifold, Storefront, Table, User } from '@phosphor-icons/react'
 import { exportMarkdown } from '../importers'
 import { NameGenerator, StarterTables, TreasureGenerator } from '../moreGenerators'
-import { pagePath } from '../paths'
+import { pagePath, worldPath } from '../paths'
 import { NewPageButton } from '../NewPage'
 import { SiteGenerators } from '../siteGeneratorsPanel'
 import { useGameSystem } from '../gameSystem'
@@ -38,37 +42,67 @@ import { JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { TavernMenu } from '../menu/menuPanel'
 import { menuCoinsOf } from '../menu/menuSave'
 import { NotForPlayers } from '../NotForPlayers'
+import { WrittenForDnd } from '../writtenForDnd'
 
 type Kind = 'tavern' | 'shop' | 'npc'
 
 export default function Generators() {
   const { worldId, world } = useWorld()
-  const navigate = useNavigate()
   const entities = useVisibleEntities(worldId)
   const { isGM } = useViewMode()
+  // Whether there is a game is known before the first roll is made: a world with none is spoken of its own way (WORLDBUILDING-13).
+  const noCampaign = useNoCampaign()
+  const reading = stillReading(entities) || !world || noCampaign === undefined
+  useKeepScroll(!!world && !reading)
+  if (!isGM) return <NotForPlayers what="Generators are" />
+  if (reading)
+    return (
+      <div className="page more-screen">
+        <Head />
+        <p className="muted">Reading your tables…</p>
+      </div>
+    )
+  return <Makers key={worldId} worldId={worldId} world={world} entities={entities} />
+}
+
+/** (a world with no game at all is told nothing about D&D) */
+const Head = ({ game }: { game?: string }) => (
+  <header className="page-header">
+    <div>
+      <h1>
+        <Ico as={DiceFive} /> Generators and tables <Help topic="generators" />
+      </h1>
+      <p className="lead">Your own tables first, then a place, a person, names or treasure on the spot.</p>
+      {game !== undefined && <WrittenForDnd what="Prices, monsters and treasure are" system={game} />}
+    </div>
+  </header>
+)
+
+function Makers({ worldId, world, entities }: { worldId: string; world: World; entities: Entity[] }) {
+  const navigate = useNavigate()
   const system = useGameSystem(world)
   // A world with no game says Private and Person (the owner's 6a).
   const words = useWords()
   // A tavern's menu is priced beside what a mug of ale costs in this world.
   const coins = menuCoinsOf(world, system)
-  // “Tavern menus”, the dungeon generator, names and treasure (the Toolbox, search) land on their own part of this long page.
-  // The page waits for the world's pages before it draws its parts, so nothing moves down as your tables arrive (POLISH-7).
-  const reading = stillReading(entities)
-  useKeepScroll(!!world && !reading)
+  // The world's own peoples, for a world with no game: a rolled tiefling is no use in a valley of beekeepers (WORLDBUILDING-13).
+  const own = useMemo(() => (words.building ? peoplesOf(world, entities) : undefined), [words.building, world, entities])
+  const [whose, setWhose] = useKept<'own' | 'usual'>(`generators:${worldId}:peoples`, 'own')
+  const told = (w = whose): Telling => ({ building: words.building, peoples: w === 'own' ? own : undefined })
   // What's rolled stays while you look at other pages, so Claude's flavour still has its tavern when you come back.
   const kept = `generators:${worldId}`
   const [kind, setKind] = useKept<Kind>(`${kept}:kind`, 'tavern')
   const [shopPick, setShopPick] = useKept<ShopPick>(`${kept}:shop`, SHOP_PICK)
-  const [place, setPlace] = useKept<GeneratedPlace>(`${kept}:place`, () => generateTavern(coins))
-  const [npc, setNpc] = useKept<GeneratedNpc>(`${kept}:npc`, () => generateNpc())
+  const [place, setPlace] = useKept<GeneratedPlace>(`${kept}:place`, () => generateTavern(coins, undefined, told()))
+  const [npc, setNpc] = useKept<GeneratedNpc>(`${kept}:npc`, () => generateNpc(undefined, told()))
   const [parentId, setParentId] = useKept(`${kept}:parent`, '')
   const [flavour, setFlavour] = useKept(`${kept}:flavour`, '')
 
-  const reroll = (k = kind, sk = shopPick) => {
+  const reroll = (k = kind, sk = shopPick, w = whose) => {
     setFlavour('')
-    if (k === 'tavern') setPlace(generateTavern(coins))
-    else if (k === 'shop') setPlace(generateShop(sk, entities))
-    else setNpc(generateNpc())
+    if (k === 'tavern') setPlace(generateTavern(coins, undefined, told(w)))
+    else if (k === 'shop') setPlace(generateShop(sk, entities, told(w)))
+    else setNpc(generateNpc(undefined, told(w)))
   }
 
   const save = async () => {
@@ -76,43 +110,58 @@ export default function Generators() {
     if (flavour) created[0].body = `${created[0].body.trim()}\n\n${keepSecretsSecret(flavour)}`
     await db.entities.bulkAdd(created)
     reroll()
-    navigate(`${pagePath(worldId, created[0].id)}`)
+    const [first, ...rest] = created
+    // The same note a dungeon and a village have (WORLDBUILDING-16).
+    const gone = created.map((e) => pagePath(worldId, e.id))
+    toast(`Made ${first.name}${rest.length ? ` and ${rest.length} more page${rest.length === 1 ? '' : 's'}` : ''}, ${rest.length ? 'all ' : ''}${words.hidden}.`, async () => {
+      await db.entities.bulkDelete(created.map((e) => e.id))
+      if (gone.some((at) => window.location.href.includes(at))) navigate(`${worldPath(worldId)}/generators?at=roll`, { replace: true })
+    })
+    navigate(`${pagePath(worldId, first.id)}`)
   }
 
   const rolled =
     kind === 'npc'
-      ? `## ${npc.name}\n\n${npcMarkdown(npc)}\n\n> ${npcGreeting(npc)}`
-      : `## ${place.name}\n\n${place.body}${place.items?.length ? `\n\n### Stock\n${stockText(place.items)}\n\n*Saving makes each of these an item page in the shop, ${words.building ? 'Private until you make it Public' : 'GM only until you reveal it'}.*` : ''}\n\n> **${place.keeper.name}:** ${npcGreeting(place.keeper)}`
+      ? `## ${npc.name}\n\n${npcMarkdown(npc)}\n\n> ${npcGreeting(npc, told())}`
+      : `## ${place.name}\n\n${place.body}${place.items?.length ? `\n\n### Stock\n${stockText(place.items)}\n\n*Saving makes each of these an item page in the shop, ${words.building ? 'Private until you make it Public' : 'GM only until you reveal it'}.*` : ''}\n\n> **${place.keeper.name}:** ${npcGreeting(place.keeper, told())}`
   const preview = flavour ? `${rolled}\n\n${keepSecretsSecret(flavour)}` : rolled
+
+  // Whose peoples a rolled person is of; asked where people are made, and one answer for both.
+  const peoples = own && (
+    <div className="row wrap gen-peoples">
+      <span className="label">
+        Peoples <Help topic="generatorPeoples" />
+      </span>
+      <div className="segmented" role="group" aria-label="Peoples">
+        {(['own', 'usual'] as const).map((w) => (
+          <button
+            key={w}
+            type="button"
+            className={whose === w ? 'on' : ''}
+            aria-pressed={whose === w}
+            onClick={() => {
+              setWhose(w)
+              reroll(kind, shopPick, w)
+            }}
+          >
+            {w === 'own' ? 'This world’s own' : 'The usual'}
+          </button>
+        ))}
+      </div>
+      <span className="muted small">{whose === 'own' ? own.names.slice(0, 4).join(', ') + (own.names.length > 4 ? ` and ${own.names.length - 4} more` : '') : 'human, elf, dwarf and the like'}</span>
+    </div>
+  )
 
   // “NPC” in a game, “person” in a world with no game.
   const one = kindLabel('npc', worldId).one
   const person = /^[A-Z]{2}/.test(one) ? one : one.toLowerCase()
 
-  if (!isGM) return <NotForPlayers what="Generators are" />
   const tables = entities.filter((e) => e.type === 'table')
-  const head = (
-    <header className="page-header">
-      <div>
-        <h1>
-          <Ico as={DiceFive} /> Generators and tables <Help topic="generators" />
-        </h1>
-        <p className="lead">Your own tables first, then a place, a person, names or treasure on the spot.</p>
-      </div>
-    </header>
-  )
-  if (reading)
-    return (
-      <div className="page more-screen">
-        {head}
-        <p className="muted">Reading your tables…</p>
-      </div>
-    )
   return (
     <div className="page more-screen">
-      {head}
+      <Head game={words.building ? undefined : system} />
       {/* A long page (four screens on a laptop, eight on a phone): a row to jump to each maker (the owner's 9a). */}
-      {world && (
+      {(
         <JumpRow
           label="Parts of Generators"
           className="gen-jumps"
@@ -166,7 +215,8 @@ export default function Generators() {
           <h2>
             <Ico as={MapTrifold} /> A dungeon or a village <Help topic="siteGenerators" />
           </h2>
-          <SiteGenerators world={world} system={system} />
+          {peoples}
+          <SiteGenerators world={world} system={system} telling={told()} />
         </section>
       )}
 
@@ -207,6 +257,7 @@ export default function Generators() {
             <Ico as={DiceFive} /> Reroll
           </button>
         </div>
+        {peoples}
         <div className="card generated">
           <Markdown text={preview} entities={entities} worldId={worldId} showSecrets />
         </div>
@@ -234,7 +285,7 @@ export default function Generators() {
                 </option>
               ))}
           </select>
-          <button className="primary" onClick={save}>
+          <button className="primary" onClick={() => void onePress(`generators:${worldId}:save`, save)}>
             Save to world ({words.hidden})
           </button>
         </div>

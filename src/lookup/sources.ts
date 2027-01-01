@@ -11,7 +11,10 @@
  *  - 'bundled': rules that come with the app itself (public/rules/, made by a script in scripts/), so
  *    no other site is asked: the Daggerheart SRD, under the Darrington Press Community Gaming License,
  *    and the Pathfinder 2e and Starfinder 2e core rulebooks, under the ORC License
- *    (scripts/build-paizo.mjs; the books are named in each entry, see docs/RULES-LICENSES.md).
+ *    (scripts/build-paizo.mjs; the books are named in each entry, see docs/RULES-LICENSES.md); the
+ *    Pathfinder 1e and Starfinder 1e ones, under the Open Game License, which must travel with them
+ *    (public/rules/OGL.txt); and the Blades in the Dark SRD, under CC BY 3.0. One with no monsters or
+ *    other foes to put in a fight says `foes: false`.
  *  - 'peek': a site the app may ask but never copy from (the Fashion History Timeline: its text is
  *    non-commercial and its pictures are museums'). A search shows its titles, a line and a small picture,
  *    each a link to the site in a new tab; nothing is kept. It has a plain `search` link too, for where
@@ -44,6 +47,8 @@ export interface LookupSource {
   site: string
   /** bundled: the file in public/ that holds it. */
   data?: string
+  /** bundled: false when its rules have no foes to add to a fight (src/statBlocks.tsx). */
+  foes?: boolean
   /** open5e: the document key (srd-2014, srd-2024). */
   document?: string
   /** wiki: where its MediaWiki API might live (tried in order, the first that answers is kept). peek and objects: every address the app asks. */
@@ -165,6 +170,22 @@ export const SOURCES: Record<string, LookupSource> = {
     site: 'https://paizo.com/starfinder',
     data: 'rules/sf2e.json',
   },
+  pf1e: {
+    id: 'pf1e',
+    name: 'Pathfinder 1e core rules',
+    kind: 'bundled',
+    blurb: 'Creatures, spells, feats, magic items, gear, classes, conditions and rules from the Core Rulebook, Advanced Player’s Guide, GameMastery Guide, Ultimate Magic, Combat and Equipment, and Bestiary 1 to 4. Built into the app.',
+    site: 'https://paizo.com/pathfinder',
+    data: 'rules/pf1e.json',
+  },
+  sf1e: {
+    id: 'sf1e',
+    name: 'Starfinder 1e core rules',
+    kind: 'bundled',
+    blurb: 'Creatures, spells, feats, weapons, armor, gear, classes, conditions and rules from the Core Rulebook, Alien Archive 1 to 4, Armory and Character Operations Manual. Built into the app.',
+    site: 'https://paizo.com/starfinder',
+    data: 'rules/sf1e.json',
+  },
   shadowdark: web(
     'shadowdark',
     'The Arcane Library',
@@ -172,10 +193,19 @@ export const SOURCES: Record<string, LookupSource> = {
     'https://www.thearcanelibrary.com',
     (w) => `https://duckduckgo.com/?q=${q(`Shadowdark RPG ${w}`)}`,
   ),
-  blades: web(
-    'blades',
-    'Blades in the Dark SRD',
-    'The Blades in the Dark rules (CC BY 3.0).',
+  blades: {
+    id: 'blades',
+    name: 'Blades in the Dark SRD',
+    kind: 'bundled',
+    blurb: 'Actions, position and effect, stress, trauma and harm, clocks, crews, downtime and special abilities. Built into the app.',
+    site: 'https://bladesinthedark.com',
+    data: 'rules/blades.json',
+    foes: false,
+  },
+  bladesite: web(
+    'bladesite',
+    'Blades in the Dark',
+    'The game’s own site, with its playbooks and downloads.',
     'https://bladesinthedark.com',
     siteSearch('bladesinthedark.com'),
   ),
@@ -282,15 +312,15 @@ export const SYSTEM_SOURCES: Record<string, string[]> = {
   'D&D 5e (2014)': ['srd2014', 'forgottenrealms', 'dndbeyond'],
   'D&D 5e (2024)': ['srd2024', 'forgottenrealms', 'dndbeyond'],
   'Pathfinder 2e': ['pf2e', 'pathfinderwiki', 'aon2e'],
-  'Pathfinder 1e': ['pathfinderwiki', 'aon1e', 'd20pfsrd'],
+  'Pathfinder 1e': ['pf1e', 'pathfinderwiki', 'aon1e', 'd20pfsrd'],
   'Starfinder 2e': ['sf2e', 'starfinderwiki', 'aonsf2e'],
-  'Starfinder 1e': ['starfinderwiki', 'aonsf1e'],
+  'Starfinder 1e': ['sf1e', 'starfinderwiki', 'aonsf1e'],
   'Call of Cthulhu 7e': ['lovecraft', 'chaosium'],
   Daggerheart: ['daggerheart'],
   Shadowdark: ['shadowdark'],
   'Cyberpunk RED': ['cyberpunk', 'rtalsorian'],
   'Vampire: The Masquerade 5e': ['whitewolf'],
-  'Blades in the Dark': ['blades'],
+  'Blades in the Dark': ['blades', 'bladesite'],
 }
 
 /** The games that have sources, in the order of GAME_SYSTEMS. */

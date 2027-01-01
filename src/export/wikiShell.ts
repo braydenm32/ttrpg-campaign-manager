@@ -1,4 +1,5 @@
 import looksCss from '../looks.css?raw'
+import { LOOKS, type Look } from '../looks'
 
 /**
  * The look and the few moving parts of a world saved as one web page (src/export/oneFile.ts): its
@@ -13,9 +14,9 @@ import looksCss from '../looks.css?raw'
  */
 
 /*
- * The two looks the file can wear are the app's own Candlelit and Parchment, taken from the one place
- * they are written (src/looks.css) when a file is made: each block's variables, without its comments,
- * and only those this stylesheet uses.
+ * The looks the file can wear are the app's own, taken from the one place they are written
+ * (src/looks.css) when a file is made: each block's variables, without its comments, and only those this
+ * stylesheet uses. Which ones a file holds is worked out in wikiLooks.
  */
 const STYLES = `
 *{box-sizing:border-box}
@@ -97,6 +98,7 @@ h1 .sum,h2 .sum,h3 .sum{font:400 .9rem var(--ui);letter-spacing:0}
 .map-frame{overflow:auto;max-height:82vh;border:1px solid var(--border);border-radius:10px;background:var(--map-bg)}
 .map-canvas{position:relative;width:100%}
 .map-canvas img{display:block;width:100%;height:auto}
+.map-canvas .map-then{position:absolute;inset:0;height:100%}
 .map-blank{display:grid;place-items:start center;width:100%;color:var(--muted);padding:.6rem;text-align:center;font-size:.85rem}
 .map-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .pin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-decoration:none;line-height:1.1}
@@ -164,7 +166,7 @@ h1{font-size:1.55rem}.world-name{font-size:1.9rem}
 `
 
 /** One look's variables, as text to stand between { and }. */
-function look(id: 'candlelit' | 'parchment') {
+function look(id: Look) {
   const block = new RegExp(`\\[data-theme='${id}'\\][^{]*\\{([^}]*)\\}`).exec(looksCss.replace(/\/\*[\s\S]*?\*\//g, ''))?.[1]
   if (!block) throw new Error(`No look called ${id} in src/looks.css`)
   return block
@@ -174,12 +176,26 @@ function look(id: 'candlelit' | 'parchment') {
     .join(';')
 }
 
-/** Candlelit, unless the device is in light mode or the reader pressed the button; the script always writes the look's name on the page, so the media query is only for a browser with scripts off. */
-export const WIKI_CSS = `
-:root{--display:'Cinzel',Georgia,'Times New Roman',serif;--book:'EB Garamond','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--ui:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace;${look('candlelit')}}
-@media (prefers-color-scheme:light){:root:not([data-theme]){${look('parchment')}}}
-:root[data-theme=parchment]{${look('parchment')}}
+/**
+ * A file's looks. One made from a world with a look of its own (World.look) opens in it, and its button
+ * goes between that and the usual look on the other side of light and dark; any other is Candlelit or
+ * Parchment, as the reader's device is. A device that asks for more contrast gets High contrast whatever the
+ * world's look, as in the app (docs/notes/looks.md). `page` is what <html> carries for the script; the
+ * script always writes the look's name there, so the media queries are only for a browser with scripts off.
+ */
+export function wikiLooks(world: Look | undefined) {
+  const light = !!world && !!LOOKS.find((l) => l.id === world)?.light
+  const dark: Look = world && !light ? world : 'candlelit'
+  const pale: Look = world && light ? world : 'parchment'
+  const more = '(prefers-contrast:more)'
+  const css = `
+:root{--display:'Cinzel',Georgia,'Times New Roman',serif;--book:'EB Garamond','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--ui:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace;${look(light ? pale : dark)}}
+${world ? '' : `@media (prefers-color-scheme:light){:root:not([data-theme]){${look(pale)}}}\n`}@media ${more}{:root:not([data-theme]){${look('contrast')}}}
+@media ${more} and (prefers-color-scheme:light){:root:not([data-theme]){${look('contrast-light')}}}
+${[...new Set<Look>([dark, pale, 'contrast', 'contrast-light'])].map((id) => `:root[data-theme=${id}]{${look(id)}}`).join('\n')}
 ${STYLES}`
+  return { css, page: `data-dark="${dark}" data-light="${pale}"${world ? ` data-opens="${light ? 'light' : 'dark'}"` : ''}` }
+}
 
 export const WIKI_SCRIPT = `
 (function () {
@@ -221,18 +237,21 @@ export const WIKI_SCRIPT = `
   doc.getElementById('nav').addEventListener('click', closeMenu);
   doc.getElementById('main').addEventListener('click', closeMenu);
 
-  var saved = '';
-  try {
-    saved = localStorage.getItem('warded-wiki-theme');
-    if (saved === 'light') saved = 'parchment';
-    if (saved === 'dark') saved = 'candlelit';
-  } catch (e) {}
-  if (saved !== 'parchment' && saved !== 'candlelit') saved = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'parchment' : 'candlelit';
-  root.setAttribute('data-theme', saved);
+  // The look: the side of light and dark the button was last left on, else the world's own (data-opens), else the device's.
+  // (Kept as 'light' or 'dark', and older files' names for the two are read: the files of a folder can share this.)
+  function asks(what) { return !!window.matchMedia && matchMedia(what).matches; }
+  var side = '';
+  try { side = localStorage.getItem('warded-wiki-theme') || ''; } catch (e) {}
+  if (side === 'parchment') side = 'light';
+  if (side === 'candlelit') side = 'dark';
+  var clear = asks('(prefers-contrast: more)') || asks('(forced-colors: active)');
+  if (side !== 'light' && side !== 'dark') side = (!clear && root.getAttribute('data-opens')) || (asks('(prefers-color-scheme: light)') ? 'light' : 'dark');
+  function wear() { root.setAttribute('data-theme', clear ? (side === 'light' ? 'contrast-light' : 'contrast') : root.getAttribute('data-' + side)); }
+  wear();
   theme.addEventListener('click', function () {
-    var next = root.getAttribute('data-theme') === 'parchment' ? 'candlelit' : 'parchment';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('warded-wiki-theme', next); } catch (e) {}
+    side = side === 'light' ? 'dark' : 'light';
+    wear();
+    try { localStorage.setItem('warded-wiki-theme', side); } catch (e) {}
   });
 
   function fold(s) {

@@ -6,16 +6,18 @@
  */
 import L from 'leaflet'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ImageOverlay, Marker, Tooltip } from 'react-leaflet'
 import { CircleHalf, Moon, Sun, type Icon } from '@phosphor-icons/react'
 import { db, newId, type FogShape, type MapLight, type WorldMap } from './db'
-import { darkOverlay, fogChangedHere } from './fog'
+import { darkOverlay, fogChangedHere, GM_DARK } from './fog'
 import { Help } from './help'
 import { Ico } from './icons'
-import { LIGHT_KINDS, carriedLights, carriedOf, isLightKind, lightOf, lightsOf, lit, type LightKind } from './mapLight'
+import { LIGHT_KINDS, carriedLights, carriedOf, isLightKind, lightOf, lightsOf, lit, TINT_DEEPENS, type LightKind } from './mapLight'
 import { partyView } from './mapSight'
 import { eyesNow } from './partyEyes'
+import { changeLook, LightLookRow } from './lightLook'
+import { colourOf, isLightColour, lightName, lookOf, type LightLook } from './lightColour'
 import { toast } from './undo'
 import { forDevice } from './onPhone'
 
@@ -87,21 +89,29 @@ export function LightBar({
   setPlacing,
   kind,
   setKind,
+  look,
+  setLook,
   selected,
   setSelected,
   hasParty,
   partyTokens = false,
+  darkSight,
 }: {
   map: WorldMap
   placing: boolean
   setPlacing: (on: boolean) => void
   kind: LightKind
   setKind: (k: LightKind) => void
+  /** The colour and flicker of the next light put down. */
+  look: LightLook
+  setLook: (l: LightLook) => void
   selected?: string
   setSelected: (id?: string) => void
   hasParty: boolean
   /** The party stands on the map as the characters' own tokens (no marker): each token carries its own light. */
   partyTokens?: boolean
+  /** On a dark map: who sees in the dark, and how far (DarkSight in src/partyView.tsx). */
+  darkSight?: ReactNode
 }) {
   const light = map.fog?.light
   const level = lit(map.fog) ? map.fog.light.level : 'day'
@@ -149,7 +159,7 @@ export function LightBar({
             </button>
             {picked ? (
               <span className="row small">
-                <span>Picked: {isLightKind(picked.kind) ? LIGHT_KINDS[picked.kind].label : 'A light'}</span>
+                <span>Picked: {nameOf(picked)}</span>
                 <button
                   className="small"
                   onClick={async () => {
@@ -175,6 +185,11 @@ export function LightBar({
               )
             )}
           </span>
+          {picked ? (
+            <LightLookRow key={picked.id} look={lookOf(picked)} label="Its colour" whose="the picked light" set={(c) => changeLook(map.id, { light: picked.id }, c, `The ${kindOf(picked.kind).toLowerCase()}`)} />
+          ) : (
+            <LightLookRow look={look} whose="the next light you put down" set={(c) => setLook(lookOf({ ...look, ...c }))} />
+          )}
           {placing && <span className="muted small">{forDevice('Click where the light is. Drag a light to move it.')}</span>}
           {!hasParty && !party && partyTokens ? (
             <p className="see-row small muted party-own-light">{forDevice('The party are on their own tokens, so each carries its own light: click a token and set Carries on its card.')}</p>
@@ -189,7 +204,7 @@ export function LightBar({
                   const undo = await setLight(map, (x) => {
                     if (!isLightKind(k)) return { ...x, party: undefined }
                     const l = lightOf(k, [0, 0], map, 'party')
-                    return { ...x, party: { kind: k, bright: l.bright, dim: l.dim } }
+                    return { ...x, party: { kind: k, bright: l.bright, dim: l.dim, ...lookOf(x.party) } }
                   })
                   toast(isLightKind(k) ? `The party carries a ${LIGHT_KINDS[k].label.toLowerCase()}: its light goes where the marker goes.` : 'The party carries no light.', undo)
                 }}
@@ -203,32 +218,49 @@ export function LightBar({
               </select>
             </label>
           )}
+          {party && <LightLookRow look={lookOf(light?.party)} label="Its colour" whose="the party’s light" set={(c) => changeLook(map.id, { party: true }, c, 'The party’s light')} />}
+          {level === 'dark' && darkSight}
         </>
       )}
     </section>
   )
 }
 
+const kindOf = (kind: string) => (isLightKind(kind) ? LIGHT_KINDS[kind].label : 'Light')
+/** A light's name, its colour with it, so it is never told by colour alone: “Torch, forge red”. */
+const nameOf = (l: { kind: string } & LightLook) => lightName(kindOf(l.kind), lookOf(l))
+
 /** Puts a light down where the GM clicked. */
-export async function addLight(map: WorldMap, kind: LightKind, at: [number, number]) {
-  const l = lightOf(kind, at, map, newId())
+export async function addLight(map: WorldMap, kind: LightKind, at: [number, number], look: LightLook = {}) {
+  const l = { ...lightOf(kind, at, map, newId()), ...lookOf(look) }
   const undo = await setLight(map, (x) => ({ ...x, lights: [...lightsOf(x), l] }))
-  toast(`${LIGHT_KINDS[kind].label} put down.`, undo)
+  toast(`${nameOf(l)}: put down.`, undo)
   return l.id
 }
 
-const lightIcon = (on: boolean) =>
+/** (`name`: nameOf, the app's own words, for a screen reader; `colour`: cleaned by colourOf, a named colour's id or #rrggbb, so it is safe in the page as it is) */
+const lightIcon = (on: boolean, name: string, colour?: string) =>
   L.divIcon({
     className: '',
-    html: `<div class="light-marker${on ? ' active' : ''}" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2c1.5 3 5 5.2 5 9.5A5 5 0 0 1 7 11.5c0-2 1-3.4 2-4.6.2 1.6 1 2.8 2.2 3.3C11 7.8 11 4.6 12 2z"/></svg></div>`,
+    html: `<div class="light-marker${on ? ' active' : ''}" style="--lamp:${colour ? (isLightColour(colour) ? `var(--light-${colour})` : colour) : 'var(--light-plain)'}" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M12 2c1.5 3 5 5.2 5 9.5A5 5 0 0 1 7 11.5c0-2 1-3.4 2-4.6.2 1.6 1 2.8 2.2 3.3C11 7.8 11 4.6 12 2z"/></svg></div><span class="sr-only">${name}</span>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
   })
 
+/** Each mark made once for its name and colour (Leaflet draws a new one again). */
+const icons = new Map<string, L.DivIcon>()
+function iconFor(on: boolean, l: { kind: string } & LightLook) {
+  const colour = colourOf(l.colour)
+  const name = nameOf(l)
+  const key = `${on} ${name} ${colour ?? ''}`
+  let icon = icons.get(key)
+  if (!icon) icons.set(key, (icon = lightIcon(on, name, colour)))
+  return icon
+}
+
 /** The GM's lights on the map: click one to pick it, drag one to move it. */
 export function LightMarkers({ map, selected, setSelected }: { map: WorldMap; selected?: string; setSelected: (id?: string) => void }) {
   const lights = lightsOf(map.fog?.light)
-  const icons = useMemo(() => ({ on: lightIcon(true), off: lightIcon(false) }), [])
   if (!lit(map.fog)) return null
   return (
     <>
@@ -236,7 +268,7 @@ export function LightMarkers({ map, selected, setSelected }: { map: WorldMap; se
         <Marker
           key={l.id}
           position={l.at}
-          icon={l.id === selected ? icons.on : icons.off}
+          icon={iconFor(l.id === selected, l)}
           draggable
           eventHandlers={{
             click: () => setSelected(l.id === selected ? undefined : l.id),
@@ -249,7 +281,7 @@ export function LightMarkers({ map, selected, setSelected }: { map: WorldMap; se
           }}
         >
           <Tooltip direction="top" offset={[0, -12]}>
-            {isLightKind(l.kind) ? LIGHT_KINDS[l.kind].label : 'A light'}
+            {nameOf(l)}
           </Tooltip>
         </Marker>
       ))}
@@ -257,12 +289,20 @@ export function LightMarkers({ map, selected, setSelected }: { map: WorldMap; se
   )
 }
 
+/** The addresses of the pictures laid over the map for the dark (darkOverlay). */
+interface Laid {
+  dark: string
+  tint?: string
+  grey?: string
+}
+
 /** The dark as the GM sees it: see-through over the map, so what's under it can still be worked on. */
 export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.LatLngBounds; party?: [number, number] }) {
-  const [url, setUrl] = useState<string>()
+  const [urls, setUrls] = useState<Laid>()
   const on = lit(map.fog)
   // by what they hold, not which copy of them this is (the map is read again on every change)
-  const light = JSON.stringify(map.fog?.light ?? null)
+  // (a flicker is no part of it: src/flames.tsx draws that)
+  const light = JSON.stringify(map.fog?.light ?? null, (k, v: unknown) => (k === 'flicker' ? undefined : v))
   // (with a .dd2vtt map's doors and the doors the GM opened or shut: they stop light or let it through)
   const walls = JSON.stringify([map.fog?.walls ?? null, map.fog?.portals ?? null, map.fog?.doors ?? null])
   const drawing = map.drawing
@@ -274,25 +314,33 @@ export function DarkLayer({ map, bounds, party }: { map: WorldMap; bounds: L.Lat
   const carries = on && carriedOf(map.fog?.light).size > 0
   const carried = useLiveQuery(async () => (carries ? JSON.stringify(carriedLights(map, map.fog?.light, await db.pins.where({ mapId: map.id }).toArray())) : ''), [carries, map]) ?? ''
   useEffect(() => {
-    if (!on) return setUrl(undefined)
+    if (!on) return setUrls(undefined)
     let gone = false
-    let made: string | undefined
+    let made: Laid | undefined
     const t = setTimeout(() => {
       darkOverlay(map)
-        .then((blob) => {
-          if (gone || !blob) return
-          made = URL.createObjectURL(blob)
-          setUrl(made)
+        .then((b) => {
+          if (gone || !b) return
+          made = { dark: URL.createObjectURL(b.dark), ...(b.tint ? { tint: URL.createObjectURL(b.tint) } : {}), ...(b.grey ? { grey: URL.createObjectURL(b.grey) } : {}) }
+          setUrls(made)
         })
         .catch(() => {})
     }, 150)
     return () => {
       gone = true
       clearTimeout(t)
-      if (made) setTimeout(() => URL.revokeObjectURL(made!), 2000)
+      if (made) setTimeout(() => Object.values(made!).forEach((u) => u && URL.revokeObjectURL(u)), 2000)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, light, walls, drawing, partyKey, seeing, carried, map.width, map.height])
-  if (!on || !url) return null
-  return <ImageOverlay url={url} bounds={bounds} opacity={0.55} className="dark-layer" />
+  if (!on || !urls) return null
+  return (
+    <>
+      {/* the light's colours, and none where someone sees only in the dark, laid as on players' picture (src/index.css); all four over the fog (60) and so over any picture laid over the map */}
+      {urls.grey && <ImageOverlay url={urls.grey} bounds={bounds} className="light-hue" zIndex={61} />}
+      {urls.tint && <ImageOverlay url={urls.tint} bounds={bounds} className="light-hue" zIndex={61} />}
+      {urls.tint && <ImageOverlay url={urls.tint} bounds={bounds} opacity={TINT_DEEPENS} className="light-deep" zIndex={61} />}
+      <ImageOverlay url={urls.dark} bounds={bounds} opacity={GM_DARK} className="dark-layer" zIndex={61} />
+    </>
+  )
 }

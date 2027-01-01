@@ -4,7 +4,10 @@
  * round whoever's turn it is, and (the GM's screen) a dashed, dimmed ring for one players can't see.
  */
 .map-token-icon { background: none; border: none; }
-.map-token { position: relative; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--c); background: color-mix(in srgb, var(--c) 35%, var(--token-ground)); color: var(--on-picture); font-weight: 700; line-height: 1; box-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.map-token { position: relative; box-sizing: border-box; border-radius: 50%; border: 3px solid var(--c); background: color-mix(in srgb, var(--c) 35%, var(--token-ground)); color: var(--on-picture); font-weight: 700; line-height: 1; box-shadow: 0 1px 4px var(--pin-shadow); }
+/* Whose side, in a look that never says it by colour alone: a foe's corners, an ally's double ring (docs/notes/looks.md). */
+.map-token.side-foe, .map-token.side-foe .map-token-face { border-radius: var(--foe-corner); }
+.map-token.side-ally { border-style: var(--ally-ring); border-width: var(--ally-ring-w); }
 .map-token-face { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; overflow: hidden; text-shadow: 0 1px 2px #000; }
 /* (Leaflet sets every marker picture to its own width, so this has to outweigh it.) */
 .leaflet-container .leaflet-marker-pane .map-token-face img, .map-token-face img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; user-select: none; }
@@ -12,7 +15,7 @@
   position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
   /* (no wider than its token and a little more, so a party standing side by side stays readable) */
   max-width: calc(100% + 16px); overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-size: clamp(.8rem, .82em, 13px); font-weight: 700; line-height: 1.15; color: var(--on-picture); pointer-events: none;
+  white-space: nowrap; font-size: clamp(.8rem, .82em, 13px); font-weight: 700; line-height: 1.15; color: var(--on-picture); pointer-events: none; background: var(--token-plate); box-shadow: 0 0 0 2px var(--token-plate);
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000;
 }
 /* A foe's rough health word, under its name (players' screens only): calm colours, and the word is always there. */
@@ -27,15 +30,17 @@
 .map-token-health.health-down { color: var(--hp-down); font-style: italic; }
 .map-token-health.health-hidden { color: var(--hp-temp); font-style: italic; font-weight: 600; }
 .players-screen .live-map.big .map-token-health { font-size: clamp(.8rem, .5rem + .55cqw, 1.25rem); top: calc(100% + 3px + 1.15 * clamp(.8rem, .55rem + .7cqw, 1.5rem)); }
-.map-token.down { opacity: .45; filter: grayscale(1); }
-.map-token.hidden { border-style: dashed; opacity: .7; background: color-mix(in srgb, var(--c) 18%, var(--token-ground)); }
-.map-token.hidden .map-token-face { opacity: .65; }
+.map-token.down { opacity: max(.45, var(--least-seen)); filter: grayscale(1); }
+/* (down is a cross as well, in a look where nothing fades) */
+.map-token.down::after { content: var(--down-cross); position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(45deg, transparent calc(50% - 4px), #000 calc(50% - 4px) calc(50% - 2px), #fff calc(50% - 2px) calc(50% + 2px), #000 calc(50% + 2px) calc(50% + 4px), transparent calc(50% + 4px)), linear-gradient(-45deg, transparent calc(50% - 4px), #000 calc(50% - 4px) calc(50% - 2px), #fff calc(50% - 2px) calc(50% + 2px), #000 calc(50% + 2px) calc(50% + 4px), transparent calc(50% + 4px)); }
+.map-token.hidden { border-style: dashed; opacity: max(.7, var(--least-seen)); background: color-mix(in srgb, var(--c) 18%, var(--token-ground)); }
+.map-token.hidden .map-token-face { opacity: max(.65, var(--least-seen)); }
 .map-token-hidden { position: absolute; right: -6px; top: -6px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--token-ground); color: var(--hp-temp); border: 1px solid var(--hp-temp); }
 .map-token-hidden svg { width: 12px; height: 12px; }
 .map-token.picked { outline: 3px solid var(--on-picture); outline-offset: 3px; }
 /* A player's own token on the map shown to them, and one moved and waiting for the GM's app to say so. */
 .map-token.mine { outline: 3px solid var(--on-picture); outline-offset: 1px; }
-.map-token.waiting { opacity: .55; }
+.map-token.waiting { opacity: max(.55, var(--least-seen)); border-style: var(--off-edge); }
 .leaflet-marker-draggable .map-token { cursor: grab; }
 .map-token.active { box-shadow: 0 0 0 3px var(--pick), 0 0 14px 4px color-mix(in srgb, var(--pick) 80%, transparent); animation: token-turn 1.6s ease-in-out infinite; }
 @keyframes token-turn { 50% { box-shadow: 0 0 0 5px var(--pick), 0 0 22px 8px color-mix(in srgb, var(--pick) 45%, transparent); } }
@@ -55,7 +60,7 @@
 /* The GM's Tokens bar and panel (src/mapTokensPanel.tsx). */
 :is(.tokens-bar, .tokens-more) .tokens-players { display: inline-flex; flex-wrap: wrap; gap: .3em .6em; align-items: center; }
 :is(.tokens-bar, .tokens-more) .tokens-players-word { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-.token-switch { display: inline-flex; align-items: center; gap: .5em; padding: .3em .7em .3em .4em; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--text); font-size: .88rem; font-weight: normal; box-shadow: none; }
+.token-switch { display: inline-flex; align-items: center; gap: .5em; padding: .3em .7em .3em .4em; border-radius: 999px; background: transparent; border: var(--line-w) solid var(--tool-edge); color: var(--text); font-size: .88rem; font-weight: normal; box-shadow: none; }
 .token-switch:hover { border-color: var(--muted); }
 .token-switch .switch-knob { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--border); transition: background .15s; }
 .token-switch .switch-knob::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px color-mix(in srgb, var(--cast) 30%, transparent); transition: left .15s; }
@@ -65,7 +70,7 @@
 .tokens-panel h3:first-of-type { margin-top: .2em; }
 .token-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15em; }
 .token-row { display: flex; align-items: center; gap: .55em; padding: .25em .35em; border-radius: 8px; border: 1px solid transparent; }
-.token-row.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.token-row.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: var(--on-bar); }
 .token-row > button.link { flex: 1 1 auto; min-width: 0; text-align: left; display: flex; align-items: center; gap: .55em; background: none; border: none; box-shadow: none; padding: .2em 0; color: var(--text); font-weight: normal; justify-content: flex-start; }
 .token-row-label { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .55em; }
 .token-row .token-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -77,7 +82,7 @@
 .token-dot { flex: none; box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center; overflow: hidden; font-size: max(.8rem, .68em); font-weight: 700; background: color-mix(in srgb, var(--c) 30%, transparent); }
 .token-dot img { width: 100%; height: 100%; object-fit: cover; }
 .token-dot.hidden { border-style: dashed; }
-.token-card { margin-top: 1em; padding: .8em; border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: .6em; }
+.token-card { margin-top: 1em; padding: .8em; border: var(--line-w) solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: .6em; }
 .token-card header { display: flex; align-items: center; gap: .6em; }
 .token-card header h3 { margin: 0; font-size: 1.05rem; text-transform: none; letter-spacing: 0; color: var(--text); flex: 1; }
 .token-card .token-dot { width: 2.6em; height: 2.6em; font-size: max(.8rem, .85em); }
@@ -101,7 +106,7 @@
   .tokens-bar > .tokens-bar-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tokens-bar > .row { flex-wrap: nowrap; }
 }
-.tokens-more { margin: 0 0 .6em; border: 1px solid var(--border); border-radius: 8px; padding: .35em .6em; }
+.tokens-more { margin: 0 0 .6em; border: var(--line-w) solid var(--border); border-radius: 8px; padding: .35em .6em; }
 .tokens-more > summary { cursor: pointer; color: var(--muted); }
 .tokens-more[open] { display: flex; flex-direction: column; gap: .5em; padding-bottom: .6em; }
 .tokens-more > p { margin: 0; }
@@ -112,20 +117,20 @@
 .map-token .map-token-name, .map-token .map-token-health { visibility: hidden; }
 .token-label-icon { background: none; border: none; pointer-events: none; }
 .token-label { position: relative; pointer-events: none; }
-.token-label.hidden { opacity: .7; }
-.token-label.down { opacity: .45; }
+.token-label.hidden { opacity: max(.7, var(--least-seen)); }
+.token-label.down { opacity: max(.45, var(--least-seen)); }
 .token-label-name {
   position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%);
   /* (whole where there is room; src/mapNames.tsx cuts it to its token's width, or leaves it out, beside another name) */
   max-width: max(calc(100% + 16px), 15em); overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-size: clamp(.8rem, .82em, 13px); font-weight: 700; line-height: 1.15; color: var(--on-picture);
+  white-space: nowrap; font-size: clamp(.8rem, .82em, 13px); font-weight: 700; line-height: 1.15; color: var(--on-picture); background: var(--token-plate); box-shadow: 0 0 0 2px var(--token-plate);
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000, 1px 0 2px #000, -1px 0 2px #000;
 }
 .token-label-name.short { max-width: 100%; }
 /* (its health word stays: a foe's name may be left out, how hurt it is not) */
 .token-label-word {
   position: absolute; top: calc(100% + 3px + 1.15 * clamp(.8rem, .82em, 13px)); left: 50%; transform: translateX(-50%);
-  white-space: nowrap; font-size: .8rem; font-weight: 700; line-height: 1.1;
+  white-space: nowrap; font-size: .8rem; font-weight: 700; line-height: 1.1; background: var(--token-plate); box-shadow: 0 0 0 2px var(--token-plate);
   text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000;
 }
 .token-label-word.health-unhurt { color: var(--hp-unhurt); }

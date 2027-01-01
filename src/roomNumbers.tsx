@@ -19,7 +19,7 @@ export async function putRoomNumber(map: WorldMap, worldId: string, at: [number,
   }
   const id = newId()
   const n = await db.transaction('rw', db.pins, async () => {
-    const pins = (await db.pins.where({ mapId: map.id }).toArray()).filter((p) => p.kind !== 'line' && !p.party && !p.token)
+    const pins = (await db.pins.where({ mapId: map.id }).toArray()).filter((p) => p.kind !== 'line' && !p.party && !p.token && !p.picture)
     const next = Math.max(0, ...pins.map((p) => p.number ?? 0)) + 1
     await db.pins.add({ id, worldId, mapId: map.id, label: `Room ${next}`, kind: 'point', position: at, color: PIN_COLOURS[0], visibility: 'gm', note: '', number: next })
     return next

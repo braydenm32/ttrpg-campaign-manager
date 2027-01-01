@@ -13,6 +13,7 @@ import { LecternPanel } from './lecternPanel'
 import { NameGenerator, TreasureGenerator } from './moreGenerators'
 import { typePath } from './paths'
 import { ResultCard, TableRoller } from './tableRoller'
+import { WrittenForDnd } from './writtenForDnd'
 
 type Edit = (fn: (l: LecternState) => void) => unknown
 type Kind = 'tables' | 'npc' | 'tavern' | 'shop' | 'name' | 'loot'
@@ -33,7 +34,8 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
   const [shopPick, setShopPick] = useState<ShopPick>(() => ({ ...SHOP_PICK, town: townOf(entities.find((e) => e.id === parentId)) ?? SHOP_PICK.town }))
   const [npc, setNpc] = useState<GeneratedNpc>(() => generateNpc())
   // A tavern's menu is priced beside what a mug of ale costs in this world.
-  const coins = menuCoinsOf(world, useGameSystem(world))
+  const system = useGameSystem(world)
+  const coins = menuCoinsOf(world, system)
   const [place, setPlace] = useState<GeneratedPlace>(() => generateTavern(coins))
   const [greeting, setGreeting] = useState(() => npcGreeting(npc))
   const [round, setRound] = useState(0)
@@ -101,6 +103,7 @@ export function GeneratorsPanel({ edit, world, entities, parentId, sessionId }: 
           />
         )}
       </div>
+      {(kind === 'tavern' || kind === 'shop' || kind === 'loot') && <WrittenForDnd what={kind === 'loot' ? 'Treasure is' : 'Prices are'} system={system} />}
       {kind === 'tables' ? (
         tables.length ? (
           <TableRoller tables={tables} worldId={worldId} entities={entities} showSecrets sessionId={sessionId} />

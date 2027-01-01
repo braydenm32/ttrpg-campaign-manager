@@ -16,7 +16,7 @@ export function RecentlyOpenedRow({ world, entities }: { world: World; entities:
       </span>
       {recent.map((e) => (
         <Link key={e.id} to={pagePath(world.id, e.id)}>
-          <TypeIcon type={e.type} custom={world.customTypes?.find((c) => c.id === e.customType)} size="1em" /> {e.name}
+          <TypeIcon type={e.type} custom={world.customTypes?.find((c) => c.id === e.customType)} size="1em" /> <span title={e.name}>{e.name}</span>
         </Link>
       ))}
     </nav>

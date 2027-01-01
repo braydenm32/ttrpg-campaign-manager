@@ -16,7 +16,9 @@ import './mapSideways.css'
  *  - a bar of five tools along the foot of the map, in thumb reach, and “All tools” for the rest,
  *    in a sheet of tiles in three groups (At the table, Mark the map, This map);
  *  - holding a tile (or “Change the bar”, then a tap) puts it on the bar or takes it off. Which five
- *    is a choice of this device, for the GM and for a player apart (never in the world);
+ *    is a choice of this device (never in the world);
+ *  - a player has five tools at most, so theirs are all on the bar and there is no “All tools” (the
+ *    owner's question 29: it opened a sheet with the same four);
  *  - the tool picked puts its options in one sheet over the foot of the map, half open, with a handle
  *    to drag it taller or fold it down to one line, so the map stays in view.
  */
@@ -31,7 +33,7 @@ export interface MapTool {
   /** Picked or showing now. */
   on?: boolean
   run?: () => void
-  /** A link instead of a button (a player's Print). */
+  /** A link instead of a button (a player's Print, Edit map). */
   to?: string
   /** A button of its own (Show this map (live)), drawn in place of the tile's. */
   node?: ReactNode
@@ -47,21 +49,18 @@ const GROUPS: { id: MapTool['group']; label: string }[] = [
 /** How many tools the bar holds (the sixth place is All tools). */
 const BAR_SIZE = 5
 /** The bar until it is changed: the first five of these this map has. */
-const FIRST_BAR: Record<'gm' | 'player', string[]> = {
-  gm: ['select', 'tokens', 'measure', 'pin', 'see', 'ping', 'trip', 'print'],
-  player: ['measure', 'ping', 'shape', 'print', 'time'],
-}
+const FIRST_BAR = ['select', 'tokens', 'measure', 'pin', 'see', 'ping', 'trip', 'print']
 
 // ---------- Which tools are on the bar: this device's own choice ----------
 
-const barKey = (role: 'gm' | 'player') => `codex.mapBar.${role}`
+const BAR_KEY = 'codex.mapBar.gm'
 const BAR_EVENT = 'codex-map-bar'
-/** Tools gone into another (the owner's 12b: Fog and Light into What players see): a bar that had one has the new one in its place. */
-const BECAME: Record<string, string> = { fog: 'see', light: 'see' }
+/** Tools gone into another (the owner's 12b: Fog and Light into What players see; question 29: Export into Export or print): a bar that had one has the new one in its place. */
+const BECAME: Record<string, string> = { fog: 'see', light: 'see', export: 'print' }
 
-function readBar(role: 'gm' | 'player'): string[] | undefined {
+function readBar(): string[] | undefined {
   try {
-    const raw = localStorage.getItem(barKey(role))
+    const raw = localStorage.getItem(BAR_KEY)
     if (!raw) return undefined
     const ids = JSON.parse(raw)
     if (!Array.isArray(ids)) return undefined
@@ -73,9 +72,9 @@ function readBar(role: 'gm' | 'player'): string[] | undefined {
 }
 
 /** The tools on the bar, in order: the device's choice (those this map has), or the first five. */
-function barOf(role: 'gm' | 'player', tools: MapTool[], chosen = readBar(role)): MapTool[] {
+function barOf(tools: MapTool[], chosen = readBar()): MapTool[] {
   const byId = new Map(tools.map((t) => [t.id, t]))
-  const ids = chosen ?? FIRST_BAR[role]
+  const ids = chosen ?? FIRST_BAR
   return ids.map((id) => byId.get(id)).filter((t): t is MapTool => !!t).slice(0, BAR_SIZE)
 }
 
@@ -83,10 +82,10 @@ function barOf(role: 'gm' | 'player', tools: MapTool[], chosen = readBar(role)):
  * The bar's tools and a way to put one on or take it off. Putting one on a full bar takes the last
  * one's place. Every bar on the device hears the change (the dock and the sheet are two of them).
  */
-export function useMapBar(role: 'gm' | 'player', tools: MapTool[]) {
-  const [chosen, setChosen] = useState(() => readBar(role))
+export function useMapBar(tools: MapTool[]) {
+  const [chosen, setChosen] = useState(readBar)
   useEffect(() => {
-    const again = () => setChosen(readBar(role))
+    const again = () => setChosen(readBar())
     again()
     window.addEventListener(BAR_EVENT, again)
     window.addEventListener('storage', again)
@@ -94,12 +93,12 @@ export function useMapBar(role: 'gm' | 'player', tools: MapTool[]) {
       window.removeEventListener(BAR_EVENT, again)
       window.removeEventListener('storage', again)
     }
-  }, [role])
-  const bar = barOf(role, tools, chosen)
+  }, [])
+  const bar = barOf(tools, chosen)
   const toggle = useCallback(
     (tool: MapTool) => {
       // (start from what the device has: tools this map lacks stay on the bar for the maps that have them)
-      const now = readBar(role) ?? barOf(role, tools, undefined).map((t) => t.id)
+      const now = readBar() ?? barOf(tools, undefined).map((t) => t.id)
       let next: string[]
       if (now.includes(tool.id)) next = now.filter((id) => id !== tool.id)
       else {
@@ -109,23 +108,23 @@ export function useMapBar(role: 'gm' | 'player', tools: MapTool[]) {
         next = [...keep, tool.id].slice(-BAR_SIZE * 2)
       }
       try {
-        localStorage.setItem(barKey(role), JSON.stringify(next))
+        localStorage.setItem(BAR_KEY, JSON.stringify(next))
       } catch {
         // storage blocked: the bar stays as it was
       }
       window.dispatchEvent(new Event(BAR_EVENT))
       toast(next.includes(tool.id) ? `${tool.label} is on the bar now.` : `${tool.label} is off the bar.`)
     },
-    [role, tools],
+    [tools],
   )
   const reset = useCallback(() => {
     try {
-      localStorage.removeItem(barKey(role))
+      localStorage.removeItem(BAR_KEY)
     } catch {
       // storage blocked
     }
     window.dispatchEvent(new Event(BAR_EVENT))
-  }, [role])
+  }, [])
   return { bar, toggle, reset, changed: !!chosen }
 }
 
@@ -219,15 +218,23 @@ function Tile({ tool, onRan, onHold, picking, onBar }: { tool: MapTool; onRan?: 
   )
 }
 
-/** The bar along the foot of the map: five tools and All tools. Holding one takes it off the bar. */
-export function MapDock({ bar, allOpen, onAll, onPicked, toggle }: { bar: MapTool[]; allOpen: boolean; onAll: () => void; onPicked: () => void; toggle: (t: MapTool) => void }) {
+/** The bar along the foot of the map: a player's few tools, or the GM's five and All tools (holding one takes it off the bar). */
+export function MapDock({ bar, all }: { bar: MapTool[]; all?: { open: boolean; onAll: () => void; onPicked: () => void; toggle: (t: MapTool) => void } }) {
+  if (!all)
+    return (
+      <nav className="map-dock" aria-label="Map tools">
+        {bar.map((t) => (
+          <Tile key={t.id} tool={t} />
+        ))}
+      </nav>
+    )
   return (
     <nav className="map-dock" aria-label="Map tools">
       {bar.map((t) => (
-        <Tile key={t.id} tool={t} onRan={onPicked} onHold={() => toggle(t)} />
+        <Tile key={t.id} tool={t} onRan={all.onPicked} onHold={() => all.toggle(t)} />
       ))}
       <span className="map-tool-cell">
-        <button type="button" className={`map-tool${allOpen ? ' on' : ''}`} aria-expanded={allOpen} onClick={onAll}>
+        <button type="button" className={`map-tool${all.open ? ' on' : ''}`} aria-expanded={all.open} onClick={all.onAll}>
           <Ico as={DotsThreeOutline} />
           <span className="tool-word">All tools</span>
         </button>
@@ -320,7 +327,7 @@ const STOPS: Record<Exclude<Stop, 'folded'>, number> = { half: 0.46, tall: 0.86 
  * A tool's options over the foot of the map: its name, a handle to drag (or tap to fold), and ×.
  * It opens half way whenever another tool is picked.
  */
-export function ToolSheet({ title, icon, onClose, toolKey, children }: { title: string; icon?: ReactNode; onClose: () => void; toolKey: string; children: ReactNode }) {
+export function ToolSheet({ title, icon, help, onClose, toolKey, children }: { title: string; icon?: ReactNode; /** The tool's “?”, beside its name. */ help?: ReactNode; onClose: () => void; toolKey: string; children: ReactNode }) {
   const [stop, setStop] = useState<Stop>('half')
   const [dragH, setDragH] = useState<number>()
   const [lastKey, setLastKey] = useState(toolKey)
@@ -370,6 +377,12 @@ export function ToolSheet({ title, icon, onClose, toolKey, children }: { title: 
         >
           {icon} <strong>{title}</strong>
         </button>
+        {/* (its own taps: they don't take hold of the sheet) */}
+        {help && (
+          <span className="help-keep map-sheet-help" onPointerDown={(e) => e.stopPropagation()}>
+            {help}
+          </span>
+        )}
         <button type="button" className="ghost map-sheet-x" onClick={onClose} aria-label={`Put ${title} away`}>
           ×
         </button>

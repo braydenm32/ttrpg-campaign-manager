@@ -13,7 +13,7 @@ import { getRecord, patchRecord, putBack } from './lib/records'
 
 test.skip(({ device }) => device !== 'laptop', 'a phone has its own bar (tests/phone.spec.ts)')
 
-const BUILD = ['Select', 'Pin', '⬠ Region', 'Line', 'Party', 'Edit map', 'Export', 'What players see', 'Print', 'Map settings', 'Layers', 'Time']
+const BUILD = ['Select', 'Pin', '⬠ Region', 'Line', 'Party', 'Edit map', 'What players see', 'Export or print ▾', 'Map settings', 'Layers', 'Time']
 const PLAY = ['Select', 'Ruler', 'Trip', 'Draw', 'Tokens', 'Shapes', 'Show this map (live)', 'What players see']
 const ALL = [...new Set([...BUILD, ...PLAY])]
 
@@ -64,7 +64,7 @@ test('Build | Play: one side’s tools at a time, a tool of the other side put d
   await expect(page.locator('.players-see')).toBeVisible()
   // Map settings and the layers close on the way to Play.
   await mapSide(page, 'Build')
-  await page.locator('.map-tools').getByRole('button', { name: 'Map settings', exact: true }).click()
+  await page.locator('.map-quick').getByRole('button', { name: 'Map settings', exact: true }).click()
   await expect(page.locator('.map-panel.settings')).toBeVisible()
   await mapSide(page, 'Play')
   await expect(page.locator('.map-panel.settings')).toHaveCount(0)
@@ -202,7 +202,7 @@ test('the map stays where it is when a pin’s panel opens or a token is clicked
   const box = (await page.locator('.leaflet-map').boundingBox())!
   await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.5)
   await page.getByRole('dialog', { name: 'What is here?' }).getByRole('button', { name: 'Close' }).click()
-  await page.locator('.map-tools').getByRole('button', { name: 'Map settings', exact: true }).click()
+  await page.locator('.map-quick').getByRole('button', { name: 'Map settings', exact: true }).click()
   await page.waitForTimeout(400)
   const after = await picture()
   expect(Math.abs(after.x - before.x)).toBeLessThan(2)
@@ -212,7 +212,7 @@ test('the map stays where it is when a pin’s panel opens or a token is clicked
   const layers = page.locator('button.layers-toggle')
   await layers.click()
   await expect(layers).toHaveAttribute('aria-pressed', 'true')
-  await page.locator('.map-tools').getByRole('button', { name: 'Map settings', exact: true }).click()
+  await page.locator('.map-quick').getByRole('button', { name: 'Map settings', exact: true }).click()
   await expect(layers).toHaveAttribute('aria-pressed', 'false')
   await layers.click()
   await expect(layers).toHaveAttribute('aria-pressed', 'true')

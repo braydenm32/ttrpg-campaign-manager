@@ -120,6 +120,8 @@ export function PageTree({ worldId, entities, isGM, roots: given }: { worldId: s
   const [folded, setFolded] = useKept<string[]>(`tree.folded:${worldId}`, [])
   const roots = given ?? treeRoots(entities)
   const kidsOf = (id: string) => entities.filter((e) => e.parentId === id && !roots.has(e.id))
+  // Among places, a shop or an inn is marked as one (its own list is under Shops).
+  const places = entities.some((e) => e.type === 'location')
   const render = (list: Entity[], depth: number): ReactNode => {
     if (!list.length || depth > 12) return null
     return (
@@ -140,7 +142,7 @@ export function PageTree({ worldId, entities, isGM, roots: given }: { worldId: s
                   <Ico as={shut ? CaretRight : CaretDown} />
                 </button>
               )}
-              <Link to={pagePath(worldId, e.id)}>{e.name}</Link> {isGM && <SeenMark entity={e} />}
+              {places && e.type === 'shop' && <><TypeIcon type="shop" />{' '}</>}<Link to={pagePath(worldId, e.id)}>{e.name}</Link> {isGM && <SeenMark entity={e} />}
               {e.summary && <span className="muted"> · {e.summary}</span>}
               {shut && <span className="muted small"> · {kids.length} under it</span>}
               {!shut && render(kids, depth + 1)}

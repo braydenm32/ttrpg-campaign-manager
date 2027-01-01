@@ -9,17 +9,28 @@ body:has(.playing-dock) { --playbar-h: 56px; }
 .playing-bar { display: flex; align-items: center; gap: 14px; height: var(--playbar-h); box-sizing: border-box; padding: 0 20px; background: var(--panel); border-top: 1px solid var(--border); box-shadow: 0 -6px 14px color-mix(in srgb, var(--cast) 30%, transparent); }
 .playing-bar > * { flex: none; }
 .playing-bar :is(.button, button, input) { height: 36px; box-sizing: border-box; margin: 0; }
+/* (its “?” stays round: with the computer's contrast colours on, or open, it has an edge) */
+.playing-bar .help-button { height: 1.25rem; }
 .play-back { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; white-space: nowrap; text-decoration: none; }
 .play-back-short, .play-kit-short { display: none; }
 .play-turn { display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; flex: 0 1 auto; overflow: hidden; }
 .play-turn > * { flex: none; }
 .play-now { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
 .play-name { overflow: hidden; text-overflow: ellipsis; }
+/* (the number at its end stays when the name is cut: “Glass-sick dig… 1” and “… 2” are two foes) */
+.play-name-no { flex: none; margin-left: -.1em; }
 .play-arrow { color: var(--accent); font-size: max(.8rem, .7em); }
 .play-next { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; font-weight: 600; }
 .play-next span { font-size: max(.8rem, .75em); }
+.play-music { flex: 0 1 auto; max-width: 15em; padding: 0 12px; }
+/* (with the music's name there, who is next gives way before the name of whose turn it is) */
+@media (max-width: 1500px) { .playing-bar:has(.play-music) .play-then { display: none; } }
 .play-note { flex: 1 1 auto; min-width: 8em; display: flex; align-items: center; gap: 8px; margin: 0; }
 .play-note input { flex: 1; min-width: 0; padding: 0 12px; }
+/* The offer to record what the note says stands over the note, clear of the bar; in the phone's kit it has a line of its own. */
+.play-note { position: relative; }
+.play-note .hap-from-note { position: absolute; right: 0; bottom: calc(100% + 16px); max-width: min(30em, 60vw); box-shadow: 0 6px 20px color-mix(in srgb, var(--cast) 35%, transparent); }
+.play-note .hap-from-note .hap-chip { height: auto; min-width: 0; white-space: normal; text-align: left; }
 .play-kit { display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; white-space: nowrap; border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .play-kit-icon { color: var(--accent); }
 .play-kit.on { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 8%, var(--panel-2)); }
@@ -46,19 +57,28 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 .kit-label-row a { white-space: nowrap; }
 .kit-empty { margin: 0; }
 .kit-order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.kit-fighter { display: flex; align-items: center; gap: 8px; height: 34px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--border); border-left: 4px solid var(--border); font-size: .93rem; }
-.kit-fighter.side-pc { border-left-color: var(--side-pc); }
-.kit-fighter.side-ally { border-left-color: var(--good); }
-.kit-fighter.side-foe { border-left-color: var(--danger); }
-.kit-fighter.now { border-color: var(--accent); border-left-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); font-weight: 600; }
+.kit-fighter { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 34px; margin: 0; padding: 0 8px; box-sizing: border-box; color: var(--text); font-weight: 400; text-align: left; border-radius: 8px; background: var(--panel-2); border: var(--line-w) solid var(--border); border-left: var(--fighter-w) solid var(--border); font-size: .93rem; }
+.kit-fighter.side-pc { border-left-style: var(--pc-side); border-left-color: var(--side-pc); }
+.kit-fighter.side-ally { border-left-style: var(--ally-side); border-left-color: var(--good); }
+.kit-fighter.side-foe { border-left-style: var(--foe-side); border-left-color: var(--danger); }
+.kit-fighter.now { border-color: var(--accent); border-left-color: var(--accent); box-shadow: 0 0 0 2px var(--turn-glow); font-weight: 600; }
+.kit-open { flex: none; color: var(--muted); font-size: .8rem; }
+.kit-every { align-self: flex-start; }
+.kit-show { justify-content: center; flex: none; }
 .kit-init { flex: none; width: 1.4em; font-size: max(.8rem, .87em); }
-.kit-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kit-gap { flex: 1; min-width: 0; }
+.kit-name-no { flex: none; margin-left: -4px; }
+.kit-name { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* (the starter kits have a .kit-name too, laid out as a row, and a row cuts a long name with no “…”) */
 .kit-fighter > .kit-name { display: block; }
 .kit-hp-bar { flex: none; width: 40px; height: 6px; border-radius: 999px; overflow: hidden; background: var(--border); display: flex; }
 .kit-hp-bar span { background: var(--good); }
 .kit-hp-bar span.mid { background: var(--accent); }
 .kit-hp-bar span.low { background: var(--danger); }
+@media (pointer: coarse) { .kit-fighter, .kit-hit :is(input, button) { min-height: 44px; } }
+.kit-hit { padding: 6px 2px 2px; }
+.kit-hit .map-hit { gap: 6px; flex-wrap: wrap; }
+.kit-hit .hp-input { flex: 1 1 3.4em; min-width: 3.4em; }
 .kit-hp { flex: none; min-width: 2.8em; text-align: right; font-size: max(.8rem, .87em); font-weight: 400; }
 .kit-roller .dice-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .kit-roller .dice-buttons button { flex: 1 0 auto; width: auto; max-width: none; min-width: 3.2em; margin: 0; padding: 0 8px; min-height: 32px; justify-content: center; white-space: nowrap; }
@@ -68,6 +88,7 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 .kit-show-roll { flex: none; width: 36px; height: 36px; padding: 0; justify-content: center; }
 .kit-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .87rem; }
 .kit-notes li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kit-music .sound-group { margin: 0; }
 .kit-bookmarks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .kit-bookmarks a { display: flex; align-items: center; gap: 8px; min-height: 30px; text-decoration: none; }
 .kit-bookmarks a.here { color: var(--text); font-weight: 600; }
@@ -87,14 +108,14 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
 
 /* A tablet held upright: shorter words so everything fits beside the sidebar. */
 @media (min-width: 801px) and (max-width: 1000px) {
-  .play-then, .play-back-words, .play-kit-words { display: none; }
+  .play-then, .play-back-words, .play-kit-words, .play-music .music-stop-name { display: none; }
   .play-back-short, .play-kit-short { display: inline; }
   .playing-bar { gap: 10px; padding: 0 12px; }
 }
 
 @media (max-width: 800px) {
   body:has(.playing-dock) { --playbar-h: 66px; }
-  .playing-dock { left: 0; bottom: var(--bottombar-h, 0px); z-index: 880; display: flex; flex-direction: column; gap: 10px; padding: 14px 10px 6px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; box-shadow: 0 -6px 14px color-mix(in srgb, var(--cast) 30%, transparent); }
+  .playing-dock { left: 0; bottom: var(--bottombar-h, 0px); z-index: 880; display: flex; flex-direction: column; gap: 10px; padding: 14px 10px 6px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); background: var(--panel); border: var(--line-w) solid var(--border); border-bottom: none; border-radius: 14px 14px 0 0; box-shadow: 0 -6px 14px color-mix(in srgb, var(--cast) 30%, transparent); }
   .playing-dock::before { content: ''; position: absolute; left: 50%; top: 5px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border); }
   .playing-dock.kit-open { box-shadow: 0 -10px 30px color-mix(in srgb, var(--cast) 50%, transparent); padding-bottom: 14px; }
   .playing-bar { order: -1; height: 44px; gap: 8px; padding: 0; background: none; border: none; box-shadow: none; }
@@ -102,6 +123,8 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
   .play-back, .play-kit { width: 52px; padding: 0; flex-direction: column; justify-content: center; gap: 1px; font-size: .8rem; font-weight: 600; line-height: 1.2; }
   .play-back-words, .play-kit-words, .play-kit-caret, .play-then { display: none; }
   .play-back-short, .play-kit-short { display: inline; }
+  .play-music { flex: none; width: 52px; padding: 0; flex-direction: column; justify-content: center; gap: 1px; font-size: .8rem; line-height: 1.2; order: 2; }
+  .play-music .music-stop-name, .play-music .music-stop-word svg { display: none; }
   .play-kit { order: 3; }
   .play-next { order: 4; }
   .play-turn { flex: 1 1 auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; position: relative; }
@@ -112,11 +135,17 @@ body:has(.playing-dock) :is(.lectern-toast, .showing-reopen, .table-signals, .up
   .kit-part.phone-only { display: flex; }
   .kit-part:first-of-type { border-top: 1px solid var(--border); }
   .kit-roller .dice-buttons { gap: 8px; }
-  .kit-roller .dice-buttons button, .kit-roller :is(input, button), .kit-note :is(input, button), .kit-show-roll { min-height: 44px; height: 44px; }
+  .kit-roller .dice-buttons button, .kit-roller :is(input, button), .kit-note :is(input, button), .kit-hit :is(input, button), .kit-show-roll { min-height: 44px; height: 44px; }
+  .kit-label-row a { display: inline-flex; align-items: center; min-height: 44px; }
   .kit-show-roll { width: 44px; }
+  .kit-label-row { align-items: center; }
+  .kit-roller .dice-buttons button { min-width: 44px; }
+  .kit-label-row a, .kit-music p a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; justify-content: flex-end; }
+  .kit-music button, .kit-fighter, .kit-every, .kit-show { min-height: 44px; }
   .kit-roller :is(.type-in-open, .type-in button) { min-height: 44px; }
   .kit-roller .type-in button[aria-label="Close"] { min-width: 44px; }
-  .kit-note .play-note { flex: none; }
+  .kit-note .play-note { flex: none; flex-wrap: wrap; }
+  .kit-note .play-note .hap-from-note { position: static; flex: 1 1 100%; max-width: 100%; }
   .kit-bookmarks a { min-height: 44px; gap: 10px; }
   .kit-backdrop { display: block; position: fixed; z-index: 870; inset: 0 0 var(--bottombar-h, 0px) 0; width: auto; height: auto; padding: 0; margin: 0; border: none; border-radius: 0; background: var(--shade); }
   .app-shell:has(.playing-dock) .map-page { height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - var(--bottombar-h, 0px) - var(--playbar-h)); }

@@ -214,6 +214,30 @@ test('choosing one more column for the party table keeps AC, HP and Level (CAMPA
   }
 })
 
+test('the party table shows every column on a tablet, and one with more than fit stands as a card for each character, no heading cut', async ({ page, world }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await open(page, `/w/${world.slug}/c/${world.dump.campaigns[0].id}`)
+  const table = page.locator('.party-glance .table-scroll').first()
+  await expect(table).toBeVisible()
+  expect(await table.evaluate((t) => t.scrollWidth - t.clientWidth)).toBeLessThanOrEqual(1)
+  const was = (await getRecord(page, 'worlds', world.id))!
+  try {
+    await expect(table.locator('table.stacked')).toHaveCount(0)
+    const add = page.locator('.party-glance').first()
+    await add.getByRole('button', { name: 'Choose columns' }).click()
+    for (const name of ['Darkvision', 'Languages', 'Proficiencies', 'Homeland', 'Allegiance', 'Backgrounds']) {
+      await add.getByLabel('Add a column').fill(name)
+      await add.getByRole('button', { name: 'Add', exact: true }).click()
+      await expect(add.locator('th', { hasText: name })).toHaveCount(1)
+    }
+    await expect(table.locator('table.stacked')).toHaveCount(1)
+    expect(await table.evaluate((t) => t.scrollWidth - t.clientWidth)).toBeLessThanOrEqual(1)
+    await expect(table.locator('td[data-name="Darkvision"]').first()).toBeVisible()
+  } finally {
+    await putBack(page, 'worlds', [[world.id, was]])
+  }
+})
+
 test('the preview waits for the players who joined, and opens as one of them, not the first of the alphabet (PLAYERS-6)', async ({ page, world }) => {
   const pcs = world.dump.entities.filter((e) => e.type === 'pc' && e.visibility === 'players').sort((a, b) => a.name.localeCompare(b.name))
   const theirs = pcs[pcs.length - 1]

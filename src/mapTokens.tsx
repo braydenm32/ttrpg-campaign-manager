@@ -196,6 +196,8 @@ export function TokensLayer({
   onMove,
   canMove,
   interactive = true,
+  carried,
+  keys,
 }: {
   tokens: TokenView[]
   ground?: TokenGround
@@ -208,7 +210,12 @@ export function TokensLayer({
   canMove?: (id: string) => boolean
   /** Off while another tool is in use, so a click on a token goes through to the map. */
   interactive?: boolean
+  /** The token being moved by the arrow keys or Move (src/mapMove.tsx): drawn where it is carried, with its way and how far, as a drag's. */
+  carried?: { id: string; at: Point; path: Point[] }
+  /** Its name for a screen reader, Enter, and the way it takes the focus (usePinKeys, or a player's own: tokenKeys). */
+  keys?: (t: TokenView) => L.LeafletEventHandlerFnMap
 }) {
+  if (carried) tokens = tokens.map((t) => (t.id === carried.id ? { ...t, at: carried.at } : t))
   const [zoom, setZoom] = useState<number>()
   const map = useMapEvents({ zoomend: () => setZoom(map.getZoom()) })
   // Map pixels to screen pixels: Leaflet's simple maps double with each zoom step.
@@ -253,6 +260,10 @@ export function TokensLayer({
       return viaOf(follow(t, d.path, at))
     },
   }
+  // The one being carried by the arrow keys: the same line and chip.
+  const held = carried && tokens.find((t) => t.id === carried.id)
+  const heldWords = held && ground && dragWords(ground.way, carried.path, carried.at, held.speed, held.mine ? 'your' : 'its', held.before)
+  const carriedView: DragView | undefined = heldWords && { line: ground.way.kind === 'scale' ? [...carried.path, carried.at] : carried.path, at: carried.at, colour: ringOf(held.side, held.color), words: heldWords, lift: pxOf(held) / 2 + 8 }
   // The names' markers, by token, so a dragged token's name goes with it.
   const labels = useRef(new Map<string, L.Marker>())
   const labelAt = (id: string, at: L.LatLngExpression) => labels.current.get(id)?.setLatLng(at)
@@ -277,13 +288,14 @@ export function TokensLayer({
           draggable={live && !!onMove && (canMove ? canMove(t.id) : true)}
           onPick={onPick}
           onMove={onMove}
+          keys={keys?.(t)}
           snap={(at) => (ground ? ground.snap(at, t.size) : at)}
           free={free}
           drag={drag}
           labelAt={labelAt}
         />
       ))}
-      {onMove && <DragPath shown={shown} />}
+      {onMove && <DragPath shown={shown} carried={carriedView} />}
     </>
   )
 }
@@ -291,8 +303,9 @@ export function TokensLayer({
 const escapeChip = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** The way a dragged token went, and the chip saying how far: drawn by itself, so the tokens aren't drawn again at each step. */
-function DragPath({ shown }: { shown: ReturnType<typeof dragStore> }) {
-  const view = useSyncExternalStore(shown.listen, shown.get)
+function DragPath({ shown, carried }: { shown: ReturnType<typeof dragStore>; carried?: DragView }) {
+  const dragged = useSyncExternalStore(shown.listen, shown.get)
+  const view = dragged ?? carried
   const html = view ? `<span class="token-drag-chip${view.words.over ? ' over' : ''}" style="--lift:${Math.round(view.lift)}px">${escapeChip(view.words.text)}</span>` : ''
   const icon = useMemo(() => L.divIcon({ className: 'token-drag-chip-icon', html, iconSize: [0, 0], iconAnchor: [0, 0] }), [html])
   if (!view) return null
@@ -325,6 +338,7 @@ function TokenMarker({
   free,
   drag,
   labelAt,
+  keys,
 }: {
   t: TokenView
   /** Where it is drawn: its own spot, or a little off it when it shares the spot with others. */
@@ -344,6 +358,7 @@ function TokenMarker({
   drag: { start: (t: TokenView) => void; move: (t: TokenView, at: Point) => void; end: (t: TokenView, at: Point) => Point[] }
   /** Moves its name with it (TokenLabel). */
   labelAt: (id: string, at: L.LatLngExpression) => void
+  keys?: L.LeafletEventHandlerFnMap
 }) {
   const html = tokenHtml(t, size, picture, picked)
   // (made again only when it looks different, so a drag isn't broken by a redraw)
@@ -365,6 +380,7 @@ function TokenMarker({
       zIndexOffset={t.active ? 1000 : picked ? 900 : 600}
       draggable={draggable}
       eventHandlers={{
+        ...keys,
         click: (e) => {
           if (!onPick || !interactive) return
           L.DomEvent.stopPropagation(e)

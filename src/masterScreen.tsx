@@ -1,9 +1,10 @@
 import { ArrowCounterClockwise, ArrowsIn, ArrowsOut, FrameCorners, Minus, Plus, UserCircle } from '@phosphor-icons/react'
+import { useScreenOpen } from './screenSeen'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type L from 'leaflet'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Circle, CircleMarker, useMap } from 'react-leaflet'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { TableHost } from './atTheTable'
 import { useAuthSession } from './cloud/auth'
 import { pinsForPlayers, sayLiveHost, type LivePin } from './cloud/liveMap'
@@ -49,6 +50,8 @@ import './masterScreen.css'
 
 /** The map itself (Leaflet), only loaded when a map is on screen. */
 const LiveMapView = lazy(() => import('./liveMapView'))
+/** The wavering edge of lights that flicker, on the GM's own table screen (it draws on the map, so it loads with it). */
+const Flames = lazy(() => import('./flames').then((m) => ({ default: m.Flames })))
 
 /**
  * The master screen: a touchscreen or TV in the middle of the table that everyone can reach (its own
@@ -78,6 +81,7 @@ export default function MasterRoute() {
   const campaigns = useLiveQuery(async () => (worldId ? await db.campaigns.where({ worldId }).count() : undefined), [worldId])
   const building = mine && isBuilding(world, campaigns)
   const name = mine && !building ? world.name : undefined
+  useScreenOpen(mine && !building ? world.id : undefined)
   useEffect(() => {
     if (!name) return
     const before = document.title
@@ -90,7 +94,14 @@ export default function MasterRoute() {
   if (!mine || building)
     return (
       <div className="master-away">
-        <p role="status">{building ? 'The table screen with touch on is for a world with a game in it.' : 'The table screen with touch on opens from your GM’s own app.'}</p>
+        <div>
+          <p role="status">{world === null ? 'This world isn’t on this device. Open the table screen from the GM’s own copy of the world.' : building ? 'The table screen with touch on is for a world with a game in it.' : 'The table screen with touch on opens from your GM’s own app.'}</p>
+          {world === null && (
+            <Link className="button" to="/">
+              Go to your worlds
+            </Link>
+          )}
+        </div>
       </div>
     )
   return (
@@ -933,6 +944,9 @@ function MasterMap({
             extra={
               <>
                 <GrabMap onMap={grab} />
+                <Suspense fallback={null}>
+                  <Flames map={map} forTable />
+                </Suspense>
                 <OneTokenAtATime />
                 <CirclePreview store={circle} />
                 {tool === 'shapes' && shapeStart && <CircleMarker center={shapeStart} radius={7} interactive={false} pathOptions={{ color: TABLE_COLOUR, weight: 3, fillOpacity: 0.6 }} />}

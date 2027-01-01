@@ -1,5 +1,6 @@
 import { ENTITY_TYPES, lowerKind, typeLabel, type Entity, type EntityType, type Pin, type World, type WorldMap } from '../db'
 import { roll, type Roll } from '../dice'
+import { POOL_WORDS } from '../actionRoll'
 import { addDays, cleanCalendar, formatDate, holidaysOn, moonPhase, toDays } from '../calendar'
 import { tidyPurse } from '../purse'
 import { partyLoot } from '../counts'
@@ -7,6 +8,7 @@ import { distanceText, OVERLAND, pathPixels, scaleOf, toDistance, travelDays } f
 import { folded, rankOf, RANK, readQuery, type Folded } from '../finder'
 import { rollOnTable } from '../tables'
 import { typePath, worldPath } from '../paths'
+import { firstName } from '../firstName'
 
 /**
  * The sums of “Search that answers and does” (the owner's 23b, 7c): what the typed words answer,
@@ -153,9 +155,18 @@ function named<T extends { e: Entity; names: Folded[] }>(words: string, list: T[
 }
 
 const DICE = /^(?:roll\s+)?((?:\d*d(?:\d+|%|f)[^\s+-]*|duality)(?:\s*[+-]\s*(?:\d*d(?:\d+|%|f)[^\s+-]*|\d+))*)\s*$/i
+/** Blades in the Dark's rolls (“risky 2 great”, “resist 3”), always with their number: “resist” alone is a word to find. */
+const POOL_DICE = new RegExp(`^(?:roll\\s+)?(${POOL_WORDS})$`, 'i')
 const DATE_WORDS = /^(today|date|the date|what day( is it)?|day|moons?|the moons?|what('?s| is) the date)\??$/
 const PURSE_WORDS = /^(purse|the purse|party purse|the party'?s purse|coins?|money|gold|how much (money|coin|gold)( do (we|they) have)?)\??$/
 const STEP = /^([+-])\s*(\d{1,4})\s*(d|days?|w|weeks?|h|hrs?|hours?)?$/i
+/** The same steps in everyday words (“next day”, “tomorrow”, “the next week”): read as “+1 day”, “+1 week” (FRAME-34). */
+const STEP_WORDS: [RegExp, string][] = [
+  [/^(the )?(next day|day after|tomorrow|a day later|one day later)$/i, '+1 day'],
+  [/^(the )?(next week|week after|a week later|one week later)$/i, '+1 week'],
+  [/^(the )?(previous day|day before|yesterday)$/i, '-1 day'],
+]
+const stepIn = (q: string) => STEP.exec(STEP_WORDS.find(([words]) => words.test(q))?.[1] ?? q)
 const ASKS_WHAT = /^(what can (search|it|this) do|search help|commands?|actions?|what can i type)\??$/
 const PHASE_WORD = (p: string) => p.replace(/^[^A-Za-z]+/, '')
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -192,9 +203,10 @@ export function answersFor(text: string, f: AnswerFacts, rolls: Rolls): Answer[]
 
 /** A dice roll (“2d6+3”, “roll d20”, “duality”). */
 function diceAnswer(q: string, rolls: Rolls, gm: boolean): Answer[] {
-  const m = DICE.exec(q)
+  const pool = POOL_DICE.exec(q)
+  const m = pool ?? DICE.exec(q)
   if (!m) return []
-  const expr = m[1].replace(/\s+/g, '')
+  const expr = pool ? m[1].trim().replace(/\s+/g, ' ') : m[1].replace(/\s+/g, '')
   const key = `roll:${expr.toLowerCase()}`
   let r: Roll
   try {
@@ -521,7 +533,7 @@ function ruleAnswer(q: string, f: AnswerFacts): Answer | undefined {
 /** Words that name an act, typed without “>”: one line that offers to put the “>” in front. */
 function actHint(q: string, f: AnswerFacts): Answer | undefined {
   const game = !f.building
-  const what = STEP.test(q) ? 'move the date' : game && /^give\s+\S+\s+\S/i.test(q) ? 'give it' : game && /^show\s+\S/i.test(q) ? 'show it to players' : ''
+  const what = stepIn(q) ? 'move the date' : game && /^give\s+\S+\s+\S/i.test(q) ? 'give it' : game && /^show\s+\S/i.test(q) ? 'show it to players' : ''
   if (!what) return undefined
   return {
     key: 'answer:act-hint',
@@ -542,7 +554,7 @@ function acts(q: string, f: AnswerFacts): Answer[] {
   const { world } = f
   const out: Answer[] = []
   const w = worldPath(world.id)
-  const step = STEP.exec(q)
+  const step = stepIn(q)
   const cal = cleanCalendar(world.calendar)
   if (step) {
     const n = Number(step[2]) * (step[1] === '-' ? -1 : 1)
@@ -748,7 +760,7 @@ function examples(f: AnswerFacts): Answer[] {
     ...(f.building
       ? []
       : ([
-          [`give ${who ? who.name.split(' ')[0] : 'the party'} ${item ? item.replace(/^the\s+/i, 'the ') : 'a silver locket'}`, 'Give an item to a character', 'gift'],
+          [`give ${who ? firstName(who.name) : 'the party'} ${item ? item.replace(/^the\s+/i, 'the ') : 'a silver locket'}`, 'Give an item to a character', 'gift'],
           ...(shown ? [[`show ${shown}`, 'Show a page to players', 'show']] : []),
         ] as [string, string, AnswerIcon][])),
   ]

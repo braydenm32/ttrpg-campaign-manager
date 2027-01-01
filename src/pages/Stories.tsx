@@ -3,8 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Lock, PenNib, UsersThree } from '@phosphor-icons/react'
 import { useWords } from '../building'
 import { Empty, Skeleton } from '../components'
+import { ToolAsked } from '../toolAsked'
 import { Help } from '../help'
-import { useStoryPages, useWorld } from '../hooks'
+import type { Entity } from '../db'
+import { useAssetUrl, useStoryPages, useWorld } from '../hooks'
 import { Ico } from '../icons'
 import { storyPath } from '../paths'
 import { useInbox } from '../Sidebar'
@@ -13,6 +15,16 @@ import { createStory } from '../storyActions'
 import { saveFailed } from '../undo'
 import { useViewMode } from '../viewMode'
 import '../story.css'
+
+/** The book as it stands on the shelf: its cover, or a plain bound one with its name on it (HISTORY-20). */
+function ShelfCover({ story }: { story: Entity }) {
+  const cover = useAssetUrl(story.imageId)
+  return (
+    <span className={`shelf-book ${cover ? '' : 'plain'}`} aria-hidden="true">
+      {cover ? <img src={cover} alt="" loading="lazy" /> : <span>{story.name || 'Untitled story'}</span>}
+    </span>
+  )
+}
 
 /**
  * Stories: the books written in this world. The GM sees every story and can start one; players and
@@ -55,6 +67,7 @@ export default function Stories() {
           </div>
         )}
       </header>
+      <ToolAsked />
       {stories.length === 0 ? (
         writer ? (
           <div className="calm-note card stories-empty">
@@ -81,6 +94,8 @@ export default function Stories() {
             const waiting = writer ? inbox.suggestions.filter((x) => pieceStory(x.suggestion) === s.id).length : 0
             return (
               <Link key={s.id} className="card story-card" to={storyPath(worldId, s.id)}>
+                <ShelfCover story={s} />
+                <div className="story-card-words">
                 <h3>
                   {s.name || 'Untitled story'}{' '}
                   {writer && s.visibility === 'gm' && (
@@ -98,6 +113,7 @@ export default function Stories() {
                     <Ico as={UsersThree} /> {waiting} chapter{waiting === 1 ? '' : 's'} from players to read
                   </p>
                 )}
+                </div>
               </Link>
             )
           })}

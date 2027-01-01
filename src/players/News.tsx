@@ -5,7 +5,7 @@ import { db, type World } from '../db'
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { BookOpen, ChatCircleDots, File, Newspaper, PencilSimple, Sparkle } from '@phosphor-icons/react'
-import { pagePath, worldPath } from '../paths'
+import { askGmPath, pagePath, worldPath } from '../paths'
 
 /**
  * For players: what's new since they last looked. Pages, sessions and handouts the GM has just
@@ -62,7 +62,7 @@ export function NewsBanner({ world }: { world: World }) {
         : [],
     ),
     ...answers.map((q) => (
-      <Link key={`q${q.id}`} className="chip" to={q.entityId ? `${pagePath(world.id, q.entityId)}` : `${worldPath(world.id)}/questions`}>
+      <Link key={`q${q.id}`} className="chip" to={q.entityId ? `${pagePath(world.id, q.entityId)}` : askGmPath(world.id)}>
         <Ico as={ChatCircleDots} /> Your GM answered “{q.body.length > 40 ? `${q.body.slice(0, 40)}…` : q.body}”
       </Link>
     )),

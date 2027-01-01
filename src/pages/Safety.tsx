@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useReading } from '../building'
 import { Link } from 'react-router-dom'
 import { supabase } from '../cloud/client'
 import { joinRoom } from '../cloud/live'
@@ -10,7 +11,7 @@ import { useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
 import { Ico } from '../icons'
 import { CloudFog, HandPalm, Prohibit, Shield, type Icon as PhosphorIcon } from '@phosphor-icons/react'
-import { worldPath } from '../paths'
+import { askGmPath } from '../paths'
 import { toast } from '../undo'
 import { channelName, XCardButton } from '../xcard'
 
@@ -27,6 +28,7 @@ const blank = (): Safety => ({ lines: [], veils: [], notes: '' })
 export default function SafetyPage() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
+  const reading = useReading(world)
   if (!world) return <Skeleton />
   const safety = { ...blank(), ...world.safety }
   // From what is saved, not from what is on screen: two lines added (or removed) quickly are both kept.
@@ -55,7 +57,7 @@ export default function SafetyPage() {
   const memberOf = world.shared?.memberOf
   const empty = !safety.lines.length && !safety.veils.length && !safety.notes.trim()
   // Lines and veils are for the people at the table, never for a public wiki link.
-  if (world.shared?.token) return <Empty>Table rules are for the players at the table.</Empty>
+  if (reading) return <Empty>Table rules are for the players at the table.</Empty>
 
   return (
     <div className="page more-screen">
@@ -133,7 +135,7 @@ export default function SafetyPage() {
       )}
       {memberOf && (
         <p className="muted small">
-          Something you’d rather say privately? <Link to={`${worldPath(world.id)}/questions`}>Send your GM a private question</Link>.
+          Something you’d rather say privately? <Link to={askGmPath(world.id)}>Send your GM a private question</Link>.
         </p>
       )}
     </div>

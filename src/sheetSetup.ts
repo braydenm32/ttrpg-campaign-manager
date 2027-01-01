@@ -1,3 +1,4 @@
+import { ACTIONS } from './actionRoll'
 import { db, type Detail, type Entity, type SheetField, type World } from './db'
 import { CONDITIONS, detailKey, detailOf } from './encounters'
 
@@ -67,6 +68,9 @@ const LEVEL = f('Level', 'number', { aka: ['Lvl'], party: true, phone: true })
 const INIT = f('Initiative', 'text', { group: 'Fighting', aka: ['Init'] })
 const SPEED = f('Speed', 'text', { group: 'Fighting' })
 
+/** The first editions' three saves, as a character has them. */
+const SAVES = [f('Fort', 'text', { group: 'Saves', aka: ['Fortitude'] }), f('Ref', 'text', { group: 'Saves', aka: ['Reflex'] }), f('Will', 'text', { group: 'Saves' })]
+
 /** Player character sheets for each game. A game not listed here has none: the app keeps guessing, as before. */
 const PC_SHEETS: Record<string, SheetField[]> = {
   dnd: [
@@ -91,7 +95,19 @@ const PC_SHEETS: Record<string, SheetField[]> = {
     f('Dying', 'ticks', { group: 'When down', boxes: 4, phone: true }),
     f('Wounded', 'number', { group: 'When down' }),
   ],
-  pf1: [AC, HP, LEVEL, INIT, f('Perception', 'text', { group: 'Senses', party: true, turn: true }), f('CMD', 'number', { group: 'Fighting' }), SPEED],
+  pf1: [
+    AC,
+    f('Touch AC', 'number', { group: 'Fighting', aka: ['Touch'] }),
+    f('Flat-footed AC', 'number', { group: 'Fighting', aka: ['Flat-footed'] }),
+    HP,
+    LEVEL,
+    INIT,
+    ...SAVES,
+    f('CMB', 'text', { group: 'Fighting', aka: ['Combat Maneuver Bonus'] }),
+    f('CMD', 'number', { group: 'Fighting', aka: ['Combat Maneuver Defense'] }),
+    SPEED,
+    f('Perception', 'text', { group: 'Senses', party: true, turn: true }),
+  ],
   sf1: [
     f('EAC', 'number', { group: 'Fighting', aka: EAC, party: true, phone: true }),
     f('KAC', 'number', { group: 'Fighting', aka: KAC, party: true, phone: true }),
@@ -100,6 +116,7 @@ const PC_SHEETS: Record<string, SheetField[]> = {
     f('Resolve', 'track', { group: 'Fighting', aka: ['Resolve Points', 'RP'], phone: true }),
     LEVEL,
     INIT,
+    ...SAVES,
     f('Perception', 'text', { group: 'Senses', party: true, turn: true }),
     SPEED,
   ],
@@ -138,10 +155,25 @@ const PC_SHEETS: Record<string, SheetField[]> = {
     f('Blood Potency', 'number'),
   ],
   blades: [
-    f('Stress', 'ticks', { boxes: 9, party: true, phone: true }),
-    f('Trauma', 'ticks', { boxes: 4, phone: true }),
-    f('Harm', 'text', { phone: true }),
-    f('Armor', 'ticks', { boxes: 3, aka: ['Armour'] }),
+    f('Playbook', 'text', { party: true, phone: true }),
+    f('Heritage', 'text'),
+    f('Background', 'text'),
+    f('Vice', 'pick', { options: ['Faith', 'Gambling', 'Luxury', 'Obligation', 'Pleasure', 'Stupor', 'Weird'] }),
+    f('Stress', 'ticks', { group: 'Stress and harm', boxes: 9, party: true, phone: true }),
+    f('Trauma', 'ticks', { group: 'Stress and harm', boxes: 4, party: true, phone: true }),
+    f('Trauma conditions', 'text', { group: 'Stress and harm', phone: true }),
+    // (one line called Harm is what this sheet had before the three levels)
+    f('Lesser harm', 'text', { group: 'Stress and harm', aka: ['Harm'], phone: true }),
+    f('Moderate harm', 'text', { group: 'Stress and harm', phone: true }),
+    f('Severe harm', 'text', { group: 'Stress and harm', phone: true }),
+    f('Armor', 'ticks', { group: 'Stress and harm', boxes: 3, aka: ['Armour'] }),
+    f('Load', 'pick', { group: 'Gear', options: ['Light', 'Normal', 'Heavy', 'Encumbered'], phone: true }),
+    f('Coin', 'ticks', { group: 'Gear', boxes: 4, phone: true }),
+    f('Stash', 'number', { group: 'Gear' }),
+    // Each action under its attribute, a number of dots each (src/actionRoll.ts rolls them).
+    ...Object.entries(ACTIONS).flatMap(([attribute, actions]) => [f(attribute, 'number', { group: `${attribute} actions` }), ...actions.map((a) => f(a, 'number', { group: `${attribute} actions` }))]),
+    f('Playbook XP', 'ticks', { group: 'Experience', boxes: 8 }),
+    ...Object.keys(ACTIONS).map((attribute) => f(`${attribute} XP`, 'ticks', { group: 'Experience', boxes: 6 })),
   ],
 }
 
@@ -158,8 +190,33 @@ const NPC_SHEETS: Record<string, SheetField[]> = {
     f('Will', 'text'),
     SPEED,
   ],
-  pf1: [f('AC', 'number', { aka: AC.aka }), f('HP', 'track', { aka: HP.aka }), INIT, f('CR', 'text')],
-  sf1: [f('EAC', 'number', { aka: EAC }), f('KAC', 'number', { aka: KAC }), f('HP', 'track', { aka: HP.aka }), INIT, f('CR', 'text')],
+  // (the names the built-in rules give a creature: scripts/build-pathfinder1.mjs, scripts/build-starfinder1.mjs)
+  pf1: [
+    f('AC', 'number', { aka: AC.aka }),
+    f('Touch AC', 'number', { aka: ['Touch'] }),
+    f('Flat-footed AC', 'number', { aka: ['Flat-footed'] }),
+    f('HP', 'track', { aka: HP.aka }),
+    INIT,
+    f('Perception', 'text'),
+    f('CR', 'text'),
+    f('Fort', 'text', { aka: ['Fortitude'] }),
+    f('Ref', 'text', { aka: ['Reflex'] }),
+    f('Will', 'text'),
+    f('CMD', 'number', { aka: ['Combat Maneuver Defense'] }),
+    SPEED,
+  ],
+  sf1: [
+    f('EAC', 'number', { aka: EAC }),
+    f('KAC', 'number', { aka: KAC }),
+    f('HP', 'track', { aka: HP.aka }),
+    INIT,
+    f('Perception', 'text'),
+    f('CR', 'text'),
+    f('Fort', 'text', { aka: ['Fortitude'] }),
+    f('Ref', 'text', { aka: ['Reflex'] }),
+    f('Will', 'text'),
+    SPEED,
+  ],
   daggerheart: [
     f('Difficulty', 'number', { turn: true }),
     f('Thresholds', 'text', { turn: true }),
@@ -172,10 +229,35 @@ const NPC_SHEETS: Record<string, SheetField[]> = {
   cyberpunk: [f('HP', 'track', { aka: HP.aka }), f('REF', 'number', { aka: ['Reflexes'], turn: true }), f('SP', 'text', { aka: ['Armor', 'Armour'] })],
 }
 
+/** The heading the crew's own boxes sit under, in Blades in the Dark. */
+const CREW = 'The crew'
+
+/**
+ * And for its factions, in the one game that keeps numbers on them: Blades in the Dark, where the crew is
+ * a faction like the ones it rises against. Every faction has the first few; the one marked as the
+ * players' crew has the rest too (crewBoxes).
+ */
+const FACTION_SHEETS: Record<string, SheetField[]> = {
+  blades: [
+    f('Tier', 'number'),
+    f('Hold', 'pick', { options: ['Strong', 'Weak'] }),
+    f('Status', 'text', { aka: ['Status with the crew'] }),
+    f('Crew type', 'text', { group: CREW }),
+    f('Reputation', 'text', { group: CREW }),
+    f('Lair', 'text', { group: CREW }),
+    f('Rep', 'ticks', { group: CREW, boxes: 12 }),
+    f('Turf', 'ticks', { group: CREW, boxes: 6 }),
+    f('Heat', 'ticks', { group: CREW, boxes: 9 }),
+    f('Wanted level', 'ticks', { group: CREW, aka: ['Wanted'], boxes: 4 }),
+    f('Coin', 'number', { group: CREW }),
+    f('Crew XP', 'ticks', { group: CREW, boxes: 8 }),
+  ],
+}
+
 /** The starter set for a kind of page in a game ([] for the world's own types, and for games it doesn't know). */
 export function starterSheet(system: string | undefined, kind: string): SheetField[] {
   const game = gameOf(system)
-  const set = kind === 'pc' ? PC_SHEETS[game] : kind === 'npc' ? NPC_SHEETS[game] : undefined
+  const set = kind === 'pc' ? PC_SHEETS[game] : kind === 'npc' ? NPC_SHEETS[game] : kind === 'faction' ? FACTION_SHEETS[game] : undefined
   return structuredClone(set ?? [])
 }
 
@@ -239,6 +321,30 @@ export function withHeadings(fields: SheetField[]): SheetField[] {
 export function sheetFor(world: Pick<World, 'gmScreen'>, kind: string, system: string | undefined): SheetField[] {
   const own = world.gmScreen?.sheets?.[kind]
   return own ? cleanSheet(own) : starterSheet(system, kind)
+}
+
+/** Whether a page can be marked as the players' crew: a faction, in Blades in the Dark. */
+export const canBeCrew = (e: Pick<Entity, 'type'>, system: string | undefined) => e.type === 'faction' && gameOf(system) === 'blades'
+
+/**
+ * A faction's sheet to fill in, in Blades in the Dark: the crew's boxes only on the page marked as the
+ * players' crew (Entity.playersCrew). On any other faction the ones already filled in stay, so nothing
+ * written is lost sight of. Takes and gives a sheet with its headings as rows (withHeadings).
+ */
+export function crewBoxes(sheet: SheetField[], e: Pick<Entity, 'type' | 'fields' | 'playersCrew'>, system: string | undefined): SheetField[] {
+  if (!canBeCrew(e, system)) return sheet
+  const at = sheet.findIndex((x) => x.kind === 'heading' && x.name.trim().toLowerCase() === CREW.toLowerCase())
+  if (e.playersCrew) {
+    // (a sheet the GM set up before there was a crew hasn't got them: they come after its own)
+    if (at >= 0) return sheet
+    const more = FACTION_SHEETS.blades.filter((x) => x.group === CREW && !sheet.some((y) => isField(y, x.name)))
+    return more.length ? [...sheet, ...withHeadings(more)] : sheet
+  }
+  if (at < 0) return sheet
+  const next = sheet.findIndex((x, i) => i > at && x.kind === 'heading')
+  const end = next < 0 ? sheet.length : next
+  const filled = sheet.slice(at + 1, end).filter((x) => detailFor(e, x))
+  return [...sheet.slice(0, at), ...(filled.length ? [sheet[at], ...filled] : []), ...sheet.slice(end)]
 }
 
 /** A sheet's details, without its headings. */
@@ -516,13 +622,13 @@ const CONDITION_SETS: Record<string, string[]> = {
     'Restrained', 'Sickened', 'Slowed', 'Stunned', 'Stupefied', 'Unconscious', 'Wounded',
   ],
   pf1: [
-    'Bleed', 'Blinded', 'Confused', 'Dazed', 'Dazzled', 'Deafened', 'Entangled', 'Exhausted', 'Fatigued', 'Flat-footed', 'Frightened', 'Grappled', 'Helpless',
-    'Invisible', 'Nauseated', 'Panicked', 'Paralyzed', 'Petrified', 'Pinned', 'Prone', 'Shaken', 'Sickened', 'Staggered', 'Stunned', 'Unconscious',
+    'Bleed', 'Blinded', 'Confused', 'Cowering', 'Dazed', 'Dazzled', 'Deafened', 'Disabled', 'Dying', 'Energy drained', 'Entangled', 'Exhausted', 'Fascinated', 'Fatigued', 'Flat-footed', 'Frightened', 'Grappled', 'Helpless',
+    'Invisible', 'Nauseated', 'Panicked', 'Paralyzed', 'Petrified', 'Pinned', 'Prone', 'Shaken', 'Sickened', 'Stable', 'Staggered', 'Stunned', 'Unconscious',
   ],
   sf1: [
     'Asleep', 'Bleeding', 'Blinded', 'Burning', 'Confused', 'Cowering', 'Dazed', 'Dazzled', 'Deafened', 'Dying', 'Encumbered', 'Entangled', 'Exhausted', 'Fascinated',
-    'Fatigued', 'Flat-footed', 'Frightened', 'Grappled', 'Helpless', 'Nauseated', 'Off-kilter', 'Off-target', 'Overburdened', 'Panicked', 'Paralyzed', 'Pinned', 'Prone',
-    'Shaken', 'Sickened', 'Staggered', 'Stunned', 'Unconscious',
+    'Fatigued', 'Flat-footed', 'Frightened', 'Grappled', 'Helpless', 'Invisible', 'Nauseated', 'Off-kilter', 'Off-target', 'Overburdened', 'Panicked', 'Paralyzed', 'Pinned', 'Prone',
+    'Shaken', 'Sickened', 'Stable', 'Staggered', 'Stunned', 'Unconscious',
   ],
   daggerheart: ['Hidden', 'Restrained', 'Vulnerable', 'Unconscious'],
   coc: ['Major wound', 'Dying', 'Unconscious', 'Prone', 'Temporary insanity', 'Indefinite insanity'],

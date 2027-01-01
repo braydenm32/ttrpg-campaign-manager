@@ -222,6 +222,11 @@ export interface RoomStroke {
   size?: number
   /** A secret room or passage: only the GM sees it until the players find it. */
   gm?: boolean
+  /**
+   * It was a secret room and the players found it (its secret door's id; rooms found together share it):
+   * it keeps its wall where it touches another room, instead of joining up with it (src/mapArt/rooms.ts).
+   */
+  found?: string
 }
 
 /** A brush stroke that paints land, or carves water (sea, lakes) back out of it. */
@@ -230,6 +235,8 @@ export interface LandStroke {
   mode: 'land' | 'water'
   size: number
   points: Point[]
+  /** A shape, not a brush stroke: `points` is its outline and the whole of it is land (or water). */
+  fill?: boolean
 }
 
 export interface Drawing {
@@ -383,6 +390,8 @@ export function cleanDrawing(d: unknown): Drawing | undefined {
   const stroke = (s: Loose) => {
     s.points = pointList(s.points)
     if (s.size != null && !isNum(s.size)) s.size = 40
+    if (s.found !== undefined && typeof s.found !== 'string') delete s.found
+    if (s.fill !== undefined && s.fill !== true) delete s.fill
   }
   list('rooms', stroke)
   list('land', stroke)

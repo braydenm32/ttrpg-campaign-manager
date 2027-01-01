@@ -201,9 +201,9 @@ export function useReputations(worldId: string, entities: Entity[], sessions: Se
   }, [rows, isGM, entities, sessions])
 }
 
-/** Whether a world has a reputation anyone has written down (for the wiki reader's More page). */
+/** Whether a world has a reputation anyone has written down (for the wiki reader's More page); undefined while it is read. */
 export function useHasReputation(worldId: string) {
-  return (useLiveQuery(() => db.reputation.where({ worldId }).count(), [worldId]) ?? 0) > 0
+  return useLiveQuery(async () => (await db.reputation.where({ worldId }).count()) > 0, [worldId])
 }
 
 /** The party's row (the oldest, should two devices each have made one before syncing). */

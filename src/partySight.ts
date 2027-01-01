@@ -19,7 +19,7 @@ import type { Table } from 'dexie'
 import { db, type GmScreen, type MapFog, type Pin, type TokenLoans, type WorldMap } from './db'
 import { fogChangedHere, renderPlayerFog, sightWroteHere, shapesKeyOf } from './fog'
 import { darkFeet, pagesOf } from './partyEyes'
-import { byHandFog, eyeTokens, foeSeenBy, foesBack, seenByLine, seesOf, foesNow, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
+import { byHandFog, eyeTokens, foeSeenBy, foesBack, seenByLine, seesOf, squareFeet, foesNow, isSeen, listedFoes, nextSeen, ownLeftOver, ownView, partyFog, partyView, uncoveringOf, withDark, withoutOwn, type Uncovering } from './mapSight'
 import { lentTo, sideOf, tokenPatch } from './mapTokens'
 import { lookOwn } from './ownView'
 import { clearIfCurrent, hashOf, sightIfCurrent, sightNow, type Sight } from './sightNow'
@@ -147,7 +147,7 @@ async function clearThen(map: WorldMap, pins: Pin[]) {
 async function sightThen(map: WorldMap, pins: Pin[]) {
   const world = await db.worlds.get(map.worldId)
   const loans = world?.gmScreen?.tokenLoans
-  return sightIfCurrent(map, pins, darkFeet(pins, world?.gmScreen?.tokenDark, await pagesOf(pins, loans), loans), loans)
+  return sightIfCurrent(map, pins, darkFeet(pins, world?.gmScreen?.tokenDark, await pagesOf(pins, loans), loans, squareFeet(map)), loans)
 }
 
 /** This version's own one at a time per map, across this device's windows (a name the version before never asks for). */
@@ -631,14 +631,14 @@ export async function setTokenHidden(map: Pick<WorldMap, 'id' | 'fog'>, token: P
  * dropped on the way (withDark).
  */
 export async function setTokenDark(worldId: string, pinId: string, feet: number | undefined) {
-  await db.transaction('rw', db.worlds, db.pins, db.entities, async () => {
+  await db.transaction('rw', db.worlds, db.pins, db.entities, db.maps, async () => {
     const w = await db.worlds.get(worldId)
     const pin = await db.pins.get(pinId)
     if (!w) return
     const had = w.gmScreen?.tokenDark
     const alive = new Set((await db.pins.bulkGet([...new Set([...Object.keys(had ?? {}), pinId])])).flatMap((p) => (p ? [p.id] : [])))
     const page = pin?.entityId ? await db.entities.get(pin.entityId) : undefined
-    const next = withDark(had, pinId, feet, page, (id) => alive.has(id))
+    const next = withDark(had, pinId, feet, page, (id) => alive.has(id), squareFeet(pin && (await db.maps.get(pin.mapId))))
     await db.worlds
       .where('id')
       .equals(worldId)

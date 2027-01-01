@@ -1,4 +1,5 @@
 import { db, newId, type Campaign, type Combatant, type Entity, type GmScreen, type MapHexes, type MapLight, type MapScale, type Pin, type PinToken, type Session, type TokenLoans, type WorldMap } from './db'
+import { carriedLooksOf, withCarriedLook, type LightLook } from './lightColour'
 import { carriedOf, withCarried, type LightKind } from './mapLight'
 import { reachesPlayer, withheldCampaigns } from './campaignRule'
 import { fogChangedHere } from './fog'
@@ -12,6 +13,7 @@ import { tokenForPlayers } from './fogReveal'
 import { TOKEN_SIZES, type TokenSize } from './tokenSizes'
 import { sightNow } from './sightNow'
 import { distanceText } from './travel'
+import { firstName } from './firstName'
 
 /**
  * Tokens on a map (round 1 of "tokens on shared maps"): someone standing on the map, drawn as a
@@ -178,26 +180,31 @@ export async function setTokenLoan(worldId: string, pinId: string, userId: strin
 /**
  * What a token carries ("Carries" on its card): kept in the map's fog (MapLight.carried), never on the
  * pin, and only while it differs from nothing; an entry for a token gone from the map is dropped on the
- * way (withCarried). A light only reaches players while they get the token (carriedLights). Returns what
- * it carried before, to put back.
+ * way (withCarried). A light only reaches players while they get the token (carriedLights). Carrying
+ * nothing, its light's look (MapLight.carriedLook) goes too; `look`: the look it had, for Undo. Returns
+ * what it carried before and how that looked, to put back.
  */
-export async function setCarried(mapId: string, pinId: string, kind: LightKind | undefined): Promise<LightKind | undefined> {
-  let was: LightKind | undefined
+export async function setCarried(mapId: string, pinId: string, kind: LightKind | undefined, look?: LightLook): Promise<{ kind?: LightKind; look?: LightLook }> {
+  let was: { kind?: LightKind; look?: LightLook } = {}
   fogChangedHere(mapId)
   await db.transaction('rw', db.maps, db.pins, async () => {
     const m = await db.maps.get(mapId)
     if (!m) return
     const alive = new Set((await db.pins.where({ mapId }).toArray()).map((p) => p.id))
-    was = carriedOf(m.fog?.light).get(pinId)
+    const had = carriedLooksOf(m.fog?.light).get(pinId)
+    was = { kind: carriedOf(m.fog?.light).get(pinId), look: had }
     const next = withCarried(m.fog?.light, pinId, kind, (id) => alive.has(id))
+    const looks = withCarriedLook(m.fog?.light, pinId, kind ? (look ?? had) : undefined, (id) => alive.has(id))
     await db.maps
       .where('id')
       .equals(mapId)
       .modify((x) => {
-        if (!next && !x.fog?.light?.carried) return
+        if (!next && !x.fog?.light?.carried && !x.fog?.light?.carriedLook) return
         const light: MapLight = { level: 'day', lights: [], ...x.fog?.light }
         if (next) light.carried = next
         else delete light.carried
+        if (looks) light.carriedLook = looks
+        else delete light.carriedLook
         x.fog = { on: false, shapes: [], ...x.fog, light }
       })
   })
@@ -619,7 +626,7 @@ export function playersName(f: { side: TokenSide; name: string; page?: Entity; e
 export function nameOnMap(t: { name: string; side: TokenSide }) {
   const name = t.name.trim().slice(0, 60)
   const words = name.split(/\s+/)
-  const first = words[0]
+  const first = firstName(name)
   if (words.length < 2 || /^\d+$/.test(words[words.length - 1])) return name
   return t.side === 'pc' && first.length >= 3 ? first : name
 }

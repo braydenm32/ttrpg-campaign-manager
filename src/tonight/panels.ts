@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { folded, matches, rankOf, readQuery, RANK, type Folded } from '../finder'
+import { folded, matches, pagesLike, rankOf, readQuery, RANK, type Folded } from '../finder'
 
 /**
  * Tonight (the owner's 23a, answers 1a to 5b): which of the Lectern's panels open in a drawer from
@@ -22,7 +22,7 @@ export const TONIGHT_BUTTONS: TonightPanel[] = [
   { id: 'show', label: 'Show players', words: 'curtain picture handout table screen tv scene art cards' },
   { id: 'dice', label: 'Dice', words: 'roll roller d20 saved rolls my rolls' },
   { id: 'party', label: 'The party', words: 'characters pcs inspiration ac who is here at the table tonight' },
-  { id: 'loot', label: 'Loot', words: 'party loot treasure coin gold purse item give found' },
+  { id: 'loot', label: 'Party loot', words: 'loot treasure coin gold purse item give found' },
   { id: 'sound', label: 'Music', words: 'sound soundboard ambience syrinscape mood audio' },
   { id: 'datetime', label: 'Date and time', words: 'clock time of day calendar travel journey rest weather' },
 ]
@@ -76,11 +76,35 @@ export function pagesFor<T extends { name: string; aliases?: string[]; template?
     prepared.set(pages, ready)
   }
   return ready
-    .map(({ p, names }) => ({ p, rank: rankOf(query, names) || (names.some((n) => n.text.includes(query.q)) ? RANK.near + 1 : 0) }))
+    .map(({ p, names }) => ({ p, rank: wholeWord(query.q, names) || rankOf(query, names) || (names.some((n) => n.text.includes(query.q)) ? RANK.near + 1 : 0) }))
     .filter((x) => x.rank > 0)
     .sort((a, b) => b.rank - a.rank || a.p.name.localeCompare(b.p.name))
     .slice(0, most)
     .map((x) => x.p)
+}
+
+/** What was typed is a whole word of a name (“Marrow” in Ilse Marrow): before a word that only begins the same (Marrowport). 0: it isn't. */
+const wholeWord = (q: string, names: Folded[]) => {
+  if (names.some((n) => n.text === q)) return RANK.exact
+  const at = names.map((n) => ` ${n.words.join(' ')} `.indexOf(` ${q} `)).filter((i) => i >= 0)
+  return at.length ? (at.includes(0) ? RANK.starts + 5 : RANK.starts + 3) : 0
+}
+
+/**
+ * What the bar shows under its answers: the pages whose name was typed, and with none of those the pages
+ * that are what was typed (“headman”, “glass cutter”; `pagesLike` in src/finder.ts), each with the passage
+ * that says so. A name found only by forgiving a slip comes first, and the others after it.
+ */
+export function pagesAnswering<T extends { name: string; aliases?: string[]; template?: boolean }>(text: string, pages: T[], most = 6): { p: T; said?: string }[] {
+  const query = readQuery(text)
+  const named = pagesFor(text, pages, most)
+  const sure = named.some((p) => {
+    const names = [p.name, ...(p.aliases ?? [])].map((n) => folded(n))
+    return rankOf(query, names) >= RANK.names || names.some((n) => n.text.includes(query.q))
+  })
+  if (sure || !query.q || text.trim().startsWith('>') || /^\d*d\d/i.test(query.q)) return named.map((p) => ({ p }))
+  const have = new Set(named)
+  return [...named.map((p) => ({ p })), ...pagesLike(text, pages, most).filter((x) => !have.has(x.p))].slice(0, most)
 }
 
 /**

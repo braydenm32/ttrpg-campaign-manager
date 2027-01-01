@@ -1,4 +1,5 @@
-import { generateNpc, generateShop, generateTavern, npcMarkdown, type GeneratedNpc, type GeneratedPlace } from './generators'
+import { generateNpc, generateShop, generateTavern, npcFields, npcMarkdown, type GeneratedNpc, type GeneratedPlace } from './generators'
+import { saidFor, type Telling } from './generatorWords'
 import type { MenuCoins } from './menu/menu'
 import { CITY_GRID, type Drawing, type GroundStroke, type Point, type RoomStroke, type Shape } from './mapDrawing'
 import { alongside, face, label, line, piece, rng, Room, scatter } from './example/maps/draw'
@@ -42,6 +43,8 @@ export interface SitePage {
   /** The number on the map's key. */
   number?: number
   fields?: { key: string; value: string }[]
+  /** What sort of building it is (tavern, shop, temple, house), as its tags: its pin's picture goes by it (src/pinGlyph.ts). */
+  tags?: string[]
   /** Shop stock: item pages held by the page with this key. */
   heldBy?: string
   price?: string
@@ -123,7 +126,7 @@ const px = (cx: number, cy: number): Point => [(cx + 0.5) * G, (cy + 0.5) * G]
  * A dungeon: rooms dug out of rock and joined by passages with doors, one hidden room behind a
  * secret door (only the GM sees it until it's found), a trap, treasure, and foes from `foes`.
  */
-export function generateDungeon(size: SiteSize, foes: Foe[], seed = Math.floor(Math.random() * 1e9), name?: string): Site {
+export function generateDungeon(size: SiteSize, foes: Foe[], seed = Math.floor(Math.random() * 1e9), name?: string, o?: Telling): Site {
   const r = rng(seed)
   const pickOf = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
   const between = (a: number, b: number) => a + Math.floor(r() * (b - a + 1))
@@ -258,10 +261,10 @@ export function generateDungeon(size: SiteSize, foes: Foe[], seed = Math.floor(M
   const trapRoom = rooms[between(1, Math.max(1, rooms.length - 1))]
   const treasureRooms = new Set(rooms.filter((x) => x.kind.treasure).map((x) => x.n))
   const pages: SitePage[] = []
-  const foeLine = (f: Foe, n: number) => `${n > 1 ? `${n} × ` : ''}**${f.name}**${f.ac || f.difficulty || f.hp ? ` (${[f.ac ? `AC ${f.ac}` : f.difficulty && `Difficulty ${f.difficulty}`, f.hp && `HP ${f.hp}`].filter(Boolean).join(', ')})` : ''}${f.from ? `, ${f.from}` : ''}`
+  const foeLine = (f: Foe, n: number) => `${n > 1 ? `${n} × ` : ''}**${f.name}**${f.ac || f.difficulty || f.hp ? ` (${[f.ac ? (/^EAC/.test(f.ac) ? f.ac : `AC ${f.ac}`) : f.difficulty && `Difficulty ${f.difficulty}`, f.hp && `HP ${f.hp}`].filter(Boolean).join(', ')})` : ''}${f.from ? `, ${f.from}` : ''}`
   for (const room of rooms) {
     const [cx, cy] = [(room.x + room.w / 2) * G, (room.y + room.h / 2) * G]
-    // The number sits in the middle, so nothing else goes there.
+    // The room's pin sits in the middle with its number (the picture has none of its own: it was said twice, WORLDBUILDING-16), so nothing else goes there.
     taken.push([cx, cy, 0.45 * G])
     for (const p of room.kind.pieces) {
       const count = between(p.n[0], p.n[1])
@@ -285,20 +288,15 @@ export function generateDungeon(size: SiteSize, foes: Foe[], seed = Math.floor(M
     const isTrap = room === trapRoom
     if (isTrap) shapes.push(piece(id('gm-trap'), 'gm-trap', [Math.round(cx + G), Math.round(cy)], Math.round(0.8 * G), between(1, 1e9), between(0, 7)))
     if (room.secret) shapes.push(piece(id('gm-treasure'), 'gm-treasure', [Math.round(cx), Math.round(cy + G)], Math.round(0.7 * G), between(1, 1e9), between(0, 7)))
-    shapes.push(label(`area-${room.n}`, String(room.n), [cx, cy], 46, 'title'))
-    if (room.secret) {
-      const last = shapes[shapes.length - 1]
-      if (last.kind === 'label') last.gm = true
-    }
 
     // the room's page
     const here: string[] = []
     here.push(`> ${pickOf(room.kind.said)}`)
     if (room.kind.foes > r() && foes.length) {
       const f = pickOf(foes)
-      here.push(`### Foes\n- ${foeLine(f, between(1, 4))}`)
+      here.push(`### ${o?.building ? 'Creatures' : 'Foes'}\n- ${foeLine(f, between(1, 4))}`)
     }
-    if (treasureRooms.has(room.n)) here.push(`### Treasure\n${treasureMarkdown(generateTreasure(room.secret ? 'chest' : 'stash'))}`)
+    if (treasureRooms.has(room.n)) here.push(`### Treasure\n${treasureMarkdown(generateTreasure(room.secret ? 'chest' : 'stash', o))}`)
     const out = ways.filter((w) => w.a === room.n)
     const wayText = (w: Way) => {
       const to = rooms[w.b - 1]
@@ -309,16 +307,17 @@ export function generateDungeon(size: SiteSize, foes: Foe[], seed = Math.floor(M
     const hidden = out.filter((w) => w.secret)
     if (open.length) here.push(`### Ways on\n${open.map(wayText).join('\n')}`)
     const gm: string[] = []
-    if (hidden.length) gm.push(`${hidden.map(wayText).join('\n')}\n- Found by searching the wall (a hard check); it swings in on a pivot.`)
-    if (isTrap) gm.push(`**Trap:** ${pickOf(TRAPS)} (marked on your map; players don’t see the mark).`)
+    if (hidden.length) gm.push(`${hidden.map(wayText).join('\n')}\n- Found by searching the wall (${o?.building ? 'easy to miss' : 'a hard check'}); it swings in on a pivot.`)
+    if (isTrap) gm.push(`**Trap:** ${saidFor(pickOf(TRAPS), o)} (marked on your map; ${o?.building ? 'readers' : 'players'} don’t see the mark).`)
     if (gm.length) here.push(`:::gm\n${gm.join('\n')}\n:::`)
     pages.push({
       key: `room-${room.n}`,
       name: `${title} ${room.n}: ${room.kind.name}`,
-      summary: `${room.kind.name}, ${room.w * 5} by ${room.h * 5} ft${room.secret ? ', hidden' : ''}`,
+      // The kind is in the name, which stands beside this line everywhere: said once (WORLDBUILDING-16).
+      summary: `${room.w * 5} by ${room.h * 5} ft${room.secret ? ', hidden' : ''}`,
       body: here.join('\n\n'),
       type: 'location',
-      at: [cx, cy - 0.45 * G],
+      at: [cx, cy + 0.2 * G],
       number: room.n,
     })
   }
@@ -381,7 +380,7 @@ export const VILLAGE_TROUBLE = [
  * streets, a tavern, a temple, a shop and the elder's house (each a page with its people), and
  * fields and trees round about. Town-plan scale: 5 ft is 7 px.
  */
-export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() * 1e9), name?: string, coins?: MenuCoins): Site {
+export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() * 1e9), name?: string, coins?: MenuCoins, o?: Telling): Site {
   const r = rng(seed)
   const pickOf = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
   const { w: W, h: H, houses: wantHouses } = VILLAGE_SIZES[size]
@@ -424,10 +423,10 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
   put('bm-well', [square[0] - 30, square[1] - 30], 22, 3)
 
   // ---- the four places that matter, on the square ----
-  const tavern = generateTavern(coins)
-  const shop = generateShop({ kind: pickOf(['blacksmith', 'general store', 'general store', 'alchemist']), town: 'village', prices: 'fair', stock: 'some' })
-  const priest = generateNpc('priest')
-  const elder = generateNpc(pickOf(['farmer', 'merchant', 'noble']))
+  const tavern = generateTavern(coins, undefined, o)
+  const shop = generateShop({ kind: pickOf(['blacksmith', 'general store', 'general store', 'alchemist']), town: 'village', prices: 'fair', stock: 'some' }, [], o)
+  const priest = generateNpc('priest', o)
+  const elder = generateNpc(pickOf(['farmer', 'merchant', 'noble']), o)
   const god = pickOf(TEMPLE_GODS)
   const spots: { key: string; asset: string; size: number; side: 1 | -1; along: number; on: Point[] }[] = [
     { key: 'tavern', asset: 'ct-manor', size: 140, side: -1, along: 0.42, on: road },
@@ -513,22 +512,19 @@ export function generateVillage(size: SiteSize, seed = Math.floor(Math.random() 
     body: npcMarkdown(n),
     type: 'npc',
     parent,
-    fields: [
-      { key: 'Ancestry', value: n.ancestry },
-      { key: 'Role', value: n.role },
-    ],
+    fields: npcFields(n),
   })
   const place = (key: string, p: GeneratedPlace) => {
-    pages.push({ key, name: p.name, summary: p.summary, body: p.body, type: 'shop', at: at[key], fields: p.fields })
+    pages.push({ key, name: p.name, summary: p.summary, body: p.body, type: 'shop', at: at[key], fields: p.fields, tags: [p.type] })
     pages.push(npc(`${key}-keeper`, p.keeper, key))
     p.patrons.forEach((x, i) => pages.push(npc(`${key}-patron-${i}`, x, key)))
     ;(p.items ?? []).forEach((it, i) => pages.push({ key: `${key}-item-${i}`, name: it.name, summary: '', body: '', type: 'item', heldBy: key, price: it.price, parent: undefined }))
   }
   place('tavern', tavern)
   place('shop', shop)
-  pages.push({ key: 'temple', name: `The temple at ${title}`, summary: `A small temple to ${god}`, body: `The village’s temple, to ${god}. Looked after by [[${priest.name}]].\n\n:::gm\n${pickOf(TEMPLE_SECRETS)}\n:::`, type: 'location', at: at.temple })
+  pages.push({ key: 'temple', name: `The temple at ${title}`, summary: `A small temple to ${god}`, body: `The village’s temple, to ${god}. Looked after by [[${priest.name}]].\n\n:::gm\n${pickOf(TEMPLE_SECRETS)}\n:::`, type: 'location', at: at.temple, tags: ['temple'] })
   pages.push(npc('priest', priest, 'temple'))
-  pages.push({ key: 'elder', name: `${elder.name.split(' ')[1] ?? elder.name}’s house`, summary: `Home of ${elder.name}, the village elder`, body: `Where [[${elder.name}]], the village elder, lives and settles disputes.`, type: 'location', at: at.elder })
+  pages.push({ key: 'elder', name: `${elder.name.split(' ')[1] ?? elder.name}’s house`, summary: `Home of ${elder.name}, the village elder`, body: `Where [[${elder.name}]], the village elder, lives and settles disputes.`, type: 'location', at: at.elder, tags: ['house'] })
   pages.push(npc('elder-npc', { ...elder, role: `village elder (once ${withA(elder.role)})` }, 'elder'))
 
   return {

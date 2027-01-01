@@ -504,7 +504,7 @@ test('switching a GM-only page to players in the editor asks with the reveal’s
   expect(original?.visibility).toBe('gm')
   try {
     const choice = page.getByRole('group', { name: 'Who can read this page' })
-    await press(device, choice.getByRole('button', { name: /Players can see this/ }))
+    await press(device, choice.getByRole('button', { name: /Players (can see this|see it)/ }))
     await press(device, page.getByRole('button', { name: 'Save', exact: true }))
     const review = page.getByRole('dialog')
     await expect(review).toContainText('Reveal “The Sleeper Below” to players?')
@@ -527,7 +527,7 @@ test('switching a GM-only page to players in the editor asks with the reveal’s
 
     // “Save, but keep it GM only” saves the rest and leaves it hidden.
     await open(page, `${address}?edit=1`)
-    await press(device, page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players can see this/ }))
+    await press(device, page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players (can see this|see it)/ }))
     await press(device, page.getByRole('button', { name: 'Save', exact: true }))
     await press(device, page.getByRole('dialog').getByRole('button', { name: 'Save, but keep it GM only' }))
     await expect(page).not.toHaveURL(/edit=1/)
@@ -628,7 +628,7 @@ test('a GM-only page renamed and revealed in one Save: a pin players can see kee
   try {
     await open(page, `/w/${world.slug}/p/${id}?edit=1`)
     await page.getByRole('textbox', { name: /^Name of this/ }).fill('Test Duke Vexis')
-    await page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players can see this/ }).click()
+    await page.getByRole('group', { name: 'Who can read this page' }).getByRole('button', { name: /Players (can see this|see it)/ }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Save and reveal to players' }).click()
     await expect.poll(async () => (await getRecord(page, 'entities', id))?.visibility).toBe('players')

@@ -32,6 +32,7 @@ import {
   tokenSpots,
   uncoveredAt,
   wholeMap,
+  squareFeet,
   withDark,
   worksOutHere,
 } from '../src/mapSight'
@@ -517,7 +518,8 @@ test('“Sees in the dark” starts from the first number in a Darkvision detail
   expect(darkvisionOf(page('Darkvision', '60 ft.'))).toBe(60)
   expect(darkvisionOf(page('  darkVISION ', 'yes, 120 feet'))).toBe(120)
   expect(darkvisionOf(page('Darkvision', 'none'))).toBeUndefined()
-  expect(darkvisionOf(page('Senses', 'darkvision 60 ft'))).toBeUndefined()
+  // (many sheets write it among the Senses)
+  expect(darkvisionOf(page('Senses', 'darkvision 60 ft'))).toBe(60)
   expect(darkvisionOf(page('Darkvision', '99999'))).toBe(1000)
   expect(darkvisionOf(undefined)).toBeUndefined()
   const elf = page('Darkvision', '60')
@@ -531,6 +533,28 @@ test('“Sees in the dark” starts from the first number in a Darkvision detail
   expect(withDark({ p: 30, gone: 10 }, 'p', undefined, elf, alive)).toEqual({ p: 0 })
   expect(withDark({ q: 10, gone: 10 }, 'p', undefined, undefined, alive)).toEqual({ q: 10 })
   expect(withDark({ q: 'x' as never }, 'p', 45.4, undefined, alive)).toEqual({ p: 45 })
+})
+
+test('how far a page says it sees in the dark, however the distance is written: metres, yards and squares become feet, and what can’t be read says nothing', () => {
+  const own: [string, number | undefined][] = [
+    ['60', 60], ['60 ft.', 60], ['60ft', 60], ['60-foot', 60], ['60 feet', 60], ['60’', 60], ["60'", 60], ['1,000 ft', 1000], ['Yes (60 ft)', 60], ['range 60', 60], ['60 radius', 60], ['60 - see the notes', 60],
+    ['18 m', 60], ['18m', 60], ['18 m.', 60], ['18 metres', 60], ['18 meters', 60], ['36 m', 120], ['9 m', 30], ['1,5 m', 5], ['22.5 m', 75], ['18 m (60 ft)', 60], ['60 ft (18 m)', 60], ['20 yards', 60],
+    ['12 squares', 60], ['12 sq.', 60], ['1 square', 5],
+    ['At level 5: 120 ft', 120], ['2nd level, 60 ft', 60], ['60 ft. (120 ft. from level 9)', 60],
+    ['1/2 mile', undefined], ['1 mile', undefined], ['60 km', undefined], ['60 hexes', undefined], ['yes', undefined], ['', undefined], ['1.2.3', undefined], ['d20', undefined],
+  ]
+  for (const [value, feet] of own) expect(darkvisionOf({ fields: [{ key: 'Darkvision', value }] }), `Darkvision: ${value}`).toBe(feet)
+  const senses: [string, number | undefined][] = [
+    ['darkvision 60 ft., passive Perception 14', 60], ['blindsight 10 ft., Darkvision 120 ft.', 120], ['darkvision, 60 ft', 60], ['darkvision range 60', 60], ['darkvision (range 60 ft)', 60], ['darkvision with a range of 60 feet', 60], ['darkvision out to 18 m', 60], ['darkvision: 18 m, passive Perception 14', 60], ['darkvision 12 squares', 60], ['Darkvision – 60 ft', 60],
+    ['darkvision, blindsight 10 ft', undefined], ['darkvision, passive Perception 14', undefined], ['darkvision 1 mile', undefined], ['passive Perception 14', undefined],
+  ]
+  for (const [value, feet] of senses) expect(darkvisionOf({ fields: [{ key: 'Senses', value }] }), `Senses: ${value}`).toBe(feet)
+  // Squares are the map's own: 12 squares of 10 ft are 120 ft; feet and metres stay what they are.
+  const page = (value: string) => ({ fields: [{ key: 'Darkvision', value }] })
+  const tens = squareFeet({ grid: { size: 70, x: 0, y: 0, lines: true, feet: 10 } })
+  expect([squareFeet(undefined), squareFeet({}), tens]).toEqual([5, 5, 10])
+  expect([darkFeetOf(undefined, 'p', page('12 squares'), tens), darkFeetOf(undefined, 'p', page('18 m'), tens)]).toEqual([120, 60])
+  expect(withDark(undefined, 'p', 60, page('18 m'), () => true)).toBeUndefined()
 })
 
 // ---------- in the app ----------

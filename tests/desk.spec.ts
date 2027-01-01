@@ -102,14 +102,14 @@ test('the strip’s main button follows the stage of the session in hand', async
     expect((await getRecord(page, 'sessions', s1.id))?.startedAt ?? null).toBeNull()
     await expect(strip(page).getByRole('link', { name: 'Continue prep' })).toBeVisible()
 
-    // Started at the table: Playing, and the main button wraps it up.
+    // Started at the table: Playing, and the main button goes back to the table, with Wrap up beside it (question 23).
     await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now() })
     await open(page, w)
     await expect(strip(page).locator('[data-stage]')).toHaveAttribute('data-stage', 'playing')
-    await expect(strip(page).locator('.primary')).toHaveAttribute('data-next', 'wrap')
-    await expect(strip(page).getByRole('link', { name: 'Continue', exact: true })).toHaveAttribute('href', new RegExp(`/s/${s1.id}/lectern$`))
+    await expect(strip(page).locator('.primary')).toHaveAttribute('data-next', 'continue')
+    await expect(strip(page).locator('.primary')).toHaveAttribute('href', new RegExp(`/s/${s1.id}/lectern$`))
     await expect(strip(page).getByRole('button', { name: 'Start playing' })).toHaveCount(0)
-    await strip(page).locator('.primary').click()
+    await strip(page).locator('[data-next="wrap"]').click()
     await expect.poll(() => here(page)).toBe(`${w}/s/${s1.id}?end=1`)
 
     // Nothing written yet: Planned, and the main button starts the prep; "Needs you" says so too.

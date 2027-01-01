@@ -2,12 +2,13 @@ import { asQuest, db, PARTY, QUEST_STAGE, stageOf, type Asset, type Campaign, ty
 import { worldLoading } from '../worldLoading'
 import { freshBlob } from '../keptFiles'
 import { appLink, supabase, SUPABASE_URL } from './client'
-import { askRoomsAgain, JOINED, joinRoom, REFUSED, sendOnce } from './live'
+import { goneWords } from './gone'
+import { askRoomsAgain, JOINED, joinRoom, leaveRooms, REFUSED, sendOnce } from './live'
 import { stableStringify } from './sync'
 import { copyTail } from '../paths'
 import { cleanWorld } from '../incoming'
 import { pushIn, SHOWN, SHOWN_GAP } from './shown'
-import { loadMemberWorld } from './players'
+import { deleteLocalCopy, loadMemberWorld } from './players'
 
 /**
  * Player share links. The GM turns on a link for a synced world; anyone with the link gets a
@@ -65,7 +66,13 @@ export const sharedWorldId = (token: string) => `shared-${token}`
 export async function loadSharedWorld(token: string): Promise<string> {
   const { data, error } = await supabase.rpc('shared_world', { token })
   if (error) throw error
-  if (!data) throw new Error('This share link has been turned off or replaced. Ask your GM for a new one.')
+  if (!data) {
+    // The GM turned the link off: the copy this browser kept goes too, as a removed player's does (LIVE-8).
+    leaveRooms(token)
+    const local = await db.worlds.get(sharedWorldId(token))
+    if (local) await deleteLocalCopy(local.id)
+    throw new Error(goneWords(sharedWorldId(token)))
+  }
   return storePlayerCopy(data as SharedPayload, sharedWorldId(token), copyTail({ token }), { token }, (ids) => downloadFiles({ token }, ids))
 }
 

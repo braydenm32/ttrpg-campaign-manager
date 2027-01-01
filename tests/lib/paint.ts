@@ -67,10 +67,13 @@ const KIT = `(() => {
   window.paint = { read, over, ratio, hex, seen, say }
 })()`
 
-/** Words on this screen that are too faint: under 4.5 to 1 (3 to 1 for big ones). Words over a picture, and what is switched off, are left out. */
-export async function faint(page: Page): Promise<string[]> {
+/**
+ * Words on this screen that are too faint: under 4.5 to 1 (3 to 1 for big ones), or under what is asked for.
+ * Words over a picture, and what is switched off, are left out.
+ */
+export async function faint(page: Page, { small = 4.5, big = 3 } = {}): Promise<string[]> {
   await page.evaluate(KIT)
-  return page.evaluate(() => {
+  return page.evaluate(({ small, big }) => {
     const { read, over, ratio, hex, seen, say } = (window as unknown as { paint: any }).paint
     const out = new Set<string>()
     /** What is behind an element, all its layers put together; undefined over a picture. */
@@ -99,7 +102,7 @@ export async function faint(page: Page): Promise<string[]> {
       const f = over([c[0], c[1], c[2], c[3] * o], b)
       const s = getComputedStyle(e)
       const px = parseFloat(s.fontSize)
-      const need = px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700) ? 3 : 4.5
+      const need = px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700) ? big : small
       const r = ratio(f, b)
       if (r < need - 0.05) out.add(`${r.toFixed(2)} (needs ${need}) ${hex(f)} on ${hex(b)} “${words.trim().slice(0, 30)}” ${say(e)}`)
     }
@@ -123,7 +126,33 @@ export async function faint(page: Page): Promise<string[]> {
       else if (e.placeholder) check(e, getComputedStyle(e, '::placeholder').color, e.placeholder)
     }
     return [...out]
-  })
+  }, { small, big })
+}
+
+/** Buttons and boxes whose edge (or, with none drawn, whose own ground) is under 3 to 1 against what is round them. Bare ones, told by their words alone, are left out. */
+export async function faintEdges(page: Page, notOff = false): Promise<string[]> {
+  await page.evaluate(KIT)
+  return page.evaluate((notOff) => {
+    const { read, over, ratio, hex, seen, say } = (window as unknown as { paint: any }).paint
+    const out = new Set<string>()
+    for (const e of document.querySelectorAll<HTMLElement>('button, .button, select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=hidden])')) {
+      if (!seen(e) || !e.parentElement || (notOff && e.matches(':disabled')) || e.closest('.leaflet-container, .world-cover, .book, .sr-only, .tag-input, .tonight-answer, .quick-note')) continue
+      const s = getComputedStyle(e)
+      const edge = read(s.borderTopColor)
+      if (parseFloat(s.borderTopWidth) < 1 || s.borderTopStyle === 'none' || edge[3] < 0.02) continue
+      const layers: number[][] = []
+      for (let q: Element | null = e.parentElement; q; q = q.parentElement) {
+        const c = read(getComputedStyle(q).backgroundColor)
+        if (c[3] > 0) layers.push(c)
+        if (c[3] >= 0.99) break
+      }
+      let b = over(read(getComputedStyle(document.body).backgroundColor), [255, 255, 255, 1])
+      for (const c of layers.reverse()) b = over(c, b)
+      const best = Math.max(ratio(over(edge, b), b), ratio(over(read(s.backgroundColor), b), b))
+      if (best < 2.95) out.add(`${best.toFixed(2)} ${hex(over(edge, b))} on ${hex(b)} “${(e.textContent ?? '').trim().slice(0, 24)}” ${say(e)}`)
+    }
+    return [...out]
+  }, notOff)
 }
 
 /** Turns every colour the looks set to a blue: whatever isn't blue after it is written by hand, and no look can change it. */

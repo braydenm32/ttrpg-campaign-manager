@@ -1,4 +1,5 @@
 import { underlayOf } from './mapDrawing'
+import { picturesOver } from './pictureLayerList'
 import { db } from './db'
 import { pinRevealed } from './fog'
 import { splitSecrets } from './Markdown'
@@ -21,25 +22,37 @@ export async function assetUses(worldId: string) {
   const inText = (text: string | undefined, where: string) => {
     for (const m of (text ?? '').matchAll(/asset:([0-9a-fA-F-]{36})/g)) add(m[1], where)
   }
-  const [world, entities, maps, pins, sounds, sessions] = await Promise.all([
+  // Everything written in a row, whichever of its boxes the picture is in.
+  const inRow = (row: unknown, where: string) => inText(JSON.stringify(row), where)
+  const [world, entities, maps, pins, sounds, sessions, campaigns, boards] = await Promise.all([
     db.worlds.get(worldId),
     db.entities.where({ worldId }).toArray(),
     db.maps.where({ worldId }).toArray(),
     db.pins.where({ worldId }).toArray(),
     db.sounds.where({ worldId }).toArray(),
     db.sessions.where({ worldId }).toArray(),
+    db.campaigns.where({ worldId }).toArray(),
+    db.boards.where({ worldId }).toArray(),
   ])
   if (world) {
     add(world.coverId, 'The world’s cover')
-    for (const h of world.handouts ?? []) add(h.assetId, `Handout: ${h.title}`)
+    for (const h of world.handouts ?? []) {
+      add(h.assetId, `Handout: ${h.title}`)
+      inRow(h, `Handout: ${h.title}`)
+    }
+    inText(world.description, 'The world’s description')
     add(world.showing?.assetId, `On players’ screens: ${world.showing?.title ?? ''}`)
     add(world.sceneArt?.assetId, 'Scene art, up now')
     add(world.gmScreen?.held?.sceneArt?.assetId, 'Scene art, behind the curtain')
+    for (const h of [world.gmScreen?.held?.showing, world.gmScreen?.held?.showingFor, ...(world.gmScreen?.held?.handouts ?? [])]) add(h?.assetId, 'Waiting behind the curtain')
+    inRow(world.gmScreen, 'Your own notes for this world')
   }
   for (const e of entities) {
     add(e.imageId, e.name)
-    for (const t of [e.body, e.gmNotes, e.playerBody]) inText(t, e.name)
+    inRow(e, e.name)
   }
+  for (const c of campaigns) inRow(c, `Campaign: ${c.name}`)
+  for (const b of boards) inRow(b, `Corkboard: ${b.name}`)
   for (const m of maps) {
     add(m.imageId, `Map: ${m.name}`)
     add(m.playerImageId, `Map: ${m.name} (players’ copy)`)
@@ -49,7 +62,10 @@ export async function assetUses(worldId: string) {
   const mapName = new Map(maps.map((m) => [m.id, m.name]))
   // a map's earlier pictures (the owner's own list); those of a map since deleted count as unused
   for (const [mapId, list] of Object.entries(world?.gmScreen?.mapAges ?? {})) if (mapName.has(mapId)) for (const a of list ?? []) add(a?.imageId, `Map: ${mapName.get(mapId)} (an earlier picture)`)
-  for (const p of pins) inText(p.note, `Pin on ${mapName.get(p.mapId) ?? 'a map'}`)
+  // the pictures the GM lays over a map; the same for a map since deleted
+  for (const mapId of Object.keys(world?.gmScreen?.pictureLayers ?? {})) if (mapName.has(mapId)) for (const l of picturesOver(world, mapId)) add(l.imageId, `Map: ${mapName.get(mapId)} (the layer “${l.name}”)`)
+  // (one players have is a pin as well, which is no use of its own: src/mapPictures.ts)
+  for (const p of pins) if (!p.picture) inText(p.note, `Pin on ${mapName.get(p.mapId) ?? 'a map'}`)
   for (const s of sounds) add(s.assetId, `Sound: ${s.name}`)
   for (const s of sessions) {
     const name = `Session ${s.number}: ${s.title}`
@@ -58,7 +74,7 @@ export async function assetUses(worldId: string) {
       if (sc.show?.kind === 'image') add(sc.show.assetId, name)
       add(sc.art, `${name} (scene art)`)
     }
-    for (const t of [s.notes, s.happened, s.recap]) inText(t, name)
+    inRow({ ...s, recordings: undefined }, name)
   }
   return uses
 }
@@ -143,7 +159,7 @@ export async function filesForPlayers(worldId: string) {
   }
   for (const p of pins) {
     const m = shownMaps.get(p.mapId)
-    if (m && p.visibility === 'players' && pinRevealed(m.fog, p)) inText(p.note, `it’s in a pin’s note on “${m.name}”`, `it’s in a secret for some characters in a pin on “${m.name}”`)
+    if (m && p.visibility === 'players' && pinRevealed(m.fog, p)) inText(p.note, p.picture ? `it’s an earlier picture of “${m.name}”, a map they can see` : `it’s in a pin’s note on “${m.name}”`, `it’s in a secret for some characters in a pin on “${m.name}”`)
   }
   const openCampaigns = new Set(campaigns.filter((c) => (c.visibility ?? 'players') === 'players').map((c) => c.id))
   for (const s of sessions)

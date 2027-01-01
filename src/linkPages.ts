@@ -8,6 +8,9 @@ import { byName, fold } from './text'
  */
 
 export const GM_PLACEHOLDER = 'Only you can read this. Players never see it.'
+/** What the passage button says it does, and the note when it is pressed with nothing picked in a line already written (HISTORY-26). */
+export const secretHint = (building: boolean) => `Pick the words first: what you have picked is hidden from every ${building ? 'reader' : 'player'}. With nothing picked, an empty ${building ? 'private' : 'GM-only'} passage starts here.`
+export const secretMissed = (building: boolean) => `An empty ${building ? 'private' : 'GM-only'} passage is there to write in. The line you were on is not hidden: to hide words you have written, pick them first, then press ${building ? 'Private passage' : 'GM-only passage'}.`
 
 /** A page a [[link]] can point at. */
 export interface LinkPage {

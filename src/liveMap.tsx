@@ -28,10 +28,13 @@ import { rulerWords, type MarkToken, type Point } from './tableMarks'
 import type { DrawnOn } from './mapDrawings'
 import { worldPath } from './paths'
 import { askIfPicturesKept, CANT_KEEP_PICTURES, useCantKeepPictures } from './pictures'
+import { readyForPlayers } from './pictureSettle'
 import './liveMap.css'
 
 /** The map itself (Leaflet), only loaded when a map is on screen. */
 const LiveMapView = lazy(() => import('./liveMapView'))
+/** The wavering edge of lights that flicker, on the GM's own table screen (it draws on the map, so it loads with it). */
+const Flames = lazy(() => import('./flames').then((m) => ({ default: m.Flames })))
 
 /**
  * A map shown to players ("Show this map (live)" on a map): what players' screens draw, and the GM's side
@@ -455,6 +458,8 @@ export function LiveMapHost({ world, table }: { world: World; /** On the master 
     const doorsNow = async () => doorsForPlayers(await db.maps.get(mapId))
     const sendWhole = async () => {
       sentWhole = Date.now()
+      // (never one with a layer on it that is GM only since, or without a roof: src/pictureSettle.ts)
+      if (!(await readyForPlayers(mapId))) return
       const m = await db.maps.get(mapId)
       const id = m && playersCopyId(m)
       const asset = id ? await db.assets.get(id) : undefined
@@ -787,7 +792,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const ownFight = useOwnTable(world ?? ({ id: worldId, shared: { memberOf: '' } } as unknown as World))
   const combat = memberOf ? room.table?.combat : ownFight?.combat
   // Lines drawn and rulers on this map (src/tableMarks.ts), each in the colour this device works out for
-  // whoever made it; players' hidden while the GM has "Can draw" off (heard with the map, or on the GM's
+  // whoever made it; players' hidden while the GM has "Players can draw" off (heard with the map, or on the GM's
   // own device from the world).
   // Only the drawings layer hears the drawings themselves (StoreDrawings: the live table's on a player's
   // device, the GM's other windows' on the GM's), so a line being drawn doesn't redraw this whole map.
@@ -856,9 +861,9 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   }, [waiting, showing.id])
   if (waiting) return <p className="muted">{cantKeep ? CANT_KEEP_PICTURES : slow === showing.id ? 'This map hasn’t reached this device. Ask your GM to show it again.' : 'Loading the map…'}</p>
   const canOpen = !!map && (own || map.visibility === 'players')
-  const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap'] } = {}) => (
+  const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap']; extra?: PlayTools['extra'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} {...more} />
+      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} extra={big && own && map ? <Suspense fallback={null}><Flames map={map} forTable /></Suspense> : undefined} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).

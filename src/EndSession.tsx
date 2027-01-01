@@ -23,6 +23,7 @@ import { clearPlayersScreens, onScreensNow } from './showing'
 import { ResetButton } from './oneShotPanel'
 import { sureToShowCampaign } from './secondCampaign'
 import { oneShotOf } from './oneShot'
+import { LetThemSee, metInPlay, theirNames } from './theyMet'
 
 /**
  * "End the live session", the first step of the Wrap up checklist (and the only place it happens
@@ -127,12 +128,15 @@ export function ShowToPlayers({
   campaign,
   entities,
   startOpen = false,
+  onNotYet,
 }: {
   session: Session
   campaign: Campaign | null | undefined
   entities: Entity[]
   /** Open with the review already showing (the Desk's "Reveal to players…" lands here). */
   startOpen?: boolean
+  /** What “Not yet” does where the review was opened by another button (the keepsake's). */
+  onNotYet?: () => void
 }) {
   const [review, setReview] = useState(startOpen)
   // A session of a campaign still GM only reaches nobody: the reveal offers the campaign too (JOURNEYS-1).
@@ -227,7 +231,7 @@ export function ShowToPlayers({
         >
           <Ico as={Eye} /> Reveal to players
         </button>
-        <button type="button" onClick={() => setReview(false)}>
+        <button type="button" onClick={() => (onNotYet ? onNotYet() : setReview(false))}>
           Not yet
         </button>
       </div>
@@ -343,6 +347,15 @@ function wrapSteps({ world, session, campaign, entities, live }: WrapProps & { l
       detail: <ShowToPlayers session={session} campaign={campaign} entities={entities} />,
     },
   ]
+  const met = metInPlay(session, entities)
+  // Straight before the recap goes out: the recap names them (JOURNEYS-9). A question, not a job, so it isn't counted.
+  if (met.length)
+    steps.splice(-1, 0, {
+      done: false,
+      optional: true,
+      label: `They met ${theirNames(met)}. Let players see ${met.length === 1 ? 'the page' : 'their pages'}?`,
+      detail: <LetThemSee people={met} />,
+    })
   if (world.calendar?.today) steps.push({ done: false, optional: true, label: 'Move the world’s date on, if time passed', detail: <WorldToday world={world} isGM /> })
   const inWords = (parts: (string | 0 | false | undefined)[]) =>
     parts
@@ -379,7 +392,7 @@ export function WrapProgress(props: WrapProps) {
 /**
  * The Wrap up checklist, at the end of Wrap up: what's done and what's left (each with a jump to its
  * part of the page), from "End the live session" to "Mark as played", after which it shows the next
- * session. Every button called "Wrap up" opens this and does nothing else.
+ * session. While the game runs every "Wrap up" opens the two-minute box over it first (src/wrapBox.tsx); neither ends anything by itself.
  */
 export function WrapUpChecklist(props: WrapProps & { played: boolean }) {
   const { world, session, played } = props

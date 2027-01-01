@@ -1,8 +1,8 @@
 import { PrintedLines } from './mapLines'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { blankPrep, db, typeLabel, type Entity, type Session, type World } from './db'
+import { blankPrep, db, typeLabel, type Entity, type Session, type PictureLayer, type World } from './db'
 import { foeCount } from './encounters'
 import { Help } from './help'
 import { playersDetails } from './details'
@@ -23,10 +23,12 @@ import { Skeleton } from './components'
 import { Highlights } from './highlights'
 import { showDay } from './text'
 import { useWords } from './building'
-import { pagePath, storyPath, worldPath } from './paths'
+import { copyTail, idHere, pagePath, storyPath, worldPath } from './paths'
 import { pinRevealed, playersCopyId, renderPlayerFog } from './fog'
 import { mapKey } from './mapKey'
-import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf } from './mapTime'
+import { picturesOver, shownPictures, solidOf, visiblePictures } from './pictureLayerList'
+import { neverForPlayers, ownPictures, picturesOn } from './mapPictures'
+import { ageAt, dayText, hasTime, nowDay, pinAt, playersPin, readAt, startOf, whenText } from './mapTime'
 import { asPlayersRead } from './sessions'
 import { PrintedNames } from './printMapNames'
 import { nameKey, paintedNames, paintedSpots, writesRealm } from './paintedNames'
@@ -123,7 +125,7 @@ function PrintBody({ world }: { world: World }) {
         {!world.shared && kind !== 'b' && kind !== 'k' && (
           <div className="segmented" role="group" aria-label="Which copy">
             <button className={!isGM ? 'on' : ''} aria-pressed={!isGM} onClick={() => setParams((p) => (p.set('copy', 'players'), p), { replace: true })}>
-              <Ico as={Eye} /> Players’ copy
+              <Ico as={Eye} /> {words.building ? 'Readers’ copy' : 'Players’ copy'}
             </button>
             <button className={isGM ? 'on' : ''} aria-pressed={isGM} onClick={() => setParams((p) => (p.delete('copy'), p), { replace: true })}>
               <Ico as={Lock} /> Your copy
@@ -142,7 +144,7 @@ function PrintBody({ world }: { world: World }) {
           </p>
         ) : (
           <p className="muted small print-note">
-            {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
+            {kind === 'c' ? (playerCopy ? 'The players’ version: only what players can see. The parts you ticked on the Summary are the ones printed.' : 'Your version, with your notes and secrets. The parts you ticked on the Summary are the ones printed. Choose Players’ copy for theirs.') : kind === 'k' ? 'The keepsake as players read it: only what they can see, without GM-only passages. Choose “Save as PDF” in the print window for a file to keep.' : kind === 'b' ? (playerCopy ? `The book as a reader gets it: only the chapters ${words.building ? 'readers' : 'players'} can read, without private passages or chapters kept beside the story. Choose “Save as PDF” in the print window for a file.` : `Your copy of the book: every chapter, those still ${words.building ? 'private' : 'GM only'} too. Private passages and chapters kept beside the story are left out. Choose “Save as PDF” in the print window for a file.`) : words.building ? (playerCopy ? 'The readers’ copy: private passages, private notes and private pages are left out.' : 'Your copy, with private passages and private notes. Choose Readers’ copy for one to hand out.') : playerCopy ? 'The players’ copy: GM-only passages, GM notes and GM-only pages are left out.' : 'Your copy, with GM-only passages and GM notes. Choose Players’ copy for one to hand out.'}
           </p>
         )}
       </div>
@@ -371,7 +373,8 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   const [params, setParams] = useSearchParams()
   const map = useLiveQuery(async () => (await db.maps.get(id)) ?? null, [id])
   // (tokens are table play, never on a printed map: src/mapTokens.ts)
-  const pins = useLiveQuery(() => db.pins.where({ mapId: id }).filter((p) => !p.token).toArray(), [id])
+  const stored = useLiveQuery(() => db.pins.where({ mapId: id }).filter((p) => !p.token).toArray(), [id])
+  const pins = useMemo(() => stored?.filter((p) => !p.picture), [stored])
   const entities = useVisibleEntities(world.id)
   const fog = map?.fog?.on ? map.fog : undefined
   // The players' copy of a fogged map is made now if it hasn't been: never the picture without its fog.
@@ -379,11 +382,17 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   useEffect(() => {
     if (!isGM && foggedId && !world.shared) void renderPlayerFog(foggedId).catch(() => {})
   }, [isGM, foggedId, world.shared])
-  // Your own copy at an earlier date is printed on the picture the map had then (src/mapAges.tsx).
-  const then = isGM && map ? readAt(params.get('at')) : undefined
-  const age = then && map ? ageAt(world.gmScreen?.mapAges?.[map.id], world.calendar, startOf(world.calendar, then)) : undefined
-  const imageId = !map ? undefined : isGM ? (age?.imageId ?? map.imageId) : playersCopyId(map)
+  // At an earlier date a map is printed on the picture it had then (src/mapAges.tsx): your own copy on any of
+  // them, the players' copy only on one players have (src/mapPictures.ts; under fog they have none).
+  const then = map ? readAt(params.get('at')) : undefined
+  const never = useLiveQuery(async () => (isGM ? undefined : neverForPlayers(await db.maps.where({ worldId: world.id }).toArray())), [isGM, world.id])
+  const theirAges = isGM || !map || map.visibility !== 'players' || fog ? [] : picturesOn((stored ?? []).flatMap((p) => (p.picture ? (playersPin(p, world.calendar) ?? []) : []))).filter((a) => never && !never.has(a.imageId))
+  const age = then && map ? ageAt(isGM ? ownPictures(world.gmScreen?.mapAges?.[map.id], stored ?? [], world.calendar) : theirAges, world.calendar, startOf(world.calendar, then)) : undefined
+  const imageId = !map ? undefined : isGM ? (age?.imageId ?? map.imageId) : age ? idHere(age.imageId, copyTail(world.shared)) : playersCopyId(map)
   const image = useAssetUrl(imageId)
+  // Your own copy has the pictures laid over the map that show on it now (`hide=`, as the map's own address says it); the
+  // players' copy has the shown ones painted in already. An earlier picture of the map has none: they are today's.
+  const over = isGM && map && !age ? visiblePictures(picturesOver(world, map.id), params.get('hide') === null ? undefined : new Set(params.get('hide')!.split('|'))) : []
   if (map === undefined || !pins) return null
   if (!map || map.worldId !== world.id) return <Missing world={world}>Map not found. It may have been deleted.</Missing>
   // A map players can't see: its picture as players would get it, and none of its pins.
@@ -410,7 +419,9 @@ function PrintMap({ world, id }: { world: World; id: string }) {
   // what is written is what this copy may have: a page's name only from a page the reader can see (the players' copy is read as a player)
   const pageName = new Map(entities.map((e) => [e.id, e.name]))
   const nameOf = (p: (typeof seen)[number]) => p.label || (p.entityId ? (pageName.get(p.entityId) ?? '') : '')
-  const drawing = map.drawing ? toClassic(map.drawing) : undefined
+  // (a picture over the map may cover a name it writes, so then every name is written: src/pictureLayers.ts)
+  const covered = isGM ? over.length > 0 : shownPictures(picturesOver(world, map.id)).length > 0
+  const drawing = map.drawing && !covered ? toClassic(map.drawing) : undefined
   const painted = paintedNames(drawing, isGM)
   // Its name is as secret as its pins (Show this map (live) asks what to call it, for the same reason).
   const title = pictureOnly ? 'A map' : map.name
@@ -420,7 +431,7 @@ function PrintMap({ world, id }: { world: World; id: string }) {
       <style>{`@page { size: ${wide ? 'landscape' : 'portrait'}; margin: 12mm; }`}</style>
       <div className="muted">
         Map · {world.name}
-        {at && (pins.some(hasTime) || age) ? ` · as it stood on ${dayText(world.calendar, t)}` : ''}
+        {at && (pins.some(hasTime) || age) ? ` · as it stood ${at.day === undefined ? `in ${whenText(world.calendar, at)}` : `on ${dayText(world.calendar, t)}`}` : ''}
       </div>
       <h1>{title}</h1>
       {!pictureOnly && map.numbers && (
@@ -435,6 +446,7 @@ function PrintMap({ world, id }: { world: World; id: string }) {
       )}
       <div className="print-map-picture">
         {image ? <img src={image} alt={title} /> : <p className="muted small">Preparing the picture…</p>}
+        {image && [...over].reverse().map((l) => <PrintedLayer key={l.id} layer={l} />)}
         {image && <PrintedLines pins={seen} width={map.width} height={map.height} />}
         {image && (
           <PrintedNames
@@ -475,6 +487,12 @@ function PrintMap({ world, id }: { world: World; id: string }) {
       )}
     </article>
   )
+}
+
+/** A picture laid over the map, on the owner's own printed copy. */
+function PrintedLayer({ layer }: { layer: PictureLayer }) {
+  const url = useAssetUrl(layer.imageId)
+  return url ? <img className="print-map-over" src={url} alt={`The layer “${layer.name}”`} style={{ opacity: solidOf(layer) }} /> : null
 }
 
 /** Nothing to print: says why, with the way back into the world. */

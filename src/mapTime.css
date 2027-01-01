@@ -2,7 +2,7 @@
 .map-time { display: flex; flex-wrap: wrap; align-items: center; gap: .5em 1em; padding: .5em 1em; border-top: 1px solid var(--border); background: var(--panel); flex: none; }
 .map-time.empty { gap: .5em; }
 .time-title { display: inline-flex; align-items: center; gap: .3em; font-weight: normal; color: var(--muted); font-size: .9rem; }
-.time-controls { display: inline-flex; align-items: center; gap: .3em; flex: none; }
+.time-controls { display: inline-flex; align-items: stretch; gap: .3em; flex: none; }
 .time-controls .time-step { padding-inline: .5em; }
 .time-track { position: relative; flex: 1 1 220px; min-width: 160px; padding-top: 10px; }
 .time-slider { width: 100%; margin: 0; display: block; accent-color: var(--accent); min-height: 24px; }
@@ -22,7 +22,7 @@
 .time-jump { display: inline-flex; align-items: center; gap: .4em; flex: none; }
 .time-jump select { max-width: 9.5em; }
 .map-time.now .time-date { color: var(--muted); }
-.pin-times { border: 1px solid var(--border); border-radius: 8px; padding: .4em .7em; }
+.pin-times { border: var(--line-w) solid var(--border); border-radius: 8px; padding: .4em .7em; }
 .pin-times > summary { cursor: pointer; display: flex; align-items: center; gap: .4em; }
 .pin-times > summary .chip { font-size: .8rem; padding: 0 .5em; border-radius: 999px; color: var(--muted); }
 .pin-times-body { display: grid; gap: .7em; padding: .6em 0 .3em; }
@@ -35,8 +35,8 @@
 .stage-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .25em; }
 .stage-list li { display: flex; align-items: center; gap: .4em; padding: .2em .5em; border-radius: 6px; border: 1px solid transparent; }
 .stage-list li > span { flex: 1; }
-.stage-list li.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.map-pin.away { opacity: .45; }
+.stage-list li.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: var(--on-bar); }
+.map-pin.away { opacity: max(.45, var(--least-seen)); border-style: var(--off-edge); }
 /* On a phone: the date and "Jump to" on one row, Play, the arrows and the slider on the next. */
 @media (max-width: 800px) {
   .map-time:not(.empty) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "said said jump" "controls track track"; padding: .3em .6em; gap: .2em .5em; }
@@ -45,7 +45,7 @@
   .time-controls { grid-area: controls; }
   .time-track { grid-area: track; min-width: 0; }
   .time-play-word { display: none; }
-  .time-jump select { max-width: 7.5em; }
+  .time-jump select { max-width: 8.5em; }
   .time-controls button, .time-jump button, .time-jump select { min-height: 44px; min-width: 44px; justify-content: center; }
   /* fingertip sized: the slider is as tall as a button (its marks sit inside its top edge), and the event's name can be tapped from the date above it down */
   .time-track { padding-top: 0; }
@@ -67,12 +67,20 @@
 
 /* Map settings: the map's earlier pictures. */
 .map-ages { display: grid; gap: .45em; padding-top: .3em; border-top: 1px solid var(--border); }
-.map-ages ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .4em; }
+.map-ages ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .9em; }
 .map-age { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: .3em .6em; align-items: center; }
-.map-age img, .map-age-blank { width: 4.5rem; height: 3rem; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); display: block; }
+.map-age img, .map-age-blank { width: 4.5rem; height: 3rem; object-fit: cover; border-radius: 4px; border: var(--line-w) solid var(--border); background: var(--bg); display: block; }
 /* The date has a line of its own under the picture, so its boxes never reach the × (MAPSBUILD-6). */
 .map-age-when { display: contents; }
 .map-age-when > .when-input { grid-row: 2; grid-column: 1 / -1; }
+/* A month and a day beside it never squeeze the year away: the day goes under them instead. */
+.map-ages .when-input input { min-width: 5rem; }
+.map-age-shown { grid-column: 1 / -1; display: grid; gap: .3em; justify-items: start; }
+.map-age-shown:empty { display: none; }
+@media (pointer: coarse) { .map-age-shown .vis-control { min-height: 44px; } }
+/* In the review, the picture large enough to look over before it goes out. */
+.map-age-look { display: grid; gap: .4em; }
+.map-age-look img { display: block; max-width: 100%; max-height: 45vh; width: auto; height: auto; border: var(--line-w) solid var(--border); border-radius: 4px; }
 .map-age-new { display: grid; gap: .35em; }
 .layers-elsewhere { display: grid; gap: .3em; }
 .join-pins { white-space: nowrap; }

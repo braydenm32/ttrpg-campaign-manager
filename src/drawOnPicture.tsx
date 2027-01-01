@@ -15,6 +15,8 @@ import { freshRow } from './keptFiles'
 import { drawingOn, likelyScene, underlayOf, type Drawing, type Scene } from './mapDrawing'
 import { keepMapVersion } from './mapVersions'
 import { worldPath } from './paths'
+import { followPicture, keepForPlayers, withShownPictures } from './pictureLayers'
+import { settlePictures } from './pictureSettle'
 import { toast } from './undo'
 import { errorText } from './errorWords'
 
@@ -73,23 +75,34 @@ export async function takeDrawingOff(map: WorldMap): Promise<(() => Promise<void
   const keptPlayers = map.playerImageId ? await db.assets.get(map.playerImageId) : undefined
   const playersFile = keptPlayers && (await freshRow(keptPlayers))
   const pins: Pin[] = await db.pins.where({ mapId: map.id }).filter((p) => !!p.pieceId).toArray()
+  // The pictures the GM lays over the map and shows stay on what players get (src/pictureLayers.ts): the upload is
+  // never theirs uncovered, not even for a moment.
+  const over = await withShownPictures(map, underFile.blob, undefined)
   await keepMapVersion(map, drawing, 'Before the drawing came off').catch(() => undefined)
-  const now = Date.now()
-  await db.transaction('rw', [db.maps, db.assets, db.pins], async () => {
+  const now = Math.max(Date.now(), (keptMain?.updatedAt ?? 0) + 1)
+  await db.transaction('rw', [db.worlds, db.maps, db.assets, db.pins], async () => {
     await db.assets.update(map.imageId, { blob: underFile.blob, size: underFile.size, mime: underFile.mime, updatedAt: now })
-    await db.assets.bulkDelete([under, ...(playersFile ? [playersFile.id] : [])])
+    await db.assets.bulkDelete([under])
     await db.pins.bulkDelete(pins.map((p) => p.id))
-    await db.maps.update(map.id, { drawing: undefined, playerImageId: undefined })
+    await db.maps.update(map.id, { drawing: undefined })
+    if (!over.leave) await keepForPlayers(map, over.blob, over.mark(now, underFile.size))
   })
+  await over.after().catch(() => {})
   return async () => {
     // drawn on again since: putting this drawing back would leave the new one's files behind
     if ((await db.maps.get(map.id))?.drawing) return void toast('The map has been drawn on again since, so this can’t be undone.')
     const at = Date.now()
-    await db.transaction('rw', [db.maps, db.assets, db.pins], async () => {
+    // (a players' copy made since for the picture alone goes: the one from before comes back)
+    const since = (await db.maps.get(map.id))?.playerImageId
+    await db.transaction('rw', [db.worlds, db.maps, db.assets, db.pins], async () => {
+      if (since && since !== map.playerImageId) await db.assets.delete(since)
       await db.assets.bulkPut([underFile, ...(mainFile ? [mainFile] : []), ...(playersFile ? [playersFile] : [])].map((f) => ({ ...f, updatedAt: at })))
       await db.pins.bulkPut(pins)
       await db.maps.update(map.id, { drawing, playerImageId: map.playerImageId })
+      if (map.playerImageId) await followPicture(map.worldId, since ?? map.imageId, map.playerImageId)
     })
+    // (the layers may have changed since)
+    await settlePictures(map.id).catch(() => {})
   }
 }
 

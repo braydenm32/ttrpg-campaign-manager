@@ -50,7 +50,7 @@ async function signInBox(context: BrowserContext, { key = '', check = 'works' }:
   await page.getByRole('button', { name: 'Sign in to sync' }).click()
   const box = page.getByRole('dialog')
   await box.getByLabel('Email').fill('new@example.com')
-  await box.getByLabel('Password').fill('dragon12345')
+  await box.getByLabel('Password', { exact: true }).fill('dragon12345')
   return { page, box, sent, fetched, press: () => box.locator('button.primary').click() }
 }
 
@@ -73,10 +73,10 @@ test('with a key, each try goes with a fresh answer: signing in, signing up and 
   await expect(box.locator('.error')).toContainText('don’t match an account')
   await box.getByRole('button', { name: 'Create account' }).click()
   // Turned down here (no numbers): nothing is sent, and the answer isn't used up.
-  await box.getByLabel('Password').fill('onlyletterslong')
+  await box.getByLabel('Password', { exact: true }).fill('onlyletterslong')
   await press()
   await expect(box.locator('.error')).toContainText('At least 10 characters')
-  await box.getByLabel('Password').fill('dragon12345')
+  await box.getByLabel('Password', { exact: true }).fill('dragon12345')
   await press()
   await expect(box.locator('.error')).toContainText('New accounts are closed for the moment')
   await box.getByRole('button', { name: 'Sign in instead' }).click()

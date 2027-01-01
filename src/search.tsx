@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { usePlayerSwitch } from './playerSwitch'
 import { CampaignFilter, useCampaignFilter } from './campaignPages'
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useGuardedNavigate } from './ai/leave'
@@ -6,14 +7,15 @@ import { buildingWorlds, db, kindLabel, newWord, PICKER_TYPES, readerLabel, type
 import { kindsFor } from './building'
 import { Help, useTips } from './help'
 import { Ico, TypeIcon } from './icons'
-import { BookOpen, Lock, MagnifyingGlass, MapTrifold, Plus, ArrowRight, Timer } from '@phosphor-icons/react'
+import { BookOpen, MagnifyingGlass, MapTrifold, Plus, ArrowRight, Timer } from '@phosphor-icons/react'
 import { useCreatePage } from './NewPage'
-import { useDialog } from './components'
+import { MAKE_TYPES } from './wanted'
+import { useDialog, VisibilityBadge } from './components'
 import { stillReading, useVisibleEntities } from './hooks'
 import { stripSecrets } from './Markdown'
 import { listedEntries } from './tables'
 import { withoutEmptyHeadings } from './emptyHeadings'
-import { fold, plainLinks, sameLetters } from './text'
+import { fold, plainLinks, sameLetters, titleOf } from './text'
 import { everyWord, everyWordNear, folded, rankOf, RANK, readQuery, startsWord, type Folded } from './finder'
 import { actHits, gameToolHint } from './searchActs'
 import { StartPlayingBox } from './startPlaying'
@@ -22,6 +24,7 @@ import { useViewMode } from './viewMode'
 import { hrefFor, pagePath, worldPath } from './paths'
 import { navPlaces, PLAN_FIRST, type NavPlace } from './nav'
 import { onPhone } from './onPhone'
+import { showShortcuts } from './shortcuts'
 import { useFrameContext } from './Sidebar'
 import { useRecentPages } from './recent'
 import { useAnswers } from './answers/useAnswers'
@@ -117,7 +120,7 @@ export function readyWorld({ entities, sessions, maps, isGM }: { entities: Entit
       }
     }),
     sessions: sessions.map((s) => {
-      const title = `#${s.number} ${s.title}`
+      const title = `#${s.number} ${titleOf(s)}`
       const recap = text(s.recap)
       // Both of the GM's notes boxes, Plan and What happened.
       const notes = isGM ? text([s.notes, s.happened].filter(Boolean).join('\n')) : ''
@@ -252,9 +255,22 @@ function commandHits(query: string, world: World | null | undefined, isGM: boole
     if (p.external) score -= 15
     // A map's tools are behind “All tools” on a phone; a tool that needs a session says so before there is one.
     const where = (phone && p.wherePhone) || p.where
-    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : ((phone && p.notePhone) || p.note || 'Open'), score, external: p.external })
+    hits.push({ key: `go:${p.title}:${p.to}`, to: p.to, icon: '→', node: <Ico as={ArrowRight} />, title: p.title, snippet: p.planFirst ? PLAN_FIRST : where ? `Go to ${where}` : ((phone && p.notePhone) || p.note || 'Open'), score, external: p.external, ...(p.shortcuts ? { run: showShortcuts } : {}) })
   }
   return hits
+}
+
+/** A name that could be a page's: it has a letter and isn't a sentence. */
+const couldBeName = (text: string) => /\p{L}/u.test(text) && text.length <= 80
+
+/**
+ * Nothing in the world has these words (FRAME-34): make the page, as one of the likeliest kinds. It opens
+ * the editor with the name filled in, as “New person” does, and nothing is kept until it is saved.
+ */
+function makeHits(name: string, world: World | null | undefined, create: (type: Entity['type'], name: string) => void): Hit[] {
+  return kindsFor(MAKE_TYPES, !!world && buildingWorlds.has(world.id))
+    .slice(0, 4)
+    .map((t) => ({ key: `make:${t}`, to: '', icon: '+', node: <TypeIcon type={t} />, title: `New ${newWord(kindLabel(t, world?.id).one, t)}: ${name}`, snippet: 'Opens the editor. Nothing is kept until you save.', score: 0, run: () => create(t, name) }))
 }
 
 /** Everything the search looks through, for the current viewer. */
@@ -275,6 +291,8 @@ export function useSearchable(worldId: string) {
 export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: string; world?: World | null; onClose: (opened?: boolean) => void; onStart?: (session: Session) => void }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
+  /** With only pages to make, no line is lit until an arrow, the pointer or a first Enter lights one: Enter pressed by habit makes nothing. */
+  const [stepped, setStepped] = useState(false)
   /** The box itself: words an answer puts in it (an example) leave the typing there. */
   const box = useRef<HTMLInputElement>(null)
   const navigate = useGuardedNavigate()
@@ -287,7 +305,7 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
   const ready = useMemo(() => readyWorld(data), [data])
   const placeList = useMemo(() => (facts ? navPlaces(facts) : []), [facts])
   const places = useMemo(() => readyPlaces(placeList), [placeList])
-  const { setMode } = useViewMode()
+  const toPlayer = usePlayerSwitch(world)
   const typing = useDeferredValue(query)
   const found = useMemo(() => searchReady(typing, ready, { worldId, world }), [typing, ready, worldId, world])
   // Before anything is typed: the pages opened lately on this device, to flip back to.
@@ -295,9 +313,9 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
   const recentHits: Hit[] = recent.map((e) => ({ key: e.id, to: pagePath(worldId, e.id), icon: typeLabel(e, world).icon, node: <TypeIcon type={e.type} custom={world?.customTypes?.find((c) => c.id === e.customType)} />, title: e.name, snippet: e.summary, score: 0, gmOnly: data.isGM && e.visibility === 'gm' }))
   const phone = onPhone()
   // Answers as you type, and acts after a “>” (src/answers, the owner's 23b): the GM's alone, but for a plain dice roll.
-  const answers = useAnswers({ world, entities: data.entities, maps: data.maps, isGM: data.isGM, onText: (t) => (setQuery(t), setActive(0), box.current?.focus()) })
+  const answers = useAnswers({ world, entities: data.entities, maps: data.maps, isGM: data.isGM, onText: (t) => (setQuery(t), setActive(0), setStepped(false), box.current?.focus()) })
   const answerHits = (text: string): Hit[] => answers.list(text).map((a) => ({ key: a.key, to: '', icon: '', title: a.title, snippet: a.sub ?? '', score: a.score, answer: a }))
-  const acts = (q: ReturnType<typeof readQuery>) => (facts ? actHits(q, { world, facts, sessions: data.sessions, inHandId: frame?.inHandId, phone, navigate, playerView: () => setMode('player'), startBox: onStart }) : [])
+  const acts = (q: ReturnType<typeof readQuery>) => (facts ? actHits(q, { world, facts, sessions: data.sessions, inHandId: frame?.inHandId, phone, navigate, playerView: () => void toPlayer(), startBox: onStart }) : [])
   /** A “>” first: only what search can do (and an answer the words still give), never pages. */
   const doing = (text: string) => answers.gm && text.trim().startsWith('>')
   const listFor = (text: string, pages: Hit[]) => {
@@ -311,10 +329,15 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
     return [...answerHits(text), ...list, ...(hint ? [hint] : []), ...pages].sort((a, b) => b.score - a.score)
   }
   const typed = !!typing.trim()
-  const hits = listFor(typing, found)
+  const matched = listFor(typing, found)
+  // (not while the pages are still being read, and never behind the box: the name offered is the name typed)
+  const wanted = typing.trim()
+  const making = !matched.length && typed && typing === query && data.isGM && !world?.shared && !doing(typing) && !stillReading(data.entities) && couldBeName(wanted)
+  const hits = making ? makeHits(wanted, world, (type, name) => void create(type, undefined, undefined, name)) : matched
+  const lit = making && !stepped ? -1 : active
   // Enter opens the lit line. While the list is a key behind the box, the lit line is no line of the
   // list Enter would work out afresh, so it takes that list's first line and nothing further down.
-  const hitNow = () => (typing === query ? hits[active] : listFor(query, searchReady(query, ready, { worldId, world }))[0])
+  const hitNow = () => (typing === query ? hits[lit] : listFor(query, searchReady(query, ready, { worldId, world }))[0])
   const open = (h: Hit | undefined) => {
     if (!h) return
     if (h.answer) {
@@ -331,8 +354,8 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
   const listed = hits.length > 0
   // The lit line is kept in view as the arrows move it (FRAME-11: it went below the list's foot).
   useEffect(() => {
-    dialog.current?.querySelector(`#search-hit-${active}`)?.scrollIntoView({ block: 'nearest' })
-  }, [active, dialog])
+    dialog.current?.querySelector(`#search-hit-${lit}`)?.scrollIntoView({ block: 'nearest' })
+  }, [lit, dialog])
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal quick-search" role="dialog" aria-modal="true" aria-label="Search" ref={dialog} tabIndex={-1}>
@@ -344,15 +367,17 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
             aria-label="Search"
             aria-controls="search-results"
             aria-autocomplete="list"
-            aria-activedescendant={listed && hits[active] ? `search-hit-${active}` : undefined}
+            aria-activedescendant={listed && hits[lit] ? `search-hit-${lit}` : undefined}
             placeholder={answers.gm ? (phone ? 'Search, roll, ask, or > to do…' : 'Search, roll “2d6+3”, ask “today”, or type > to do…') : 'Search, or type “new npc”, “clocks”…'}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
               setActive(0)
+              setStepped(false)
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') setActive((a) => Math.min(a + 1, hits.length - 1))
+              if (making && !stepped && (e.key === 'ArrowDown' || e.key === 'Enter')) setStepped(true)
+              else if (e.key === 'ArrowDown') setActive((a) => Math.max(0, Math.min(a + 1, hits.length - 1)))
               else if (e.key === 'ArrowUp') setActive((a) => Math.max(a - 1, 0))
               else if (e.key === 'Enter') open(hitNow())
               else return
@@ -371,13 +396,14 @@ export function QuickSearch({ worldId, world, onClose, onStart }: { worldId: str
         {!typed && hits.length > 0 && <h3 className="search-recent-head small muted">Recently opened</h3>}
         {(typed || hits.length > 0) && (
           <ul className="search-results" id="search-results" role="listbox" aria-label={typed ? 'Results' : 'Recently opened'}>
+            {making && <li className="muted" role="option" aria-selected="false" aria-disabled="true">Nothing matches. Make a page called “{wanted}”?</li>}
             {hits.map((h, i) => (
-              <li key={h.key} id={`search-hit-${i}`} role="option" aria-selected={i === active} className={i === active ? 'active' : ''}>
-                <button className="link" tabIndex={-1} onMouseEnter={() => setActive(i)} onClick={() => open(h)}>
-                  {h.answer ? answers.Row && <answers.Row answer={h.answer} active={i === active} phone={phone} /> : (<>
+              <li key={h.key} id={`search-hit-${i}`} role="option" aria-selected={i === lit} className={i === lit ? 'active' : ''}>
+                <button className="link" tabIndex={-1} onMouseEnter={() => (setActive(i), setStepped(true))} onClick={() => open(h)}>
+                  {h.answer ? answers.Row && <answers.Row answer={h.answer} active={i === lit} phone={phone} /> : (<>
                   <strong className="row">
                     {h.node ?? h.icon} {h.title}
-                    {h.gmOnly && <span title="GM only" aria-label="GM only"><Ico as={Lock} /></span>}
+                    {h.gmOnly && <VisibilityBadge value="gm" />}
                   </strong>
                   {(h.kind || h.snippet) && (
                     <span className="muted small result-line">

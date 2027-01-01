@@ -17,7 +17,7 @@ All of them keep worlds on the device itself and sync through your account the s
 Then:
 
 - **Desktop apps update themselves.** About 20 seconds after opening (and every 6 hours while open) the app looks for a newer version, downloads it quietly, and shows "Version … of the Warded Atlas app is ready" with **Restart now**.
-- **Android:** download the `.aab` from the release, and in the [Play Console](https://play.google.com/console) open the app › **Test and release** › a track (Internal testing, Closed testing or Production) › **Create new release** › upload it › **Next** › **Save and publish**. Phones get it from Google Play like any other app.
+- **Android:** once the Google Play key is in the secrets (below), the workflow sends the new version to Google Play's **Internal testing** track by itself, and your own testers' phones get it from Google Play within minutes. To give it to everyone else, open the app in the [Play Console](https://play.google.com/console) › **Test and release › Internal testing** › **Promote release** › Closed testing or Production. Without the key (and always for the very first version) it is by hand: download the `.aab` from the release, then **Test and release** › a track › **Create new release** › upload it › **Next** › **Save and publish**.
 - **iPhone and iPad:** the workflow sends the new version to [App Store Connect](https://appstoreconnect.apple.com) by itself. After 15–30 minutes it shows under the app's **TestFlight** tab, where testers in your own team get it at once (testers outside it after a short check by Apple). To put it in the App Store, open the app's version under **iOS App** on the left: the first time it is the one already there, called 1.0; after that, the **+** beside iOS App adds one. Its number has to be exactly the build's, such as `1.0.57` (the number of the run), or the build isn't offered. Under **Build**, pick it, then **Add for Review**.
 
 The web app (wardedatlas.com) needs none of this: it updates whenever a change is merged.
@@ -32,6 +32,7 @@ Everything that signs the apps lives in the repository's secrets, never in its f
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password. | |
 | `ANDROID_KEYSTORE` | Google Play's upload key (the keystore file, as base64 text). | Nothing is published |
 | `ANDROID_KEYSTORE_PASSWORD` | Its password (the same one opens the file and the key in it). | |
+| `PLAY_SERVICE_ACCOUNT_JSON` | The key that lets the workflow send each version to Google Play: the whole text of a service account's `.json` file ("Sending each version to Google Play by itself", below). | You upload the `.aab` by hand |
 | `APPLE_DEVELOPMENT_TEAM` | Your Apple Team ID (10 letters and digits). | No iPhone app is sent |
 | `APPLE_API_ISSUER` | The App Store Connect API key's Issuer ID. | No iPhone app is sent, and the Mac app isn't notarized |
 | `APPLE_API_KEY` | That key's Key ID. | |
@@ -39,12 +40,13 @@ Everything that signs the apps lives in the repository's secrets, never in its f
 | `APPLE_CERTIFICATE` | The Developer ID Application certificate, as a `.p12` file in base64. | The Mac app isn't signed, so a Mac warns before opening it |
 | `APPLE_CERTIFICATE_PASSWORD` | Its password. | |
 
-The key inside the Android keystore must be named `warded-atlas` (the workflow asks for it by that name). A new keystore made by hand: `keytool -genkeypair -keystore upload.jks -storetype PKCS12 -alias warded-atlas -keyalg RSA -keysize 4096 -validity 10000`, then `base64 -w0 upload.jks` for the secret. Only **Run workflow** is given the secrets; the builds a pull request starts never see them. Each Apple part waits until its secrets are there, so the desktop and Android apps can be published before the Apple account is ready.
+The key inside the Android keystore must be named `warded-atlas` (the workflow asks for it by that name). A new keystore made by hand: `keytool -genkeypair -keystore upload.jks -storetype PKCS12 -alias warded-atlas -keyalg RSA -keysize 4096 -validity 10000`, then `base64 -w0 upload.jks` for the secret. Only **Run workflow** is given the secrets; the builds a pull request starts never see them. Each Apple part, and the Google Play one, waits until its secrets are there, so the apps can be published before those accounts are ready.
 
 Keep a copy of every key somewhere safe, like a password manager. **If one is lost:**
 
 - Without the update key, installed desktop apps can't update themselves any more: everyone has to download and install the next version by hand once (a new key goes into the secrets and its public half into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`).
 - Without the Android upload key, Google can reset it: Play Console › the app › **Test and release › App integrity › App signing** › **Request upload key reset**. (Google signs the app people install with its own key, which is never lost.)
+- The Google Play key (the service account's `.json`) can be made again at any time: Google Cloud › the service account › **Keys** › **Add key**, then delete the old one there.
 - The Apple key and certificate can be made again in your Apple account at any time.
 
 ### Google Play
@@ -54,6 +56,19 @@ Keep a copy of every key somewhere safe, like a password manager. **If one is lo
 3. Work through **Set up your app** on the app's Dashboard: the store listing (words, icon, pictures), the privacy policy (`https://wardedatlas.com/privacy.html`), data safety, content rating and target audience.
 4. **Test and release › Testing › Internal testing › Create new release** › upload the `.aab` from the latest release. The first one has to be uploaded by hand. When asked about app signing, keep **Google-managed key** (the key in the secrets is then the "upload key").
 5. A new personal account has to run a **closed test** before the app can be public: **Closed testing › Create track**, add at least **12 testers** (their Google account emails), and they have to stay opted in for **14 days in a row**. Then **Apply for production** from the Dashboard; Google answers within about a week.
+
+#### Sending each version to Google Play by itself
+
+Do steps 1 to 4 above first. **Google refuses this until the app exists in the Play Console and its first `.aab` was uploaded there by hand.** Then, once:
+
+1. **Make a robot account.** Open [Google Cloud](https://console.cloud.google.com), signed in with the Google account you use for the Play Console. At the top, **Select a project › New project**, name it "Warded Atlas", **Create**, and pick it. (It is free and asks for no card.)
+2. **Switch on the one service it uses.** Open [Google Play Android Developer API](https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com) and press **Enable**.
+3. Open [Service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts) › **Create service account** › name "github-upload" › **Create and continue** › leave the two optional parts empty › **Done**. It now has an email address ending in `gserviceaccount.com`: copy it.
+4. **Make its key.** Click that account › **Keys** › **Add key › Create new key** › **JSON** › **Create**. A `.json` file is downloaded. It is a password: anyone who has it can send versions to your testers. (If Google says keys are switched off by a policy, tell Claude what the message says.)
+5. **Let it into the Play Console.** [Play Console](https://play.google.com/console) › **Users and permissions** › **Invite new users** › paste the email address › **App permissions** › **Add app** › The Warded Atlas › tick only **View app information** and **Release apps to testing tracks** › **Apply** › **Invite user**. It can take up to a day before Google counts it.
+6. **Give the key to GitHub.** Open the `.json` file with a text editor, copy all of it, and add it under **Settings › Secrets and variables › Actions › New repository secret** with the name `PLAY_SERVICE_ACCOUNT_JSON`. Then keep the file in your password manager or delete it.
+
+From the next **Run workflow** on, the last job, **play**, sends the bundle to the Internal testing track. It runs after the release is out, so if Google says no, the job is red, its note says why in plain words, and nothing else is held back. Until Google has let your first release through, it may take new versions only as a draft: the note says so, and one press in the Play Console (**Internal testing** › the draft › **Save and publish**) sends it out.
 
 ### The App Store
 
@@ -87,7 +102,7 @@ The iPhone app itself needs no certificate of yours: with the API key, Xcode mak
 
 ## How the store builds are made
 
-- **Android:** `src-tauri/gen/android` is kept in the repository (package `com.wardedatlas.atlas`). The workflow builds an app bundle (`--aab`) for the three kinds of phone processor Google Play asks for, signed with the upload key. Its version code grows with every run (1.0.<number>), which Play needs. Google's automatic copy of the app's data is off, since it would hold the sign-in and the AI keys (`data_extraction_rules.xml`), so on a new phone worlds come back by sync or a backup file.
+- **Android:** `src-tauri/gen/android` is kept in the repository (package `com.wardedatlas.atlas`). The workflow builds an app bundle (`--aab`) for the three kinds of phone processor Google Play asks for, signed with the upload key; `scripts/play-upload.mjs` then sends that same bundle to the internal testers through Google's publishing API (no real run of it yet: it was only tried against a stand-in for Google, `tests/apps.spec.ts`). Its version code grows with every run (1.0.<number>), which Play needs. Google's automatic copy of the app's data is off, since it would hold the sign-in and the AI keys (`data_extraction_rules.xml`), so on a new phone worlds come back by sync or a backup file.
 - **iPhone and iPad:** the Xcode project can only be made on a Mac, so it isn't kept: the workflow makes it fresh (`tauri ios init`) on a Mac runner each time, with the icons from `src-tauri/icons/ios` (no see-through corners: the App Store refuses them) and the privacy manifest `src-tauri/PrivacyInfo.xcprivacy` (no tracking, and why the app reads its own files' dates, times things and keeps settings). With the Apple secrets it builds for the App Store and sends it with `altool`; without them, for the iPhone simulator, only to check it builds. It isn't part of the GitHub release, so a problem there never holds back the desktop apps.
 - **Mac:** signed with the Developer ID certificate and notarized with the API key when both are there (`src-tauri/Entitlements.plist` lets the signed app use the microphone).
 
@@ -108,4 +123,3 @@ To check: in an app, open a map in the map builder › **Place** › **Your pack
 
 - Recording while a phone is locked (it needs each phone's own background recording).
 - Paid signing for the Windows installer (it removes the warning above).
-- Sending each Android version to Google Play by itself (it needs a Google Cloud service account given access in the Play Console; the first upload is by hand either way).

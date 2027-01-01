@@ -44,6 +44,8 @@ test.skip(({ device }) => device !== 'laptop', 'the same file on a phone')
 
 const S = 'SECRETMARK'
 const O = 'OPENMARK'
+const THEN_SHOWN = 'e1000000-0000-4000-8000-000000000001'
+const THEN_HIDDEN = 'e1000000-0000-4000-8000-000000000002'
 const ent = (id: string, name: string, more: Partial<Entity> = {}) =>
   ({ id, worldId: 'w', type: 'npc', name, summary: '', body: '', gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: 1, updatedAt: 1, ...more }) as Entity
 
@@ -54,6 +56,8 @@ function madeWorld(): WorldRows {
     // (LEAKS-6: a secret passage typed where the app offers none, in the world's description, a summary and a detail.)
     description: `About it ${O}-desc, by [[Hidden One|${O}-label]].\n:::gm\n${S} world description passage\n:::`,
     system: 'Any',
+    // The world's own look is meant for everyone (docs/notes/looks.md).
+    look: 'illuminated',
     createdAt: 1,
     updatedAt: 1,
     customTypes: [
@@ -80,9 +84,17 @@ function madeWorld(): WorldRows {
           { name: `${S} gm detail`, kind: 'text', gm: true },
           { name: `${S} detail nobody has`, kind: 'text' },
         ],
-      }, mapLayers: { m1: [{ name: `${S} layer` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } },
+      }, mapLayers: { m1: [{ name: `${S} layer` }] },
+      // Pictures laid over a map: one shown to readers (they get one picture it is painted into), one the GM's own. No name, id or file of either goes.
+      pictureLayers: { m1: [{ id: 'over-shown', name: `${S} roof`, imageId: 'asset-over-shown', players: true }, { id: 'over-key', name: `${S} key`, imageId: 'asset-over-key' }] },
+      // A map's earlier pictures: one shown to players (it is a pin too, below), one the GM hasn't.
+      mapAges: { m1: [{ id: 'then-shown', until: { year: 800 }, imageId: THEN_SHOWN, note: `${S} date note` }, { id: 'then-hidden', until: { year: 700, note: `${S} date note` }, imageId: THEN_HIDDEN, name: `${S} earlier picture` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } },
+      // A keepsake still being written: nobody's but the GM's until it is given.
+      keepsakes: { 'c-open': { epilogues: { open: `${S} epilogue draft` }, closing: `${S} closing draft` } },
       // Who the GM lent a token to (it is one of the party's eyes in Party's view): the GM's own.
-      tokenLoans: { [`${S}-lent-token`]: [`${S}-borrower`] } },
+      tokenLoans: { [`${S}-lent-token`]: [`${S}-borrower`] },
+      // How far a foe sees in the dark.
+      tokenDark: { [`${S}-foe-token`]: 60 } },
     partyFields: [`${S} party field`],
     handouts: [{ id: 'h', kind: 'text', text: `${S} handout`, at: 1 }],
     showing: { id: 's', kind: 'text', text: `${S} showing`, at: 1 },
@@ -197,7 +209,14 @@ function madeWorld(): WorldRows {
         imageId: 'asset-fog-players',
         walls: [[[1, 1]]],
         // What each token carries (31a) and how far the characters see on a map with no walls (33a): inside the fog.
-        light: { level: 'dark', lights: [], carried: { [`${S}-carrier`]: 'torch' } },
+        light: {
+          level: 'dark',
+          // A light's own name and how it looks (its colour is only ever paint in the picture), and how a carried one looks.
+          lights: [{ id: `${S}-lamp`, name: `${S} lamp`, kind: 'torch', at: [20, 20], bright: 5, dim: 5, colour: '#8844cc', flicker: true }],
+          party: { kind: 'lantern', bright: 5, dim: 5, colour: 'forge', flicker: true },
+          carried: { [`${S}-carrier`]: 'torch' },
+          carriedLook: { [`${S}-carrier`]: { colour: 'moon', flicker: true } },
+        },
         sees: 30,
         shapes: [
           {
@@ -219,7 +238,7 @@ function madeWorld(): WorldRows {
 
   const pin = (id: string, mapId: string, more: Partial<Pin> = {}) => ({ id, worldId: 'w', mapId, label: `${O}-pin-${id}`, kind: 'point', position: [10, 10], color: '#fff', visibility: 'players', note: '', ...more }) as Pin
   const pins: Pin[] = [
-    pin('p1', 'm1', { entityId: 'hidden', childMapId: 'm2', note: `${O}-pin-note\n:::gm\n${S} pin secret\n:::`, category: `${O}-layer`, number: 3, width: 99 }),
+    pin('p1', 'm1', { entityId: 'hidden', childMapId: 'm2', note: `${O}-pin-note\n:::gm\n${S} pin secret\n:::`, category: `${O}-layer`, number: 3, width: 99, straight: true }),
     pin('p2', 'm1', { visibility: 'gm', label: `${S} gm pin`, category: `${S} gm layer` }),
     pin('p3', 'm2', { label: `${S} pin on a gm map` }),
     pin('p4', 'm3', { position: [90, 90], label: `${S} pin under the fog` }),
@@ -227,7 +246,7 @@ function madeWorld(): WorldRows {
     pin('p6', 'm1', { label: `${S} not founded yet`, since: { year: 5000 } }),
     // Long gone: a reader can step the map back to when it stood.
     pin('p7', 'm1', { until: { year: 1 } }),
-    pin('p8', 'm1', { entityId: 'friend', childMapId: 'm3', stages: [{ at: { year: 5000 }, position: [777, 777] }] }),
+    pin('p8', 'm1', { straight: `${S} not a yes or no` as never, entityId: 'friend', childMapId: 'm3', stages: [{ at: { year: 5000 }, position: [777, 777] }] }),
     pin('p9', 'm4', { label: `${S} pin on a map with no fog picture` }),
     // Its past goes out, its future doesn't: founded in 900, moved in 950, to move again in 5000 and be gone after 6000.
     pin('p10', 'm1', {
@@ -247,6 +266,11 @@ function madeWorld(): WorldRows {
     // A token (src/mapTokens.ts), shown to players on a map they can see: table play, never in the file
     // (nor who could move it, which an early test build kept on the token).
     pin('p14', 'm1', { label: `${S} token`, entityId: 'friend', color: '#e57373', token: { side: 'foe', fighter: `${S}-fighter`, movers: [`${S}-mover`] } as Pin['token'] }),
+    // An earlier picture of the map the GM has shown, with stray words no part of the app writes: only the picture and its date go.
+    pin('then-shown', 'm1', { position: undefined, picture: true, label: `${S} stray label`, category: `${S} stray layer`, note: `![](asset:${THEN_SHOWN})`, since: { year: 801 }, until: { year: 800 } }),
+    // One of a map under fog, and one whose last day is still to come: neither goes.
+    pin('then-fogged', 'm3', { position: undefined, picture: true, label: `${S} under fog`, note: `![](asset:${THEN_HIDDEN})`, since: { year: 701 }, until: { year: 700 } }),
+    pin('then-ahead', 'm1', { position: undefined, picture: true, label: `${S} ahead`, note: `![](asset:${THEN_HIDDEN})`, since: { year: 5001 }, until: { year: 5000 } }),
   ]
 
   const tale = (id: string, name: string, more: Partial<Entity> = {}) => ent(id, name, { type: 'custom', customType: more.parentId ? 'chapter' : 'story', ...more })
@@ -305,16 +329,16 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   const text = JSON.stringify(rows)
   // Not one marker from a private place, and none of the private ids.
   expect(text.match(new RegExp(`${S}[^"\\\\]{0,40}`, 'g')) ?? []).toEqual([])
-  for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p9', 'p11', 'p14', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret', 'ch-gm', 'st-secret', 'ch-orphan'])
+  for (const id of ['hidden', 'template', 'later', 'table-hidden', 'cult', 'old-event', 'item-hidden', 'm2', 'm4', 'p2', 'p3', 'p4', 'p6', 'p9', 'p11', 'p14', 'then-hidden', 'then-fogged', 'then-ahead', 's2', 's3', 'c-secret', 'ct-secret', 'age-secret', 'ch-gm', 'st-secret', 'ch-orphan'])
     expect(text, `the id “${id}”`).not.toContain(`"${id}"`)
-  for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden', 'asset-story-secret', 'asset-chapter-picture']) expect(text).not.toContain(picture)
+  for (const picture of ['asset-map-clean', 'asset-gm-map', 'asset-fog-clean', 'asset-fog2-clean', 'asset-hidden', 'asset-story-secret', 'asset-chapter-picture', 'over-shown', 'over-key', 'asset-over-shown', 'asset-over-key', THEN_HIDDEN]) expect(text).not.toContain(picture)
   expect(text).not.toMatch(/Hidden One|Hidden Table/)
   // “Start reading here” goes with its page: the hidden one's doesn't, though it was picked later, and a heading with nothing left under it doesn't say so (digest 2, question 3).
   expect(startPage(rows.entities)?.id).toBe('friend')
   expect(rows.entities.filter((e) => e.startHere)).toHaveLength(1)
   expect(text).not.toContain('Bare heading')
   // The world's own GM things, and a field this copy has never heard of.
-  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'carried', 'sees', 'light'])
+  for (const key of ['gmScreen', 'partyFields', 'handouts', 'showing', 'safety', 'cloud', 'futureThing', 'futureField', 'drawing', 'fog', 'walls', 'playerImageId', 'prep', 'lectern', 'recapDraft', 'ledger', 'happened', 'schedule', 'booked', 'revealedTo', 'revealAt', 'aliases', 'gmTags', 'storyNotes', 'storyOpen', 'token', 'tokenLoans', 'mapAges', 'keepsakes', 'carried', 'carriedLook', 'sees', 'light', 'flicker', 'tokenDark'])
     expect(text, `the field “${key}”`).not.toContain(`"${key}"`)
   // Nothing dated after today (the year 1000): not the day a pin will be gone, not where it will stand.
   expect(text).not.toMatch(/5000|6000|777/)
@@ -349,6 +373,9 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(page('table').entries).toEqual([`${O}-line with something and {2d6} and {Open Table}`])
 
   expect(rows.world.description).toBe(`About it ${O}-desc, by ${O}-label.`)
+  expect(rows.world.look).toBe('illuminated')
+  // Anything else in that place is no look, and stays behind.
+  for (const look of [`${S} look`, 'contrast', 7]) expect(publicCopy({ ...madeWorld(), world: { ...madeWorld().world, look } as World }).rows.world).not.toHaveProperty('look')
   expect(rows.world.customTypes?.map((c) => c.id)).toEqual(['ct-open'])
   expect(rows.world.ages?.map((a) => a.id)).toEqual(['age-open'])
   // The sheet: only the headings and names the file's own pages use (a Private heading's detail goes first, under none).
@@ -366,7 +393,7 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
     ['m3', 'asset-fog-players', undefined],
   ])
   // Pins: with no link to a hidden page or map, and with their past but not their future.
-  expect(rows.pins.map((p) => p.id).sort()).toEqual(['p1', 'p10', 'p13', 'p5', 'p7', 'p8'])
+  expect(rows.pins.map((p) => p.id).sort()).toEqual(['p1', 'p10', 'p13', 'p5', 'p7', 'p8', 'then-shown'])
   expect(rows.pins.find((p) => p.id === 'p13')).toMatchObject({ label: 'The party', party: true })
   expect(rows.pins.find((p) => p.id === 'p13')).not.toHaveProperty('revealedTo')
   expect(rows.pins.find((p) => p.id === 'p7')).toMatchObject({ label: `${O}-pin-p7`, until: { year: 1 } })
@@ -378,8 +405,10 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(rows.pins.find((p) => p.id === 'p8')!.stages).toBeUndefined()
   const p1 = rows.pins.find((p) => p.id === 'p1')!
   // (a line's own width goes with it, kept to what can be drawn)
-  expect(p1).toMatchObject({ note: `${O}-pin-note`, category: `${O}-layer`, number: 3, width: 4 })
+  expect(p1).toMatchObject({ note: `${O}-pin-note`, category: `${O}-layer`, number: 3, width: 4, straight: true })
   expect(rows.pins.find((p) => p.id === 'p8')).not.toHaveProperty('width')
+  // (whether a realm's border runs straight goes as a yes, and nothing else kept there does)
+  expect(rows.pins.find((p) => p.id === 'p8')).not.toHaveProperty('straight')
   expect(p1.entityId).toBeUndefined()
   expect(p1.childMapId).toBeUndefined()
   expect(rows.pins.find((p) => p.id === 'p8')).toMatchObject({ entityId: 'friend', childMapId: 'm3', position: [10, 10] })
@@ -408,11 +437,12 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   // A story is never listed as a page, even if it turns up among them.
   expect(publicCopy({ ...all, entities: [...all.entities, ...all.stories!], stories: [] }).rows.entities.map((e) => e.id).sort()).toEqual(['bare', 'due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
 
+  expect(rows.pins.find((p) => p.id === 'then-shown')).toEqual({ id: 'then-shown', worldId: 'w', mapId: 'm1', label: '', kind: 'point', color: '#000000', visibility: 'players', picture: true, note: `![](asset:${THEN_SHOWN})`, since: { year: 801 }, until: { year: 800 } })
   // A private chapter or story counts as a page left out; a token isn't a map pin left out (it's never in the file).
   expect(left).toEqual({ pages: 9, maps: 2, pins: 5, sessions: 2 })
   const secret = privateIds(all, rows)
-  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map', 'asset-story-secret']) expect(secret.has(id), id).toBe(true)
-  for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'pt-open', 'ch-aside', 'asset-map-players', 'asset-fog-players', 'asset-story-cover']) expect(secret.has(id), id).toBe(false)
+  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map', 'asset-story-secret', 'over-shown', 'over-key', 'asset-over-shown', 'asset-over-key', THEN_HIDDEN]) expect(secret.has(id), id).toBe(true)
+  for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'pt-open', 'ch-aside', 'asset-map-players', 'asset-fog-players', 'asset-story-cover', THEN_SHOWN]) expect(secret.has(id), id).toBe(false)
 })
 
 test('a pin’s dates in the public copy stop at today, to the day', () => {
@@ -925,6 +955,54 @@ test('a worldbuilding world saves a public copy: People, no story, Private and P
       expect(file.errors).toEqual([])
     } finally {
       await file.close()
+    }
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+  }
+})
+
+test('the file wears the look the GM gave the world: before its script, with the button to the other side, and High contrast for a device that asks', async ({ page, world, browser }) => {
+  test.setTimeout(180_000)
+  const { patchRecord, putBack } = await import('./lib/records')
+  await open(page, `/w/${world.slug}`)
+  const before = await patchRecord(page, 'worlds', world.id, { look: 'moonlit' })
+  try {
+    const { html, path } = await saveFile(page, world, 'players', false)
+    expect(html).toContain('data-dark="moonlit" data-light="parchment" data-opens="dark"')
+    // (Playwright's own browser is a device in light mode: the world's look comes first.)
+    const file = await openFile(browser, path)
+    const f = file.page
+    const look = () => f.evaluate(() => document.documentElement.getAttribute('data-theme'))
+    try {
+      await f.evaluate(() => localStorage.removeItem('warded-wiki-theme'))
+      await f.reload()
+      expect(await look()).toBe('moonlit')
+      const button = f.getByRole('button', { name: 'Light or dark' })
+      await button.click()
+      expect(await look()).toBe('parchment')
+      await f.reload()
+      expect(await look()).toBe('parchment')
+      await button.click()
+      expect(await look()).toBe('moonlit')
+      await f.evaluate(() => localStorage.removeItem('warded-wiki-theme'))
+      for (const [colorScheme, want] of [['dark', 'contrast'], ['light', 'contrast-light']] as const) {
+        await f.emulateMedia({ colorScheme, contrast: 'more' })
+        await f.reload()
+        expect(await look()).toBe(want)
+      }
+      expect(file.errors).toEqual([])
+      expect(file.asked).toEqual([])
+    } finally {
+      await file.close()
+    }
+    // With scripts off, the page itself wears it.
+    const context = await browser.newContext({ offline: true, javaScriptEnabled: false, colorScheme: 'light' })
+    try {
+      const still = await context.newPage()
+      await still.goto(pathToFileURL(path).href)
+      await expect(still.locator('html')).toHaveCSS('color-scheme', 'dark')
+    } finally {
+      await context.close()
     }
   } finally {
     await putBack(page, 'worlds', [[world.id, before]])

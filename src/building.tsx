@@ -6,6 +6,7 @@ import { useWorld } from './hooks'
 import { useParams } from 'react-router-dom'
 import { resolveWorld, worldPath } from './paths'
 import { useWalk } from './firstGame/walk'
+import { useViewMode } from './viewMode'
 
 /**
  * Worldbuilding worlds. A world with no campaign yet is one by itself, and "Hide game tools" (World
@@ -66,6 +67,21 @@ export function useNoCampaign() {
   return n === undefined ? undefined : n === 0
 }
 
+/**
+ * Whether the world is read as a plain wiki here: from its public link, or by the owner of a worldbuilding
+ * world looking as “A reader” (the owner's question 23, December 2026, which took the place of his 7b's
+ * Common Room there): then the menus, the front page and every screen are the ones the public link gives.
+ * Looking as one player who has joined (`previewAs`) is still a player's Common Room, and so is the
+ * Player side of a world with a game in it.
+ */
+export function useReading(given?: World | null) {
+  const here = useWorld().world
+  const world = given === undefined ? here : given
+  const { isGM, previewAs } = useViewMode()
+  const building = useBuilding(world)
+  return !!world && (world.shared ? !!world.shared.token : building && !isGM && !previewAs)
+}
+
 /** The words that differ between a worldbuilding world and one with a game in it. */
 export interface Words {
   building: boolean
@@ -73,6 +89,8 @@ export interface Words {
   hidden: string
   /** A page others see: "Players can see this" or "Public". */
   shown: string
+  /** The same where a phone has no room for it on one line: "Players see it" or "Public". */
+  shownShort: string
   /** The notes box: "GM notes" or "Private notes". */
   notes: string
   /** Who never gets the hidden things, in a sentence: "players" or "readers of your wiki". */
@@ -80,8 +98,8 @@ export interface Words {
 }
 export const wordsFor = (building: boolean): Words =>
   building
-    ? { building, hidden: 'Private', shown: 'Public', notes: 'Private notes', them: 'readers of your wiki' }
-    : { building, hidden: 'GM only', shown: 'Players can see this', notes: 'GM notes', them: 'players' }
+    ? { building, hidden: 'Private', shown: 'Public', shownShort: 'Public', notes: 'Private notes', them: 'readers of your wiki' }
+    : { building, hidden: 'GM only', shown: 'Players can see this', shownShort: 'Players see it', notes: 'GM notes', them: 'players' }
 
 /** The words for the world on screen. */
 export const useWords = () => wordsFor(useBuilding())

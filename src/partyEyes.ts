@@ -7,7 +7,7 @@
  */
 import { db, type Entity, type Pin, type TokenLoans, type WorldMap } from './db'
 import { pixelsPerFoot } from './mapLight'
-import { darkFeetOf, eyeAt, eyesOf, groundOf, seesFar, seesOf, type Eye } from './mapSight'
+import { darkFeetOf, eyeAt, eyesOf, groundOf, seesFar, seesOf, squareFeet, type Eye } from './mapSight'
 import { wallsOf } from './mapWalls'
 
 /** The pages of the eyes' tokens on a map (for their Darkvision), by id. */
@@ -18,8 +18,8 @@ export async function pagesOf(pins: Pin[], loans?: TokenLoans): Promise<Map<stri
 }
 
 /** How far each eye sees in the dark, in feet, by pin id. */
-export const darkFeet = (pins: Pin[], mine: Record<string, number> | undefined, pages: Map<string, Entity>, loans?: TokenLoans) =>
-  new Map(eyesOf(pins, loans).map((p) => [p.id, darkFeetOf(mine, p.id, p.entityId ? pages.get(p.entityId) : undefined)]))
+export const darkFeet = (pins: Pin[], mine: Record<string, number> | undefined, pages: Map<string, Entity>, loans?: TokenLoans, square?: number) =>
+  new Map(eyesOf(pins, loans).map((p) => [p.id, darkFeetOf(mine, p.id, p.entityId ? pages.get(p.entityId) : undefined, square)]))
 
 /**
  * The party's eyes on a map, in picture pixels, with how far each sees in the dark and the ground each
@@ -28,7 +28,7 @@ export const darkFeet = (pins: Pin[], mine: Record<string, number> | undefined, 
  */
 export function eyesFor(map: WorldMap, pins: Pin[], mine: Record<string, number> | undefined, pages: Map<string, Entity>, loans?: TokenLoans, far?: number): Eye[] {
   const ft = pixelsPerFoot(map)
-  const feet = darkFeet(pins, mine, pages, loans)
+  const feet = darkFeet(pins, mine, pages, loans, squareFeet(map))
   return eyesOf(pins, loans).map((p) => eyeAt(p, map.height, Math.min((feet.get(p.id) ?? 0) * ft, far ?? Infinity), groundOf(map, p)))
 }
 

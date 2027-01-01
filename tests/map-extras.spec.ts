@@ -404,6 +404,12 @@ test('the Layers panel adds a layer from another map, and renames one on every m
   }
 })
 
+/** Export or print › Export a file…, on the map's toolbar. */
+async function exportBox(page: Page) {
+  await page.getByRole('button', { name: /Export or print/ }).click()
+  await page.getByRole('menuitem', { name: /Export a file/ }).click()
+}
+
 test('Export offers the map’s roads and realms: your copy with the ones still GM only, the players’ copy without', async ({ page, world }) => {
   // three full-size pictures are drawn, saved and read back
   test.setTimeout(150_000)
@@ -419,7 +425,7 @@ test('Export offers the map’s roads and realms: your copy with the ones still 
   ])
   try {
     await open(page, `${w}/maps/${map.id}`)
-    await page.getByRole('button', { name: /Export/ }).first().click()
+    await exportBox(page)
     const dialog = page.getByRole('dialog', { name: 'Export map' })
     const tick = dialog.getByLabel(/Roads, rivers, borders and realms/)
     await expect(tick).toBeChecked()
@@ -453,12 +459,12 @@ test('Export offers the map’s roads and realms: your copy with the ones still 
     expect(mine).toContain('_GM_')
     expect(await magenta(mine)).toBeGreaterThan(200)
 
-    await page.getByRole('button', { name: /Export/ }).first().click()
+    await exportBox(page)
     const theirs = await save()
     expect(await magenta(theirs)).toBe(0)
 
     // unticked, nothing is drawn over the picture, on your copy either
-    await page.getByRole('button', { name: /Export/ }).first().click()
+    await exportBox(page)
     await dialog.getByRole('button', { name: 'Your copy' }).click()
     await tick.click()
     expect(await magenta(await save())).toBe(0)

@@ -108,20 +108,55 @@ export function groundOf(map: Pick<WorldMap, 'width' | 'height' | 'grid' | 'draw
 /** A number of feet that may be used: whole, from 0 to 1000. */
 const feetIn = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1000, Math.round(v))) : undefined)
 
-/** How far a page says its character sees in the dark: the first number in its "Darkvision" detail (any case), in feet; else none. */
-export function darkvisionOf(page: Pick<Entity, 'fields'> | undefined): number | undefined {
-  for (const f of page?.fields ?? []) {
-    if (f.key.trim().toLowerCase() !== 'darkvision') continue
-    const n = f.value.match(/\d+(?:\.\d+)?/)
-    return n ? feetIn(Number(n[0])) : undefined
-  }
-  return undefined
+/** A distance as it is written: a number (1,000 or 18,5 or 18.5), then the word right after it, and a fraction ("1/2") told apart. */
+const DISTANCE = String.raw`(?<![\p{L}\d/.,])(\d[\d.,]*)(\s*/\s*\d)?[-\u2010\u2011\s]*([\p{L}'’′]*)`
+/** The one after the word darkvision, with nothing between but the small words people put there. */
+const AFTER = new RegExp(String.raw`darkvision[\s:;,(=\u2010-\u2014-]*(?:(?:with|an?|range|radius|distance|reach|out|up|of|to|is|about)[\s:,]+)*` + DISTANCE, 'iu')
+
+/** What a written number is: a comma before exactly three figures parts the thousands, any other comma is a decimal's; else none. */
+function written(n: string): number | undefined {
+  const s = n.replace(/[.,]+$/, '')
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return Number(s.replaceAll(',', ''))
+  if (/^\d+([.,]\d+)?$/.test(s)) return Number(s.replace(',', '.'))
 }
 
+/** How many feet one of a unit is (`square`: what a square of the map is); none for a word that isn't a unit read here. */
+function feetPer(unit: string, square: number): number | undefined {
+  if (/^(ft|feet|foot|['’′])$/i.test(unit)) return 1
+  // As the books turn metres into feet: 1.5 m is a square of 5 ft (18 m is 60 ft).
+  if (/^(m|mt|mts|meters?|metres?|metros?|metri|mètres?|metern?)$/i.test(unit)) return 5 / 1.5
+  if (/^(yd|yds|yards?)$/i.test(unit)) return 3
+  if (/^(sq|squares?|tiles?|spaces?)$/i.test(unit)) return square
+}
+/** Words that may follow a number that stands alone ("60 radius", "60 in the dark"): it is feet. */
+const NO_UNIT = /^(|radius|range|in|and|or|but|with|when|while|if|even|unless|from|as|at|see|only)$/i
+
+/**
+ * How far a page says its character sees in the dark, in feet; else none: the first distance in its
+ * "Darkvision" detail (any case), one with a unit before a bare number; with no such detail, the one
+ * after the word darkvision in its "Senses" detail, which is where a sheet brought in and a creature from
+ * the rules keep it ("darkvision 60 ft., passive Perception 14"). Metres, yards and squares are turned into
+ * feet (`square`: the feet to a square of the map it stands on), a bare number is feet, and what can't be
+ * read ("1/2 mile", "60 km", or the word with no number) says nothing: the GM types it.
+ */
+export function darkvisionOf(page: Pick<Entity, 'fields'> | undefined, square = 5): number | undefined {
+  const named = (key: string) => (page?.fields ?? []).find((f) => f.key.trim().toLowerCase() === key)?.value
+  const own = named('darkvision')
+  const senses = own === undefined ? named('senses')?.match(AFTER) : undefined
+  const found = (own !== undefined ? [...own.matchAll(new RegExp(DISTANCE, 'gu'))] : senses ? [senses] : []).flatMap(([, n, part, unit]) => {
+    const [much, per] = [part ? undefined : written(n), feetPer(unit, square)]
+    return much === undefined || (per === undefined && !NO_UNIT.test(unit)) ? [] : [{ feet: much * (per ?? 1), told: per !== undefined }]
+  })
+  return feetIn((found.find((d) => d.told) ?? found[0])?.feet)
+}
+
+/** How many feet a square of a map is, for a page that counts what it sees in squares. */
+export const squareFeet = (map: Pick<WorldMap, 'grid'> | undefined) => (map?.grid && map.grid.feet && map.grid.feet > 0 ? map.grid.feet : 5)
+
 /** How far a token sees in the dark, in feet: the GM's own number (gmScreen.tokenDark) if there is one, else its page's Darkvision, else 0. */
-export function darkFeetOf(mine: Record<string, number> | undefined, pinId: string, page: Pick<Entity, 'fields'> | undefined): number {
+export function darkFeetOf(mine: Record<string, number> | undefined, pinId: string, page: Pick<Entity, 'fields'> | undefined, square?: number): number {
   const own = mine && typeof mine === 'object' && Object.hasOwn(mine, pinId) ? feetIn(mine[pinId]) : undefined
-  return own ?? darkvisionOf(page) ?? 0
+  return own ?? darkvisionOf(page, square) ?? 0
 }
 
 /**
@@ -129,14 +164,14 @@ export function darkFeetOf(mine: Record<string, number> | undefined, pinId: stri
  * differs from what its page says, and an entry for a pin that is gone (`alive`) is dropped on the way.
  * None left: undefined (nothing kept).
  */
-export function withDark(mine: Record<string, number> | undefined, pinId: string, feet: number | undefined, page: Pick<Entity, 'fields'> | undefined, alive: (pinId: string) => boolean): Record<string, number> | undefined {
+export function withDark(mine: Record<string, number> | undefined, pinId: string, feet: number | undefined, page: Pick<Entity, 'fields'> | undefined, alive: (pinId: string) => boolean, square?: number): Record<string, number> | undefined {
   const out: Record<string, number> = {}
   for (const id of Object.keys(mine ?? {})) {
     const n = feetIn(mine![id])
     if (n !== undefined && id !== pinId && alive(id)) out[id] = n
   }
   const n = feetIn(feet) ?? 0
-  if (alive(pinId) && n !== (darkvisionOf(page) ?? 0)) out[pinId] = n
+  if (alive(pinId) && n !== (darkvisionOf(page, square) ?? 0)) out[pinId] = n
   return Object.keys(out).length ? out : undefined
 }
 

@@ -43,6 +43,7 @@ const ADDED: Record<string, string> = {
   't:tags': '2026-12-09',
   't:copyworld': '2026-12-09',
   't:layers': '2026-12-09',
+  't:picturelayers': '2026-12-31',
   't:roads': '2026-12-09',
   't:maptime': '2026-12-09',
   't:margin': '2026-12-09',
@@ -63,7 +64,10 @@ const ADDED: Record<string, string> = {
 const NEW_FOR = 14 * 24 * 60 * 60 * 1000
 const SEEN_KEY = 'atlas.toolbox.new'
 type Seen = { since: number; first: Record<string, number> }
-/** What this device has noted (a first look starts it now, and says it must be kept). */
+/**
+ * What this device has noted (a first look starts it now, and says it must be kept). A device's first look
+ * finds every tool there already, whatever day each came, so all of them go down as long known (0).
+ */
 const readSeen = (now: number): [Seen, boolean] => {
   try {
     const v = JSON.parse(localStorage.getItem(SEEN_KEY) ?? 'null') as Seen | null
@@ -71,7 +75,7 @@ const readSeen = (now: number): [Seen, boolean] => {
   } catch {
     // (no storage, or something unreadable: start again)
   }
-  return [{ since: now, first: {} }, true]
+  return [{ since: now, first: Object.fromEntries(Object.keys(ADDED).map((k) => [k, 0])) }, true]
 }
 const save = (seen: Seen) => {
   try {
@@ -80,7 +84,6 @@ const save = (seen: Seen) => {
     // (a device with no storage marks nothing)
   }
 }
-const DAY = 24 * 60 * 60 * 1000
 
 /**
  * Whether a tool is marked "New" in the Toolbox (WORDS-8): only one that came in an update after
@@ -92,9 +95,9 @@ export function isNew(key: string, now = Date.now()) {
   const when = ADDED[key] && Date.parse(ADDED[key])
   if (!when) return false
   const [seen, unsaved] = readSeen(now)
-  // A tool already there (the whole day it came) when this device began is nobody's news.
-  const old = when + DAY <= seen.since
-  if (!old && !seen.first[key]) seen.first[key] = now
+  // A tool that came before this device began, or that very day, is nobody's news.
+  const old = when <= seen.since
+  if (!old && seen.first[key] === undefined) seen.first[key] = now
   if (unsaved || (!old && seen.first[key] === now)) save(seen)
   return !old && now - seen.first[key] < NEW_FOR
 }

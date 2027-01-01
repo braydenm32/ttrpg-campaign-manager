@@ -99,14 +99,23 @@ function rulesSection(heading: string) {
   return marked.parse(end < 0 ? rest : rest.slice(0, end), { async: false })
 }
 
+/** The Open Game License and its copyright notice, which must travel with the first editions' rules: no file, no build. */
+function openGameLicense() {
+  const file = join(ROOT, 'public/rules/OGL.txt')
+  const text = existsSync(file) ? readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : ''
+  if (!/^10\. Copy of this License/m.test(text) || !/^15\. COPYRIGHT NOTICE$/m.test(text)) throw new Error('Licences page: public/rules/OGL.txt is gone or isn’t whole. The Pathfinder 1e and Starfinder 1e rules can’t ship without it (scripts/build-ogl.mjs).')
+  return `<details><summary>The Open Game License 1.0a and its copyright notice, in full</summary><pre>${esc(text)}</pre></details>`
+}
+
 const linked = (s: string) => esc(s).replace(/https:\/\/[^\s<]+[^\s<.,)]/g, (u) => `<a href="${u}">${u}</a>`)
 
 function fonts() {
   const dir = join(ROOT, 'public/fonts')
-  return readdirSync(dir)
-    .filter((f) => /^OFL-.*\.txt$/.test(f))
-    .sort()
-    .map((f) => ({ file: f, name: f.replace(/^OFL-|\.txt$/g, '').replaceAll('-', ' ') }))
+  // (the looks' own faces are in a folder of their own)
+  return [...readdirSync(dir), ...readdirSync(join(dir, 'looks')).map((f) => `looks/${f}`)]
+    .filter((f) => /(^|\/)OFL-.*\.txt$/.test(f))
+    .sort((a, b) => a.replace('looks/', '').localeCompare(b.replace('looks/', '')))
+    .map((f) => ({ file: f, name: f.replace(/^(looks\/)?OFL-|\.txt$/g, '').replaceAll('-', ' ') }))
 }
 
 export function licencesPage(names: Iterable<string>): string {
@@ -151,6 +160,11 @@ export function licencesPage(names: Iterable<string>): string {
     ${rulesSection('Vael Ardith’s five characters (SRD 5.2.1)')}
     <h3>Pathfinder and Starfinder (ORC)</h3>
     ${rulesSection('Pathfinder and Starfinder (ORC)')}
+    <h3>Pathfinder 1e and Starfinder 1e (Open Game License)</h3>
+    ${rulesSection('Pathfinder 1e and Starfinder 1e (Open Game License)')}
+    ${openGameLicense()}
+    <h3>Blades in the Dark (CC BY 3.0)</h3>
+    ${rulesSection('Blades in the Dark (CC BY 3.0)')}
     <h3>Daggerheart (DPCGL)</h3>
     ${rulesSection('Daggerheart (DPCGL)')}
 

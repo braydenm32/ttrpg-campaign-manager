@@ -9,14 +9,15 @@ import { type Command, EditorState, NodeSelection, Plugin, TextSelection } from 
 import { EditorView, type NodeView, type ViewMutationRecord } from 'prosemirror-view'
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { db } from '../db'
 import { Help } from '../help'
 import { saveFileAsAsset } from '../hooks'
-import { Ico, TypeIcon } from '../icons'
-import { findLinkPages, shortNames, useLinkPages, type LinkPage } from '../linkPages'
+import { Ico } from '../icons'
+import { findLinkPages, secretHint, secretMissed, shortNames, useLinkPages, type LinkPage } from '../linkPages'
 import { forNames } from '../secretText'
+import { showTextPicture } from '../textPictures'
 import { saveFailed, toast } from '../undo'
 import { placeCaret } from './caretPlace'
+import { LinkSuggestions } from '../linkSuggestions'
 import {
   addColumn,
   addRow,
@@ -231,7 +232,7 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
       attributes: { class: 'pm-text markdown', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label },
       nodeViews: {
         secret: (node, pmView, getPos) => new SecretView(node, pmView, getPos, around.current),
-        image: (node) => new PictureView(node),
+        image: (node) => new PictureView(node, worldId),
       },
       dispatchTransaction(tr) {
         const state = v.state.apply(tr)
@@ -553,7 +554,18 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         )}
         {secrets && (
           <>
-            <button type="button" className="pm-tool wide" title={building ? 'Keep a passage to yourself: it is never in a wiki you share' : 'Hide a passage from every player'} {...keep} onClick={() => run(insertSecret('gm', () => {}))}>
+            <button
+              type="button"
+              className="pm-tool wide"
+              title={secretHint(building)}
+              {...keep}
+              onClick={() => {
+                // Nothing picked, in a line already written: the empty box goes below it, and the line stays as open as it was (HISTORY-26).
+                const at = view.current?.state.selection
+                if (at?.empty && at.$from.parent.isTextblock && at.$from.parent.textContent.trim()) toast(secretMissed(building))
+                run(insertSecret('gm', () => {}))
+              }}
+            >
               <Ico as={Lock} /> {building ? 'Private passage' : 'GM-only passage'}
             </button>
             {!building && <button
@@ -660,19 +672,6 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
           />
         </div>
       )}
-      {hits.length > 0 && (
-        <div className="name-suggestions page-suggestions" role="listbox" id={hitsId} aria-label="Link to a page">
-          <span className="small muted">Link to:</span>
-          {hits.map((p, i) => (
-            <button key={p.id} id={`${hitsId}-${i}`} type="button" role="option" aria-selected={i === Math.min(active, hits.length - 1)} className={`chip ${i === Math.min(active, hits.length - 1) ? 'on' : ''}`} {...keep} onClick={() => suggest.current?.pick(p.link)}>
-              <TypeIcon type={p.type} /> {p.name}
-              {/* Found by another name: say which. */}
-              {p.alias && <span className="muted"> ({p.alias})</span>}
-            </button>
-          ))}
-          <span className="small muted">↑↓ to choose, Enter to link, Esc to close</span>
-        </div>
-      )}
       </div>
       <div ref={sheet} className="pm-page" style={{ minHeight: `${rows * 1.5 + 1.2}em` }} onMouseDown={(ev) => ev.target === ev.currentTarget && (ev.preventDefault(), view.current?.focus())}>
         {empty && placeholder && (
@@ -682,6 +681,18 @@ export default function FormattedEditor({ worldId, value, onChange, label, rows 
         )}
         <div ref={host} className="pm-host" />
       </div>
+      {hits.length > 0 && (
+        <LinkSuggestions
+          id={hitsId}
+          hits={hits}
+          active={active}
+          onPick={(name) => suggest.current?.pick(name)}
+          caret={() => {
+            const at = suggest.current
+            return at && view.current ? view.current.coordsAtPos(at.from) : null
+          }}
+        />
+      )}
       <Grip target={sheet} name={label} fit="auto" />
     </div>
   )
@@ -854,10 +865,9 @@ function SecretHead({
 /** A picture in the text: one of the world's files (read from this device) or one from the web. */
 class PictureView implements NodeView {
   dom: HTMLElement
-  private url?: string
-  private gone = false
+  private stop?: () => void
 
-  constructor(node: PMNode) {
+  constructor(node: PMNode, worldId: string) {
     const src = String(node.attrs.src)
     const alt = String(node.attrs.alt ?? '')
     const asset = src.match(/^asset:([0-9a-fA-F-]{36})$/)
@@ -877,15 +887,9 @@ class PictureView implements NodeView {
       img.src = src
       return
     }
-    void db.assets.get(asset[1]).then((a) => {
-      if (this.gone) return
-      if (!a) return void (img.alt = alt ? `${alt} (picture not on this device yet)` : 'Picture not on this device yet')
-      this.url = URL.createObjectURL(a.blob)
-      img.src = this.url
-    })
+    this.stop = showTextPicture(img, asset[1], worldId)
   }
   destroy() {
-    this.gone = true
-    if (this.url) URL.revokeObjectURL(this.url)
+    this.stop?.()
   }
 }

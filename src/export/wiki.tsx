@@ -12,9 +12,10 @@ import { dressLink, isDressKey } from '../fashion'
 import { TypeIcon } from '../icons'
 import { linkWordsOnly } from '../links'
 import { layerOf, layersOf, NO_LAYER } from '../mapLayerList'
-import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmWeight, safeColour, smooth } from '../mapLineKinds'
+import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmPath, realmWeight, safeColour } from '../mapLineKinds'
 import { pinCentre } from '../mapKey'
-import { cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
+import { ownPictures } from '../mapPictures'
+import { agesOf, cleanWhen, dayText, endOf, nowDay, shapeAt, stagesOf, startOf } from '../mapTime'
 import { renderMarkdown } from '../Markdown'
 import { above, isPartOf, isPlace } from '../nesting'
 import { slugify } from '../paths'
@@ -22,8 +23,8 @@ import { notesFromPlay, planNotes } from '../sessions'
 import { spanWords, STATUS_WORD, summaryFacts } from '../campaignSummary'
 import { cleanSheet, detailsUnderHeadings, sheetFor, sheetKindOf } from '../sheetSetup'
 import { chaptersOf, chapterTitle, countWords, inBook, isPart, isStory, onlyChapters, partLabel, placesOf, wordsLabel } from '../story'
-import { nameOrder } from '../text'
-import { ageOfDate, buildLine, inTimeOrder, ticks, uOf, whenOf, type Era } from '../timelineScale'
+import { nameOrder, showDay } from '../text'
+import { ageOfDate, buildLine, historyParts, inTimeOrder, ticks, uOf, whenOf, type Era } from '../timelineScale'
 import { startPage } from '../startHere'
 import type { WorldRows } from './publicCopy'
 
@@ -45,6 +46,8 @@ export interface WikiOptions {
   words: Words
   /** Whether a picture from the world's files may go in (its id). */
   canEmbed: (assetId: string) => boolean
+  /** Whether a map's own picture writes this name where these readers can read it. */
+  writes?: (mapId: string, name: string) => boolean
   /** When it was made, in words. */
   madeOn: string
 }
@@ -118,7 +121,7 @@ function breather() {
   }
 }
 
-export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOptions): Promise<Wiki> {
+export async function buildWiki({ rows, whole, words, canEmbed, writes, madeOn }: WikiOptions): Promise<Wiki> {
   const breathe = breather()
   const { world } = rows
   const pages = [...rows.entities].sort((a, b) => nameOrder.compare(a.name, b.name))
@@ -265,7 +268,8 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
   // Which maps each page is pinned on, found once (SPEED-6: looking through every pin for every page and map was most of the wait).
   const pinnedOn = new Map<string, Set<string>>()
   for (const p of rows.pins) if (p.entityId) pinnedOn.set(p.entityId, (pinnedOn.get(p.entityId) ?? new Set()).add(p.mapId))
-  const pinsOf = (mapId: string) => rows.pins.filter((p) => p.mapId === mapId)
+  // (an earlier picture of the map travels as a pin, and is never one of its pins: src/mapPictures.ts)
+  const pinsOf = (mapId: string) => rows.pins.filter((p) => p.mapId === mapId && !p.picture)
   const sessions = [...rows.sessions].sort((a, b) => a.number - b.number || a.createdAt - b.createdAt)
   const sessionAnchor = (s: Session) => `s-${rows.campaigns.findIndex((c) => c.id === s.campaignId) + 1}-${s.number}`
   const showStory = !world.hideGame && rows.campaigns.length > 0 && (sessions.length > 0 || rows.campaigns.some((c) => c.storySoFar?.trim()))
@@ -604,14 +608,10 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
   const inCampaign = (e: Entity) => e.eventEra === 'campaign' && !dateAge.get(e.id)
   const ageId = (e: Entity) => dateAge.get(e.id)?.id ?? e.eventAge
   const history = events.filter((e) => !inCampaign(e))
-  const noAge = history.filter((e) => !ages.some((a) => a.id === ageId(e)))
   const during = events.filter(inCampaign)
   const eras: { key: string; title: string; span?: string; summary?: string; items: Entity[] }[] = [
     ...(ages.length
-      ? [
-          ...ages.map((a) => ({ key: a.id, title: a.name, span: a.span, summary: a.summary, items: history.filter((e) => ageId(e) === a.id) })),
-          ...(noAge.length ? [{ key: 'pre', title: 'Other history', items: noAge }] : []),
-        ]
+      ? historyParts(ages, history, ageId, world.calendar).map((p) => ({ key: p.key, title: p.title, span: p.age?.span, summary: p.age?.summary, items: p.items }))
       : history.length
         ? [{ key: 'pre', title: during.length ? 'History' : '', items: history }]
         : []),
@@ -750,6 +750,11 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
     const cuts = [lo, ...new Set(stagesOf(p, cal).map((s) => s.t).filter((t) => t > lo && t < hi))]
     return cuts.map((a, i) => ({ shape: shapeAt(p, cal, a), a, b: cuts[i + 1] ?? hi }))
   }
+  /** The map's earlier pictures, each with the days it held (the public copy has only the ones the GM has shown, as pins). From today on it is always the map's own. */
+  const thensOf = (mapId: string) => {
+    const ages = agesOf(ownPictures(whole ? world.gmScreen?.mapAges?.[mapId] : undefined, rows.pins.filter((p) => p.mapId === mapId), cal), cal)
+    return ages.map(({ age, last }, i) => ({ imageId: age.imageId, a: i ? ages[i - 1].last + 1 : -Infinity, b: Math.min(last + 1, today) })).filter(({ a, b }) => a < b)
+  }
   const MapView = ({ m }: { m: WorldMap }) => {
     const slug = mapSlug.get(m.id)!
     const pins = pinsOf(m.id)
@@ -771,6 +776,11 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
         if (i === all.length - 1 && Number.isFinite(b)) said.set(b, [...(said.get(b) ?? []), `${name} is gone`])
       })
     }
+    const thens = thensOf(m.id).flatMap((x) => {
+      const src = picture(x.imageId, MAP)
+      return src ? [{ ...x, src }] : []
+    })
+    for (const { b } of thens) said.set(b, ['The map’s picture changes', ...(said.get(b) ?? [])])
     const changes = [...said.entries()].sort((x, y) => x[0] - y[0]).map(([t, list]) => ({ t, text: list.length > 3 ? `${list.slice(0, 3).join('; ')} and ${list.length - 3} more` : list.join('; ') }))
     const nowValue = Number.isFinite(today) ? today : 1e15
     const nowWords = Number.isFinite(today) ? `Today, ${dayText(cal, today)}` : 'Now'
@@ -854,6 +864,9 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
                 This map’s picture isn’t in this file.
               </div>
             )}
+            {thens.map(({ src: then, a, b }) => (
+              <img key={b} className="map-then" data-pin="" {...(Number.isFinite(a) ? { 'data-a': a } : {})} data-b={b} hidden src={then} alt={`${m.name}, as it was before ${dayText(cal, b)}`} />
+            ))}
             {shapes.length > 0 && (
               <svg className="map-lines" viewBox={`0 0 ${m.width} ${m.height}`} preserveAspectRatio="none" aria-hidden="true">
                 {shapes.map(({ p: whose, shape: p, a, b }, i) => {
@@ -861,7 +874,7 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
                   if (p.kind === 'region') {
                     const c = safeColour(p.color, '#e0b354')
                     return isRealm(p) ? (
-                      <path key={i} {...when} d={d(smooth(p.points!, true), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
+                      <path key={i} {...when} d={d(realmPath(p), true)} fill={c} fillOpacity={0.12} stroke={c} strokeWidth={realmWeight(p) * unit} strokeDasharray={dashes(lineDash(p, '9 6'))} strokeLinejoin="round" />
                     ) : (
                       <path key={i} {...when} d={d(p.points!, true)} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={2 * unit} strokeLinejoin="round" />
                     )
@@ -881,15 +894,17 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
             {lives.map(({ p: whose, shape: p, a, b }, i) => {
               if (p.kind === 'line') return null
               const name = pinName(p)
+              // (a pin whose name the picture writes keeps its dot and no tag: MAPSBUILD-4. An area's name is its link, so it stays, and so does any on a map with earlier pictures)
+              const twice = p.kind === 'point' && !thens.length && !!writes?.(m.id, name)
               // a realm's name is written clear of the pins inside it, as on the map in the app
-              const spot = isRealm(p) && p.points ? realmNameSpot(p.points, name || 'Realm', spots, m.width / 1000) : undefined
+              const spot = isRealm(p) && p.points ? realmNameSpot(p.points, name || 'Realm', spots, m.width / 1000, p.straight) : undefined
               const at = spot ? ([spot[1], m.height - spot[0]] as [number, number]) : pinCentre(p, m.height)
               if (!at) return null
               const style = { left: `${(at[0] / m.width) * 100}%`, top: `${(at[1] / m.height) * 100}%`, '--c': safeColour(p.color, '#e0b354') } as CSSProperties
               return (
-                <a key={i} {...marksOf(whose, a, b, startsOff(whose))} className={`pin ${p.kind === 'region' ? (isRealm(p) ? 'realm' : 'area') : 'spot'}${whole && p.visibility === 'gm' ? ' hidden-pin' : ''}`} href={target(whose)} style={style} title={name || undefined}>
+                <a key={i} {...marksOf(whose, a, b, startsOff(whose))} className={`pin ${p.kind === 'region' ? (isRealm(p) ? 'realm' : 'area') : 'spot'}${whole && p.visibility === 'gm' ? ' hidden-pin' : ''}`} href={target(whose)} style={style} title={name || undefined} aria-label={twice ? name : undefined}>
                   {p.kind === 'point' && <span className="dot">{m.numbers && p.number ? p.number : ''}</span>}
-                  {name && <span className="pin-name">{name}</span>}
+                  {name && !twice && <span className="pin-name">{name}</span>}
                 </a>
               )
             })}
@@ -1194,7 +1209,7 @@ export async function buildWiki({ rows, whole, words, canEmbed, madeOn }: WikiOp
                   <h3>
                     #{s.number} {s.title} <Private show={s.visibility === 'gm'} />
                   </h3>
-                  {(s.date || s.worldDate) && <p className="sum">{[s.date, s.worldDate ? formatDate(world.calendar, s.worldDate) : ''].filter(Boolean).join(' · ')}</p>}
+                  {(s.date || s.worldDate) && <p className="sum">{[showDay(s.date), s.worldDate ? formatDate(world.calendar, s.worldDate) : ''].filter(Boolean).join(' · ')}</p>}
                   {s.recap?.trim() ? <Prose text={s.recap} /> : <p className="sum">No recap yet.</p>}
                   {(s.highlights?.length ?? 0) > 0 && (
                     <ul className="highlights">

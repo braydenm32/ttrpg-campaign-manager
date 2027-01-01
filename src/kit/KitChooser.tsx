@@ -63,22 +63,30 @@ export default function KitChooser({ onClose }: { onClose: () => void }) {
               </button>
             </li>
           ))}
+          {/* The fourth: a world saved with “Save as a starter world” (FIRSTRUN-23: two columns, so it fills the corner). */}
+          <li>
+            <label className={`button kit-choice kit-file${busy ? ' disabled' : ''}`}>
+              <b>A starter world file…</b>
+              <span>One you or a friend saved with “Save as a starter world”.</span>
+              {busy?.key === 'file' && (
+                <small className="muted" role="status">
+                  {busy.words}
+                </small>
+              )}
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                disabled={!!busy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ''
+                  if (f) void fromFile(f)
+                }}
+              />
+            </label>
+          </li>
         </ul>
-        <label className={`button kit-file${busy ? ' disabled' : ''}`}>
-          {busy?.key === 'file' ? <span role="status">{busy.words}</span> : 'A starter world file…'}
-          <input
-            type="file"
-            accept="application/json,.json"
-            className="sr-only"
-            disabled={!!busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ''
-              if (f) void fromFile(f)
-            }}
-          />
-        </label>
-        <span className="muted small"> One you or a friend saved with “Save as a starter world”.</span>
         {problem && (
           <p className="error" role="alert" ref={intoView}>
             {problem}

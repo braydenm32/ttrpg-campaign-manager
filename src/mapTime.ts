@@ -1,5 +1,5 @@
 import { formatDate, fromDays, monthDays, toDays } from './calendar'
-import type { Entity, MapAge, Pin, PinStage, PinWhen, WorldCalendar } from './db'
+import type { CalDate, Entity, MapAge, Pin, PinStage, PinWhen, WorldCalendar } from './db'
 import { eventDays, yearDays, yearOf, yearStart } from './timelineScale'
 
 /**
@@ -325,11 +325,12 @@ export function eventAt(events: BarEvent[], t: number): { how: 'day' | 'during' 
   return last ? { how: 'after', event: last } : undefined
 }
 
-/** A month taken out of the calendar: a date in a later month moves up to keep its month, one inside it keeps only its year. */
-export function shiftWhen(w: PinWhen | undefined, gone: number): PinWhen | undefined {
+/** A pin's date when the calendar's list of months changes (src/calendarDates.ts): one that is only a year stays, one inside a month that is gone keeps its year. */
+export function moveWhen(w: PinWhen | undefined, move: (d: CalDate) => CalDate | undefined): PinWhen | undefined {
   const x = cleanWhen(w)
-  if (!x || x.month === undefined || x.month < gone) return x
-  return x.month === gone ? { year: x.year } : { ...x, month: x.month - 1 }
+  if (!x || x.month === undefined) return x
+  const d = move({ year: x.year, month: x.month, day: x.day ?? 1 })
+  return !d ? { year: x.year } : x.day === undefined ? { year: d.year, month: d.month } : d
 }
 
 /**
@@ -346,6 +347,9 @@ export function readWhen(text: string | undefined, c: Cal): PinWhen | undefined 
   return m[1] === undefined ? { year, month } : { year, month, day: Number(m[1]) }
 }
 
+/** The first day after a date is over: 1 Frostcall after “Leafrot 2981”, the new year after “2981”. */
+export const dayAfter = (c: Cal, w: PinWhen): PinWhen => (c ? whenOfDay(c, endOf(c, w) + 1) : { year: w.year + 1 })
+
 /** A map's earlier pictures as they should be kept (a synced or imported list could hold anything), oldest first. */
 export function agesOf(list: unknown, c: Cal): { age: MapAge; last: number }[] {
   if (!Array.isArray(list)) return []
@@ -353,7 +357,7 @@ export function agesOf(list: unknown, c: Cal): { age: MapAge; last: number }[] {
   for (const a of list as MapAge[]) {
     const until = cleanWhen(a?.until)
     if (!until || typeof a.imageId !== 'string' || !a.imageId || typeof a.id !== 'string') continue
-    out.push({ age: { id: a.id, until, imageId: a.imageId }, last: endOf(c, until) })
+    out.push({ age: { id: a.id, until, imageId: a.imageId, ...(typeof a.from === 'string' && a.from ? { from: a.from } : {}) }, last: endOf(c, until) })
   }
   return out.sort((a, b) => a.last - b.last)
 }

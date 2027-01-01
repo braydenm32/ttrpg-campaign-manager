@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowsCounterClockwise } from '@phosphor-icons/react'
-import { db, type World } from './db'
+import { blankPrep, db, type Session, type World } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { Modal } from './components'
@@ -370,5 +370,50 @@ export function OneShotDesk({ world }: { world: World }) {
         </p>
       )}
     </section>
+  )
+}
+
+/**
+ * On Prepare in a one-shot (JOURNEYS-11): this plan was written after the starting point was saved, so a reset
+ * would take it away. Offered only before anybody plays, so nothing of a game in progress gets into the start.
+ */
+export function NewStartingPoint({ world, session }: { world: World; session: Session }) {
+  const os = oneShotOf(world)
+  const [busy, setBusy] = useState(false)
+  const behind = useLiveQuery(async () => {
+    if (!os) return false
+    const [sp, all] = await Promise.all([db.startingPoints.get(world.id), db.sessions.where({ worldId: world.id }).toArray()])
+    if (!sp || all.some((s) => Math.max(s.startedAt ?? 0, s.playedAt ?? 0) > sp.savedAt)) return false
+    const then = sp.sessions.find((s) => s.id === session.id)
+    const plan = (s: Session) => JSON.stringify([s.title, s.notes.trim(), s.prep ?? blankPrep()])
+    return then ? plan(then) !== plan(session) : !!session.notes.trim() || plan(session) !== plan({ ...session, prep: undefined })
+  }, [!!os, world.id, session])
+  if (!behind) return null
+  return (
+    <div className="notice new-start row wrap">
+      <span className="grow">
+        This plan is newer than the one-shot’s starting point, so a reset would take it away. <Help topic="newStart" />
+      </span>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          try {
+            // No question: Undo puts the starting point from before back.
+            // (made afresh now, as the pictures in it can't be put back once another is saved over them: src/keptFiles.ts)
+            const was = await startingPointKept(world.id)
+            await saveStartingPoint(world.id)
+            toast('The world as it is now, with this plan, is the starting point.', was && (() => db.startingPoints.put(was)))
+          } catch (e) {
+            warnUntilClosed(`The starting point couldn’t be saved. ${errorText('If this device is short of space, free some up and try again.', e)}`)
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <Ico as={ArrowsCounterClockwise} /> Make this the new starting point
+      </button>
+    </div>
   )
 }

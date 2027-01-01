@@ -89,7 +89,7 @@
 .board-tabs { display: flex; flex-wrap: wrap; gap: .4em; }
 .board-tabs .chip { display: inline-flex; align-items: center; gap: .35em; padding: .35em .7em; border-radius: 999px; }
 .board-tabs .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.board-tabs .chip.on .muted { color: inherit; opacity: .75; }
+.board-tabs .chip.on .muted { color: inherit; opacity: max(.75, var(--least-seen)); }
 .board-name { gap: .5em; align-items: center; }
 .row.board-name > input { flex: 1 1 200px; max-width: 360px; }
 
