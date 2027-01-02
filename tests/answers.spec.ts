@@ -336,6 +336,9 @@ test('“>give …” hands over the item there is or makes a new one, and a GM-
 test('“>show …” puts up a page players read at once with Undo, and asks first for a GM-only one', async ({ page, world, device }) => {
   const whitepost = world.page('Whitepost')
   const barrow = world.page('The Glass Barrow')
+  // A press that can't be made says which one, and what is in its way, instead of waiting out the whole minute
+  // (on GitHub's machine this test has stopped so, and the tidy-up below then hid where: 1 January 2027).
+  page.setDefaultTimeout(20_000)
   await open(page, `/w/${world.slug}`)
   const before = (await getRecord(page, 'worlds', world.id)) as Row
   const showing = () => getRecord(page, 'worlds', world.id).then((w) => (w?.showing as { entityId?: string } | null | undefined)?.entityId ?? null)

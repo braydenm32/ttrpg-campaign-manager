@@ -417,8 +417,12 @@ function trace(ctx: CanvasRenderingContext2D, pts: XY[], scale: number) {
   ctx.closePath()
 }
 
-/** How strongly a light's colour lies on the ground: where it is bright, and in its dim ring. */
-const TINT = { bright: 0.62, ring: 0.5 } as const
+/**
+ * How strongly a light's colour lies on the ground: where it is bright, and in its dim ring. (A tenth gentler since
+ * 1 January 2027: at 0.62 and 0.5 the smallest name on the example map read 4.66 to 1 under Forge red on one machine
+ * and 4.44 on another, whose letters are drawn a little thinner; the rule is 4.5 on any, so leave room.)
+ */
+const TINT = { bright: 0.52, ring: 0.42 } as const
 /** How much of the tint also deepens the ground (the second time it is laid: see paintTint). */
 export const TINT_DEEPENS = 0.2
 
