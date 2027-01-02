@@ -998,10 +998,9 @@ async function keepNews(worldId: string, news: News[]) {
      */
     const nothingToStartFrom = async (n: News, mine: Record<string, unknown>, first: boolean) => {
       if (first) return
-      const parts = [...new Set([...Object.keys(mine), ...Object.keys(n.data)])].filter((k) => k !== 'updatedAt' && !(n.table === 'maps' && k === 'playerImageId') && !same(unpainted(k, mine[k]), unpainted(k, n.data[k])))
       // (the pin of a picture with a layer lifted off is worked out on every device, and put right after this: src/pictureLifts.ts)
-      if (parts.length && isLiftRow(n)) void 0
-      else if (parts.length && n.table === 'entities') {
+      const parts = isLiftRow(n) ? [] : [...new Set([...Object.keys(mine), ...Object.keys(n.data)])].filter((k) => k !== 'updatedAt' && !(n.table === 'maps' && k === 'playerImageId') && !same(unpainted(k, mine[k]), unpainted(k, n.data[k])))
+      if (parts.length && n.table === 'entities') {
         await keepVersion({ ...(n.data as unknown as Entity) }, 'conflict')
         inHistory.push(`“${String(n.data.name ?? 'A page')}”`)
       } else if (parts.length) clashes.push(await keepTheirs(worldId, n.table, n.data, parts))
