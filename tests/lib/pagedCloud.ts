@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test'
 import { fakeCloud, type CloudState } from './cloud'
-import { NOT_THERE, sendRecords, type SentTogether } from './sendRecords'
+import { NOT_THERE, sendRecords, serverTime, toMicros, type SentTogether } from './sendRecords'
 import { PORT } from './server'
 
 /**
@@ -33,11 +33,12 @@ export function pagedCloud() {
     /** Keeps what was sent, all at one moment (`at`: another time than now). */
     take(sent: Sent[], at?: number) {
       clock = at ?? Math.max(clock + 5, Date.now())
-      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { table_name: r.table_name, id: r.id, data: r.data ?? null, deleted: !!r.deleted, updated_at: new Date(clock).toISOString() })
+      const updated_at = serverTime(clock)
+      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { table_name: r.table_name, id: r.id, data: r.data ?? null, deleted: !!r.deleted, updated_at })
     },
     answer(q: URLSearchParams) {
       const since = q.get('updated_at')?.replace(/^gte\./, '')
-      const at = since ? new Date(since).toISOString() : ''
+      const at = since ? toMicros(since) : ''
       const ids = q.get('id')?.startsWith('in.') ? new Set(q.get('id')!.slice(4, -1).split(',').map((s) => s.replace(/^"|"$/g, ''))) : undefined
       const table = q.get('table_name')?.replace(/^eq\./, '')
       const or = q.get('or')

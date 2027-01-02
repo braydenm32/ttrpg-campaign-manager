@@ -1,6 +1,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { expect } from '../fixtures'
 import { fakeCloud, putRows, type CloudState } from './cloud'
+import { serverTime, toMicros } from './sendRecords'
 import { PORT } from './server'
 
 /**
@@ -51,7 +52,8 @@ export function sharedCloud() {
     hold: undefined as undefined | (() => Promise<void>),
     take(sent: Omit<Row, 'updated_at'>[]) {
       clock += 5
-      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { ...r, deleted: !!r.deleted, updated_at: new Date(clock).toISOString() })
+      const updated_at = serverTime(clock)
+      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { ...r, deleted: !!r.deleted, updated_at })
     },
     since: (at: string) => [...rows.values()].filter((r) => r.updated_at >= at).sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.table_name.localeCompare(b.table_name) || a.id.localeCompare(b.id)),
   }
@@ -116,7 +118,7 @@ export async function device(browser: Browser, shared: Shared) {
       await now()
     }
     const at = q.get('updated_at')?.replace(/^gte\./, '')
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shared.since(new Date(at || 0).toISOString())) })
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shared.since(at ? toMicros(at) : '')) })
   })
   const page = await context.newPage()
   await page.goto('/')

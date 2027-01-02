@@ -1,7 +1,7 @@
 import type { Browser, Page, Request } from '@playwright/test'
 import { expect, test, type Device } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
-import { NOT_THERE, sendRecords, type SentTogether } from './lib/sendRecords'
+import { NOT_THERE, sendRecords, serverTime, toMicros, type SentTogether } from './lib/sendRecords'
 import { PORT } from './lib/server'
 
 /**
@@ -27,7 +27,8 @@ function cloud() {
     together: false,
     take(sent: Omit<Row, 'updated_at'>[]) {
       clock += 5
-      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { ...r, deleted: !!r.deleted, updated_at: new Date(clock).toISOString() })
+      const updated_at = serverTime(clock)
+      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { ...r, deleted: !!r.deleted, updated_at })
     },
     since: (at: string) => [...rows.values()].filter((r) => r.updated_at >= at).sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.table_name.localeCompare(b.table_name) || a.id.localeCompare(b.id)),
   }
@@ -55,7 +56,7 @@ async function device(browser: Browser, kind: Device, shared: ReturnType<typeof 
       return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' })
     }
     const at = new URL(req.url()).searchParams.get('updated_at')?.replace(/^gte\./, '') ?? ''
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shared.since(new Date(at || 0).toISOString())) })
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shared.since(at ? toMicros(at) : '')) })
   })
   await context.route(/\/rest\/v1\/rpc\/send_records/, async (route) => {
     if (!line.up) return route.abort()

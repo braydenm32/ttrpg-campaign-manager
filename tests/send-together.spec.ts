@@ -1,6 +1,6 @@
 import type { Browser } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { comeBack, device, edit, here, pagedCloud, stateFor, type Sent } from './lib/pagedCloud'
+import { comeBack, device, edit, here, pagedCloud, putAll, stateFor, type Sent } from './lib/pagedCloud'
 
 /**
  * The look and the send in one step (send_records on the server, src/cloud/sendTogether.ts): another device sends in
@@ -202,18 +202,7 @@ test('a page made or deleted by another device in that moment', async ({ browser
     t.line.beforeSend = undefined
     t.cloud.take([sent('entities', page(t.W, 'twin', { body: 'theirs' }))])
   }
-  await t.device.evaluate(
-    (row) =>
-      new Promise<void>((resolve) => {
-        const req = indexedDB.open('ttrpg-campaign-manager')
-        req.onsuccess = () => {
-          const tx = req.result.transaction('entities', 'readwrite')
-          tx.objectStore('entities').put(row)
-          tx.oncomplete = () => (req.result.close(), resolve())
-        }
-      }),
-    page(t.W, 'twin', { body: 'mine', updatedAt: Date.now() }),
-  )
+  await putAll(t.device, [['entities', page(t.W, 'twin', { body: 'mine', updatedAt: Date.now() })]])
   await comeBack(t.device)
   await t.both('entities', 'twin', { body: 'mine' })
   expect(t.line.beforeSend).toBeUndefined()
@@ -263,19 +252,9 @@ test('a world’s first sync goes the ordinary way: the person was asked whether
   cloud.together = true
   cloud.take([sent('worlds', world(W)), sent('entities', page(W, 'olen', { body: 'in the cloud' }))], now)
   const b = await device(browser, cloud, stateFor(W))
-  for (const [table, row] of [['entities', page(W, 'olen', { body: 'here' })], ['worlds', world(W, { cloud: { enabled: true } })]] as const)
-    await b.page.evaluate(
-      ([table, row]) =>
-        new Promise<void>((resolve) => {
-          const req = indexedDB.open('ttrpg-campaign-manager')
-          req.onsuccess = () => {
-            const tx = req.result.transaction(table as string, 'readwrite')
-            tx.objectStore(table as string).put(row)
-            tx.oncomplete = () => (req.result.close(), resolve())
-          }
-        }),
-      [table, row] as const,
-    )
+  // (the app has made its database by then)
+  await expect(b.page.getByRole('button', { name: /Open on this device/ })).toBeVisible({ timeout: 40_000 })
+  await putAll(b.page, [['entities', page(W, 'olen', { body: 'here' })], ['worlds', world(W, { cloud: { enabled: true } })]])
   await b.page.reload()
   await comeBack(b.page)
   await expect.poll(() => cloud.data('entities', 'olen')?.body, { timeout: 40_000 }).toBe('here')
