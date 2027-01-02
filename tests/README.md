@@ -19,6 +19,11 @@ test browser once with `npx playwright install chromium`.
 GitHub also runs a small set (`smoke.spec.ts`) in Safari's engine and in Firefox. To run it yourself:
 `npx playwright install webkit firefox`, then `npx playwright test -c playwright.other-browsers.config.ts`.
 
+`send-together.spec.ts` can also run with the app talking to the real server function (`send_records`) in a throwaway
+Postgres, instead of to the tests' copy of it: `sh supabase/tests/app_on_sql.sh` (it needs Postgres 16, as
+`supabase/tests/run.sh` does; GitHub doesn't run it). Do so after a change to that function or to
+`src/cloud/sendTogether.ts`.
+
 When something fails, `npx playwright show-report` opens a page with each failure, a screenshot and
 a step-by-step replay. On GitHub, the same report is attached to the failed check as "test-report".
 

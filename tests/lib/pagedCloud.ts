@@ -1,5 +1,6 @@
 import type { Browser, Page } from '@playwright/test'
 import { fakeCloud, type CloudState } from './cloud'
+import { onRealSql, realCloud } from './realRecords'
 import { NOT_THERE, sendRecords, serverTime, toMicros, type SentTogether } from './sendRecords'
 import { PORT } from './server'
 
@@ -19,7 +20,9 @@ export interface CloudRow {
 }
 export type Sent = Omit<CloudRow, 'updated_at' | 'deleted'> & { deleted?: boolean }
 
-export function pagedCloud() {
+/** (With SEND_RECORDS_SQL set, a real database: tests/lib/realRecords.ts.) */
+export const pagedCloud = (): PagedCloud => (onRealSql ? realCloud() : madeUp())
+function madeUp() {
   const rows = new Map<string, CloudRow>()
   let clock = Date.now()
   const order = (a: CloudRow, b: CloudRow) => a.updated_at.localeCompare(b.updated_at) || a.table_name.localeCompare(b.table_name) || a.id.localeCompare(b.id)
@@ -36,6 +39,10 @@ export function pagedCloud() {
       const updated_at = serverTime(clock)
       for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { table_name: r.table_name, id: r.id, data: r.data ?? null, deleted: !!r.deleted, updated_at })
     },
+    /** send_records. */
+    send(sent: SentTogether[]) {
+      return sendRecords(rows, this.take, sent)
+    },
     answer(q: URLSearchParams) {
       const since = q.get('updated_at')?.replace(/^gte\./, '')
       const at = since ? toMicros(since) : ''
@@ -50,7 +57,7 @@ export function pagedCloud() {
     },
   }
 }
-export type PagedCloud = ReturnType<typeof pagedCloud>
+export type PagedCloud = ReturnType<typeof madeUp>
 
 export const stateFor = (worldId: string, more: Partial<CloudState> = {}): CloudState => ({ worldId, world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [], ...more })
 
@@ -112,10 +119,10 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     const between = line.between
     if (between) {
       line.between = undefined
-      sendRecords(cloud.rows, cloud.take, sent)
+      cloud.send(sent)
       between()
     }
-    const answer = sendRecords(cloud.rows, cloud.take, sent)
+    const answer = cloud.send(sent)
     line.sent.push(...sent)
     if (line.lose) {
       line.lose = line.up = false
