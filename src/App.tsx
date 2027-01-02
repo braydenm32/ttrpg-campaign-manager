@@ -111,9 +111,11 @@ export default function App() {
     <ViewModeProvider>
       <CloudBoot />
       <UpdateBanner />
-      {/* Where a question asked by askFirst() shows, over every screen (src/review.tsx). */}
-      <AskHost />
       <Router>
+        {/* Where a question asked by askFirst() shows, over every screen (src/review.tsx). Inside the router: a reveal's
+            question draws the page's words as the page does, links and all (src/revealWords.tsx), and outside it the
+            whole app fell to “Something went wrong” the moment those words came. */}
+        <AskHost />
         <LookOfThePlace />
         <SiteNoticeBanner />
         <Routes>

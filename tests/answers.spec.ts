@@ -358,6 +358,12 @@ test('“>show …” puts up a page players read at once with Undo, and asks fi
     await enter(page, device, 'Show The Glass Barrow to players')
     const ask = page.getByRole('dialog').filter({ hasText: 'Reveal “The Glass Barrow” to players and show it?' })
     await expect(ask).toBeVisible()
+    // The page's own words come into the question a moment after it opens (they wait for the list of pages). They are
+    // drawn as a page is, links and all, and the question stands outside every screen: it once stood outside the part
+    // that knows addresses too, and the whole app fell to “Something went wrong” as the words came. A quick Cancel missed it.
+    await expect(ask.locator('.goes-words p').last()).toBeVisible()
+    await page.waitForTimeout(300)
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
     await ask.getByRole('button', { name: 'Cancel' }).click()
     expect((await getRecord(page, 'entities', barrow.id))?.visibility).toBe('gm')
     expect(await showing()).toBe((before.showing as { entityId?: string } | null)?.entityId ?? null)

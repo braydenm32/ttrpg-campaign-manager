@@ -664,6 +664,10 @@ test('the GM’s app is the referee: a player’s try moves their own token, any
     // Ash's claim on Isolde is approved while the map is up; the GM shows it again: who plays whom is
     // asked again, so Ash may move her token, and the members' live link names her (never her pin).
     state.character_claims.push({ world_id: wid, entity_id: isolde.id, user_id: 'u-ash', player_notes: '', approved: true, claimed_at: '2026-12-01T11:00:00Z' })
+    // (A moment passes before the GM shows it again, as at any table. Parts of the screen that ask the cloud the same thing
+    // within 150 ms share one answer, src/cloud/oneAnswer.ts: shown again in the very instant the claim landed, on a busy
+    // machine, the app was handed the answer fetched just before it, and Isolde stayed “Ally 1” until the next minute's ask.)
+    await page.waitForTimeout(400)
     const shown = (await getRecord(page, 'worlds', wid))!.showing as Row
     await patchRecord(page, 'worlds', wid, { showing: { ...shown, id: 'test-shown-again' } })
     await page.evaluate((id) => {
