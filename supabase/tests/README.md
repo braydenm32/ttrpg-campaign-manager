@@ -140,6 +140,11 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
 - `invites_together.sql` checks `20261231220000_invites_together.sql`: with blocking, co-GM links that run out
   and `invite_check` all in, a blocked account gets a dead link's answer everywhere, a run-out co-GM link
   names no world and makes nobody a GM, and everyone else's links work as before.
+- `send_records.sql` checks `20270102000000_send_records.sql`: a row that moved since a device last saw it is given
+  back whole and not written over, one made or deleted meanwhile too, a fight and its pages go whole or not at all,
+  and a stranger, a player, a co-GM who was taken off or whose link ran out, a row too big and a full world are
+  refused in the very words of an ordinary save. Two devices in the same moment are two real connections, the second
+  seen waiting for the first, in both orders. `tests/lib/sendRecords.ts` is the browser tests' copy of it.
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
