@@ -33,7 +33,7 @@ import { isLiftPicture, isLiftPin, liftFileId } from '../liftPins'
 import { liftMayGo, liftPinMayGo, liftsNotSent } from '../pictureLifts'
 import { isPlayersPicture, mayGo, pictureTroubles, settleWorld, troubleWords, unsafeInCloud } from '../pictureSettle'
 import { cloudLimit, heldNotes, type Held } from './cloudLimits'
-import { mayAsk, SEND_TRIES, sendTogether, type Look } from './sendTogether'
+import { looksAndWrites, SEND_TRIES, sendTogether, type Look } from './sendTogether'
 import { fullWhy, isFull, refusedUpload, waitsForRoom, worldStorage, type Space } from './storageSpace'
 
 /**
@@ -1809,9 +1809,8 @@ async function sendRecords(worldId: string, records: Send[], alone = false) {
  * nothingToStartFrom in keepNews).
  */
 async function looking(worldId: string): Promise<Look | undefined> {
-  if (!mayAsk()) return undefined
-  const world = await db.worlds.get(worldId)
-  const before = world?.cloud?.sentWhole ? readFrom(world) : undefined
+  if (!(await db.worlds.get(worldId))?.cloud?.sentWhole || !(await looksAndWrites(worldId))) return undefined
+  const before = readFrom(await db.worlds.get(worldId))
   return before ? { before, seen: new Map() } : undefined
 }
 

@@ -22,8 +22,7 @@ export const SEND_TRIES = 3
 /** A server without the function is asked again after this long, and each time the app opens. */
 const ASK_AGAIN = 10 * 60_000
 let notThereUntil = 0
-/** Whether the server may have the function, as far as is known. */
-export const mayAsk = () => Date.now() >= notThereUntil
+let there = false
 
 /**
  * The function isn't there, or isn't this account's to call: PostgREST answers 404 with PGRST202 when no function of
@@ -31,6 +30,20 @@ export const mayAsk = () => Date.now() >= notThereUntil
  * (A row the table's rules refuse is 42501 too, and says "row-level security": that is an answer, and stands.)
  */
 const noFunction = (error: { code?: string; message?: string }) => error.code === 'PGRST202' || (error.code === '42501' && /permission denied for function/i.test(error.message ?? ''))
+
+/**
+ * Whether the server has the function. Asked with an empty list, and before the last look at the cloud: finding out
+ * costs one tiny request, no batch goes twice for it, and the moment between that look and the send gets no longer.
+ * Anything but a clear yes and the rows go the ordinary way; an answer that says nothing either way (the server
+ * waking up, say) is no answer, and it is asked again before the next batch.
+ */
+export async function looksAndWrites(worldId: string): Promise<boolean> {
+  if (there || Date.now() < notThereUntil) return there
+  const { data, error } = await supabase.rpc('send_records', { wid: worldId, sent: [] })
+  if (!error && Array.isArray((data as { moved?: unknown } | null)?.moved)) there = true
+  else if (error && noFunction(error)) notThereUntil = Date.now() + ASK_AGAIN
+  return there
+}
 
 /** One row to send, and what is known of it: whether this device has a note of it in the cloud, and whether rows of its kind are merged at all. */
 interface Going {
@@ -65,7 +78,9 @@ export async function sendTogether<Row extends { table_name: string; id: string;
   const { data, error, status } = await supabase.rpc('send_records', { wid: going[0].row.world_id, sent })
   if (error && !noFunction(error)) return { error, status, moved: [] as Row[], out: new Set<string>(), twice: false }
   const answer = data as { moved?: Row[]; held?: { table_name: string; id: string }[] } | null
+  // Taken away since it was asked for: the same rows, the ordinary way.
   if (error || !Array.isArray(answer?.moved) || !Array.isArray(answer.held)) {
+    there = false
     notThereUntil = Date.now() + ASK_AGAIN
     return plain()
   }

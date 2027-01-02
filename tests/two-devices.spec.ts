@@ -61,10 +61,13 @@ async function device(browser: Browser, kind: Device, shared: ReturnType<typeof 
   await context.route(/\/rest\/v1\/rpc\/send_records/, async (route) => {
     if (!line.up) return route.abort()
     if (!shared.together) return route.fulfill(NOT_THERE)
+    const { sent } = route.request().postDataJSON() as { sent: SentTogether[] }
+    // (asking whether it is there, with nothing in it)
+    if (!sent.length) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(sendRecords(shared.rows, shared.take, [])) })
     const before = line.before
     line.before = undefined
     if (before) await before()
-    const answer = sendRecords(shared.rows, shared.take, (route.request().postDataJSON() as { sent: SentTogether[] }).sent)
+    const answer = sendRecords(shared.rows, shared.take, sent)
     line.posts++
     if (line.lose) {
       line.lose = line.up = false

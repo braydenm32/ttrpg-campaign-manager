@@ -76,8 +76,8 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     between: undefined as undefined | (() => void),
     /** Every row sent, in order. */
     sent: [] as Sent[],
-    /** How often send_records was asked for, there or not. */
-    asked: 0,
+    /** What this device asked of the cloud while sending, in order: `is it there` (send_records with nothing in it), `look` (the last look), and each send with its number of rows: `in one step 3`, `the ordinary way 3`. */
+    log: [] as string[],
     /** Called as a send arrives, just before the cloud looks at it. */
     beforeSend: undefined as undefined | (() => Promise<void> | void),
     /** Called before each question for rows is answered; 'cut' and it never is. */
@@ -93,6 +93,7 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     if (req.method() === 'POST') {
       const body = req.postDataJSON() as Sent | Sent[]
       const sent = Array.isArray(body) ? body : [body]
+      line.log.push(`the ordinary way ${sent.length}`)
       await line.beforeSend?.()
       const no = cloud.refuse?.(sent)
       if (no) return route.fulfill({ status: no.status, contentType: 'application/json', body: JSON.stringify(no.body) })
@@ -105,14 +106,16 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
       return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' })
     }
     const q = new URL(req.url()).searchParams
+    if (q.has('updated_at') && q.get('id')?.startsWith('in.')) line.log.push('look')
     if ((await line.beforeGet?.(q)) === 'cut') return route.abort()
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloud.answer(q)) }).catch(() => {})
   })
   await context.route(/\/rest\/v1\/rpc\/send_records/, async (route) => {
     if (!line.up || line.mute) return route.abort()
-    line.asked++
-    if (!cloud.together) return route.fulfill(NOT_THERE)
     const { sent } = route.request().postDataJSON() as { sent: SentTogether[] }
+    line.log.push(sent.length ? `in one step ${sent.length}` : 'is it there')
+    if (!cloud.together) return route.fulfill(NOT_THERE)
+    if (!sent.length) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloud.send([])) })
     await line.beforeSend?.()
     const no = cloud.refuse?.(sent)
     if (no) return route.fulfill({ status: no.status, contentType: 'application/json', body: JSON.stringify(no.body) })
