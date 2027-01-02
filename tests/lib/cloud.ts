@@ -1,4 +1,5 @@
 import type { BrowserContext, Page, Route } from '@playwright/test'
+import { NOT_THERE } from './sendRecords'
 
 /**
  * A pretend cloud for tests that need players: the app talks to it exactly as it talks to the real
@@ -74,6 +75,8 @@ async function answer(route: Route, state: CloudState, session: object) {
   if (path.startsWith('/auth/v1/user')) return json(route, user)
   if (path.startsWith('/auth/v1/')) return json(route, session)
   if (path.startsWith('/storage/v1/')) return json(route, method === 'GET' ? [] : { Key: 'x' })
+  // The live server hasn't this one yet: the app then sends as it always did.
+  if (path.endsWith('/rpc/send_records') && !state.rpc?.send_records) return route.fulfill(NOT_THERE)
   if (path.startsWith('/rest/v1/rpc/')) {
     state.writes.push(`RPC ${path.slice('/rest/v1/rpc/'.length)}`)
     const body = req.postDataJSON?.() ?? {}

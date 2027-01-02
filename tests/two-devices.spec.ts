@@ -1,6 +1,7 @@
 import type { Browser, Page, Request } from '@playwright/test'
 import { expect, test, type Device } from './fixtures'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { NOT_THERE, sendRecords, type SentTogether } from './lib/sendRecords'
 import { PORT } from './lib/server'
 
 /**
@@ -22,6 +23,8 @@ function cloud() {
   let clock = Date.now()
   return {
     rows,
+    /** Whether this cloud looks and writes in one step (tests/lib/sendRecords.ts): the live one doesn't yet. */
+    together: false,
     take(sent: Omit<Row, 'updated_at'>[]) {
       clock += 5
       for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { ...r, deleted: !!r.deleted, updated_at: new Date(clock).toISOString() })
@@ -53,6 +56,20 @@ async function device(browser: Browser, kind: Device, shared: ReturnType<typeof 
     }
     const at = new URL(req.url()).searchParams.get('updated_at')?.replace(/^gte\./, '') ?? ''
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shared.since(new Date(at || 0).toISOString())) })
+  })
+  await context.route(/\/rest\/v1\/rpc\/send_records/, async (route) => {
+    if (!line.up) return route.abort()
+    if (!shared.together) return route.fulfill(NOT_THERE)
+    const before = line.before
+    line.before = undefined
+    if (before) await before()
+    const answer = sendRecords(shared.rows, shared.take, (route.request().postDataJSON() as { sent: SentTogether[] }).sent)
+    line.posts++
+    if (line.lose) {
+      line.lose = line.up = false
+      return route.abort()
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) })
   })
   const page = await context.newPage()
   await page.goto('/')
@@ -168,8 +185,9 @@ async function told(page: Page) {
   return { goblin, varra, page: e.fields[0].value }
 }
 
-async function table(browser: Browser, kind: Device, tempHp = 0) {
+async function table(browser: Browser, kind: Device, tempHp = 0, together = false) {
   const shared = cloud()
+  shared.together = together
   const state: CloudState = { worldId: WORLD, world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
   const now = Date.now()
   const world = { id: WORLD, name: 'The Lantern Road', description: '', system: 'D&D 5e (2024)', createdAt: now, updatedAt: now, cloud: { enabled: true } }
@@ -232,25 +250,26 @@ test('a character hit on both devices, and the same 5 on a foe: every hit counts
   await end({ goblin: '2', varra: '12', page: '12 / 20' })
 })
 
-test('the cloud took the hit and the answer was lost: the next hit does not count the first again, even once another device has hit too', async ({ browser, device: kind }) => {
-  test.skip(kind !== 'laptop', 'once is enough')
-  test.setTimeout(180_000)
-  const { a, b, inCloud, end } = await table(browser, kind)
-  a.line.lose = true
-  await hit(a.page, 'Goblin', 5)
-  await hit(a.page, 'Varra', 5)
-  await expect.poll(inCloud, { timeout: 30_000 }).toEqual([7, 15])
-  await expect.poll(() => a.line.up).toBe(false)
-  await hit(a.page, 'Goblin', 1)
-  await hit(a.page, 'Varra', 1)
-  // The other device has the first hits by now, and hits both as well.
-  await expect.poll(async () => (await comeBack(b.page), (await told(b.page)).varra), { timeout: 30_000, intervals: [1500] }).toBe('15')
-  await hit(b.page, 'Goblin', 1)
-  await hit(b.page, 'Varra', 5)
-  await expect.poll(inCloud, { timeout: 30_000 }).toEqual([6, 10])
-  a.line.up = true
-  await end({ goblin: '5', varra: '9', page: '9 / 20' })
-})
+for (const together of [false, true])
+  test(`the cloud took the hit and the answer was lost: the next hit does not count the first again, even once another device has hit too${together ? ' (a cloud that looks and writes in one step)' : ''}`, async ({ browser, device: kind }) => {
+    test.skip(kind !== 'laptop', 'once is enough')
+    test.setTimeout(180_000)
+    const { a, b, inCloud, end } = await table(browser, kind, 0, together)
+    a.line.lose = true
+    await hit(a.page, 'Goblin', 5)
+    await hit(a.page, 'Varra', 5)
+    await expect.poll(inCloud, { timeout: 30_000 }).toEqual([7, 15])
+    await expect.poll(() => a.line.up).toBe(false)
+    await hit(a.page, 'Goblin', 1)
+    await hit(a.page, 'Varra', 1)
+    // The other device has the first hits by now, and hits both as well.
+    await expect.poll(async () => (await comeBack(b.page), (await told(b.page)).varra), { timeout: 30_000, intervals: [1500] }).toBe('15')
+    await hit(b.page, 'Goblin', 1)
+    await hit(b.page, 'Varra', 5)
+    await expect.poll(inCloud, { timeout: 30_000 }).toEqual([6, 10])
+    a.line.up = true
+    await end({ goblin: '5', varra: '9', page: '9 / 20' })
+  })
 
 test('one device sends in the moment between the other’s last look and its send: the hit it went over is put back', async ({ browser, device: kind }) => {
   test.skip(kind !== 'laptop', 'once is enough')
@@ -263,6 +282,26 @@ test('one device sends in the moment between the other’s last look and its sen
   await hit(b.page, 'Goblin', 1)
   await expect.poll(inCloud, { timeout: 30_000 }).toEqual([11, 20])
   await end({ goblin: '6', varra: '20', page: '20 / 20' })
+})
+
+test('the same with a cloud that looks and writes in one step: both hits are in it at once, though the device that hit first never comes back', async ({ browser, device: kind }) => {
+  test.skip(kind !== 'laptop', 'once is enough')
+  test.setTimeout(180_000)
+  const { a, b, shared, inCloud } = await table(browser, kind, 0, true)
+  b.line.before = async () => {
+    await hit(a.page, 'Varra', 5)
+    await hit(a.page, 'Goblin', 5)
+    await expect.poll(inCloud, { timeout: 20_000 }).toEqual([7, 15])
+    a.line.up = false
+  }
+  await hit(b.page, 'Varra', 1)
+  await hit(b.page, 'Goblin', 1)
+  await expect.poll(inCloud, { timeout: 30_000 }).toEqual([6, 14])
+  expect((shared.rows.get('entities:two-pc')!.data as { fields: { value: string }[] }).fields[0].value).toBe('14 / 20')
+  await expect.poll(() => told(b.page)).toEqual({ goblin: '6', varra: '14', page: '14 / 20' })
+  await expect(b.page.locator('.save-warning')).toHaveCount(0)
+  await a.context.close()
+  await b.context.close()
 })
 
 test('temporary hit points on a character: 6 on one device and 7 on the other are 13', async ({ browser, device: kind }) => {
