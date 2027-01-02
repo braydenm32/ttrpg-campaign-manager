@@ -164,6 +164,34 @@ test('the answer is lost after another device’s change was merged in that mome
   await t.close()
 })
 
+test('the browser sends the same request twice, and another device hits in between: every hit counts once', async ({ browser }) => {
+  const t = await inStep(browser, true)
+  // The first copy is in. The other device has heard it (the mark is still on the session), and hits the goblin for 5 and Varra for 5.
+  t.line.between = () => {
+    const s = structuredClone(t.cloud.data('sessions', 's1')) as Data & { sends: Record<string, number>; lectern: { combat: { combatants: { hp: number }[] } } }
+    for (const c of s.lectern.combat.combatants) c.hp -= 5
+    t.cloud.take([sent('sessions', { ...s, sends: { ...s.sends, 'the-other-one': Date.now() } }), sent('entities', varra(t.W, s.lectern.combat.combatants[1].hp, Date.now()))])
+  }
+  await edit(t.device, 'entities', 'varra', { fields: [{ key: 'HP', value: '19 / 20' }], updatedAt: Date.now() })
+  await edit(t.device, 'sessions', 's1', { lectern: lectern(11, 19) })
+  await comeBack(t.device)
+  await expect.poll(() => t.line.between, { timeout: 30_000 }).toBeUndefined()
+  for (let i = 0; i < 2; i++) (await comeBack(t.device), await t.device.waitForTimeout(1500))
+  await expect.poll(t.hp, { timeout: 30_000 }).toEqual([6, 14, '14 / 20'])
+  const s = await here<{ lectern: { combat: { combatants: { hp: number }[] } } }>(t.device, 'sessions', 's1')
+  expect(s?.lectern.combat.combatants.map((c) => c.hp)).toEqual([6, 14])
+  // The same, but it is a player on their phone who changes Varra's page alone in between: the fight is there as it was sent.
+  t.line.between = () => t.cloud.take([sent('entities', { ...t.cloud.data('entities', 'varra')!, fields: [{ key: 'HP', value: '10 / 20' }], updatedAt: Date.now() })])
+  await edit(t.device, 'entities', 'varra', { fields: [{ key: 'HP', value: '12 / 20' }], updatedAt: Date.now() })
+  await edit(t.device, 'sessions', 's1', { lectern: lectern(6, 12) })
+  await comeBack(t.device)
+  await expect.poll(() => t.line.between, { timeout: 30_000 }).toBeUndefined()
+  for (let i = 0; i < 2; i++) (await comeBack(t.device), await t.device.waitForTimeout(1500))
+  await expect.poll(t.hp, { timeout: 30_000 }).toEqual([6, 10, '10 / 20'])
+  await expect(t.device.locator('.save-warning')).toHaveCount(0)
+  await t.close()
+})
+
 test('a page made or deleted by another device in that moment', async ({ browser }) => {
   const t = await inStep(browser, true)
   // Deleted there, changed here: it goes up again, as after any pull.

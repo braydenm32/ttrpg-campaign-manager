@@ -1826,7 +1826,7 @@ async function sendBatch(worldId: string, batch: Send[], alone: boolean, look: L
     const gone = chunk.filter((r) => r.upsert.table_name === 'assets' && r.upsert.deleted).map((r) => storagePath(worldId, r.upsert.id))
     if (gone.length) await supabase.storage.from('assets').remove(gone)
     const metas = look ? (await db.syncMeta.bulkGet(chunk.map((r) => r.meta.key))).map(fullNote) : []
-    const { error, status, moved, out } = await sendTogether<Pulled>(
+    const { error, status, moved, out, twice } = await sendTogether<Pulled>(
       chunk.map((r, k) => ({ row: r.upsert, known: !!metas[k]?.hash && !metas[k]!.deleted, merged: mergedRow(r.upsert), together: fightRow(r) })),
       look,
     )
@@ -1872,7 +1872,12 @@ async function sendBatch(worldId: string, batch: Send[], alone: boolean, look: L
     if (!out.size) return
     // Another device sent some of these between the last look and this send: merged as a pull would, and sent again.
     const left = chunk.filter((r) => out.has(r.meta.key))
-    if (!again) await takeBack(left.map((r) => r.meta.key))
+    // A row that is there just as it was sent, or a session that comes back with this very send in its mark: the request
+    // went twice (a browser does that when the line dies under it) and the first arrived, so what was done here is in
+    // the cloud and is not to be added again. (A page sent alone, in no fight, has no mark: nothing tells it from one
+    // that only crossed with another device's.)
+    const arrived = twice || moved.some((r) => r.table_name === 'sessions' && !!r.data && (takeMark(r.data).sends[thisDevice()] ?? 0) >= n)
+    if (!again && !arrived) await takeBack(left.map((r) => r.meta.key))
     const notes = new Map((await db.syncMeta.bulkGet(moved.map((r) => metaKey(r.table_name, r.id)))).flatMap((m) => (m ? [[m.key, fullNote(m)]] : [])))
     batch = await mergeMoved(worldId, left, moved.filter((r) => movedOn(worldId, r, notes.get(metaKey(r.table_name, r.id)))))
     if (!batch.length) return

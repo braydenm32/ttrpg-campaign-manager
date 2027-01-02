@@ -64,6 +64,8 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     mute: false,
     /** The next send arrives, its answer doesn't, and the line is down after it. */
     lose: false,
+    /** The next send_records arrives twice, as when a browser sends a request again: this happens between the two, and only the second is answered. */
+    between: undefined as undefined | (() => void),
     /** Every row sent, in order. */
     sent: [] as Sent[],
     /** How often send_records was asked for, there or not. */
@@ -106,6 +108,12 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     await line.beforeSend?.()
     const no = cloud.refuse?.(sent)
     if (no) return route.fulfill({ status: no.status, contentType: 'application/json', body: JSON.stringify(no.body) })
+    const between = line.between
+    if (between) {
+      line.between = undefined
+      sendRecords(cloud.rows, cloud.take, sent)
+      between()
+    }
     const answer = sendRecords(cloud.rows, cloud.take, sent)
     line.sent.push(...sent)
     if (line.lose) {

@@ -45,7 +45,7 @@ interface Going {
 /**
  * Sends one batch. Without `look` it is saved the ordinary way, over whatever is there. Gives back the rows that had
  * moved, and the keys of every row that is not in the cloud (those, and what waited to go together with them);
- * `error` and `status` are as an ordinary save's.
+ * `twice` when the request had already arrived once; `error` and `status` are as an ordinary save's.
  */
 export async function sendTogether<Row extends { table_name: string; id: string; data: Record<string, unknown> | null; deleted: boolean; updated_at: string }>(going: Going[], look: Look | undefined) {
   const plain = async () => {
@@ -53,7 +53,7 @@ export async function sendTogether<Row extends { table_name: string; id: string;
       going.map((g) => g.row),
       { onConflict: 'table_name,id' },
     )
-    return { error, status, moved: [] as Row[], out: new Set<string>() }
+    return { error, status, moved: [] as Row[], out: new Set<string>(), twice: false }
   }
   if (!look) return plain()
   const key = (r: { table_name: string; id: string }) => `${r.table_name}:${r.id}`
@@ -63,7 +63,7 @@ export async function sendTogether<Row extends { table_name: string; id: string;
     return { table_name, id, data, deleted, ...knows, ...(together ? { together } : {}) }
   })
   const { data, error, status } = await supabase.rpc('send_records', { wid: going[0].row.world_id, sent })
-  if (error && !noFunction(error)) return { error, status, moved: [] as Row[], out: new Set<string>() }
+  if (error && !noFunction(error)) return { error, status, moved: [] as Row[], out: new Set<string>(), twice: false }
   const answer = data as { moved?: Row[]; held?: { table_name: string; id: string }[] } | null
   if (error || !Array.isArray(answer?.moved) || !Array.isArray(answer.held)) {
     notThereUntil = Date.now() + ASK_AGAIN
@@ -73,5 +73,5 @@ export async function sendTogether<Row extends { table_name: string; id: string;
   // Exactly what was sent is there: this request went twice (a browser does that on a broken line), and the first arrived.
   const mine = new Map(going.map((g) => [key(g.row), g.row.data]))
   const moved = answer.moved.filter((r) => r.deleted || !same(r.data, mine.get(key(r))))
-  return { error: null, status, moved, out: new Set([...moved, ...answer.held].map(key)) }
+  return { error: null, status, moved, out: new Set([...moved, ...answer.held].map(key)), twice: moved.length < answer.moved.length }
 }
