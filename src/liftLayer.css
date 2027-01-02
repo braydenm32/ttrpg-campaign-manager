@@ -1,12 +1,15 @@
 /* “Lift a layer” in the corner of a player's map, across from the zoom buttons (src/liftLayer.tsx). */
-.lift-layer { position: absolute; z-index: 1000; top: 10px; right: 10px; display: grid; justify-items: end; gap: .4em; max-width: min(17em, calc(100% - 84px)); font: inherit; cursor: default; }
-.lift-open, .lift-list > button, .lift-now button { background: var(--panel); color: var(--text); }
+.lift-layer { position: absolute; z-index: 1000; top: 10px; right: 10px; display: grid; justify-items: end; gap: .4em; max-width: min(17em, calc(100% - 84px)); font-size: .9rem; line-height: 1.35; touch-action: manipulation; }
+.lift-open, .lift-list > button, .lift-now button { font: inherit; background: var(--panel); color: var(--text); }
 .lift-list > button.on { background: var(--accent); color: var(--accent-ink); text-decoration: var(--on-line); }
 .lift-open, .lift-list, .lift-now { box-shadow: var(--shadow); }
 .lift-list, .lift-now { display: grid; gap: .35em; box-sizing: border-box; min-width: 12em; max-width: 100%; padding: .5em; border: var(--line-w) solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); }
 .lift-list > button { display: grid; gap: .1em; text-align: left; overflow-wrap: anywhere; }
 .lift-head { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
 .lift-now { overflow-wrap: anywhere; }
+/* Beside a card or a panel, never over it. */
+@media (min-width: 801px) { .map-body:has(> .map-panel) > .lift-layer { right: 351px; max-width: min(17em, calc(100% - 425px)); } }
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) { .map-body:has(> .map-panel) > .lift-layer { right: calc(min(340px, 50%) + 10px); } }
 /* A long list never runs off a low screen. */
 .lift-list { max-height: 50vh; overflow-y: auto; }
 @media (pointer: coarse) { :is(.lift-open, .lift-list > button, .lift-now button) { min-height: 44px; } }

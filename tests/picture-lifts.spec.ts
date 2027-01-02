@@ -2,7 +2,7 @@ import type { PictureLayer, Pin } from '../src/db'
 import { isLiftPicture, isLiftPin, liftFileId, liftPin, liftPinId, LIFTS, liftsOn, LIFT_TAGS } from '../src/liftPins'
 import { cleanPictures, liftSteps, MOST_LIFTS, pictureWords } from '../src/pictureLayerList'
 import { liftFits } from '../src/pictureFit'
-import { ownPictures, picturesOn } from '../src/mapPictures'
+import { ownPictures, picturePin, picturesOn } from '../src/mapPictures'
 import { expect, test, type Page } from './fixtures'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { colours, device, fileOn, forget, HOME, KEY, key, layerRow, listIn, MAP, MAP_URL, openLayers, OWN, paintedSince, playersGet, roof, ROOF, seed, sharedCloud, show, sync, twoDevices, UNDER, WORLD, type Device, type Layer, type Shared } from './lib/twoGms'
@@ -44,7 +44,7 @@ test.describe('without a browser', () => {
     expect(liftsOn(pins, { fog: { on: true, shapes: [] } })).toEqual([])
     const odd = (p: Partial<Pin> | { lift: unknown }) => liftsOn([{ ...pins[1], ...p } as Pin], {})
     expect([odd({ visibility: 'gm' }), odd({ lift: { n: 9, name: 'x' } }), odd({ lift: { n: 1, name: 7 } }), odd({ lift: { n: 1 } }), odd({ note: 'hello' }), odd({ picture: undefined }), odd({ lift: undefined })]).toEqual([[], [], [], [], [], [], []])
-    const age: Pin = { ...pins[1], id: 'age', lift: undefined, until: { y: 100, m: 1, d: 1 }, note: `![](asset:${OWN})` }
+    const age: Pin = { ...pins[1], id: 'age', lift: undefined, until: { year: 100 }, note: `![](asset:${OWN})` }
     delete age.lift
     expect(liftsOn([age], {})).toEqual([])
     expect(picturesOn([...pins, { ...pins[0], until: age.until }])).toEqual([])
@@ -213,26 +213,23 @@ test.describe('on the GM’s devices', () => {
   })
 
   test('earlier pictures and lifted ones leave each other alone', async ({ browser }) => {
-    const until = { y: 100, m: 0, d: 1 }
+    const until = { year: 100 }
     const age = { id: '5f0e2f7a-cccc-4222-8333-000000000001', until, imageId: UNDER }
     const { page, context } = await alone(browser, [roof()], {
-      world: { gmScreen: { pages: [], rolls: [], pictureLayers: { [MAP]: [roof()] }, mapAges: { [MAP]: [age] } }, calendar: { name: 'Plain', months: [{ name: 'One', days: 30 }], weekdays: ['Day'], now: { y: 200, m: 0, d: 1 } } },
-      pins: [{ id: age.id, worldId: WORLD, mapId: MAP, label: '', kind: 'point', color: '#000000', visibility: 'players', note: `![](asset:${UNDER})`, picture: true, since: { y: 100, m: 0, d: 2 }, until }],
+      world: { gmScreen: { pages: [], rolls: [], pictureLayers: { [MAP]: [roof()] }, mapAges: { [MAP]: [age] } }, calendar: { months: [{ name: 'Thaw', days: 30 }], weekdays: ['Day'], era: '', today: { year: 200, month: 0, day: 1 } } },
+      pins: [picturePin({ id: MAP, worldId: WORLD }, age, undefined)],
     })
     const agePin = JSON.stringify(await getRecord(page, 'pins', age.id))
     await letLift({ page }, 'Roof')
     expect(JSON.stringify(await getRecord(page, 'pins', age.id))).toBe(agePin)
     const pin = JSON.stringify(await pinOn(page))
-    // The GM hides the earlier picture, and changes the list of them: the lifted one stays as it is.
-    await page.locator('.map-side, .map-tools').getByRole('button', { name: /^(Map settings|Settings)/ }).first().click()
-    const ages = page.locator('.map-ages')
-    await ages.scrollIntoViewIfNeeded()
-    await ages.getByRole('button', { name: /Hide/ }).first().click()
+    // The GM hides the earlier picture, and takes it off the map: the lifted one stays as it is.
+    await page.getByRole('button', { name: 'Map settings' }).click()
+    await page.locator('.map-age .vis-control').click()
     await expect.poll(async () => (await getRecord(page, 'pins', age.id))!.visibility).toBe('gm')
-    await ages.getByRole('button', { name: /Remove|Delete|×/ }).last().click()
-    const sure = page.getByRole('dialog').getByRole('button', { name: /Remove|Delete/ })
-    if (await sure.count()) await sure.first().click()
-    await expect.poll(async () => ((await getRecord(page, 'worlds', WORLD)) as { gmScreen: { mapAges?: object } }).gmScreen.mapAges ?? {}).toEqual({})
+    await expect(page.locator('.map-age')).toHaveCount(1)
+    await page.getByRole('button', { name: /^Remove the picture up to/ }).click()
+    await expect(page.locator('.map-age')).toHaveCount(0)
     expect(JSON.stringify(await pinOn(page))).toBe(pin)
     expect(await liftedOn(page)).toMatchObject(ROOM)
     await openLayers(page)
@@ -419,6 +416,7 @@ test('a player lifts the roof on their own map, and puts it back: by hand and by
     expect(await shows()).toEqual([false, true, true])
     expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(S)
     await expect(lift).toHaveAttribute('aria-expanded', 'false')
+    const wide = (await page.locator('.leaflet-map img.leaflet-image-layer').boundingBox())!.width
     if (phone) await lift.tap()
     else {
       await lift.focus()
@@ -435,13 +433,14 @@ test('a player lifts the roof on their own map, and puts it back: by hand and by
       await page.keyboard.press('Space')
     }
     await expect(choices.first()).toHaveAttribute('aria-pressed', 'true')
+    expect((await page.locator('.leaflet-map img.leaflet-image-layer').boundingBox())!.width, 'two quick taps never zoom the map').toBeCloseTo(wide, 0)
     await expect.poll(shows).toEqual([true, false, true])
     await expect(page.locator('.lift-layer [role=status]')).toHaveText('The map without “Roof”')
     await expect(page.locator('.leaflet-marker-icon')).not.toHaveCount(0)
     await choices.nth(1).click()
     await expect.poll(shows).toEqual([true, false, false])
     await expect(choices.first()).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.locator('.lift-layer')).toContainText('Without “Roof”, “Key”')
+    await expect(page.locator('.lift-layer')).toContainText('Without “Roof” and “Key”')
     // Nothing about it is kept in the world.
     expect(JSON.stringify([await getRecord(page, 'maps', MAP), await getRecord(page, 'pins', wren.id)])).not.toContain('lift')
     const back = page.getByRole('button', { name: 'Put it back' })

@@ -79,9 +79,11 @@ export const visiblePictures = (list: readonly PictureLayer[], hidden?: Readonly
 export const takesPictures = (map: Pick<WorldMap, 'drawing'>) => !map.drawing || !!underlayOf(map)
 
 const named = (list: readonly PictureLayer[]) => list.map((l) => `“${l.name}”`).join(', ')
+/** “Snow”, “Roof” and “Floor”. */
+export const namesOf = (list: readonly { name: string }[]) => list.map((l) => `“${l.name}”`).join(', ').replace(/, (“[^“]*)$/, ' and $1')
 
 /** For taking the fog off a map: what players can lift from then on. Nothing where they can lift none. */
-export const liftWords = (list: readonly PictureLayer[], building: boolean) => (liftablePictures(list).length ? `${building ? 'Readers' : 'Players'} can then also lift ${named(liftablePictures(list))} off it. ` : '')
+export const liftWords = (list: readonly PictureLayer[], building: boolean) => (liftablePictures(list).length ? `${building ? 'Readers' : 'Players'} can then also lift ${namesOf(liftablePictures(list))} off it. ` : '')
 
 /** For a review: the picture players get of a map with layers on it, and what of them stays. Undefined for a map with none. */
 export function pictureWords(map: Pick<WorldMap, 'fog'>, list: readonly PictureLayer[], secrets: boolean, hidden: string): { see: string; kept: string[] } | undefined {
@@ -91,7 +93,7 @@ export function pictureWords(map: Pick<WorldMap, 'fog'>, list: readonly PictureL
   const lifted = map.fog?.on ? [] : liftablePictures(list)
   const without = secrets ? `, without the pieces you marked ${hidden}` : ''
   return {
-    see: `The picture${shown.length ? `, with ${shown.length === 1 ? 'your layer' : 'your layers'} ${named(shown)} on it` : ''}${without}${map.fog?.on ? ', under the fog: only what you’ve uncovered' : ''}${lifted.length ? `. They can lift ${named(lifted)} off it, and read ${lifted.length === 1 ? 'that name' : 'those names'}` : ''}`,
+    see: `The picture${shown.length ? `, with ${shown.length === 1 ? 'your layer' : 'your layers'} ${named(shown)} on it` : ''}${without}${map.fog?.on ? ', under the fog: only what you’ve uncovered' : ''}${lifted.length ? `. They can lift ${namesOf(lifted)} off it, and read ${lifted.length === 1 ? 'that name' : 'those names'}` : ''}`,
     kept: mine.length ? [`${mine.length === 1 ? 'The picture layer' : 'The picture layers'} ${named(mine)}`] : [],
   }
 }

@@ -12,7 +12,7 @@ import { formatBytes, imageSize, saveFileAsAsset, useAssetUrl } from './hooks'
 import { Ico } from './icons'
 import { onePress } from './onePress'
 import { changePictures, paintForPlayers, playersHave, savedPictures, touchesPlayers } from './pictureLayers'
-import { cleanPictures, liftablePictures, liftSteps, MOST_LAYERS, MOST_LIFTS, pictureKey, shownPictures, solidOf } from './pictureLayerList'
+import { cleanPictures, liftablePictures, liftSteps, MOST_LAYERS, MOST_LIFTS, namesOf, pictureKey, shownPictures, solidOf } from './pictureLayerList'
 import { liftFileId, liftFileIds, liftsOn, touchesLifts } from './liftPins'
 import { paintAllLifted } from './pictureLifts'
 import { secretNamesInPlain } from './links'
@@ -96,7 +96,7 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
         const off = liftablePictures(next)
         const bare = off.length ? await paintAllLifted(now, next) : undefined
         const secret = asked.lifting ? secretNamesInPlain(asked.lifting, await db.entities.where({ worldId: world.id }).toArray()) : []
-        const names = off.map((l) => `“${l.name}”`).join(', ')
+        const names = namesOf(off)
         const warn = [asked.warn, secret.length ? `The name “${asked.lifting}” goes to ${them} with it, and it names ${secret.map((n) => `“${n}”`).join(', ')}, which ${them} can’t see. Rename the layer first if they shouldn’t read that.` : '', off.length && !bare ? `What is under ${names} can’t be shown here: a picture it needs isn’t on this device. ${Them} can lift ${off.length === 1 ? 'it' : 'them'} once it is.` : '', painted.missing.length ? `The picture of ${painted.missing.map((n) => `“${n}”`).join(', ')} isn’t on this device, so it isn’t in this one and whatever it covered shows.` : ''].filter(Boolean).join(' ')
         const ok = await ask({
           title: asked.title,
@@ -153,7 +153,7 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
     onePress(`picture-lift:${l.id}`, async () => {
       // (taking it back shows nobody anything new, so it is done at once)
       const done = on
-        ? await apply(withPart(l.id, { lift: true }), { title: `Let ${them} lift “${l.name}”?`, warn: `Whoever lifts it sees what it covers${liftablePictures(list).length ? ', with the others they can lift off too if they like' : ''}.`, confirm: `Let ${them} lift it`, showing: true, lifting: l.name })
+        ? await apply(withPart(l.id, { lift: true }), { title: `Let ${them} lift “${l.name}”?`, warn: `Whoever lifts it sees what it covers.${liftablePictures(list).some((x) => list.indexOf(x) < list.indexOf(l)) ? ' The layers above it that they can lift come off with it.' : ''}`, confirm: `Let ${them} lift it`, showing: true, lifting: l.name })
         : await changePictures(map.id, withPart(l.id, { lift: undefined })).then(() => true, (err) => (setError(errorText('Couldn’t change the layers. Try again.', err)), false))
       if (done) toast(on ? `${Them} can lift “${l.name}” off this map.` : `${Them} can’t lift “${l.name}” any more.`, undoing(withPart(l.id, { lift: on ? undefined : true })))
     })
@@ -220,6 +220,7 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
               onMove={(by) => move(l, by)}
               onRemove={() => void remove(l)}
               onShow={() => void show(l)}
+              tip={l.id === shownPictures(list)[0]?.id}
               full={!l.lift && liftablePictures(list).length >= MOST_LIFTS}
               notYet={notYet(l)}
               onLift={(on) => void letLift(l, on)}
@@ -278,6 +279,7 @@ function PictureRow({
   onMove,
   onRemove,
   onShow,
+  tip,
   full,
   notYet,
   onLift,
@@ -298,6 +300,8 @@ function PictureRow({
   onMove: (by: number) => void
   onRemove: () => void
   onShow: () => void
+  /** The first layer players see: the tip about lifting stands there, once. */
+  tip: boolean
   /** As many layers as can be lifted already, without this one. */
   full: boolean
   /** Ticked, and its picture couldn't be made here yet. */
@@ -391,7 +395,7 @@ function PictureRow({
           <label className="inline-check small">
             <input type="checkbox" checked={!!l.lift} disabled={busy || full} aria-describedby={full || l.lift ? `${l.id}-lift` : undefined} onChange={(e) => onLift(e.target.checked)} /> {words.building ? 'Readers can lift this' : 'Players can lift this'}
           </label>
-          <Help topic="liftable" />
+          {tip && <Help topic="liftable" keep />}
           {(full || (l.lift && (map.fog?.on || notYet))) && (
             <p className="muted small" id={`${l.id}-lift`}>
               {full ? `They can lift up to ${MOST_LIFTS} layers of a map.` : map.fog?.on ? 'Not while this map has fog.' : 'Not yet: a picture it needs isn’t on this device, or is still on its way.'}

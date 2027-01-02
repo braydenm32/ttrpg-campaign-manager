@@ -1971,7 +1971,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           attributionControl={false}
         >
           <ImageOverlay url={ageUrl ?? liftUrl ?? url} bounds={bounds} />
-          {lifting.lifts.length > 0 && !agePicture && <LiftLayer {...lifting} ready={!!liftUrl} />}
           {/* (an earlier picture of the map has none: they lie over today's) */}
           {isGM &&
             !agePicture &&
@@ -2242,6 +2241,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {fogCorner && <Marker position={fogCorner} icon={cornerIcon} interactive={false} />}
           {gridCorner && <Marker position={gridCorner} icon={cornerIcon} interactive={false} />}
         </MapContainer>
+        {lifting.lifts.length > 0 && !agePicture && <LiftLayer {...lifting} ready={!!liftUrl} />}
         {seeShown && asPlayers && ownWorld && !building && <AsPlayersView map={map} onClose={() => setAsPlayers(false)} />}
         {isGM && <CarryBar carry={carry} ground={ground} />}
         {!phone && panel}
