@@ -60,6 +60,17 @@ export function fitOf(picture: { paintedFrom?: string; size: number } | undefine
   return 'same'
 }
 
+/**
+ * Whether a picture with a layer lifted off (src/pictureLifts.ts) is the one the list asks for, painted with `on`. Its
+ * mark is the same, always given, and after it `|#` and a sum of the drawing where something drawn is GM only
+ * (`drawn`). Only a plain yes counts: one that is merely out of date isn't offered either.
+ */
+export function liftFits(file: { paintedFrom?: string; size: number } | undefined, want: { own: { id: string; stamp: string }; on: readonly PictureLayer[]; stampOf: (fileId: string) => string; drawn: string }, late = false): boolean {
+  const [, mark, drawn = ''] = /^(.*?)(?:\|#([0-9a-f]+))?$/.exec(file?.paintedFrom ?? '') ?? []
+  if (!file || !mark || drawn !== want.drawn) return false
+  return fitOf({ paintedFrom: mark, size: file.size }, { own: want.own, shown: want.on.map((layer) => ({ layer, stamp: want.stampOf(layer.imageId) })), secrets: !!want.drawn }, late) === 'same'
+}
+
 /** Whether a fogged picture was painted on this very version of the players' picture (`renderedFrom`, fogKey in src/fog.ts). `newer`: on one this device doesn't have yet. */
 export function fogOver(renderedFrom: string | undefined, under: { id: string; time: number; size: number }): 'same' | 'older' | 'newer' {
   const m = /^(.*?):(\d+):(\d+)(?=\D|$)/.exec(renderedFrom ?? '')

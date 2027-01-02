@@ -16,7 +16,7 @@ import { drawingOn, likelyScene, underlayOf, type Drawing, type Scene } from './
 import { keepMapVersion } from './mapVersions'
 import { worldPath } from './paths'
 import { followPicture, keepForPlayers, withShownPictures } from './pictureLayers'
-import { settlePictures } from './pictureSettle'
+import { settleMap } from './pictureSettle'
 import { toast } from './undo'
 import { errorText } from './errorWords'
 
@@ -102,7 +102,7 @@ export async function takeDrawingOff(map: WorldMap): Promise<(() => Promise<void
       if (map.playerImageId) await followPicture(map.worldId, since ?? map.imageId, map.playerImageId)
     })
     // (the layers may have changed since)
-    await settlePictures(map.id).catch(() => {})
+    await settleMap(map.id).catch(() => {})
   }
 }
 

@@ -120,6 +120,7 @@ export interface Layer {
   name: string
   imageId: string
   players?: true
+  lift?: true
   opacity?: number
 }
 export const roof = (shown = true): Layer => ({ id: 'l-roof', name: 'Roof', imageId: ROOF, ...(shown ? { players: true } : {}) })
@@ -226,7 +227,7 @@ export async function playersGet(page: Page, shared: Shared) {
 /** The GM's list in the cloud: each layer, and who sees it. */
 export const listIn = (shared: Shared) => {
   const g = shared.rows.get(`worlds:${WORLD}`)?.data.gmScreen as { pictureLayers?: Record<string, Layer[]> } | undefined
-  return (g?.pictureLayers?.[MAP] ?? []).map((l) => `${l.name} ${l.players ? 'shown' : 'GM only'}${l.opacity ? ` ${l.opacity}` : ''}`)
+  return (g?.pictureLayers?.[MAP] ?? []).map((l) => `${l.name} ${l.players ? 'shown' : 'GM only'}${l.lift ? ' liftable' : ''}${l.opacity ? ` ${l.opacity}` : ''}`)
 }
 /** The painted pictures players could be given that were sent since a point in `shared.sent`. */
 export const paintedSince = (shared: Shared, from: number) => shared.sent.slice(from).filter((f) => ![OWN, ROOF, KEY, UNDER].includes(f.id))

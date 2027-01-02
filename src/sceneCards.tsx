@@ -16,6 +16,7 @@ import { A_PICTURE, curtainDown, holdReveals, pictureTitleOf, pictureTitles, sho
 import { dismissToast, toast } from './undo'
 import { layoutsOf, putUpLayout } from './tvScreen'
 import { byName } from './text'
+import { isLiftPicture } from './liftPins'
 
 /**
  * Scene cards: a prep scene can carry what it needs (the place, read-aloud text, who's there, the
@@ -316,7 +317,7 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
   const sounds = useLiveQuery(() => db.sounds.where({ worldId: session.worldId }).toArray(), [session.worldId]) ?? []
   // Music for the scene: a looping sound or a Syrinscape mood.
   const music = sounds.filter((x) => x.loop || x.syrinscape?.kind === 'mood')
-  const pictures = useLiveQuery(() => db.assets.where({ worldId: session.worldId }).filter((a) => a.mime.startsWith('image/')).toArray(), [session.worldId]) ?? []
+  const pictures = useLiveQuery(() => db.assets.where({ worldId: session.worldId }).filter((a) => a.mime.startsWith('image/') && !isLiftPicture(a)).toArray(), [session.worldId]) ?? []
   // Pins, by map, for "On the map": the pin's popup then offers to start this scene.
   const mapPins =
     useLiveQuery(async () => {

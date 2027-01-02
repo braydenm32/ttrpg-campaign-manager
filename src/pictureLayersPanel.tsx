@@ -12,7 +12,11 @@ import { formatBytes, imageSize, saveFileAsAsset, useAssetUrl } from './hooks'
 import { Ico } from './icons'
 import { onePress } from './onePress'
 import { changePictures, paintForPlayers, playersHave, savedPictures, touchesPlayers } from './pictureLayers'
-import { cleanPictures, MOST_LAYERS, pictureKey, shownPictures, solidOf } from './pictureLayerList'
+import { cleanPictures, liftablePictures, liftSteps, MOST_LAYERS, MOST_LIFTS, namesOf, pictureKey, shownPictures, solidOf } from './pictureLayerList'
+import { liftFileId, liftFileIds, liftsOn, touchesLifts } from './liftPins'
+import { paintAllLifted } from './pictureLifts'
+import { secretNamesInPlain } from './links'
+import { sureTheyMayKnow } from './SecretNamesWarning'
 import { useReview } from './review'
 import { outOfRoom, toast } from './undo'
 import './pictureLayers.css'
@@ -44,6 +48,8 @@ interface Asked {
   confirm: string
   /** A layer going out to players: always asked, also on a map they can't see yet. */
   showing?: boolean
+  /** A layer they can lift from now on, by name: that name goes out with it. */
+  lifting?: string
 }
 
 export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { world: World; map: WorldMap; list: PictureLayer[]; /** What is hidden on the GM's map now, named layers and pictures alike. */ hidden: Set<string>; setHidden: (next: Set<string>) => void; /** How solid a layer is while its slider is dragged, for the map beside it. */ onTry: (id: string, solid: number | undefined) => void }) {
@@ -56,35 +62,61 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
   const Them = words.building ? 'Readers' : 'Players'
   const sizes = useLiveQuery(async () => {
     const [theirs, ...files] = await db.assets.bulkGet([map.playerImageId ?? '', ...list.map((l) => l.imageId)])
-    return { of: new Map(files.flatMap((a) => (a ? [[a.id, a.size] as const] : []))), theirs: shownPictures(list).length ? (theirs?.size ?? 0) : 0 }
+    const lifted = (await db.assets.bulkGet(liftFileIds(map.id))).filter((a) => a !== undefined)
+    return { lifted: { files: new Set(lifted.map((a) => a.id)), count: lifted.length, size: lifted.reduce((n, a) => n + a.size, 0) }, of: new Map(files.flatMap((a) => (a ? [[a.id, a.size] as const] : []))), theirs: shownPictures(list).length ? (theirs?.size ?? 0) : 0 }
   }, [map.playerImageId, list])
+
+  // What players can lift now, by the pins that carry it: one the list asks for that isn't among them couldn't be made yet.
+  const lifts = useLiveQuery(async () => liftsOn(await db.pins.where({ mapId: map.id }).toArray(), {}), [map.id])
+  const steps = liftSteps(list)
+  const notYet = (l: PictureLayer) => {
+    const step = steps.find((s) => s.n === liftablePictures(list).findIndex((x) => x.id === l.id) + 1)
+    return !!step && !!lifts && !!sizes && !(lifts.some((x) => x.n === step.n) && sizes.lifted.files.has(liftFileId(map.id, step.n)))
+  }
 
   /** Makes a change; when it touches what players have, the review comes first, with the picture they would get. Answers whether it was made. */
   const apply = async (change: Change, asked: Asked) => {
     setError('')
     setBusy(true)
-    let url: string | undefined
+    const urls: string[] = []
+    const show = (blob: Blob) => {
+      urls.push(URL.createObjectURL(blob))
+      return urls.at(-1)
+    }
     try {
       const was = await savedPictures(map)
       const next = cleanPictures(change(was))
       const now = await db.maps.get(map.id)
       if (!now) return false
-      if (touchesPlayers(was, next) && (asked.showing || (await playersHave(now)))) {
+      if ((touchesPlayers(was, next) || touchesLifts(was, next)) && (asked.showing || (await playersHave(now)))) {
         const painted = await paintForPlayers(now, next)
         if (!painted) throw new Error('This map’s picture isn’t on this device yet. Try again once it has arrived.')
-        url = URL.createObjectURL(painted.look)
         const mine = next.filter((l) => !l.players)
-        const warn = [asked.warn, painted.missing.length ? `The picture of ${painted.missing.map((n) => `“${n}”`).join(', ')} isn’t on this device, so it isn’t in this one and whatever it covered shows.` : ''].filter(Boolean).join(' ')
+        // The most they could see: every layer they can lift taken off.
+        const off = liftablePictures(next)
+        const bare = off.length ? await paintAllLifted(now, next) : undefined
+        const secret = asked.lifting ? secretNamesInPlain(asked.lifting, await db.entities.where({ worldId: world.id }).toArray()) : []
+        const names = namesOf(off)
+        const warn = [asked.warn, secret.length ? `The name “${asked.lifting}” goes to ${them} with it, and it names ${secret.map((n) => `“${n}”`).join(', ')}, which ${them} can’t see. Rename the layer first if they shouldn’t read that.` : '', off.length && !bare ? `What is under ${names} can’t be shown here: a picture it needs isn’t on this device. ${Them} can lift ${off.length === 1 ? 'it' : 'them'} once it is.` : '', painted.missing.length ? `The picture of ${painted.missing.map((n) => `“${n}”`).join(', ')} isn’t on this device, so it isn’t in this one and whatever it covered shows.` : ''].filter(Boolean).join(' ')
         const ok = await ask({
           title: asked.title,
           warn: warn || undefined,
           see: [
             <span className="map-age-look" key="look">
               The map’s picture like this{now.fog?.on ? ', under the fog: only what you’ve uncovered of it' : ''}, with anything drawn or written on it
-              <img src={url} alt={`The map as ${them} would see it`} />
+              <img src={show(painted.look)} alt={`The map as ${them} would see it`} />
             </span>,
+            ...(bare
+              ? [
+                  <span className="map-age-look" key="bare">
+                    {now.fog?.on ? `Once the fog is off this map: what is under ${names}, for whoever lifts ${off.length === 1 ? 'it' : 'them'}` : `What is under ${names}, for whoever lifts ${off.length === 1 ? 'it' : 'them'}`}
+                    <img src={show(bare)} alt={`The map as ${them} would see it with ${names} lifted off`} />
+                  </span>,
+                ]
+              : []),
+            ...(off.length ? [`The ${off.length === 1 ? 'name' : 'names'} ${names}`] : []),
           ],
-          kept: ['The names of your layers, and how many there are', ...(mine.length ? [`${mine.length === 1 ? 'The layer' : 'The layers'} ${mine.map((l) => `“${l.name}”`).join(', ')}`] : [])],
+          kept: [off.length ? 'The names of your other layers, and how many there are' : 'The names of your layers, and how many there are', ...(mine.length ? [`${mine.length === 1 ? 'The layer' : 'The layers'} ${mine.map((l) => `“${l.name}”`).join(', ')}`] : [])],
           note: now.visibility === 'players' ? undefined : `${Them} get it once this map is ${words.building ? 'public' : 'revealed'} too.`,
           confirm: asked.confirm,
         })
@@ -101,7 +133,7 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
       setError(errorText(outOfRoom(err) ? 'Couldn’t save that: this device has run out of room. Free some space, then try again.' : 'Couldn’t change the layers. Try again.', err))
       return false
     } finally {
-      if (url) URL.revokeObjectURL(url)
+      for (const url of urls) URL.revokeObjectURL(url)
       setBusy(false)
     }
   }
@@ -111,12 +143,24 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
     onePress(`picture-show:${l.id}`, async () => {
       if (l.players) {
         const done = await apply(withPart(l.id, { players: undefined }), { title: `Take “${l.name}” off what ${them} see?`, warn: 'Whatever this layer covers shows again.', confirm: 'Take it off' })
-        if (done) toast(`“${l.name}” is ${words.building ? 'private' : 'GM only'} again.`, undoing(withPart(l.id, { players: true })))
+        if (done) toast(`“${l.name}” is ${words.building ? 'private' : 'GM only'} again.`, undoing(withPart(l.id, { players: true, lift: l.lift })))
       } else {
         const done = await apply(withPart(l.id, { players: true }), { title: words.building ? `Make “${l.name}” public?` : `Show “${l.name}” to players?`, confirm: words.building ? 'Make it public' : 'Show it to players', showing: true })
         if (done) toast(map.visibility === 'gm' ? `${Them} get “${l.name}” once this map is ${words.building ? 'public' : 'revealed'}.` : `${Them} see “${l.name}” on this map.`, undoing(withPart(l.id, { players: undefined })))
       }
     })
+  const letLift = (l: PictureLayer, on: boolean) =>
+    onePress(`picture-lift:${l.id}`, async () => {
+      // (taking it back shows nobody anything new, so it is done at once)
+      const done = on
+        ? await apply(withPart(l.id, { lift: true }), { title: `Let ${them} lift “${l.name}”?`, warn: `Whoever lifts it sees what it covers.${liftablePictures(list).some((x) => list.indexOf(x) < list.indexOf(l)) ? ' The layers above it that they can lift come off with it.' : ''}`, confirm: `Let ${them} lift it`, showing: true, lifting: l.name })
+        : await changePictures(map.id, withPart(l.id, { lift: undefined })).then(() => true, (err) => (setError(errorText('Couldn’t change the layers. Try again.', err)), false))
+      if (done) toast(on ? `${Them} can lift “${l.name}” off this map.` : `${Them} can’t lift “${l.name}” any more.`, undoing(withPart(l.id, { lift: on ? undefined : true })))
+    })
+  const rename = async (l: PictureLayer, name: string) => {
+    if (l.lift && !(await sureTheyMayKnow(world.id, name))) return
+    await changePictures(map.id, withPart(l.id, { name }))
+  }
   const remove = (l: PictureLayer) =>
     onePress(`picture-remove:${l.id}`, async () => {
       const at = list.findIndex((x) => x.id === l.id)
@@ -171,11 +215,15 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
                 else next.add(pictureKey(l))
                 setHidden(next)
               }}
-              onRename={(name) => void changePictures(map.id, withPart(l.id, { name }))}
+              onRename={(name) => void rename(l, name)}
               onOff={(off) => void changePictures(map.id, withPart(l.id, { off: off ? true : undefined }))}
               onMove={(by) => move(l, by)}
               onRemove={() => void remove(l)}
               onShow={() => void show(l)}
+              tip={l.id === shownPictures(list)[0]?.id}
+              full={!l.lift && liftablePictures(list).length >= MOST_LIFTS}
+              notYet={notYet(l)}
+              onLift={(on) => void letLift(l, on)}
               onTry={(solid) => onTry(l.id, solid)}
               onSolid={(solid) => apply(withPart(l.id, { opacity: solid }), { title: `Change how solid “${l.name}” is?`, warn: `This changes what ${them} see: what is under the layer shows through it.`, confirm: 'Change it' })}
             />
@@ -207,6 +255,7 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
         <p className="muted small">
           {list.length === 1 ? 'This picture takes' : `These ${list.length} pictures take`} {formatBytes(total)}
           {sizes!.theirs ? `, and the one made from them for ${them} ${formatBytes(sizes!.theirs)}` : ''}
+          {sizes!.lifted.count ? `, and the ${sizes!.lifted.count === 1 ? 'one' : sizes!.lifted.count} with a layer lifted off ${formatBytes(sizes!.lifted.size)}` : ''}
           {world.cloud?.enabled ? ', on this device and of your cloud space.' : ' on this device.'}
         </p>
       )}
@@ -230,6 +279,10 @@ function PictureRow({
   onMove,
   onRemove,
   onShow,
+  tip,
+  full,
+  notYet,
+  onLift,
   onTry,
   onSolid,
 }: {
@@ -247,6 +300,13 @@ function PictureRow({
   onMove: (by: number) => void
   onRemove: () => void
   onShow: () => void
+  /** The first layer players see: the tip about lifting stands there, once. */
+  tip: boolean
+  /** As many layers as can be lifted already, without this one. */
+  full: boolean
+  /** Ticked, and its picture couldn't be made here yet. */
+  notYet: boolean
+  onLift: (on: boolean) => void
   onTry: (solid: number | undefined) => void
   onSolid: (solid: number) => Promise<boolean>
 }) {
@@ -330,6 +390,19 @@ function PictureRow({
           <input type="checkbox" checked={!!l.off} onChange={(e) => onOff(e.target.checked)} /> Starts hidden
         </label>
       </div>
+      {l.players && (
+        <div className="picture-layer-row picture-layer-lift">
+          <label className="inline-check small">
+            <input type="checkbox" checked={!!l.lift} disabled={busy || full} aria-describedby={full || l.lift ? `${l.id}-lift` : undefined} onChange={(e) => onLift(e.target.checked)} /> {words.building ? 'Readers can lift this' : 'Players can lift this'}
+          </label>
+          {tip && <Help topic="liftable" keep />}
+          {(full || (l.lift && (map.fog?.on || notYet))) && (
+            <p className="muted small" id={`${l.id}-lift`}>
+              {full ? `They can lift up to ${MOST_LIFTS} layers of a map.` : map.fog?.on ? 'Not while this map has fog.' : 'Not yet: a picture it needs isn’t on this device, or is still on its way.'}
+            </p>
+          )}
+        </div>
+      )}
       {(waiting || odd || size !== undefined) && (
         <p className="muted small">
           {waiting ? 'Its picture isn’t on this device yet.' : formatBytes(size ?? 0)}

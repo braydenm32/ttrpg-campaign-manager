@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { isBuilding } from './building'
 import { db, type World } from './db'
-import { pictureTroubles, settlePictures, settleWorld, troubleWords } from './pictureSettle'
+import { pictureTroubles, settleMap, settleWorld, troubleWords } from './pictureSettle'
 import { dropWarning, warnUntilClosed } from './undo'
 
 /** How long a picture another device made, that doesn't fit this one's list, is given before this one paints it (sync, which looks at the cloud again first, is mostly there before). */
@@ -33,7 +33,7 @@ export function PictureLayersHost({ world, say }: { world: World; say: boolean }
     const [mine, soon] = JSON.parse(work) as [string[], string[]]
     let gone = false
     const go = async (ids: string[], now: boolean) => {
-      for (const m of ids) if (!gone) await settlePictures(m, now).catch((e) => console.warn('Players’ picture of a map with layers', e))
+      for (const m of ids) if (!gone) await settleMap(m, now).catch((e) => console.warn('Players’ picture of a map with layers', e))
       if (!gone) setTried((n) => n + 1)
     }
     const a = mine.length ? setTimeout(() => void go(mine, false), 300) : undefined

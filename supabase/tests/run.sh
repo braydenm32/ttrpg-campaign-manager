@@ -137,5 +137,7 @@ fresh atlas38; db -U postgres -d atlas38 -f "$here/send_records.sql"
 db -U supabase_admin -d postgres -c 'create database atlas3 owner postgres'
 db -U supabase_admin -d atlas3 -f "$here/stubs.sql"
 db -U postgres -d atlas3 -v example="$tmp/example-world.sql" -f "$here/latest.sql"
+# Layers of a map players can lift: no change on the server, so on that same database (January 2027).
+db -U postgres -d atlas3 -f "$here/lift_pictures.sql"
 node --disable-warning=ExperimentalWarning "$here/shared-asset.test.mjs"
 node --disable-warning=ExperimentalWarning "$here/ask-archivist.test.mjs"
