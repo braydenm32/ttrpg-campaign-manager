@@ -29,8 +29,8 @@ import {
   transcriptWorld,
   transcriptsIn,
 } from './transcriptRows'
-import { isLiftPicture, isLiftPin } from '../liftPins'
-import { liftPinMayGo, liftsNotSent } from '../pictureLifts'
+import { isLiftPicture, isLiftPin, liftFileId } from '../liftPins'
+import { liftMayGo, liftPinMayGo, liftsNotSent } from '../pictureLifts'
 import { isPlayersPicture, mayGo, pictureTroubles, settleWorld, troubleWords, unsafeInCloud } from '../pictureSettle'
 import { cloudLimit, heldNotes, type Held } from './cloudLimits'
 import { mayAsk, SEND_TRIES, sendTogether, type Look } from './sendTogether'
@@ -1815,13 +1815,43 @@ async function looking(worldId: string): Promise<Look | undefined> {
   return before ? { before, seen: new Map() } : undefined
 }
 
+/** Pins of lifted pictures held back by the last send that had them. */
+const liftsWaiting = new Set<string>()
+
+/**
+ * A batch without the pins that would give players a picture with a layer lifted off before its time: one that isn't
+ * in the cloud yet, or that the GM's list, as it is here this moment, doesn't ask for (another device's list may have
+ * come in since it was painted and sent, with a layer on it made GM only). Asked before every send, here alone: what
+ * is to go is worked out again in mid-send (mergeMoved), and a pin can come into it then. One held back is looked at
+ * again by a sync that follows, which paints and sends the picture first; the second time in a row it waits for the
+ * next sync there is, so nothing ever goes round and round.
+ */
+async function liftPinsReady(batch: Send[]): Promise<Send[]> {
+  const out: Send[] = []
+  for (const r of batch) {
+    const pin = r.upsert.table_name === 'pins' && r.upsert.data ? (r.upsert.data as unknown as Pin) : undefined
+    if (pin && isLiftPin(pin) && pin.visibility === 'players') {
+      const [map, file] = [await db.maps.get(pin.mapId), pin.lift && (await db.assets.get(liftFileId(pin.mapId, pin.lift.n)))]
+      if (!map || !file || !(await liftPinMayGo(pin)) || !(await liftMayGo([map], file))) {
+        changes.again('pins', pin.id)
+        if (!liftsWaiting.has(pin.id)) schedule()
+        liftsWaiting.add(pin.id)
+        continue
+      }
+      liftsWaiting.delete(pin.id)
+    }
+    out.push(r)
+  }
+  return out
+}
+
 /**
  * Sends one batch of sendRecords. What moved in the cloud since `look` is merged and sent again, SEND_TRIES
  * times in all; what still moves then is left to the next sync.
  */
 async function sendBatch(worldId: string, batch: Send[], alone: boolean, look: Look | undefined) {
   for (let turn = 1; ; turn++) {
-    const { chunk, n, again, noted } = await noteBefore(worldId, batch, alone)
+    const { chunk, n, again, noted } = await noteBefore(worldId, await liftPinsReady(batch), alone)
     if (!chunk.length) return
     const gone = chunk.filter((r) => r.upsert.table_name === 'assets' && r.upsert.deleted).map((r) => storagePath(worldId, r.upsert.id))
     if (gone.length) await supabase.storage.from('assets').remove(gone)
@@ -1957,12 +1987,9 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
     for (const [k, v] of await sendFiles(worldId, more)) failures.set(k, v)
     sent += more.length
   }
-  // A picture with a layer lifted off goes before the pin players get it by. One that couldn't go: its pin waits, or is made GM only.
+  // A picture with a layer lifted off goes before the pin players get it by. One that couldn't go: its pin is made GM only, or waits (liftPinsReady).
   await liftsNotSent(worldId, [...failures.keys()])
-  const waits = new Set<string>()
-  for (const { upsert: u } of plan.records) if (u.table_name === 'pins' && u.data && isLiftPin(u.data as Pin) && !(await liftPinMayGo(u.data as Pin))) waits.add(u.id)
-  for (const id of waits) changes.again('pins', id)
-  const records = plan.records.filter((r) => !(r.upsert.table_name === 'pins' && waits.has(r.upsert.id)))
+  const { records } = plan
   // Transcripts before sessions: a session goes up without its transcripts only once the cloud has
   // taken them. Transcripts deleted go last, after their session if it was deleted too, so another
   // device puts the session in its Recently deleted with its transcripts still on it.
@@ -1976,7 +2003,7 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
   } catch (e) {
     // A full world with a new transcript: what was deleted here still goes, or it could never make room.
     if (/most the cloud keeps for one world/.test(String((e as Error)?.message)))
-      await sendRecords(worldId, plan.records.filter((r) => r.upsert.deleted && r.upsert.table_name !== TRANSCRIPTS && r.upsert.table_name !== 'sessions'))
+      await sendRecords(worldId, records.filter((r) => r.upsert.deleted && r.upsert.table_name !== TRANSCRIPTS && r.upsert.table_name !== 'sessions'))
     throw e
   }
   await sendTranscripts(worldId, [
