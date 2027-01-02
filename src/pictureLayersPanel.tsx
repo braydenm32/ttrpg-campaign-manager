@@ -30,6 +30,8 @@ import './pictureLayers.css'
 
 type Change = (list: PictureLayer[]) => PictureLayer[]
 const withPart = (id: string, patch: Partial<PictureLayer>): Change => (l) => l.map((x) => (x.id === id ? { ...x, ...patch } : x))
+/** For an Undo that lets players lift a layer again: only under the name that was looked over, never one it was given since (players read it). */
+const liftBack = (l: PictureLayer, patch: Partial<PictureLayer> = {}): Change => (all) => all.map((x) => (x.id === l.id ? { ...x, ...patch, lift: l.lift && x.name === l.name ? true : undefined } : x))
 const moved =
   (id: string, by: number): Change =>
   (l) => {
@@ -143,7 +145,7 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
     onePress(`picture-show:${l.id}`, async () => {
       if (l.players) {
         const done = await apply(withPart(l.id, { players: undefined }), { title: `Take “${l.name}” off what ${them} see?`, warn: 'Whatever this layer covers shows again.', confirm: 'Take it off' })
-        if (done) toast(`“${l.name}” is ${words.building ? 'private' : 'GM only'} again.`, undoing(withPart(l.id, { players: true, lift: l.lift })))
+        if (done) toast(`“${l.name}” is ${words.building ? 'private' : 'GM only'} again.`, undoing(liftBack(l, { players: true })))
       } else {
         const done = await apply(withPart(l.id, { players: true }), { title: words.building ? `Make “${l.name}” public?` : `Show “${l.name}” to players?`, confirm: words.building ? 'Make it public' : 'Show it to players', showing: true })
         if (done) toast(map.visibility === 'gm' ? `${Them} get “${l.name}” once this map is ${words.building ? 'public' : 'revealed'}.` : `${Them} see “${l.name}” on this map.`, undoing(withPart(l.id, { players: undefined })))
@@ -155,7 +157,7 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
       const done = on
         ? await apply(withPart(l.id, { lift: true }), { title: `Let ${them} lift “${l.name}”?`, warn: `Whoever lifts it sees what it covers.${liftablePictures(list).some((x) => list.indexOf(x) < list.indexOf(l)) ? ' The layers above it that they can lift come off with it.' : ''}`, confirm: `Let ${them} lift it`, showing: true, lifting: l.name })
         : await changePictures(map.id, withPart(l.id, { lift: undefined })).then(() => true, (err) => (setError(errorText('Couldn’t change the layers. Try again.', err)), false))
-      if (done) toast(on ? `${Them} can lift “${l.name}” off this map.` : `${Them} can’t lift “${l.name}” any more.`, undoing(withPart(l.id, { lift: on ? undefined : true })))
+      if (done) toast(on ? `${Them} can lift “${l.name}” off this map.` : `${Them} can’t lift “${l.name}” any more.`, undoing(on ? withPart(l.id, { lift: undefined }) : liftBack(l)))
     })
   const rename = async (l: PictureLayer, name: string) => {
     if (l.lift && !(await sureTheyMayKnow(world.id, name))) return

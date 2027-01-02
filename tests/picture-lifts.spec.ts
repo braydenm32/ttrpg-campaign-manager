@@ -201,6 +201,22 @@ test.describe('on the GM’s devices', () => {
     await context.close()
   })
 
+  test('Undo of GM only brings “Players can lift this” back only under the name that was looked over', async ({ browser }) => {
+    const { page, context } = await alone(browser, [liftable(roof())])
+    await openLayers(page)
+    await expect.poll(async () => (await pinOn(page))?.visibility).toBe('players')
+    await show({ page } as Device, 'Roof', false)
+    const name = page.getByLabel('Name of the picture “Roof”')
+    await name.fill(`${S} the vampire’s lair`)
+    await name.blur()
+    await expect(layerRow(page, `${S} the vampire’s lair`)).toBeVisible()
+    await page.locator('.undo-toast').last().getByRole('button', { name: 'Undo' }).click()
+    await expect(tick(page, `${S} the vampire’s lair`)).not.toBeChecked()
+    expect(JSON.stringify(await pinOn(page))).not.toContain(S)
+    expect((await pinOn(page))!.visibility).toBe('gm')
+    await context.close()
+  })
+
   test('three at most: a fourth can’t be ticked, and says why', async ({ browser }) => {
     const four = [1, 2, 3, 4].map((n): Layer => ({ id: `n${n}`, name: `Floor ${n}`, imageId: n % 2 ? ROOF : KEY, players: true }))
     const { page, context } = await alone(browser, four.map((l, i) => (i < 2 ? liftable(l) : l)))
@@ -436,6 +452,27 @@ test.describe('on two GM devices', () => {
     const calm = shared.sent.length
     await sync([a, b], 2)
     expect(shared.sent.length).toBe(calm)
+    await a.context.close()
+    await b.context.close()
+  })
+
+  test('a layer given another name on one device while the other lets players lift it isn’t liftable: nobody was asked about that name', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [roof(), key(false)])
+    b.line.up = false
+    await letLift(a, 'Roof')
+    await sync([a], 2)
+    await openLayers(b.page)
+    const box = b.page.getByLabel('Name of the picture “Roof”')
+    await box.fill(`${S} the vampire’s lair`)
+    await box.blur()
+    await expect(layerRow(b.page, `${S} the vampire’s lair`)).toBeVisible()
+    await a.page.goto(HOME)
+    await b.page.goto(HOME)
+    b.line.up = true
+    await sync([b, a], 2)
+    expect(listIn(shared)).toEqual([`${S} the vampire’s lair shown`, 'Key GM only'])
+    expect(await liftsInCloud(a.page, shared)).toEqual([])
+    for (const r of shared.rows.values()) if (r.table_name !== 'worlds' && (r.data as { visibility?: string } | null)?.visibility === 'players') expect(JSON.stringify(r.data)).not.toContain(S)
     await a.context.close()
     await b.context.close()
   })
