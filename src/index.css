@@ -1021,6 +1021,8 @@ button.social.facebook .social-icon { background: #1877f2; }
 /* The words keep a line of their own once the buttons beside them would squeeze them (a tablet's column, a phone, large text). */
 .objective-list li > :first-child { min-width: 0; flex: 1 1 13em; }
 .objective-list li > .row:not(:first-child) { margin-inline-start: auto; }
+/* The “…” that a step's buttons wait behind is a phone's (see the 800px rules below). */
+.objective-list .step-more { display: none; }
 .thread-card.status-active { border-left-color: var(--accent); }
 .thread-card.urgency-high { border-left-color: var(--danger); }
 .thread-card.status-done, .thread-card.status-failed, .thread-card.status-dropped { opacity: max(.75, var(--least-seen)); border-left-color: var(--border); }
@@ -3099,6 +3101,10 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .thread-card .thread-name { display: inline-flex; align-items: center; gap: .3em; min-height: 44px; }
   .relation-tools button, .relation-tools label { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .objective-list button, .objective-list label { min-height: 44px; min-width: 44px; }
+  /* A step's or a reward's small buttons wait behind its “…”, beside the words, so they take no row of their own. */
+  .objective-list .step-more { display: inline-flex; align-items: center; justify-content: center; }
+  .objective-list .step-tools:not(.open) > :not(.gm-mark):not(.step-more) { display: none; }
+  .objective-list li > :first-child { flex-basis: 8em; }
   .quest-reword > input { flex-basis: 100%; }
 }
 
