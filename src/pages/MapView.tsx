@@ -18,6 +18,7 @@ import '../liveMap.css'
 import { RoomForNames } from '../mapNames'
 import { WholeMapButton } from '../wholeMap'
 import { MapOpens } from '../mapOpening'
+import { MapPicture } from '../mapPicture'
 import { ALL_DARK, useAllDark } from '../seenGround'
 import { pinsWithMap } from '../pinsWithMap'
 import { useReview, VisibilityControl } from '../reveal'
@@ -26,7 +27,7 @@ import { goToScene } from '../sceneCards'
 import { useFrameContext } from '../Sidebar'
 import { mapKey, numberPins, type KeyEntry } from '../mapKey'
 import { toast } from '../undo'
-import { db, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PictureLayer, type PinWhen, type World, type WorldMap } from '../db'
+import { db, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PictureLayer, type PinWhen, type World, type WorldMap, type Asset } from '../db'
 import { useAssetUrl, useFromAddress, usePicture, useVisibleEntities, useWorld } from '../hooks'
 import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { Markdown } from '../Markdown'
@@ -126,9 +127,10 @@ import { useWords } from '../building'
 import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, keptBack, movePatch, nowDay, pinAt, playersPin, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
 import { AgesSetting } from '../mapAges'
 import { PictureLayers } from '../pictureLayersPanel'
-import { pictureKey, pictureWords, picturesOver, shownPictures, solidOf, takesPictures, visiblePictures } from '../pictureLayerList'
+import { liftWords, pictureKey, pictureWords, picturesOver, shownPictures, solidOf, takesPictures, visiblePictures } from '../pictureLayerList'
 import { neverForPlayers, ownPictures, picturesOn } from '../mapPictures'
 import { PinTimes, TimeBar } from '../mapTimeBar'
+import { LiftLayer, useLifts } from '../liftLayer'
 import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
@@ -201,12 +203,12 @@ export default function MapView() {
   const map = useFromAddress('maps', mapId)
   // previewing as a player shows their copy of a map with secrets on it, already fogged when there is a
   // fogged copy (so the uncovered map never flashes up before the fog is laid over it)
-  const { url, missing } = usePicture(map ? (isGM ? map.imageId : map.fog?.on && map.fog.imageId ? map.fog.imageId : playersImageId(map)) : undefined)
+  const { url, file, missing } = usePicture(map ? (isGM ? map.imageId : map.fog?.on && map.fog.imageId ? map.fog.imageId : playersImageId(map)) : undefined)
 
   if (map === undefined) return null
   if (map === null || map.worldId !== worldId || !canSeeMap(map, isGM)) return <NothingHere what="map" />
   if (!url) return <MapWaits missing={missing} />
-  return <MapEditor key={map.id} map={map} url={url} />
+  return <MapEditor key={map.id} map={map} url={url} file={file} />
 }
 
 /** A map whose picture isn't here: still being read, still on its way, or not to come (a browser that keeps no pictures). */
@@ -221,7 +223,7 @@ function MapWaits({ missing }: { missing: boolean }) {
   return <div className="loading">{cant ? CANT_KEEP_PICTURES : missing && late ? 'This map’s picture isn’t on this device. If it is still on its way, it shows here by itself.' : 'Loading map…'}</div>
 }
 
-function MapEditor({ map, url }: { map: WorldMap; url: string }) {
+function MapEditor({ map, url, file }: { map: WorldMap; url: string; file?: Asset }) {
   const { worldId, world } = useWorld()
   const { isGM, canSee, previewAs } = useViewMode()
   const navigate = useNavigate()
@@ -433,7 +435,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // The names the picture writes itself: with Names on, a pin's or a place's name shows unless it is one of them
   // (17e, MAPSBUILD-4). An earlier picture of the map says nothing for certain, so every name shows on one.
   const written = useMemo(() => (agePicture ? () => false : writtenOn({ drawing: exportDrawing, fog: map.fog, height: map.height }, isGM, coveredOver)), [agePicture, exportDrawing, map.fog, map.height, isGM, coveredOver])
-  const ageUrl = useAssetUrl(agePicture && (isGM ? agePicture : idHere(agePicture, copyTail(world?.shared))))
+  const age = usePicture(agePicture && (isGM ? agePicture : idHere(agePicture, copyTail(world?.shared))))
+  // What a player lifts off the map on their own screen, never on an earlier date's picture (src/liftLayer.tsx).
+  const lifting = useLifts(map, stored, isGM)
+  const lifted = usePicture(lifting.on && !agePicture ? idHere(lifting.on.imageId, copyTail(world?.shared)) : undefined)
   // While Play runs, a pin that moves glides to its next spot.
   const [playing, setPlaying] = useState(false)
   const timed = useMemo(() => allPins.some(hasTime) || ages.length > 0, [allPins, ages])
@@ -1966,7 +1971,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           zoomSnap={0.25}
           attributionControl={false}
         >
-          <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
+          <MapPicture file={age.url ? age.file : lifted.url ? lifted.file : file} url={age.url ?? lifted.url ?? url} bounds={bounds} />
           {/* (an earlier picture of the map has none: they lie over today's) */}
           {isGM &&
             !agePicture &&
@@ -2237,6 +2242,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {fogCorner && <Marker position={fogCorner} icon={cornerIcon} interactive={false} />}
           {gridCorner && <Marker position={gridCorner} icon={cornerIcon} interactive={false} />}
         </MapContainer>
+        {lifting.lifts.length > 0 && !agePicture && <LiftLayer {...lifting} ready={!!lifted.url} />}
         {seeShown && asPlayers && ownWorld && !building && <AsPlayersView map={map} onClose={() => setAsPlayers(false)} />}
         {isGM && <CarryBar carry={carry} ground={ground} />}
         {!phone && panel}
@@ -2646,7 +2652,7 @@ function FogBar({
             <button
               className="ghost small"
               onClick={async () => {
-                const ok = await ask({ title: 'Remove the fog from this map?', note: 'The map has no fog any more, and everything you uncovered is forgotten. Undo puts it all back.', confirm: 'Remove fog' })
+                const ok = await ask({ title: 'Remove the fog from this map?', note: `The map has no fog any more, and everything you uncovered is forgotten. ${liftWords(picturesOver(await db.worlds.get(map.worldId), map.id), words.building)}Undo puts it all back.`, confirm: 'Remove fog' })
                 if (!ok) return
                 setTool('select')
                 const undo = await removeFog(map)
@@ -3439,7 +3445,7 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   // (tokens counted as tokens, not as pins: JOURNEYS-17)
   const pins = all.filter((p) => !p.token && !p.picture)
   const tokens = all.filter((p) => p.token)
-  const earlier = map.fog?.on ? 0 : all.filter((p) => p.picture && p.visibility === 'players').length
+  const earlier = map.fog?.on ? 0 : all.filter((p) => p.picture && p.visibility === 'players' && !p.lift).length
   const shown = pins.filter((p) => p.visibility === 'players').length
   const { world } = useWorld()
   // (under the fog a token players may see still waits for its ground: only those standing in the open are counted, MAPSPLAY-11)

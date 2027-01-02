@@ -322,9 +322,10 @@ export function ReviewSuggestion({ world, suggestion, player, onClose, onDone }:
   const chapterFor = story && isStory(story) && story.worldId === world.id ? story : undefined
   // A picture on another website that the page hasn't already comes in as a link, for the GM to show or not
   // (LEAKS-10). A story's chapter stays the player's own words, whose pictures are always links.
-  const known = `${base?.body ?? ''}\n\n${page?.body ?? ''}`
-  const words = withoutNewPictures(asked.body, base?.body)
-  const s = { ...sent, body: chapterFor ? words : holdPictures(words, known), summary: withoutNewPictures(sent.summary, base?.summary) }
+  // Which pictures the page has is read off the GM's own page as it is now, never off what the player's app says it
+  // showed them (`base`): one made up could name any picture whose id they know, and a yes would put it on the page.
+  const words = withoutNewPictures(asked.body, page?.body)
+  const s = { ...sent, body: chapterFor ? words : holdPictures(words, page?.body ?? ''), summary: withoutNewPictures(sent.summary, page?.summary) }
   const [intoStory, setIntoStory] = useState(false)
   const [note, setNote] = useState('')
   const [type, setType] = useState<EntityType>(asked.type ?? 'lore')

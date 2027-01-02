@@ -16,7 +16,7 @@ export function useAssetUrl(assetId: string | undefined) {
   return usePicture(assetId).url
 }
 
-/** The same, and whether the file is `missing`: looked for, and not on this device or not to be read. */
+/** The same, with the file's row (`file`), and whether it is `missing`: looked for, and not on this device or not to be read. */
 export function usePicture(assetId: string | undefined) {
   const asset = useLiveQuery(async () => {
     if (!assetId) return undefined
@@ -27,7 +27,7 @@ export function usePicture(assetId: string | undefined) {
       return null
     }
   }, [assetId])
-  return { url: useBlobUrl(asset ?? undefined), missing: asset === null }
+  return { url: useBlobUrl(asset ?? undefined), file: asset ?? undefined, missing: asset === null }
 }
 
 export function useBlobUrl(asset: Asset | undefined) {

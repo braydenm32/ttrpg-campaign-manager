@@ -7,8 +7,9 @@ import { RoomForNames } from './mapNames'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ImageOverlay, MapContainer, Marker, Pane, Polygon, Tooltip, useMap, ZoomControl } from 'react-leaflet'
 import type { LivePin, MapPatch } from './cloud/liveMap'
-import type { MapGrid, WorldMap } from './db'
+import type { Asset, MapGrid, WorldMap } from './db'
 import { GridLines } from './mapGrid'
+import { MapPicture } from './mapPicture'
 import { HexLines, useHexes } from './hexcrawl'
 import { gmIdOf, localIdOf, type MapPing, type MapShape, type TableState } from './cloud/table'
 import { Pings, ShapesLayer } from './mapShapes'
@@ -49,6 +50,7 @@ export interface TokenPlay {
 
 export default function LiveMapView({
   url,
+  file,
   size,
   patches,
   pins,
@@ -74,6 +76,8 @@ export default function LiveMapView({
 }: {
   /** The players' picture, once it's on this device. */
   url?: string
+  /** Its row, for the small copy this device keeps of a very large one (src/mapPicture.tsx). */
+  file?: Asset
   /** The map's height and width, in the units pins are placed in. */
   size: [number, number]
   patches: MapPatch[]
@@ -186,7 +190,7 @@ export default function LiveMapView({
       {!big && zoomButtons && <ZoomControl position="bottomright" />}
       {!big && zoomButtons && <WholeMapButton bounds={bounds} />}
       <RoomForNames />
-      {url && <ImageOverlay url={url} bounds={bounds} alt={title} className="live-picture" />}
+      {url && <MapPicture file={file} url={url} bounds={bounds} alt={title} className="live-picture" />}
       {patches.map((p) => (
         <ImageOverlay
           key={p.v}

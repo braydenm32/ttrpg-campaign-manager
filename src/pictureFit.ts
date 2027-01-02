@@ -1,4 +1,4 @@
-import type { PictureLayer } from './db'
+import type { Asset, PictureLayer } from './db'
 import { solidOf } from './pictureLayerList'
 
 /**
@@ -14,6 +14,8 @@ export const COVER = 'cover'
 
 /** One file as a mark names it, or 'gone' where it isn't on this device. */
 export type Stamp = string
+/** The file as it is: it changes whenever its picture is painted again. The server writes it the same way (supabase/migrations/20270102100000_lift_guard.sql). */
+export const stamp = (a: Pick<Asset, 'id' | 'updatedAt' | 'createdAt' | 'size'> | undefined): Stamp => (a ? `${a.id}@${a.updatedAt ?? a.createdAt}:${a.size}` : 'gone')
 export interface Wanted {
   /** The map's own picture: its id, and its stamp. */
   own: { id: string; stamp: Stamp }
@@ -58,6 +60,17 @@ export function fitOf(picture: { paintedFrom?: string; size: number } | undefine
   if (!ignoreOwn && (own.id !== want.own.id || moved(want.own.stamp, own.stamp))) return want.secrets ? 'unsafe' : 'behind'
   if (shown.some((s, i) => moved(s.stamp, painted[i]!.stamp) || painted[i]!.solid !== solidOf(s.layer))) return 'behind'
   return 'same'
+}
+
+/**
+ * Whether a picture with a layer lifted off (src/pictureLifts.ts) is the one the list asks for, painted with `on`. Its
+ * mark is the same, always given, and after it `|#` and a sum of the drawing where something drawn is GM only
+ * (`drawn`). Only a plain yes counts: one that is merely out of date isn't offered either.
+ */
+export function liftFits(file: { paintedFrom?: string; size: number } | undefined, want: { own: { id: string; stamp: string }; on: readonly PictureLayer[]; stampOf: (fileId: string) => string; drawn: string }, late = false): boolean {
+  const [, mark, drawn = ''] = /^(.*?)(?:\|#([0-9a-f]+))?$/.exec(file?.paintedFrom ?? '') ?? []
+  if (!file || !mark || drawn !== want.drawn) return false
+  return fitOf({ paintedFrom: mark, size: file.size }, { own: want.own, shown: want.on.map((layer) => ({ layer, stamp: want.stampOf(layer.imageId) })), secrets: !!want.drawn }, late) === 'same'
 }
 
 /** Whether a fogged picture was painted on this very version of the players' picture (`renderedFrom`, fogKey in src/fog.ts). `newer`: on one this device doesn't have yet. */

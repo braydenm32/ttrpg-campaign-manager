@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useWordsHere } from './building'
 import { GmMark } from './gmMark'
 import { Link } from 'react-router-dom'
-import { CaretDown, CaretUp, CheckSquare, Eye, EyeSlash, Gift, PencilSimple, X } from '@phosphor-icons/react'
+import { CaretDown, CaretUp, CheckSquare, DotsThreeOutline, Eye, EyeSlash, Gift, PencilSimple, X } from '@phosphor-icons/react'
 import { db, newId, type Entity, type QuestObjective, type QuestReward } from './db'
 import { isOpenQuest } from './counts'
 import { Help } from './help'
@@ -167,10 +167,24 @@ function EditWords({ what, onClick }: { what: string; onClick: () => void }) {
   )
 }
 
+/**
+ * The “…” beside a step or a reward on a phone: its small buttons wait behind it there, so they take no row
+ * of their own (`.step-tools` in src/index.css). On a wider screen the buttons are simply there and this isn't drawn.
+ */
+function MoreTools({ what, open, onClick }: { what: string; open: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="ghost small step-more" aria-expanded={open} aria-label={open ? `Hide the buttons for this ${what}` : `Show the buttons for this ${what}`} title={open ? 'Hide these buttons' : 'Reveal, change or remove'} onClick={onClick}>
+      <Ico as={DotsThreeOutline} />
+    </button>
+  )
+}
+
 function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective[]; isGM: boolean }) {
   const [text, setText] = useState('')
   const [hidden, setHidden] = useState(false)
   const [editing, setEditing] = useState('')
+  /** The step whose buttons are out, on a phone. */
+  const [tools, setTools] = useState('')
   const change = (id: string, fn: (o: QuestObjective) => void) =>
     changeQuest(quest.id, (q) => {
       const o = q.objectives?.find((x) => x.id === id)
@@ -209,7 +223,7 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
               <span>{o.text}</span>
             </label>
             {isGM && (
-              <span className="row">
+              <span className={`row step-tools ${tools === o.id ? 'open' : ''}`}>
                 {!o.known && <GmMark />}
                 <KnownToggle known={o.known} onChange={async (v) => {
                     // A quest still GM only is reviewed whole when it is revealed (sureOnPage knows).
@@ -220,6 +234,7 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
                 <button className="ghost small" aria-label="Remove" title="Remove" onClick={() => removeOne(quest, 'objectives', o.id, `Objective “${o.text}” removed.`)}>
                   <Ico as={X} />
                 </button>
+                <MoreTools what="step" open={tools === o.id} onClick={() => setTools(tools === o.id ? '' : o.id)} />
               </span>
             )}
           </li>
@@ -253,6 +268,8 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
   const [text, setText] = useState('')
   const [itemId, setItemId] = useState('')
   const [editing, setEditing] = useState('')
+  /** The reward whose buttons are out, on a phone. */
+  const [tools, setTools] = useState('')
   const change = (id: string, fn: (r: QuestReward) => void) =>
     changeQuest(quest.id, (q) => {
       const r = q.rewards?.find((x) => x.id === id)
@@ -350,7 +367,7 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
                 {r.given && <span className="muted small"> · given</span>}
               </span>
               {isGM && (
-                <span className="row">
+                <span className={`row step-tools ${tools === r.id ? 'open' : ''}`}>
                   {!r.known && <GmMark />}
                   {!r.given && (
                     <button className="ghost small" title="Coins go into the party’s purse, the item into the party stash" onClick={() => give(r)}>
@@ -365,6 +382,7 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
                   <button className="ghost small" aria-label="Remove" title="Remove" onClick={() => removeOne(quest, 'rewards', r.id, `Reward “${r.text || item?.name || 'reward'}” removed.`)}>
                     <Ico as={X} />
                   </button>
+                  <MoreTools what="reward" open={tools === r.id} onClick={() => setTools(tools === r.id ? '' : r.id)} />
                 </span>
               )}
             </li>

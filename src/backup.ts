@@ -1,5 +1,6 @@
 import { underlayOf } from './mapDrawing'
 import { picturesOver } from './pictureLayerList'
+import { isLiftPicture, isLiftPin } from './liftPins'
 import { strFromU8, strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import { BACKUP_ZIP, openZip, ZipError, type Zip as OpenZip } from './zipSafe'
 import { loadInBackground } from './worldLoading'
@@ -110,7 +111,8 @@ export async function exportWorld(worldId: string, onProgress?: (done: number, t
   // (An older version of the app kept a session with a mark that belongs in the cloud alone: src/cloud/ownSends.ts.)
   const sessions = (await db.sessions.where({ worldId }).toArray()).map(withoutMark)
   const recorded = await recordingAssetIds(worldId, sessions)
-  const all = await db.assets.where({ worldId }).toArray()
+  // (the pictures players lift a layer to are painted again from the layers, wherever the backup goes: src/pictureLifts.ts)
+  const all = (await db.assets.where({ worldId }).toArray()).filter((a) => !isLiftPicture(a))
   const left = recordings ? [] : all.filter((a) => recorded.has(a.id))
   const assets = recordings ? all : all.filter((a) => !recorded.has(a.id))
   const packs = await packFilesFor(maps)
@@ -122,7 +124,7 @@ export async function exportWorld(worldId: string, onProgress?: (done: number, t
     campaigns,
     entities: await db.entities.where({ worldId }).toArray(),
     maps,
-    pins: await db.pins.where({ worldId }).toArray(),
+    pins: (await db.pins.where({ worldId }).toArray()).filter((p) => !isLiftPin(p)),
     sessions,
     boards: await db.boards.where({ worldId }).toArray(),
     sounds: await db.sounds.where({ worldId }).toArray(),
@@ -290,6 +292,9 @@ export async function importWorld(
   b.world = cleanWorld(b.world)
   b.maps = b.maps.map(cleanMap)
   b.entities = (Array.isArray(b.entities) ? b.entities : []).filter((e) => !!e && typeof e === 'object').map(cleanEntity)
+  // Players' pictures with a layer lifted off go by the map's old id: none comes in, and they are painted anew (src/pictureLifts.ts).
+  b.pins = b.pins.filter((p) => !isLiftPin(p))
+  b.assets = b.assets.filter((a) => !isLiftPicture(a))
   // A world that was never on this device may be someone else's: its pictures from other websites wait as links (LEAKS-10).
   if (opts.kit || !(typeof b.world.id === 'string' && (await db.worlds.get(b.world.id)))) b = eachText(b, holdPictures)
   // Files written into the backup itself (older backups) are ready now; files in the zip are

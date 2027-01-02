@@ -1,5 +1,6 @@
 import { underlayOf } from './mapDrawing'
-import { picturesOver } from './pictureLayerList'
+import { liftSteps, picturesOver } from './pictureLayerList'
+import { besideOf, isLiftPin, liftFileId, liftsOn, ordinaryOf } from './liftPins'
 import { db } from './db'
 import { pinRevealed } from './fog'
 import { splitSecrets } from './Markdown'
@@ -64,6 +65,8 @@ export async function assetUses(worldId: string) {
   for (const [mapId, list] of Object.entries(world?.gmScreen?.mapAges ?? {})) if (mapName.has(mapId)) for (const a of list ?? []) add(a?.imageId, `Map: ${mapName.get(mapId)} (an earlier picture)`)
   // the pictures the GM lays over a map; the same for a map since deleted
   for (const mapId of Object.keys(world?.gmScreen?.pictureLayers ?? {})) if (mapName.has(mapId)) for (const l of picturesOver(world, mapId)) add(l.imageId, `Map: ${mapName.get(mapId)} (the layer “${l.name}”)`)
+  // and players' pictures of it with one of those lifted off
+  for (const [mapId, name] of mapName) for (const s of liftSteps(picturesOver(world, mapId))) add(liftFileId(mapId, s.n), `Map: ${name} (players’ copy with “${s.name}” lifted off)`)
   // (one players have is a pin as well, which is no use of its own: src/mapPictures.ts)
   for (const p of pins) if (!p.picture) inText(p.note, `Pin on ${mapName.get(p.mapId) ?? 'a map'}`)
   for (const s of sounds) add(s.assetId, `Sound: ${s.name}`)
@@ -159,7 +162,7 @@ export async function filesForPlayers(worldId: string) {
   }
   for (const p of pins) {
     const m = shownMaps.get(p.mapId)
-    if (m && p.visibility === 'players' && pinRevealed(m.fog, p)) inText(p.note, p.picture ? `it’s an earlier picture of “${m.name}”, a map they can see` : `it’s in a pin’s note on “${m.name}”`, `it’s in a secret for some characters in a pin on “${m.name}”`)
+    if (m && p.visibility === 'players' && !isLiftPin(p) && pinRevealed(m.fog, p)) inText(p.note, p.picture ? `it’s an earlier picture of “${m.name}”, a map they can see` : `it’s in a pin’s note on “${m.name}”`, `it’s in a secret for some characters in a pin on “${m.name}”`)
   }
   const openCampaigns = new Set(campaigns.filter((c) => (c.visibility ?? 'players') === 'players').map((c) => c.id))
   for (const s of sessions)
@@ -167,5 +170,10 @@ export async function filesForPlayers(worldId: string) {
       inText(s.recap, `it’s in the recap of #${s.number} ${s.title}`, `it’s in a secret for some characters in the recap of #${s.number} ${s.title}`)
   // Never sent, whatever else uses it.
   for (const id of (await unshowableImages(worldId)).keys()) out.delete(id)
+  // A map with a layer lifted off is had through its pin alone (src/liftPins.ts).
+  for (const [id, m] of shownMaps) {
+    const theirs = pins.filter((p) => p.mapId === id && isLiftPin(p))
+    if (theirs.length) for (const l of liftsOn(theirs, m, besideOf(await db.assets.get(ordinaryOf(m))))) add(l.imageId, `it’s “${m.name}” with the layer “${l.name}” lifted off, which they can do themselves`)
+  }
   return out
 }

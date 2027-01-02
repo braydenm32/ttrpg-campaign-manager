@@ -3,9 +3,10 @@ import { changeScreen } from './changeScreen'
 import { mapPictureIds, renderPlayerFog } from './fog'
 import { hasSecrets } from './mapDrawing'
 import { classicBlob } from './pictureBlob'
-import { settlePictures } from './pictureSettle'
+import { settleMap } from './pictureSettle'
+import { keepLifts, planHolds, planLifts } from './pictureLifts'
 import { FOG_COLOR, playersImageId } from './fog'
-import { COVER } from './pictureFit'
+import { COVER, stamp } from './pictureFit'
 import { cleanPictures, picturesOver, shownPictures, solidOf, turnsAfter } from './pictureLayerList'
 
 /**
@@ -33,10 +34,8 @@ import { cleanPictures, picturesOver, shownPictures, solidOf, turnsAfter } from 
 /** Largest side of the picture players get of a map with layers, as for a fogged one (src/fog.ts). */
 const PAINTED_MAX = 4096
 
-export const stamp = (a: Asset | undefined) => (a ? `${a.id}@${a.updatedAt ?? a.createdAt}:${a.size}` : 'gone')
-
 /** What a players' picture with these layers on it depends on: the map's own picture as it is, and each shown layer's, how solid, in order. */
-const keyOf = (own: string, shown: readonly PictureLayer[], files: readonly (Asset | undefined)[]) => [own, ...shown.map((l, i) => `${stamp(files[i])}*${solidOf(l)}`)].join('|')
+export const keyOf = (own: string, shown: readonly PictureLayer[], files: readonly (Asset | undefined)[]) => [own, ...shown.map((l, i) => `${stamp(files[i])}*${solidOf(l)}`)].join('|')
 async function paintKey(map: WorldMap, shown: readonly PictureLayer[]) {
   const [own, ...files] = await db.assets.bulkGet([map.imageId, ...shown.map((l) => l.imageId)])
   return keyOf(stamp(own), shown, files)
@@ -83,7 +82,7 @@ export async function paintOver(canvas: HTMLCanvasElement, layers: readonly Pict
 }
 
 /** A picture on a canvas of its own shape, made smaller when it is very big. */
-async function canvasOf(blob: Blob) {
+export async function canvasOf(blob: Blob) {
   const img = await readPicture(blob)
   const [w, h] = [img.naturalWidth || 1, img.naturalHeight || 1]
   const scale = Math.min(1, PAINTED_MAX / Math.max(w, h))
@@ -245,16 +244,20 @@ export async function changeNow(mapId: string, change: (list: PictureLayer[]) =>
     const touched = always || touchesPlayers(was, next)
     const painted = touched ? await paintForPlayers(map, next) : undefined
     if (touched && !painted) throw new Error('This map’s picture isn’t on this device yet, so what players see can’t be painted. Nothing was changed. Try again once it has arrived.')
-    const done = await db.transaction('rw', db.worlds, db.maps, db.assets, async () => {
+    const changed = JSON.stringify(next) !== JSON.stringify(was)
+    // The pictures with a layer lifted off go in the same write (src/pictureLifts.ts).
+    const lifts = await planLifts(map, world, next, changed, touched)
+    const done = await db.transaction('rw', db.worlds, db.maps, db.assets, db.pins, async () => {
       const m = await db.maps.get(mapId)
       const w = await db.worlds.get(map.worldId)
       if (!m || !w) return true
       if (JSON.stringify(picturesOver(w, mapId)) !== JSON.stringify(was)) return false
+      if (lifts && !(await planHolds(lifts))) return false
       if (painted) {
         if ((await paintKey(m, shownPictures(next))) !== painted.key || JSON.stringify(m.drawing) !== JSON.stringify(map.drawing)) return false
         await keepForPlayers(m, painted.blob, painted.mark)
       }
-      if (JSON.stringify(next) !== JSON.stringify(was))
+      if (changed)
         await changeScreen(w.id, (g) => {
           const all = { ...g.pictureLayers }
           if (next.length) all[mapId] = next
@@ -263,6 +266,7 @@ export async function changeNow(mapId: string, change: (list: PictureLayer[]) =>
           const turns = turnsAfter(g.pictureTurns, was, next)
           if (turns) g.pictureTurns = turns
         })
+      if (lifts) await keepLifts(lifts)
       return true
     })
     if (done) return !!painted
@@ -312,7 +316,7 @@ export interface Over {
   after: () => Promise<void>
 }
 export async function withShownPictures(map: Pick<WorldMap, 'id' | 'worldId' | 'imageId'>, own: Blob, forThem: Blob | undefined): Promise<Over> {
-  const after = async () => void (await settlePictures(map.id))
+  const after = async () => void (await settleMap(map.id))
   const list = shownPictures(await savedPictures(map))
   if (!list.length) return { blob: forThem, leave: false, mark: () => undefined, after }
   const files = await db.assets.bulkGet(list.map((l) => l.imageId))

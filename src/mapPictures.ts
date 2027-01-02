@@ -4,6 +4,7 @@ import { freshBlob } from './keptFiles'
 import { underlayOf } from './mapDrawing'
 import { agesOf, cleanWhen, dayAfter } from './mapTime'
 import { picturesOver } from './pictureLayerList'
+import { isLiftPin, liftFileIds } from './liftPins'
 
 /**
  * A map's earlier pictures, as players get them.
@@ -19,7 +20,8 @@ import { picturesOver } from './pictureLayerList'
  * note shows it (`![](asset:…)`, as a picture in any pin's note does), so the file keeps its own “GM only”
  * and stops going the moment the pin is GM only. Nothing else is on the pin: no name, no words, no layer.
  *
- * Every list of a map's pins leaves these out (`!p.picture`).
+ * Every list of a map's pins leaves these out (`!p.picture`). A picture with a layer lifted off travels the same
+ * way and isn't one of these (`Pin.lift`, src/liftPins.ts): nothing here reads or changes its pin.
  */
 
 type Cal = WorldCalendar | undefined
@@ -35,7 +37,7 @@ export function picturePin(map: Pick<WorldMap, 'id' | 'worldId'>, age: MapAge, c
 /** The earlier pictures these pins carry (as this reader has them: a player's pins have been through `playersPin`). */
 export const picturesOn = (pins: readonly Pin[]): MapAge[] =>
   pins.flatMap((p) => {
-    const imageId = p.picture ? NOTE.exec((p.note ?? '').trim())?.[1] : undefined
+    const imageId = p.picture && !isLiftPin(p) ? NOTE.exec((p.note ?? '').trim())?.[1] : undefined
     const until = cleanWhen(p.until)
     return imageId && until && p.visibility === 'players' ? [{ id: p.id, until, imageId }] : []
   })
@@ -68,7 +70,7 @@ export function neverForPlayers(maps: readonly WorldMap[]): Set<string> {
  */
 async function inUse(worldId: string): Promise<{ changes: Set<string>; never: Set<string> }> {
   const [world, maps] = await Promise.all([db.worlds.get(worldId), db.maps.where({ worldId }).toArray()])
-  const changes = new Set(maps.flatMap((m) => [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m), ...picturesOver(world, m.id).map((l) => l.imageId)]).filter((x): x is string => !!x))
+  const changes = new Set(maps.flatMap((m) => [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m), ...liftFileIds(m.id), ...picturesOver(world, m.id).map((l) => l.imageId)]).filter((x): x is string => !!x))
   return { changes, never: neverForPlayers(maps) }
 }
 
@@ -96,7 +98,7 @@ export async function ownFile(map: Pick<WorldMap, 'worldId' | 'name'>, picked: P
 /** Changes the GM's list for a map, and in the same write what players have of it: a picture off the list is theirs no more, one with another date goes with that date. One hidden stays hidden. */
 export const changeAges = (world: { id: string; calendar?: WorldCalendar }, map: Pick<WorldMap, 'id' | 'worldId'>, change: (list: MapAge[]) => MapAge[]) =>
   db.transaction('rw', db.worlds, db.pins, async () => {
-    const pins = await db.pins.where({ mapId: map.id }).filter((p) => !!p.picture).toArray()
+    const pins = await db.pins.where({ mapId: map.id }).filter((p) => !!p.picture && !isLiftPin(p)).toArray()
     let next: MapAge[] = []
     await changeScreen(world.id, (g) => {
       // (one players have that the list has lost is taken back into it)

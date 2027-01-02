@@ -2,9 +2,11 @@ import { db, type Asset, type WorldMap } from './db'
 import { same } from './cloud/mergeParts'
 import { renderPlayerFog } from './fog'
 import { hasSecrets } from './mapDrawing'
-import { COVER, fitOf, fogOver, paintedAt, type Fit } from './pictureFit'
-import { changeNow, coverNow, followPicture, inTurn, stamp } from './pictureLayers'
+import { COVER, fitOf, fogOver, paintedAt, stamp, type Fit } from './pictureFit'
+import { changeNow, coverNow, followPicture, inTurn } from './pictureLayers'
 import { picturesOver, shownPictures } from './pictureLayerList'
+import { isLiftPicture } from './liftPins'
+import { liftedMaps, liftMayGo, liftTrouble, settleLifts } from './pictureLifts'
 
 /**
  * Keeps the picture players get of a map with layers (src/pictureLayers.ts) in step with the GM's list, on
@@ -38,7 +40,7 @@ interface Look {
 }
 
 /** Whether this device has changed a file since the cloud last had it. */
-async function changedHere(a: Asset | undefined) {
+export async function changedHere(a: Asset | undefined) {
   if (!a) return false
   const meta = await db.syncMeta.get(`assets:${a.id}`)
   const base = meta && !meta.deleted && !meta.failed ? meta.base : undefined
@@ -133,6 +135,12 @@ export async function settlePictures(mapId: string, now = false): Promise<Settle
   return 'painted'
 }
 
+/** settlePictures, and then the pictures of the map with a layer lifted off (src/pictureLifts.ts), which are right or wrong by themselves. */
+export async function settleMap(mapId: string, now = false): Promise<{ changed: boolean; soon: boolean }> {
+  const both = [await settlePictures(mapId, now), await settleLifts(mapId, now)]
+  return { changed: both.includes('painted'), soon: both.includes('soon') }
+}
+
 /** Fogged pictures not made because the one under them wasn't right yet: tried again in a while. */
 const waiting = new Set<string>()
 /** Whether players' picture of a map may be painted on (the fog and the dark, src/fog.ts): put right first. No: it is tried again by itself. */
@@ -152,34 +160,38 @@ export async function readyForFog(mapId: string): Promise<boolean> {
 /**
  * The maps of a world this looks after: those with layers, those whose picture was painted with layers that
  * are gone since, and those whose fogged picture was made on another picture than players get now (their
- * last layer, or last secret, was taken off or put on somewhere else). `all` reads every map for the last two.
+ * last layer, or last secret, was taken off or put on somewhere else), and those with a picture to lift a layer
+ * to. `all` reads every map for the last three.
  */
 export async function layeredMaps(worldId: string, all: boolean): Promise<string[]> {
   const world = await db.worlds.get(worldId)
   if (!world || world.shared) return []
   const ids = new Set(Object.keys(world.gmScreen?.pictureLayers ?? {}))
-  if (all)
-    for (const m of await db.maps.where({ worldId }).toArray()) {
+  const maps = all ? await db.maps.where({ worldId }).toArray() : []
+  if (all) {
+    for (const id of await liftedMaps(maps)) ids.add(id)
+    for (const m of maps) {
       if (ids.has(m.id)) continue
       if (m.fog?.on && m.fog.renderedFrom && !m.fog.renderedFrom.startsWith(`${m.playerImageId ?? m.imageId}:`)) ids.add(m.id)
       else if (m.playerImageId && (await db.assets.get(m.playerImageId))?.paintedFrom) ids.add(m.id)
     }
+  }
   return [...ids]
 }
 
-/** settlePictures for a whole world. Answers whether anything was put right, and which maps are waiting for another device. */
+/** settleMap for a whole world. Answers whether anything was put right, and which maps are waiting for another device. */
 export async function settleWorld(worldId: string, all: boolean, now = false) {
   let changed = false
   const soon: string[] = []
   for (const id of await layeredMaps(worldId, all)) {
-    const out = await settlePictures(id, now)
-    if (out === 'painted') changed = true
-    if (out === 'soon') soon.push(id)
+    const out = await settleMap(id, now)
+    if (out.changed) changed = true
+    if (out.soon) soon.push(id)
   }
   return { changed, soon }
 }
 
-/** Whether a file is one of the pictures the app paints for players (their copy of a map, or the fogged one). */
+/** Whether a file is one of the pictures the app paints for players (their copy of a map, the fogged one, or one with a layer lifted off). */
 export const isPlayersPicture = (a: { tags?: unknown }) => Array.isArray(a.tags) && a.tags.includes('map') && (a.tags.includes('players') || a.tags.includes('fog'))
 
 /**
@@ -191,6 +203,7 @@ export async function mayGo(worldId: string, assetId: string, sent: { updatedAt?
   const a = await db.assets.get(assetId)
   if (!a || a.updatedAt !== sent.updatedAt || a.size !== sent.size) return false
   const maps = await db.maps.where({ worldId }).toArray()
+  if (isLiftPicture(a)) return liftMayGo(maps, a)
   const map = maps.find((m) => m.playerImageId === assetId || m.fog?.imageId === assetId)
   if (!map) {
     if (!a.paintedFrom) return true
@@ -251,6 +264,8 @@ export async function pictureTroubles(worldId: string) {
   const mine: string[] = []
   const soon: string[] = []
   for (const id of await layeredMaps(worldId, false)) {
+    const lifts = await liftTrouble(id)
+    if (lifts) (lifts === 'mine' ? mine : soon).push(id)
     const look = await lookAt(id)
     if (!look) continue
     if (look.fit !== 'same') {
@@ -261,7 +276,7 @@ export async function pictureTroubles(worldId: string) {
     const fog = await fogOff(id)
     if (fog.off) (fog.mine ? mine : soon).push(id)
   }
-  return { troubles, mine, soon }
+  return { troubles, mine: [...new Set(mine)], soon: [...new Set(soon)] }
 }
 
 /** What a trouble says to the GM. `building`: a worldbuilding world's words. */

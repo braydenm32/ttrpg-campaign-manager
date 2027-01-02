@@ -12,6 +12,8 @@ import { watchDeviceChoices } from './deviceChoices'
 import { startPaths, upgradeHashLink } from './paths'
 import { db, settleDbVersion } from './db'
 import { watchStart } from './startNote'
+// (with the app, before the saved worlds are opened: it hears every file that changes or goes)
+import './smallPictures'
 
 watchSystemTheme()
 watchDeviceChoices()

@@ -1,5 +1,6 @@
 import { underlayOf } from './mapDrawing'
 import { picturesOver } from './pictureLayerList'
+import { liftFileIds } from './liftPins'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect } from 'react'
 import type { Table } from 'dexie'
@@ -126,7 +127,7 @@ export async function binMap(id: string) {
   // (asked for only here: src/assetUses.ts brings whole screens with it, and this file is in the first page's)
   const uses = over.length ? await (await import('./assetUses')).assetUses(m.worldId) : undefined
   const layers = over.filter((x) => (uses?.get(x)?.length ?? 0) < 2)
-  const files = present(await db.assets.bulkGet([usedElsewhere ? undefined : m.imageId, m.fog?.imageId, m.playerImageId, underElsewhere ? undefined : under, ...layers].filter((x): x is string => !!x)))
+  const files = present(await db.assets.bulkGet([usedElsewhere ? undefined : m.imageId, m.fog?.imageId, m.playerImageId, underElsewhere ? undefined : under, ...layers, ...liftFileIds(id)].filter((x): x is string => !!x)))
   // Pins on other maps that led into this one stop leading anywhere; restoring it puts them back.
   const ways = await db.pins.where({ worldId: m.worldId }).filter((p) => p.childMapId === id && p.mapId !== id).primaryKeys()
   return moveToBin(
@@ -287,8 +288,8 @@ function layersNoWider(now: GmScreen | undefined, back: GmScreen): GmScreen {
   if (!back.pictureLayers) return back
   const pictureLayers = Object.fromEntries(
     Object.entries(back.pictureLayers).map(([mapId, list]) => {
-      const shown = new Set((now?.pictureLayers?.[mapId] ?? []).flatMap((l) => (l.players ? [l.id] : [])))
-      return [mapId, Array.isArray(list) ? list.map((l) => (l?.players && !shown.has(l.id) ? { ...l, players: undefined } : l)) : list]
+      const [shown, lifted] = (['players', 'lift'] as const).map((part) => new Set((now?.pictureLayers?.[mapId] ?? []).flatMap((l) => (l[part] ? [l.id] : []))))
+      return [mapId, Array.isArray(list) ? list.map((l) => (l ? { ...l, ...(shown.has(l.id) ? {} : { players: undefined }), ...(lifted.has(l.id) ? {} : { lift: undefined }) } : l)) : list]
     }),
   )
   return { ...back, pictureLayers, ...(now?.pictureTurns ? { pictureTurns: now.pictureTurns } : {}) }

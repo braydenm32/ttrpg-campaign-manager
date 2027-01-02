@@ -17,6 +17,7 @@ import { askFirst, sure } from '../review'
 import { inApp } from '../saveFile'
 import { onPhone } from '../onPhone'
 import { toast } from '../undo'
+import { forgetAllSmall } from '../smallPictures'
 
 type Provider = 'google' | 'facebook'
 const PROVIDERS: { id: Provider; label: string }[] = [
@@ -244,6 +245,7 @@ async function removeEverythingHere(check: LeaveCheck) {
   }
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
   stopSync()
+  await forgetAllSmall()
   await db.delete()
   for (const store of [localStorage, sessionStorage])
     try {

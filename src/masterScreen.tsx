@@ -923,6 +923,7 @@ function MasterMap({
         <Suspense fallback={<p className="muted master-loading">Loading the map…</p>}>
           <LiveMapView
             url={picture.url}
+            file={picture.file}
             size={size}
             patches={[]}
             pins={pins}

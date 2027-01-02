@@ -5,6 +5,7 @@ import type { Browser, Download } from '@playwright/test'
 import { CALENDAR_PRESETS } from '../src/calendar'
 import type { Campaign, Entity, Pin, Session, World, WorldMap } from '../src/db'
 import { openLinks, openText, privateIds, publicCopy, type WorldRows } from '../src/export/publicCopy'
+import { isLiftPin, liftFileId, liftPin, liftPinId } from '../src/liftPins'
 import { publishNow } from '../src/publishGaps'
 import { startPage } from '../src/startHere'
 import { expect, open, test, type Page } from './fixtures'
@@ -86,7 +87,7 @@ function madeWorld(): WorldRows {
         ],
       }, mapLayers: { m1: [{ name: `${S} layer` }] },
       // Pictures laid over a map: one shown to readers (they get one picture it is painted into), one the GM's own. No name, id or file of either goes.
-      pictureLayers: { m1: [{ id: 'over-shown', name: `${S} roof`, imageId: 'asset-over-shown', players: true }, { id: 'over-key', name: `${S} key`, imageId: 'asset-over-key' }] },
+      pictureLayers: { m1: [{ id: 'over-shown', name: `${S} roof`, imageId: 'asset-over-shown', players: true, lift: true }, { id: 'over-key', name: `${S} key`, imageId: 'asset-over-key' }] },
       // A map's earlier pictures: one shown to players (it is a pin too, below), one the GM hasn't.
       mapAges: { m1: [{ id: 'then-shown', until: { year: 800 }, imageId: THEN_SHOWN, note: `${S} date note` }, { id: 'then-hidden', until: { year: 700, note: `${S} date note` }, imageId: THEN_HIDDEN, name: `${S} earlier picture` }] }, storyNotes: { 'ch-open': { session: 's2', used: [`${S} used bit`] } },
       // A keepsake still being written: nobody's but the GM's until it is given.
@@ -271,6 +272,9 @@ function madeWorld(): WorldRows {
     // One of a map under fog, and one whose last day is still to come: neither goes.
     pin('then-fogged', 'm3', { position: undefined, picture: true, label: `${S} under fog`, note: `![](asset:${THEN_HIDDEN})`, since: { year: 701 }, until: { year: 700 } }),
     pin('then-ahead', 'm1', { position: undefined, picture: true, label: `${S} ahead`, note: `![](asset:${THEN_HIDDEN})`, since: { year: 5001 }, until: { year: 5000 } }),
+    // The map with a layer lifted off (src/liftPins.ts): players on the app get it, the page has no lifting, so neither the picture nor the layer's name goes. One that passes for an earlier picture too is no way in.
+    liftPin({ id: 'm1', worldId: 'w' }, 1, `${S} roof`, `${S} beside`),
+    { ...liftPin({ id: 'm1', worldId: 'w' }, 2, `${S} snow`, `${S} beside`), since: { year: 801 }, until: { year: 800 } },
   ]
 
   const tale = (id: string, name: string, more: Partial<Entity> = {}) => ent(id, name, { type: 'custom', customType: more.parentId ? 'chapter' : 'story', ...more })
@@ -438,10 +442,12 @@ test('the public copy holds nothing private, whatever kind of private it is', ()
   expect(publicCopy({ ...all, entities: [...all.entities, ...all.stories!], stories: [] }).rows.entities.map((e) => e.id).sort()).toEqual(['bare', 'due', 'event', 'friend', 'open', 'quest', 'ship', 'table'])
 
   expect(rows.pins.find((p) => p.id === 'then-shown')).toEqual({ id: 'then-shown', worldId: 'w', mapId: 'm1', label: '', kind: 'point', color: '#000000', visibility: 'players', picture: true, note: `![](asset:${THEN_SHOWN})`, since: { year: 801 }, until: { year: 800 } })
+  expect(rows.pins.filter((p) => isLiftPin(p) || [1, 2].some((n) => p.id === liftPinId('m1', n)))).toEqual([])
+  for (const n of [1, 2, 3]) expect(JSON.stringify(rows), `the map with ${n} lifted`).not.toContain(liftFileId('m1', n))
   // A private chapter or story counts as a page left out; a token isn't a map pin left out (it's never in the file).
   expect(left).toEqual({ pages: 9, maps: 2, pins: 5, sessions: 2 })
   const secret = privateIds(all, rows)
-  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map', 'asset-story-secret', 'over-shown', 'over-key', 'asset-over-shown', 'asset-over-key', THEN_HIDDEN]) expect(secret.has(id), id).toBe(true)
+  for (const id of ['hidden', 'later', 'm2', 'm4', 'p2', 'p4', 'p6', 'p11', 'p12', 's2', 's3', 'c-secret', 'ch-gm', 'st-secret', 'ch-orphan', 'asset-map-clean', 'asset-fog-clean', 'asset-gm-map', 'asset-story-secret', 'over-shown', 'over-key', 'asset-over-shown', 'asset-over-key', THEN_HIDDEN, liftFileId('m1', 1), liftFileId('m1', 2), liftFileId('m1', 3)]) expect(secret.has(id), id).toBe(true)
   for (const id of ['open', 'm1', 'p1', 'p7', 's1', 'st-open', 'ch-open', 'pt-open', 'ch-aside', 'asset-map-players', 'asset-fog-players', 'asset-story-cover', THEN_SHOWN]) expect(secret.has(id), id).toBe(false)
 })
 

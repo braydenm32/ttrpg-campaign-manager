@@ -53,7 +53,19 @@ test('a quest’s own page: moved along, a step reworded and moved, and done off
 
     // A step's words, in place; Undo puts the old ones back.
     const steps = page.locator('.quest-objectives')
-    await steps.getByRole('button', { name: 'Change this step' }).first().click()
+    // On a phone a step's buttons wait behind its “…”, beside the words, and take no row of their own.
+    const more = steps.getByRole('button', { name: 'Show the buttons for this step' }).first()
+    const phone = (page.viewportSize()?.width ?? 1280) <= 800
+    const change = steps.getByRole('button', { name: 'Change this step' }).first()
+    if (phone) {
+      await expect(change).toBeHidden()
+      const [words, dots] = [await steps.locator('.objective-list li label').first().boundingBox(), await more.boundingBox()]
+      expect(Math.abs(words!.y + words!.height / 2 - (dots!.y + dots!.height / 2))).toBeLessThan(8)
+      expect(dots!.width).toBeGreaterThanOrEqual(44)
+      await more.click()
+      await expect(steps.getByRole('button', { name: 'Hide the buttons for this step' })).toHaveAttribute('aria-expanded', 'true')
+    } else await expect(more).toBeHidden()
+    await change.click()
     await steps.getByLabel('Words of this step').fill('First step, reworded')
     await steps.getByRole('button', { name: 'Save' }).click()
     await expect.poll(async () => (await quest()).objectives[0].text).toBe('First step, reworded')
@@ -62,7 +74,7 @@ test('a quest’s own page: moved along, a step reworded and moved, and done off
 
     // Words that name a hidden page, on a step players know: asked first, and kept as they were on a no.
     const hidden = world.dump.entities.find((e) => e.visibility === 'gm' && e.type === 'npc' && !e.template && e.name.length > 8)!
-    await steps.getByRole('button', { name: 'Change this step' }).first().click()
+    await change.click()
     await steps.getByLabel('Words of this step').fill(`Find ${hidden.name}`)
     await steps.getByRole('button', { name: 'Save' }).click()
     const ask = page.getByRole('dialog')

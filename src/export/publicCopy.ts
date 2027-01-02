@@ -1,6 +1,7 @@
 import { readArms } from '../arms/model'
 import { underlayOf } from '../mapDrawing'
 import { picturesOver } from '../pictureLayerList'
+import { isLiftPin, liftFileIds } from '../liftPins'
 import { isStoryPage, type Campaign, type Detail, type Entity, type Pin, type PinStage, type Session, type World, type WorldMap } from '../db'
 import { roll } from '../dice'
 import { withoutEmptyHeadings } from '../emptyHeadings'
@@ -221,8 +222,10 @@ export function publicCopy(rows: WorldRows, now = Date.now()): { rows: WorldRows
   // stood under it as far as a reader can tell, is left out whole.
   // A token (src/mapTokens.ts) is table play, not part of the map: never in the file. An earlier picture of
   // the map the GM has shown (src/mapPictures.ts) is made again from its picture and its date, nothing else.
+  // One with a layer lifted off (src/liftPins.ts) stays out, with the layer's name: the page has no lifting.
   const never = neverForPlayers(rows.maps)
   const pins: Pin[] = rows.pins.flatMap((p) => {
+    if (isLiftPin(p)) return []
     if (p.picture) {
       const [age] = fogOf.has(p.mapId) && pinRevealed(fogOf.get(p.mapId), p) && playersPin(p, world.calendar) ? picturesOn([p]) : []
       const made = age && !never.has(age.imageId) ? picturePin({ id: p.mapId, worldId: p.worldId }, age, world.calendar) : undefined
@@ -362,6 +365,7 @@ export function privateIds(all: WorldRows, open: WorldRows): Set<string> {
   const elsewhere = JSON.stringify([open.world, open.entities, open.stories, open.maps, open.sessions, open.pins])
   for (const list of Object.values(all.world.gmScreen?.mapAges ?? {})) for (const a of list ?? []) if (a?.imageId && !elsewhere.includes(a.imageId)) out.add(a.imageId)
   // (and one shown once and hidden since, which its pin still names: src/mapPictures.ts)
+  for (const m of all.maps) for (const id of liftFileIds(m.id)) out.add(id)
   for (const p of all.pins) if (p.picture) for (const m of (p.note ?? '').matchAll(/asset:([0-9a-fA-F-]{36})/g)) if (!elsewhere.includes(m[1])) out.add(m[1])
   // The pictures the GM lays over a map: readers get one picture with the shown ones painted in, never a layer's own file or its id.
   for (const mapId of Object.keys(all.world.gmScreen?.pictureLayers ?? {})) for (const l of picturesOver(all.world, mapId)) for (const id of [l.id, l.imageId]) if (!elsewhere.includes(id)) out.add(id)

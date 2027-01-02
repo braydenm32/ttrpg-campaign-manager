@@ -8,6 +8,7 @@ import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
 import { dropRevealDays } from './revealDates'
 import { picturesOver } from './pictureLayerList'
+import { liftFileIds } from './liftPins'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
 import { A_MAP, isLiveMap, LiveMap, SEE_THE_MAP, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
@@ -87,6 +88,8 @@ function unshowableIn(maps: WorldMap[]) {
     // the uploaded picture a map is drawn on can show what the drawing covers (rock over a secret room): players get the map as they see it
     const under = underlayOf(m)
     if (under && under !== m.imageId) instead.set(under, m.fog?.on ? m.fog.imageId : m.playerImageId || m.imageId)
+    // (one with a layer lifted off shows what the fog hides, and is taken back with its layer: it is only ever had on the map itself, src/liftPins.ts)
+    for (const id of liftFileIds(m.id)) instead.set(id, m.fog?.on ? m.fog.imageId : m.playerImageId || m.imageId)
   }
   return instead
 }
@@ -102,7 +105,7 @@ export interface PictureTitle {
   byFile?: boolean
 }
 
-const mapPictures = (m: Pick<WorldMap, 'imageId' | 'playerImageId' | 'fog' | 'drawing'>) => [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m)]
+const mapPictures = (m: Pick<WorldMap, 'id' | 'imageId' | 'playerImageId' | 'fog' | 'drawing'>) => [m.imageId, m.playerImageId, m.fog?.imageId, underlayOf(m), ...liftFileIds(m.id)]
 const seenByPlayers = (e: Entity) => e.visibility === 'players' && !e.template
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** A name's words, any case, whatever is between them ("sister-vey_2.png": sister, vey, 2, png). */

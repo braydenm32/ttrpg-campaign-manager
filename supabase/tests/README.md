@@ -101,7 +101,8 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
 - `portrait_names.sql` checks `20261231210001_portrait_names.sql`: a new picture is named by a tag that
   doesn't give away the account number, only its own player can use it, and old names still work.
 - `any_order.sh` puts the seven above on one database first to last and on another last to first, and
-  compares every function and rule: they must end the same, so each can go live by itself.
+  compares every function and rule: they must end the same, so each can go live by itself. `20270102100000_lift_guard.sql`
+  changes `player_view` too, and is tried with them.
 - `gms_hear_changes.sql` checks `20261231200000_gms_hear_changes.sql`: a world's owner and co-GMs may
   listen in the room `records:<world id>`; its players, a stranger, another world's GM and the signed
   out may not; nobody at all may send there; odd room names are a no, never an error; the other rooms are
@@ -140,11 +141,26 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
 - `invites_together.sql` checks `20261231220000_invites_together.sql`: with blocking, co-GM links that run out
   and `invite_check` all in, a blocked account gets a dead link's answer everywhere, a run-out co-GM link
   names no world and makes nobody a GM, and everyone else's links work as before.
+- `send_records.sql` checks `20270102000000_send_records.sql`: a row that moved since a device last saw it is given
+  back whole and not written over, one made or deleted meanwhile too, a fight and its pages go whole or not at all,
+  and a stranger, a player, a co-GM who was taken off or whose link ran out, a row too big and a full world are
+  refused in the very words of an ordinary save. Two devices in the same moment are two real connections, the second
+  seen waiting for the first, in both orders. `tests/lib/sendRecords.ts` is the browser tests' copy of it.
+  `sh supabase/tests/app_on_sql.sh` runs the app in a browser on the function itself (`app.sql` is its database).
 - `latest.sql` loads every migration on a fresh database, as it is live, with both worlds, and checks
   the rules that must always hold: no GM-only field, `:::gm` passage, page, nickname, file name or
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
   migration to the end of its list. GitHub runs all of this on every pull request that changes
   something under `supabase/` (`.github/workflows/server-tests.yml`).
+- `lift_pictures.sql` checks that “Players can lift this” (a layer over a map) needs no change on the server as it
+  is live: its picture travels as a pin. The pin and its file go to players and to the public link with a map
+  without fog, neither goes with fog on, with the pin GM only or with the map GM only, and no layer's file and no
+  other layer's name ever goes. `lift_guard.sql` runs it first.
+- `lift_guard.sql` checks `20270102100000_lift_guard.sql` (written 2 January 2027, applied by the owner after a
+  separate yes): such a pin goes only while it names the map's players' picture exactly as the cloud has it (the same
+  file, time and size), so one made before an older device painted that picture again goes to nobody; its file goes
+  by way of such a pin alone, whoever names it in a page or a pin; everything else players receive is the same to the
+  letter; and someone signed in is told that it is there.
 - `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`, a file's `owner_id`
   included).
 - `shared-asset.test.mjs` runs `supabase/functions/shared-asset/handler.ts` against a pretend Supabase.

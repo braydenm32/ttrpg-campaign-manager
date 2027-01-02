@@ -1,6 +1,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { expect } from '../fixtures'
 import { fakeCloud, putRows, type CloudState } from './cloud'
+import { serverTime, toMicros } from './sendRecords'
 import { PORT } from './server'
 
 /**
@@ -51,19 +52,25 @@ export function sharedCloud() {
     hold: undefined as undefined | (() => Promise<void>),
     take(sent: Omit<Row, 'updated_at'>[]) {
       clock += 5
-      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { ...r, deleted: !!r.deleted, updated_at: new Date(clock).toISOString() })
+      const updated_at = serverTime(clock)
+      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { ...r, deleted: !!r.deleted, updated_at })
     },
     since: (at: string) => [...rows.values()].filter((r) => r.updated_at >= at).sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.table_name.localeCompare(b.table_name) || a.id.localeCompare(b.id)),
   }
 }
 export type Shared = ReturnType<typeof sharedCloud>
 
-export async function device(browser: Browser, shared: Shared) {
-  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
-  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
-  const state: CloudState = { worldId: WORLD, world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+/** `port`: where its app comes from (an older build of it, say). `guarded`: whether the server holds back lifted pictures that no longer go with their map. */
+export async function device(browser: Browser, shared: Shared, { port = PORT, guarded = true }: { port?: number; guarded?: boolean } = {}) {
+  const context = await browser.newContext({ baseURL: `http://localhost:${port}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  await context.route((url) => url.host !== `localhost:${port}`, (route) => route.abort())
+  const state: CloudState = { worldId: WORLD, world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [], ...(guarded ? {} : { rpc: { lifts_guarded: () => ({ status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.lifts_guarded without parameters in the schema cache' } }) } }) }
   await fakeCloud(context, state)
-  const line = { up: true }
+  const line = {
+    up: true,
+    /** Called once, as this device takes its last look at the cloud before it sends (the rows it asks for by id). */
+    beforeLook: undefined as undefined | (() => Promise<void> | void),
+  }
   await context.exposeFunction('cloudPut', async (path: string, b64: string, type: string) => {
     if (!line.up) return 'offline'
     const id = path.split('/').pop()!
@@ -97,7 +104,7 @@ export async function device(browser: Browser, shared: Shared) {
       return out === 'kept' ? new Response(JSON.stringify({ Key: file[1], Id: 'x' }), { headers: { 'content-type': 'application/json' } }) : new Response('{"statusCode":"403","error":"Unauthorized","message":"no"}', { status: 403, headers: { 'content-type': 'application/json' } })
     }
   })
-  await context.route(/\/rest\/v1\/records/, (route) => {
+  await context.route(/\/rest\/v1\/records/, async (route) => {
     if (!line.up) return route.abort()
     const req = route.request()
     if (req.method() === 'POST') {
@@ -105,8 +112,14 @@ export async function device(browser: Browser, shared: Shared) {
       shared.take(Array.isArray(body) ? body : [body])
       return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' })
     }
-    const at = new URL(req.url()).searchParams.get('updated_at')?.replace(/^gte\./, '')
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shared.since(new Date(at || 0).toISOString())) })
+    const q = new URL(req.url()).searchParams
+    if (q.get('id')?.startsWith('in.') && line.beforeLook) {
+      const now = line.beforeLook
+      line.beforeLook = undefined
+      await now()
+    }
+    const at = q.get('updated_at')?.replace(/^gte\./, '')
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(shared.since(at ? toMicros(at) : '')) })
   })
   const page = await context.newPage()
   await page.goto('/')
@@ -120,6 +133,7 @@ export interface Layer {
   name: string
   imageId: string
   players?: true
+  lift?: true
   opacity?: number
 }
 export const roof = (shown = true): Layer => ({ id: 'l-roof', name: 'Roof', imageId: ROOF, ...(shown ? { players: true } : {}) })
@@ -226,7 +240,7 @@ export async function playersGet(page: Page, shared: Shared) {
 /** The GM's list in the cloud: each layer, and who sees it. */
 export const listIn = (shared: Shared) => {
   const g = shared.rows.get(`worlds:${WORLD}`)?.data.gmScreen as { pictureLayers?: Record<string, Layer[]> } | undefined
-  return (g?.pictureLayers?.[MAP] ?? []).map((l) => `${l.name} ${l.players ? 'shown' : 'GM only'}${l.opacity ? ` ${l.opacity}` : ''}`)
+  return (g?.pictureLayers?.[MAP] ?? []).map((l) => `${l.name} ${l.players ? 'shown' : 'GM only'}${l.lift ? ' liftable' : ''}${l.opacity ? ` ${l.opacity}` : ''}`)
 }
 /** The painted pictures players could be given that were sent since a point in `shared.sent`. */
 export const paintedSince = (shared: Shared, from: number) => shared.sent.slice(from).filter((f) => ![OWN, ROOF, KEY, UNDER].includes(f.id))
