@@ -18,6 +18,7 @@ import '../liveMap.css'
 import { RoomForNames } from '../mapNames'
 import { WholeMapButton } from '../wholeMap'
 import { MapOpens } from '../mapOpening'
+import { MapPicture } from '../mapPicture'
 import { ALL_DARK, useAllDark } from '../seenGround'
 import { pinsWithMap } from '../pinsWithMap'
 import { useReview, VisibilityControl } from '../reveal'
@@ -26,7 +27,7 @@ import { goToScene } from '../sceneCards'
 import { useFrameContext } from '../Sidebar'
 import { mapKey, numberPins, type KeyEntry } from '../mapKey'
 import { toast } from '../undo'
-import { db, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PictureLayer, type PinWhen, type World, type WorldMap } from '../db'
+import { db, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PictureLayer, type PinWhen, type World, type WorldMap, type Asset } from '../db'
 import { useAssetUrl, useFromAddress, usePicture, useVisibleEntities, useWorld } from '../hooks'
 import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { Markdown } from '../Markdown'
@@ -201,12 +202,12 @@ export default function MapView() {
   const map = useFromAddress('maps', mapId)
   // previewing as a player shows their copy of a map with secrets on it, already fogged when there is a
   // fogged copy (so the uncovered map never flashes up before the fog is laid over it)
-  const { url, missing } = usePicture(map ? (isGM ? map.imageId : map.fog?.on && map.fog.imageId ? map.fog.imageId : playersImageId(map)) : undefined)
+  const { url, file, missing } = usePicture(map ? (isGM ? map.imageId : map.fog?.on && map.fog.imageId ? map.fog.imageId : playersImageId(map)) : undefined)
 
   if (map === undefined) return null
   if (map === null || map.worldId !== worldId || !canSeeMap(map, isGM)) return <NothingHere what="map" />
   if (!url) return <MapWaits missing={missing} />
-  return <MapEditor key={map.id} map={map} url={url} />
+  return <MapEditor key={map.id} map={map} url={url} file={file} />
 }
 
 /** A map whose picture isn't here: still being read, still on its way, or not to come (a browser that keeps no pictures). */
@@ -221,7 +222,7 @@ function MapWaits({ missing }: { missing: boolean }) {
   return <div className="loading">{cant ? CANT_KEEP_PICTURES : missing && late ? 'This map’s picture isn’t on this device. If it is still on its way, it shows here by itself.' : 'Loading map…'}</div>
 }
 
-function MapEditor({ map, url }: { map: WorldMap; url: string }) {
+function MapEditor({ map, url, file }: { map: WorldMap; url: string; file?: Asset }) {
   const { worldId, world } = useWorld()
   const { isGM, canSee, previewAs } = useViewMode()
   const navigate = useNavigate()
@@ -433,7 +434,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // The names the picture writes itself: with Names on, a pin's or a place's name shows unless it is one of them
   // (17e, MAPSBUILD-4). An earlier picture of the map says nothing for certain, so every name shows on one.
   const written = useMemo(() => (agePicture ? () => false : writtenOn({ drawing: exportDrawing, fog: map.fog, height: map.height }, isGM, coveredOver)), [agePicture, exportDrawing, map.fog, map.height, isGM, coveredOver])
-  const ageUrl = useAssetUrl(agePicture && (isGM ? agePicture : idHere(agePicture, copyTail(world?.shared))))
+  const age = usePicture(agePicture && (isGM ? agePicture : idHere(agePicture, copyTail(world?.shared))))
   // While Play runs, a pin that moves glides to its next spot.
   const [playing, setPlaying] = useState(false)
   const timed = useMemo(() => allPins.some(hasTime) || ages.length > 0, [allPins, ages])
@@ -1966,7 +1967,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           zoomSnap={0.25}
           attributionControl={false}
         >
-          <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
+          <MapPicture file={age.url ? age.file : file} url={age.url ?? url} bounds={bounds} />
           {/* (an earlier picture of the map has none: they lie over today's) */}
           {isGM &&
             !agePicture &&
