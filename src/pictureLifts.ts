@@ -1,10 +1,10 @@
 import { db, type Asset, type Pin, type PictureLayer, type World, type WorldMap } from './db'
 import { same, stableStringify } from './cloud/mergeParts'
-import { digits, LIFT_TAGS, LIFTS, liftFileId, liftFileIds, liftPin, liftPinId } from './liftPins'
+import { besideOf, digits, isLiftPin, isOwnLiftPin, LIFT_TAGS, LIFTS, liftFileId, liftFileIds, liftPin, liftPinId, ordinaryOf } from './liftPins'
 import { hasSecrets } from './mapDrawing'
 import { classicBlob } from './pictureBlob'
-import { liftFits, paintedAt } from './pictureFit'
-import { canvasOf, changeNow, inTurn, keyOf, paintOver, stamp } from './pictureLayers'
+import { liftFits, paintedAt, stamp } from './pictureFit'
+import { canvasOf, changeNow, inTurn, keyOf, paintOver } from './pictureLayers'
 import { liftSteps, picturesOver, shownPictures } from './pictureLayerList'
 import { changedHere, type Settled } from './pictureSettle'
 
@@ -16,7 +16,8 @@ import { changedHere, type Settled } from './pictureSettle'
  * Only one whose mark says it was painted from the map as it is, with exactly the layers the list asks for, is ever
  * shown. Any other is painted again; where that can't be done here (a file isn't on this device), or its picture
  * can't reach the cloud, its pin is made GM only until it can: a player then has nothing to lift, and never a
- * picture with something GM only on it, or without a layer that covers something. The mark is that of the players'
+ * picture with something GM only on it, or without a layer that covers something. Its pin is written again whenever
+ * the players' ordinary picture is, to say it goes beside that one (`Pin.lift.of`). The mark is that of the players'
  * picture (`Asset.paintedFrom`), and for a map with something GM only drawn on it also a sum of the drawing, so one
  * painted before a piece was marked never passes, even where the map's own picture couldn't be drawn again yet.
  */
@@ -38,6 +39,8 @@ interface Look {
   has: (Asset | undefined)[]
   /** A sum of the drawing, where something on it is GM only. */
   drawn: string
+  /** Pins of this map that carry one and aren't at the id they are given (`isOwnLiftPin`), which players have: made GM only. */
+  stray: string[]
   /** What all of this was worked out from: looked at again inside the write. */
   check: string
   /** This device made what isn't right (or is the only one): put right at once. */
@@ -58,8 +61,10 @@ const pinsOf = (mapId: string) => db.pins.bulkGet(LIFTS.map((n) => liftPinId(map
 async function lookAt(map: WorldMap, world: World, list: readonly PictureLayer[], changing = false): Promise<Look | undefined> {
   const steps = liftSteps(list)
   const [pins, has] = await Promise.all([pinsOf(map.id), db.assets.bulkGet(liftFileIds(map.id))])
-  if (!steps.length && !has.some(Boolean) && !pins.some((p) => p?.visibility === 'players')) return undefined
+  const stray = (await db.pins.where({ mapId: map.id }).filter((p) => isLiftPin(p) && p.visibility !== 'gm' && !isOwnLiftPin(p)).primaryKeys()) as string[]
+  if (!steps.length && !stray.length && !has.some(Boolean) && !pins.some((p) => p?.visibility === 'players')) return undefined
   const shown = shownPictures(list)
+  const ordinary = await db.assets.get(ordinaryOf(map))
   const [own, ...found] = await db.assets.bulkGet([map.imageId, ...shown.map((l) => l.imageId)])
   const files = new Map(found.flatMap((f) => (f ? [[f.id, f] as const] : [])))
   const drawn = drawnOf(map)
@@ -67,7 +72,7 @@ async function lookAt(map: WorldMap, world: World, list: readonly PictureLayer[]
   const metas = synced ? await db.syncMeta.bulkGet([`worlds:${map.worldId}`, ...LIFTS.flatMap((n) => [`assets:${liftFileId(map.id, n)}`, `pins:${liftPinId(map.id, n)}`])]) : []
   const listMine = changing || !synced || !same(picturesOver(metas[0]?.base as World | undefined, map.id), list)
   const ownMine = synced && (await changedHere(own))
-  let mine = listMine || ownMine
+  let mine = listMine || ownMine || !!stray.length || (synced && (await changedHere(ordinary)))
   const acts: Act[] = []
   for (const n of LIFTS) {
     const [pin, file, want] = [pins[n - 1], has[n - 1], steps[n - 1]]
@@ -84,13 +89,15 @@ async function lookAt(map: WorldMap, world: World, list: readonly PictureLayer[]
       if (!fits && own?.blob?.size && !late && want.on.every((l) => files.get(l.imageId)?.blob?.size)) return 'paint'
       // (its picture can't go up: the cloud may still have an older one)
       if (!fits || (fileMeta?.failed && !fileMeta.deleted)) return !visible || (!listMine && hidden.has(hiddenKey(map.id, n, file, list))) ? 'leave' : 'hide'
-      return same(pin, liftPin(map, n, want.name)) ? 'right' : 'show'
+      // (the map's ordinary picture isn't on this device yet: what the pin says of it can't be told, and stands)
+      const beside = besideOf(ordinary) ?? pin?.lift?.of
+      return !beside ? 'leave' : same(pin, liftPin(map, n, want.name, beside)) ? 'right' : 'show'
     }
     acts.push(act())
   }
-  return { map, acts, steps, own, files, has, drawn, check: checkOf(own, found, has, drawn), mine }
+  return { map, acts, steps, own, files, has, drawn, stray, check: checkOf(own, found, has, drawn), mine }
 }
-const wrong = (look: Look) => look.acts.some((a) => a !== 'right' && a !== 'leave')
+const wrong = (look: Look) => look.stray.length > 0 || look.acts.some((a) => a !== 'right' && a !== 'leave')
 
 interface Painted {
   blob: Blob
@@ -128,12 +135,13 @@ export async function paintAllLifted(map: WorldMap, list: readonly PictureLayer[
   return blob
 }
 
-/** Everything to write for the lifted pictures of a map with this list, painted already. Undefined when there is nothing to do. */
-export async function planLifts(map: WorldMap, world: World, list: readonly PictureLayer[], changing: boolean): Promise<LiftPlan | undefined> {
+/** Everything to write for the lifted pictures of a map with this list, painted already. Undefined when there is nothing to do. `beside`: the players' ordinary picture is painted again in the same write, so every pin says so. */
+export async function planLifts(map: WorldMap, world: World, list: readonly PictureLayer[], changing: boolean, beside: boolean): Promise<LiftPlan | undefined> {
   const look = await lookAt(map, world, list, changing)
-  if (!look || !wrong(look)) return undefined
+  if (!look) return undefined
   const painted: LiftPlan['painted'] = []
-  const acts = [...look.acts]
+  const acts = look.acts.map((a, i): Act => (beside && a === 'right' && look.steps[i] ? 'show' : a))
+  if (!wrong({ ...look, acts })) return undefined
   let ground: HTMLCanvasElement | undefined
   for (const [i, act] of acts.entries()) {
     if (act !== 'paint') continue
@@ -161,8 +169,11 @@ export async function planHolds(plan: LiftPlan): Promise<boolean> {
 
 const hide = (mapId: string, n: number) => db.pins.where('id').equals(liftPinId(mapId, n)).filter((p) => p.visibility !== 'gm').modify({ visibility: 'gm' })
 
-/** Writes a plan (inside a write that has the files and the pins): each picture, and the pin that carries it. */
-export async function keepLifts({ map, acts, steps, has, list, painted }: LiftPlan) {
+/** Writes a plan (inside a write that has the maps, the files and the pins, after the players' ordinary picture): each picture, and the pin that carries it. */
+export async function keepLifts({ map, acts, steps, has, list, painted, stray }: LiftPlan) {
+  await db.pins.where('id').anyOf(stray).modify({ visibility: 'gm' })
+  const m = await db.maps.get(map.id)
+  const beside = besideOf(m && (await db.assets.get(ordinaryOf(m))))
   for (const [i, act] of acts.entries()) {
     const n = i + 1
     if (act === 'hide' || act === 'clear') await hide(map.id, n)
@@ -177,7 +188,8 @@ export async function keepLifts({ map, acts, steps, has, list, painted }: LiftPl
       // (GM only as a file: it reaches players through its pin alone)
       else await db.assets.add({ ...row, id: liftFileId(map.id, n), worldId: map.worldId, tags: [...LIFT_TAGS], visibility: 'gm', createdAt: now })
     }
-    if (act === 'show' || act === 'paint') await db.pins.put(liftPin(map, n, steps[i].name))
+    // (with no ordinary picture here there is nothing to say it goes beside: looked at again when that arrives)
+    if ((act === 'show' || act === 'paint') && beside) await db.pins.put(liftPin(map, n, steps[i].name, beside))
   }
 }
 
@@ -194,6 +206,7 @@ export const settleLifts = (mapId: string, now = false): Promise<Settled> =>
       // (out of room, say: nothing was written, so none that isn't right stays shown)
       await db.transaction('rw', db.pins, async () => {
         for (const [i, act] of look.acts.entries()) if (act !== 'right' && act !== 'leave') await hide(mapId, i + 1)
+        await db.pins.where('id').anyOf(look.stray).modify({ visibility: 'gm' })
       })
     }
     return 'painted'
@@ -211,12 +224,13 @@ export async function liftTrouble(mapId: string): Promise<'mine' | 'soon' | unde
   return !look || !wrong(look) ? undefined : look.mine ? 'mine' : 'soon'
 }
 
-/** Maps with a lifted picture, or a pin of one that players still have: looked at also when the list of layers is gone. */
+/** Maps (of one world) with a lifted picture, or a pin of one that players still have: looked at also when the list of layers is gone. */
 export async function liftedMaps(maps: readonly WorldMap[]): Promise<string[]> {
-  const of = new Map(maps.flatMap((m) => LIFTS.flatMap((n) => [[liftFileId(m.id, n), m.id] as const, [liftPinId(m.id, n), m.id] as const])))
-  const ids = [...of.keys()]
-  const [files, pins] = await Promise.all([db.assets.where('id').anyOf(ids).primaryKeys(), db.pins.where('id').anyOf(ids).filter((p) => p.visibility === 'players').primaryKeys()])
-  return [...new Set([...files, ...pins].map((id) => of.get(id)!))]
+  const of = new Map(maps.flatMap((m) => LIFTS.map((n) => [liftFileId(m.id, n), m.id] as const)))
+  const here = new Set(maps.map((m) => m.id))
+  const files = await db.assets.where('id').anyOf([...of.keys()]).primaryKeys()
+  const pins = maps.length ? await db.pins.where({ worldId: maps[0].worldId }).filter((p) => isLiftPin(p) && p.visibility === 'players' && here.has(p.mapId)).toArray() : []
+  return [...new Set([...files.map((id) => of.get(id)!), ...pins.map((p) => p.mapId)])]
 }
 
 /** Whether a lifted picture may be sent as it is (mayGo in src/pictureSettle.ts has made sure it is the newest here): only while the list asks for exactly it. One of no map, or not wanted, is let go of. */

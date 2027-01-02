@@ -1,6 +1,7 @@
 import { asQuest, db, PARTY, QUEST_STAGE, stageOf, type Asset, type Campaign, type Entity, type Pin, type Reputation, type Session, type SharedInfo, type World, type WorldMap } from '../db'
 import { worldLoading } from '../worldLoading'
 import { freshBlob } from '../keptFiles'
+import { withoutOldLifts } from '../liftPins'
 import { appLink, supabase, SUPABASE_URL } from './client'
 import { goneWords } from './gone'
 import { askRoomsAgain, JOINED, joinRoom, leaveRooms, REFUSED, sendOnce } from './live'
@@ -271,7 +272,7 @@ export async function storePlayerCopy(
     await db.entities.bulkPut(pages)
     await db.maps.bulkPut(p.maps.map((m) => ({ ...m, id: id(m.id), worldId, imageId: id(m.imageId), locationId: opt(m.locationId), drawing: undefined })))
     await db.pins.bulkPut(
-      p.pins.map((pin) => ({ ...pin, id: id(pin.id), worldId, mapId: id(pin.mapId), entityId: opt(pin.entityId), childMapId: opt(pin.childMapId) })),
+      withoutOldLifts(p.pins, p.maps, p.assets).map((pin) => ({ ...pin, id: id(pin.id), worldId, mapId: id(pin.mapId), entityId: opt(pin.entityId), childMapId: opt(pin.childMapId) })),
     )
     await db.sessions.bulkPut(
       p.sessions.map((s) => ({ ...s, id: id(s.id), worldId, campaignId: id(s.campaignId), entityIds: s.entityIds.map(id), present: s.present?.map(id), notes: '', happened: undefined, playStart: undefined, recordings: [], lectern: undefined })),

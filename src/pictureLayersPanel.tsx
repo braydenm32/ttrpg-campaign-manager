@@ -13,7 +13,8 @@ import { Ico } from './icons'
 import { onePress } from './onePress'
 import { changePictures, paintForPlayers, playersHave, savedPictures, touchesPlayers } from './pictureLayers'
 import { cleanPictures, liftablePictures, liftSteps, MOST_LAYERS, MOST_LIFTS, namesOf, pictureKey, shownPictures, solidOf } from './pictureLayerList'
-import { liftFileId, liftFileIds, liftsOn, touchesLifts } from './liftPins'
+import { besideOf, liftFileId, liftFileIds, liftsOn, ordinaryOf, touchesLifts } from './liftPins'
+import { useLiftsAllowed } from './liftsAllowed'
 import { paintAllLifted } from './pictureLifts'
 import { secretNamesInPlain } from './links'
 import { sureTheyMayKnow } from './SecretNamesWarning'
@@ -69,7 +70,9 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
   }, [map.playerImageId, list])
 
   // What players can lift now, by the pins that carry it: one the list asks for that isn't among them couldn't be made yet.
-  const lifts = useLiveQuery(async () => liftsOn(await db.pins.where({ mapId: map.id }).toArray(), {}), [map.id])
+  const ordinary = ordinaryOf(map)
+  const lifts = useLiveQuery(async () => liftsOn(await db.pins.where({ mapId: map.id }).toArray(), {}, besideOf(await db.assets.get(ordinary))), [map.id, ordinary])
+  const allowed = useLiftsAllowed()
   const steps = liftSteps(list)
   const notYet = (l: PictureLayer) => {
     const step = steps.find((s) => s.n === liftablePictures(list).findIndex((x) => x.id === l.id) + 1)
@@ -222,7 +225,8 @@ export function PictureLayers({ world, map, list, hidden, setHidden, onTry }: { 
               onMove={(by) => move(l, by)}
               onRemove={() => void remove(l)}
               onShow={() => void show(l)}
-              tip={l.id === shownPictures(list)[0]?.id}
+              tip={allowed && l.id === shownPictures(list)[0]?.id}
+              offer={allowed || !!l.lift}
               full={!l.lift && liftablePictures(list).length >= MOST_LIFTS}
               notYet={notYet(l)}
               onLift={(on) => void letLift(l, on)}
@@ -282,6 +286,7 @@ function PictureRow({
   onRemove,
   onShow,
   tip,
+  offer,
   full,
   notYet,
   onLift,
@@ -304,6 +309,8 @@ function PictureRow({
   onShow: () => void
   /** The first layer players see: the tip about lifting stands there, once. */
   tip: boolean
+  /** The tick is there at all: the server is ready for it (src/liftsAllowed.ts), or this one is ticked already and can be taken back. */
+  offer: boolean
   /** As many layers as can be lifted already, without this one. */
   full: boolean
   /** Ticked, and its picture couldn't be made here yet. */
@@ -392,7 +399,7 @@ function PictureRow({
           <input type="checkbox" checked={!!l.off} onChange={(e) => onOff(e.target.checked)} /> Starts hidden
         </label>
       </div>
-      {l.players && (
+      {l.players && offer && (
         <div className="picture-layer-row picture-layer-lift">
           <label className="inline-check small">
             <input type="checkbox" checked={!!l.lift} disabled={busy || full} aria-describedby={full || l.lift ? `${l.id}-lift` : undefined} onChange={(e) => onLift(e.target.checked)} /> {words.building ? 'Readers can lift this' : 'Players can lift this'}

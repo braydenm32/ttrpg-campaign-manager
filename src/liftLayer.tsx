@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Stack } from '@phosphor-icons/react'
-import type { Pin, WorldMap } from './db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, type Pin, type WorldMap } from './db'
 import { Help } from './help'
 import { Ico } from './icons'
 import { keepFocus } from './keepFocus'
-import { liftsOn, type Lift } from './liftPins'
+import { besideOf, isLiftPin, liftsOn, ordinaryOf, type Lift } from './liftPins'
 import { namesOf } from './pictureLayerList'
 import { Said } from './said'
 import './liftLayer.css'
@@ -20,14 +21,21 @@ import './liftLayer.css'
 const lifted = new Map<string, { n: number; name: string }>()
 
 /** What this reader can lift off a map, and what they have. `pins`: the map's, as this reader has them (undefined: not read yet). `off`: for the GM, whose map has the layers themselves. */
-export function useLifts(map: Pick<WorldMap, 'id' | 'fog'>, pins: readonly Pin[] | undefined, off: boolean) {
-  const lifts = useMemo(() => (off ? [] : liftsOn(pins ?? [], { fog: map.fog })), [off, pins, map.fog])
+export function useLifts(map: Pick<WorldMap, 'id' | 'fog' | 'imageId' | 'playerImageId'>, pins: readonly Pin[] | undefined, off: boolean) {
+  const some = !off && !!pins?.some(isLiftPin)
+  const ordinary = ordinaryOf(map)
+  // The picture of the map they have now, by its time and size: a lifted one made beside another isn't offered.
+  const read = useLiveQuery(async () => ({ of: ordinary, beside: some ? besideOf(await db.assets.get(ordinary)) : undefined, some }), [some, ordinary])
+  // (the answer to the question before this one is none)
+  const looked = read?.of === ordinary && read.some === some
+  const beside = looked ? read.beside : undefined
+  const lifts = useMemo(() => (off ? [] : liftsOn(pins ?? [], { fog: map.fog }, beside)), [off, pins, map.fog, beside])
   const [, again] = useState(0)
   const was = off ? undefined : lifted.get(map.id)
   const on = was && lifts.find((l) => l.n === was.n && l.name === was.name)
   useEffect(() => {
-    if (pins && was && !on) lifted.delete(map.id)
-  }, [pins, was, on, map.id])
+    if (pins && looked && was && !on) lifted.delete(map.id)
+  }, [pins, looked, was, on, map.id])
   const lift = (l: Lift | undefined) => {
     if (l) lifted.set(map.id, { n: l.n, name: l.name })
     else lifted.delete(map.id)

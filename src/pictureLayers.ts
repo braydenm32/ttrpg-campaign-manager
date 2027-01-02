@@ -6,7 +6,7 @@ import { classicBlob } from './pictureBlob'
 import { settleMap } from './pictureSettle'
 import { keepLifts, planHolds, planLifts } from './pictureLifts'
 import { FOG_COLOR, playersImageId } from './fog'
-import { COVER } from './pictureFit'
+import { COVER, stamp } from './pictureFit'
 import { cleanPictures, picturesOver, shownPictures, solidOf, turnsAfter } from './pictureLayerList'
 
 /**
@@ -33,8 +33,6 @@ import { cleanPictures, picturesOver, shownPictures, solidOf, turnsAfter } from 
 
 /** Largest side of the picture players get of a map with layers, as for a fogged one (src/fog.ts). */
 const PAINTED_MAX = 4096
-
-export const stamp = (a: Asset | undefined) => (a ? `${a.id}@${a.updatedAt ?? a.createdAt}:${a.size}` : 'gone')
 
 /** What a players' picture with these layers on it depends on: the map's own picture as it is, and each shown layer's, how solid, in order. */
 export const keyOf = (own: string, shown: readonly PictureLayer[], files: readonly (Asset | undefined)[]) => [own, ...shown.map((l, i) => `${stamp(files[i])}*${solidOf(l)}`)].join('|')
@@ -248,7 +246,7 @@ export async function changeNow(mapId: string, change: (list: PictureLayer[]) =>
     if (touched && !painted) throw new Error('This map’s picture isn’t on this device yet, so what players see can’t be painted. Nothing was changed. Try again once it has arrived.')
     const changed = JSON.stringify(next) !== JSON.stringify(was)
     // The pictures with a layer lifted off go in the same write (src/pictureLifts.ts).
-    const lifts = await planLifts(map, world, next, changed)
+    const lifts = await planLifts(map, world, next, changed, touched)
     const done = await db.transaction('rw', db.worlds, db.maps, db.assets, db.pins, async () => {
       const m = await db.maps.get(mapId)
       const w = await db.worlds.get(map.worldId)

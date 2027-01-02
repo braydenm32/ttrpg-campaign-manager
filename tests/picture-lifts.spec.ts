@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { strFromU8, unzipSync } from 'fflate'
 import type { PictureLayer, Pin } from '../src/db'
-import { isLiftPicture, isLiftPin, liftFileId, liftPin, liftPinId, LIFTS, liftsOn, LIFT_TAGS } from '../src/liftPins'
+import { besideOf, isLiftPicture, isLiftPin, liftFileId, liftPin, liftPinId, LIFTS, liftsOn, LIFT_TAGS, withoutOldLifts } from '../src/liftPins'
 import { cleanPictures, liftSteps, MOST_LIFTS, pictureWords } from '../src/pictureLayerList'
 import { liftFits } from '../src/pictureFit'
 import { ownPictures, picturePin, picturesOn } from '../src/mapPictures'
 import { expect, test, type Page } from './fixtures'
+import { CLOUD_ID, MEMBER_WORLD, memberPayload, memberServer } from './lib/member'
 import { offline } from './lib/playerCopy'
+import { png } from './lib/png'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { colours, device, fileOn, forget, HOME, KEY, key, layerRow, listIn, MAP, MAP_URL, openLayers, OWN, paintedSince, paler, playersGet, roof, ROOF, seed, sharedCloud, show, sync, twoDevices, UNDER, WORLD, type Device, type Layer, type Shared } from './lib/twoGms'
 
@@ -42,14 +44,25 @@ test.describe('without a browser', () => {
 
   test('what a player can lift is read from the pins they have, and is nothing on a map with fog, from a pin that is GM only or odd; an earlier picture is never one, nor one an earlier picture', () => {
     const map = { id: MAP, worldId: WORLD }
-    const pins = [liftPin(map, 2, 'Floor'), liftPin(map, 1, 'Roof')]
-    expect(liftsOn(pins, {}).map((l) => [l.n, l.name, l.imageId])).toEqual([1, 2].map((n) => [n, ['Roof', 'Floor'][n - 1], liftFileId(MAP, n)]))
-    expect(liftsOn(pins, { fog: { on: true, shapes: [] } })).toEqual([])
-    const odd = (p: Partial<Pin> | { lift: unknown }) => liftsOn([{ ...pins[1], ...p } as Pin], {})
-    expect([odd({ visibility: 'gm' }), odd({ lift: { n: 9, name: 'x' } }), odd({ lift: { n: 1, name: 7 } }), odd({ lift: { n: 1 } }), odd({ note: 'hello' }), odd({ picture: undefined }), odd({ lift: undefined })]).toEqual([[], [], [], [], [], [], []])
+    const now = `${OWN}@50:900`
+    const pins = [liftPin(map, 2, 'Floor', now), liftPin(map, 1, 'Roof', now)]
+    expect(liftsOn(pins, {}, now).map((l) => [l.n, l.name, l.imageId])).toEqual([1, 2].map((n) => [n, ['Roof', 'Floor'][n - 1], liftFileId(MAP, n)]))
+    expect(liftsOn(pins, { fog: { on: true, shapes: [] } }, now)).toEqual([])
+    const odd = (p: Partial<Pin> | { lift: unknown }) => liftsOn([{ ...pins[1], ...p } as Pin], {}, now)
+    expect(odd({})).toHaveLength(1)
+    for (const p of [{ visibility: 'gm' as const }, { lift: { n: 9, name: 'x', of: now } }, { lift: { n: 1, name: 7, of: now } }, { lift: { n: 1, of: now } }, { note: 'hello' }, { note: `![](asset:${OWN})` }, { picture: undefined }, { lift: undefined }, { id: 'another' }, { id: liftPinId(MAP, 2) }]) expect(odd(p), JSON.stringify(p)).toEqual([])
+    // Only beside the very picture of the map it was made with: not another, nor the same painted again (an older device does that, and leaves these), nor when nothing says.
+    for (const then of [undefined, 'gone', `${KEY}@50:900`, `${OWN}@51:900`, `${OWN}@50:901`]) expect(liftsOn(pins, {}, then), then).toEqual([])
+    expect(odd({ lift: { n: 1, name: 'Roof' } })).toEqual([])
+    // A player's copy gives every id a tail, and says the same of the picture.
+    const theirs = { id: `${OWN}@mabc`, createdAt: 1, updatedAt: 50, size: 900 } as never
+    expect(besideOf(theirs)).toBe(now)
+    expect(liftsOn(pins.map((p) => ({ ...p, id: `${p.id}@mabc`, mapId: `${p.mapId}@mabc` })), {}, besideOf(theirs))).toHaveLength(2)
+    const sent = (time: number) => withoutOldLifts([...pins, { ...pins[0], id: 'plain', lift: undefined, picture: undefined } as Pin], [{ id: MAP, imageId: OWN }], [{ id: OWN, createdAt: 1, updatedAt: time, size: 900 } as never]).length
+    expect([sent(50), sent(51)]).toEqual([3, 1])
     const age: Pin = { ...pins[1], id: 'age', lift: undefined, until: { year: 100 }, note: `![](asset:${OWN})` }
     delete age.lift
-    expect(liftsOn([age], {})).toEqual([])
+    expect(liftsOn([age], {}, now)).toEqual([])
     expect(picturesOn([...pins, { ...pins[0], until: age.until }])).toEqual([])
     expect(ownPictures([], pins, undefined)).toEqual([])
     expect([isLiftPin(pins[0]), isLiftPin(age), isLiftPicture({ tags: LIFT_TAGS }), isLiftPicture({ tags: ['map', 'drawn', 'players'] }), isLiftPicture({ tags: ['map', 'lift'] })]).toEqual([true, false, true, false, false])
@@ -79,6 +92,8 @@ test.describe('without a browser', () => {
 // ---------- in the app ----------
 
 const pinOn = async (page: Page, n = 1) => (await getRecord(page, 'pins', liftPinId(MAP, n))) as unknown as Pin | undefined
+/** What a pin must say: the picture players have of the map now, by its id, time and size. */
+const besideIn = async (page: Page) => besideOf((await getRecord(page, 'assets', ((await getRecord(page, 'maps', MAP)) as { playerImageId: string }).playerImageId)) as never)
 const liftedOn = async (page: Page, n = 1) => colours(page, await fileOn(page, liftFileId(MAP, n)))
 const tick = (page: Page, name: string) => layerRow(page, name).getByRole('checkbox', { name: 'Players can lift this' })
 /** Lets players lift a layer, through its review. */
@@ -104,6 +119,15 @@ async function liftsInCloud(page: Page, shared: Shared) {
     if (pin && !pin.deleted && pin.data.visibility === 'players') out.push({ name: (pin.data.lift as { name: string }).name, ...(await colours(page, shared.files.get(liftFileId(MAP, n)))) })
   }
   return out
+}
+/** The same as a player's app takes it (liftsOn in src/liftPins.ts), and as the server will send it (supabase/tests/lift_guard.sql): only beside the map's picture as the cloud has it now. */
+const offeredInCloud = async (page: Page, shared: Shared) => {
+  const map = shared.rows.get(`maps:${MAP}`)!.data as { playerImageId?: string; imageId: string }
+  const file = shared.rows.get(`assets:${map.playerImageId || map.imageId}`)
+  const now = besideOf(file && !file.deleted ? (file.data as never) : undefined)
+  const pins = [...shared.rows.values()].flatMap((r) => (r.table_name === 'pins' && !r.deleted && r.data.mapId === MAP ? [r.data as unknown as Pin] : []))
+  const all = await liftsInCloud(page, shared)
+  return liftsOn(pins, map as never, now).map((l) => all.find((x) => x.name === l.name))
 }
 /** The map with the roof lifted: the room, no roof, and not a dot of the GM's key. */
 const ROOM = { room: expect.closeTo(4, 0), roof: 0, key: 0, dark: 0 }
@@ -152,7 +176,7 @@ test.describe('on the GM’s devices', () => {
     await letLift({ page }, 'Roof')
     expect(await liftedOn(page)).toMatchObject(ROOM)
     const pin = (await pinOn(page))!
-    expect(pin).toEqual({ id: liftPinId(MAP, 1), worldId: WORLD, mapId: MAP, label: '', kind: 'point', color: '#000000', visibility: 'players', note: `![](asset:${liftFileId(MAP, 1)})`, picture: true, lift: { n: 1, name: 'Roof' } })
+    expect(pin).toEqual({ id: liftPinId(MAP, 1), worldId: WORLD, mapId: MAP, label: '', kind: 'point', color: '#000000', visibility: 'players', note: `![](asset:${liftFileId(MAP, 1)})`, picture: true, lift: { n: 1, name: 'Roof', of: await besideIn(page) } })
     // The picture of the map itself is not touched, and nothing more is on the map's record.
     expect(await getRecord(page, 'maps', MAP)).toEqual(before)
     expect(await fileOn(page, before.playerImageId)).toEqual(theirs)
@@ -165,7 +189,7 @@ test.describe('on the GM’s devices', () => {
     const name = page.getByLabel('Name of the picture “Roof”')
     await name.fill('Mill roof')
     await name.blur()
-    await expect.poll(async () => (await pinOn(page))!.lift).toEqual({ n: 1, name: 'Mill roof' })
+    await expect.poll(async () => (await pinOn(page))!.lift).toMatchObject({ n: 1, name: 'Mill roof' })
     await tick(page, 'Mill roof').click()
     await expect.poll(async () => (await pinOn(page))!.visibility).toBe('gm')
     expect(await fileOn(page, liftFileId(MAP, 1))).toBeUndefined()
@@ -217,6 +241,70 @@ test.describe('on the GM’s devices', () => {
     await context.close()
   })
 
+  test('the map’s own picture painted again, by a change no lifted picture has in it: each says in the same moment that it goes with the new one', async ({ browser }) => {
+    const { page, context } = await alone(browser, [liftable(roof())])
+    await openLayers(page)
+    await expect.poll(async () => (await pinOn(page))?.visibility).toBe('players')
+    const was = await besideIn(page)
+    // Looked at over and over while it changes: how often the two don't go together.
+    await page.evaluate(
+      ({ map, pin }) => {
+        const w = window as unknown as { looks: number; apart: number }
+        ;[w.looks, w.apart] = [0, 0]
+        const open = indexedDB.open('ttrpg-campaign-manager')
+        open.onsuccess = () => {
+          const look = () => {
+            const t = open.result.transaction(['maps', 'assets', 'pins'])
+            const m = t.objectStore('maps').get(map)
+            m.onsuccess = () => {
+              const file = t.objectStore('assets').get(m.result.playerImageId)
+              const p = t.objectStore('pins').get(pin)
+              p.onsuccess = () => {
+                w.looks++
+                if (p.result.lift.of !== `${file.result.id}@${file.result.updatedAt ?? file.result.createdAt}:${file.result.size}`) w.apart++
+              }
+            }
+            t.oncomplete = () => setTimeout(look, 2)
+          }
+          look()
+        }
+      },
+      { map: MAP, pin: liftPinId(MAP, 1) },
+    )
+    const solid = layerRow(page, 'Roof').getByRole('slider')
+    await solid.focus()
+    for (let i = 0; i < 4; i++) await solid.press('ArrowLeft')
+    await solid.blur()
+    await page.getByRole('dialog').getByRole('button', { name: 'Change it' }).click()
+    await expect.poll(() => besideIn(page)).not.toBe(was)
+    expect((await pinOn(page))!.lift!.of).toBe(await besideIn(page))
+    const seen = await page.evaluate(() => ((w) => [w.looks, w.apart])(window as unknown as { looks: number; apart: number }))
+    expect(seen[0]).toBeGreaterThan(20)
+    expect(seen[1]).toBe(0)
+    await context.close()
+  })
+
+  test('until the server can hold an out-of-date one back, the tick isn’t there at all; what players can lift already stays, and can be taken back', async ({ browser }) => {
+    const d = await device(browser, sharedCloud(), { guarded: false })
+    await seed(d.page, [roof(), key()], { synced: false })
+    const asked = d.page.waitForResponse('**/rest/v1/rpc/lifts_guarded')
+    await openLayers(d.page)
+    expect((await asked).status()).toBe(404)
+    await expect(layerRow(d.page, 'Roof')).toBeVisible()
+    await expect(d.page.locator('.picture-layer-lift')).toHaveCount(0)
+    expect(await d.page.locator('.picture-layers').innerText()).not.toMatch(/lift/i)
+    await d.page.goto('/')
+    await seed(d.page, [liftable(roof()), key()], { synced: false })
+    await openLayers(d.page)
+    await expect.poll(async () => (await pinOn(d.page))?.visibility, { timeout: 20_000 }).toBe('players')
+    await expect(tick(d.page, 'Key')).toHaveCount(0)
+    await expect(tick(d.page, 'Roof')).toBeChecked()
+    await tick(d.page, 'Roof').click()
+    await expect.poll(async () => (await pinOn(d.page))?.visibility).toBe('gm')
+    await expect(d.page.locator('.picture-layer-lift')).toHaveCount(0)
+    await d.context.close()
+  })
+
   test('three at most: a fourth can’t be ticked, and says why', async ({ browser }) => {
     const four = [1, 2, 3, 4].map((n): Layer => ({ id: `n${n}`, name: `Floor ${n}`, imageId: n % 2 ? ROOF : KEY, players: true }))
     const { page, context } = await alone(browser, four.map((l, i) => (i < 2 ? liftable(l) : l)))
@@ -225,14 +313,14 @@ test.describe('on the GM’s devices', () => {
     await letLift({ page }, 'Floor 3')
     await expect(tick(page, 'Floor 4')).toBeDisabled()
     await expect(layerRow(page, 'Floor 4')).toContainText('They can lift up to 3 layers of a map.')
-    for (const n of LIFTS) expect((await pinOn(page, n))!.lift).toEqual({ n, name: `Floor ${n}` })
+    for (const n of LIFTS) expect((await pinOn(page, n))!.lift).toEqual({ n, name: `Floor ${n}`, of: await besideIn(page) })
     // Each step has one layer fewer: the last one is the map with only what can't be lifted (the key, here).
     expect((await liftedOn(page, 3))!.room).toBeGreaterThan(3)
     expect((await liftedOn(page, 3))!.key).toBeGreaterThan(2)
     await tick(page, 'Floor 1').click()
     await expect(tick(page, 'Floor 4')).toBeEnabled()
     await expect.poll(async () => (await pinOn(page, 3))!.visibility).toBe('gm')
-    expect([(await pinOn(page, 1))!.lift, (await pinOn(page, 2))!.lift]).toEqual([{ n: 1, name: 'Floor 2' }, { n: 2, name: 'Floor 3' }])
+    expect([(await pinOn(page, 1))!.lift, (await pinOn(page, 2))!.lift]).toMatchObject([{ n: 1, name: 'Floor 2' }, { n: 2, name: 'Floor 3' }])
     await context.close()
   })
 
@@ -296,10 +384,10 @@ test.describe('on the GM’s devices', () => {
       async ({ ids, tail, COPY }) => {
         const db = await new Promise<IDBDatabase>((ok) => ((r) => (r.onsuccess = () => ok(r.result)))(indexedDB.open('ttrpg-campaign-manager')))
         for (const id of ids) {
-          const a = await new Promise<{ blob: Blob; mime: string; size: number }>((ok) => ((r) => (r.onsuccess = () => ok(r.result)))(db.transaction('assets').objectStore('assets').get(id)))
+          const a = await new Promise<{ blob: Blob; mime: string; size: number; createdAt: number; updatedAt?: number }>((ok) => ((r) => (r.onsuccess = () => ok(r.result)))(db.transaction('assets').objectStore('assets').get(id)))
           const blob = new Blob([await a.blob.arrayBuffer()], { type: a.blob.type })
           const t = db.transaction('assets', 'readwrite')
-          t.objectStore('assets').put({ id: id + tail, worldId: COPY, name: 'Picture', tags: [], mime: a.mime, size: a.size, blob, visibility: 'players', createdAt: 1 })
+          t.objectStore('assets').put({ id: id + tail, worldId: COPY, name: 'Picture', tags: [], mime: a.mime, size: a.size, blob, visibility: 'players', createdAt: a.createdAt, updatedAt: a.updatedAt })
           await new Promise((ok) => (t.oncomplete = ok))
         }
         db.close()
@@ -318,6 +406,12 @@ test.describe('on the GM’s devices', () => {
     await page.getByRole('group', { name: 'Lift a layer' }).getByRole('button', { name: 'Roof' }).click()
     await expect.poll(shows).toEqual([true, false, false])
     expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(S)
+    // One that was made beside another picture than the map has now (an older version painted that again, and left this as it was) isn't offered.
+    await page.getByRole('button', { name: 'Put it back' }).click()
+    await patchRecord(page, 'pins', pin.id + tail, { lift: { ...(pin.lift as object), of: `${theirs}@1:1` } })
+    await page.reload()
+    await expect(page.locator('.leaflet-map img.leaflet-image-layer')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Lift a layer' })).toHaveCount(0)
     await context.close()
   })
 
@@ -335,7 +429,7 @@ test.describe('on the GM’s devices', () => {
     await there.page.locator('input[type=file]').first().setInputFiles(path)
     await there.page.waitForURL(/\/w\/[^/]+/, { timeout: 90_000 })
     const all = <T,>(table: string) => there.page.evaluate((table) => new Promise<unknown[]>((ok) => ((q) => (q.onsuccess = () => ((r) => (r.onsuccess = () => (q.result.close(), ok(r.result.map((x: object) => ({ ...x, blob: undefined }))))))(q.result.transaction(table).objectStore(table).getAll())))(indexedDB.open('ttrpg-campaign-manager'))), table) as Promise<T[]>
-    await expect.poll(async () => (await all<Pin>('pins')).filter((p) => p.lift).map((p) => [p.visibility, p.lift]), { timeout: 60_000 }).toEqual([['players', { n: 1, name: 'Roof' }]])
+    await expect.poll(async () => (await all<Pin>('pins')).filter((p) => p.lift).map((p) => [p.visibility, p.lift]), { timeout: 60_000 }).toMatchObject([['players', { n: 1, name: 'Roof' }]])
     const map = (await all<{ id: string }>('maps'))[0].id
     expect((await all<Pin>('pins')).find((p) => p.lift)).toMatchObject({ id: liftPinId(map, 1), mapId: map })
     expect(await colours(there.page, await fileOn(there.page, liftFileId(map, 1)))).toMatchObject(ROOM)
@@ -364,6 +458,7 @@ test.describe('on two GM devices', () => {
     await letLift(a, 'Roof')
     await sync([a], 2)
     expect(await liftsInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
+    expect(await offeredInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
     expect((await playersGet(a.page, shared))!.room, 'the map itself keeps its roof').toBe(0)
     await show(b, 'Roof', false)
     await a.page.goto(HOME)
@@ -393,6 +488,7 @@ test.describe('on two GM devices', () => {
     await sync([b, a], 2)
     expect(listIn(shared)).toEqual(['Roof shown liftable', 'Key GM only'])
     expect(await liftsInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
+    expect(await offeredInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
     await settled(shared, a, b, from, 'key')
     await a.context.close()
     await b.context.close()
@@ -412,6 +508,7 @@ test.describe('on two GM devices', () => {
     await sync([b, a], 2)
     expect(listIn(shared)).toEqual(['Roof shown liftable', 'Key GM only'])
     expect(await liftsInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
+    expect(await offeredInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
     await settled(shared, a, b, from, 'key')
     await a.context.close()
     await b.context.close()
@@ -446,12 +543,83 @@ test.describe('on two GM devices', () => {
     a.line.up = true
     await sync([a, b], 2)
     const now = await liftsInCloud(a.page, shared)
+    expect(await offeredInCloud(a.page, shared)).toEqual(now)
     expect(now).toMatchObject([{ name: 'Roof', roof: 0, room: expect.closeTo(4, 0) }])
     expect(now[0].key).toBeGreaterThan(2)
     expect(shared.sent.length).toBeGreaterThan(from)
     const calm = shared.sent.length
     await sync([a, b], 2)
     expect(shared.sent.length).toBe(calm)
+    await a.context.close()
+    await b.context.close()
+  })
+
+  // (an app from before lifted pictures: a tablet nobody has told to reload, say. It makes a layer GM only, paints players' ordinary picture again, and leaves the rest)
+  for (const real of [false, true])
+    test(`a device on an older version of the app makes a layer GM only: from that moment no player is offered a lifted picture, until a newer device has painted it again${real ? ' (the older version itself)' : ''}`, async ({ browser }) => {
+      // To run it with the older version itself: build commit 7c0b4ae, serve it (vite preview --port 4700) and say OLD_APP_PORT=4700.
+      test.skip(real && !process.env.OLD_APP_PORT, 'needs the older version served on OLD_APP_PORT')
+      const shared = sharedCloud()
+      const a = await device(browser, shared)
+      const layers = [liftable(roof()), key()]
+      await seed(a.page, layers)
+      await a.page.goto(MAP_URL)
+      await expect.poll(async () => (await pinOn(a.page))?.visibility).toBe('players')
+      await sync([a], 2)
+      expect((await offeredInCloud(a.page, shared))[0]!.key, 'with the key on it, as players see it').toBeGreaterThan(2)
+      await a.page.goto('about:blank')
+      let old: Device | undefined
+      if (real) {
+        old = await device(browser, shared, { port: Number(process.env.OLD_APP_PORT) })
+        await seed(old.page, layers)
+        await old.page.goto(MAP_URL)
+        await expect(old.page.locator('.leaflet-image-layer').first()).toBeVisible()
+        await sync([old], 2)
+        await show(old, 'Key', false)
+        await sync([old], 3)
+      } else {
+        // The rows it writes: the players' picture painted again, and its list. (The older version drops the tick from the list as well; left on here, so the newer one has something to paint again.)
+        const [world, map] = [shared.rows.get(`worlds:${WORLD}`)!, shared.rows.get(`maps:${MAP}`)!]
+        const g = world.data.gmScreen as { pictureLayers: Record<string, Layer[]>; pictureTurns?: object }
+        const file = shared.rows.get(`assets:${map.data.playerImageId as string}`)!
+        shared.take([
+          { ...file, data: { ...file.data, updatedAt: Date.now(), paintedFrom: undefined } },
+          { ...world, data: { ...world.data, updatedAt: Date.now(), gmScreen: { ...g, pictureLayers: { [MAP]: g.pictureLayers[MAP].map((l) => (l.name === 'Key' ? { ...l, players: undefined } : l)) }, pictureTurns: { ...g.pictureTurns, 'l-key': { n: 1, players: false } } } } },
+        ])
+      }
+      expect(listIn(shared)).toEqual([real ? 'Roof shown' : 'Roof shown liftable', 'Key GM only'])
+      // (it is still in the cloud, key and all, and its pin still says players: what it goes with is gone)
+      expect((await liftsInCloud(a.page, shared))[0].key).toBeGreaterThan(2)
+      expect(await offeredInCloud(a.page, shared)).toEqual([])
+      if (old) {
+        // The roof too, and back again: still nothing.
+        await show(old, 'Roof', false)
+        await sync([old], 2)
+        expect(await offeredInCloud(old.page, shared)).toEqual([])
+        await old.context.close()
+      }
+      await a.page.goto(HOME)
+      await sync([a], 2)
+      await expect.poll(async () => await offeredInCloud(a.page, shared), { timeout: 30_000 }).toMatchObject(real ? [] : [{ name: 'Roof', ...ROOM }])
+      if (real) {
+        // (the older one leaves the tick out of the list it saves, so there is nothing to paint again: the pin is made GM only)
+        await expect.poll(async () => (await pinOn(a.page))?.visibility, { timeout: 30_000 }).toBe('gm')
+        await sync([a], 2)
+      }
+      expect(await liftsInCloud(a.page, shared)).toHaveLength(real ? 0 : 1)
+      await a.context.close()
+    })
+
+  test('only the players’ picture itself was painted again elsewhere: the lifted ones are as they should be, and go with the new one from the next sync', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [liftable(roof()), key()])
+    await expect.poll(async () => { await sync([a, b]); return (await offeredInCloud(a.page, shared)).length }, { timeout: 60_000 }).toBe(1)
+    const map = shared.rows.get(`maps:${MAP}`)!
+    const file = shared.rows.get(`assets:${map.data.playerImageId as string}`)!
+    shared.take([{ ...file, data: { ...file.data, updatedAt: Date.now() } }])
+    expect(await offeredInCloud(a.page, shared)).toEqual([])
+    const from = shared.sent.length
+    await expect.poll(async () => { await sync([a]); return (await offeredInCloud(a.page, shared)).length }, { timeout: 60_000 }).toBe(1)
+    expect(shared.sent.length, 'nothing needed painting').toBe(from)
     await a.context.close()
     await b.context.close()
   })
@@ -477,6 +645,25 @@ test.describe('on two GM devices', () => {
     await b.context.close()
   })
 
+  test('a lifted picture’s pin under any other id is made GM only, and nobody is offered it', async ({ browser }) => {
+    // (the version before gives every pin of a backup it opens a new id, these too)
+    const shared = sharedCloud()
+    const a = await device(browser, shared)
+    const stray = { ...liftPin({ id: MAP, worldId: WORLD }, 1, 'Roof', 'x'), id: '5f0e2f7a-dddd-4222-8333-000000000009', note: `![](asset:${UNDER})` }
+    await seed(a.page, [liftable(roof()), key(false)], { pins: [stray] })
+    await a.page.goto(MAP_URL)
+    await expect.poll(async () => [(await pinOn(a.page))?.visibility, (await getRecord(a.page, 'pins', stray.id))?.visibility], { timeout: 20_000 }).toEqual(['players', 'gm'])
+    // And one on a map that has no layer to lift at all, or none any more.
+    await show(a, 'Roof', false)
+    await a.page.goto(HOME)
+    await patchRecord(a.page, 'pins', stray.id, { visibility: 'players' })
+    await a.page.goto(HOME)
+    await expect.poll(async () => (await getRecord(a.page, 'pins', stray.id))?.visibility, { timeout: 20_000 }).toBe('gm')
+    await sync([a], 2)
+    expect([...shared.rows.values()].filter((r) => r.table_name === 'pins' && r.data?.visibility === 'players')).toEqual([])
+    await a.context.close()
+  })
+
   test('a lifted picture waiting its turn to be sent isn’t, when the GM hides a layer on it meanwhile: the one painted since goes', async ({ browser }) => {
     const { shared, a, b } = await twoDevices(browser, [liftable(roof()), key()])
     await b.context.close()
@@ -498,6 +685,7 @@ test.describe('on two GM devices', () => {
     expect(after.map((f) => f.id)).toContain(liftFileId(MAP, 1))
     for (const f of after) expect((await colours(a.page, f))!.key).toBe(0)
     expect(await liftsInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
+    expect(await offeredInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
     await a.context.close()
   })
 
@@ -527,6 +715,58 @@ test.describe('on two GM devices', () => {
     expect(await liftsInCloud(a.page, shared)).toEqual([])
     await a.context.close()
   })
+})
+
+/** What the server sends a joined player: an older server sends the pin whatever it goes with, so their app looks itself. */
+test('a player’s app doesn’t offer a lifted picture that no longer goes with their map, from the moment it hears so', async ({ page, device: kind }) => {
+  test.skip(kind !== 'laptop', 'the same on a phone')
+  const server = await memberServer(page)
+  const [RED, GREEN, BLUE] = [png(40, 30, [200, 0, 0]), png(40, 30, [0, 200, 0]), png(40, 30, [0, 0, 200])]
+  // `painted`: when the map's picture was last painted; `beside`: the one the pin says it goes with.
+  let [painted, beside] = [50, 50]
+  let stuck = false
+  const size = () => (painted === 50 ? RED : GREEN).length
+  const row = (id: string, bytes: number, at: number) => ({ id, worldId: CLOUD_ID, name: 'Picture', mime: 'image/png', size: bytes, tags: [], visibility: 'gm', createdAt: 1, updatedAt: at })
+  server.answers.member_world = () => ({
+    body: {
+      ...memberPayload([]),
+      maps: [{ id: MAP, worldId: CLOUD_ID, name: 'The Mill', imageId: OWN, width: 40, height: 30, visibility: 'players', createdAt: 1 }],
+      pins: [{ ...liftPin({ id: MAP, worldId: CLOUD_ID }, 1, 'Roof', `${OWN}@${beside}:${beside === 50 ? RED.length : GREEN.length}`) }],
+      assets: [row(OWN, size(), painted), row(liftFileId(MAP, 1), BLUE.length, 50)],
+    },
+  })
+  await page.route('**/functions/v1/shared-asset**', (route) => {
+    const body = route.request().postDataJSON() as { ids?: string[]; id?: string }
+    if (body.ids || (stuck && body.id === OWN)) return route.fulfill({ status: 404, json: {} })
+    return route.fulfill({ body: body.id === OWN ? (painted === 50 ? RED : GREEN) : BLUE, contentType: 'image/png' })
+  })
+  const lift = page.getByRole('button', { name: 'Lift a layer' })
+  const url = `/w/${MEMBER_WORLD}/maps/${MAP}@${CLOUD_ID.replaceAll('-', '').slice(0, 8)}`
+  const pins = async () => (await page.evaluate(() => new Promise<{ id: string; lift?: object }[]>((ok) => ((q) => (q.onsuccess = () => ((r) => (r.onsuccess = () => (q.result.close(), ok(r.result))))(q.result.transaction('pins').objectStore('pins').getAll())))(indexedDB.open('ttrpg-campaign-manager'))))).filter((p) => p.lift)
+  await page.goto(`/w/${CLOUD_ID}`)
+  await page.waitForURL(/\/w\/[^/]+/)
+  await expect.poll(async () => (await pins()).length, { timeout: 30_000 }).toBe(1)
+  const tail = (await pins())[0].id.slice(liftPinId(MAP, 1).length)
+  await page.goto(url.replace(/@.*$/, tail))
+  await expect(lift).toBeVisible({ timeout: 30_000 })
+  await lift.click()
+  await page.getByRole('group', { name: 'Lift a layer' }).getByRole('button', { name: 'Roof' }).click()
+  await expect(page.getByRole('button', { name: 'Put it back' })).toBeVisible()
+  // (opened again as if a while later: one fetched a moment ago isn't asked for again)
+  const again = async () => {
+    const world = (await getRecord(page, 'worlds', MEMBER_WORLD)) as unknown as { shared: object }
+    await patchRecord(page, 'worlds', MEMBER_WORLD, { shared: { ...world.shared, fetchedAt: 0 } })
+    await page.reload()
+  }
+  // An older device painted the map again: gone at once, though the new picture hasn't come down yet.
+  ;[painted, stuck] = [60, true]
+  await again()
+  await expect.poll(async () => (await pins()).length, { timeout: 30_000 }).toBe(0)
+  await expect(lift).toHaveCount(0)
+  // A newer one made it again beside that.
+  ;[beside, stuck] = [60, false]
+  await again()
+  await expect(lift).toBeVisible({ timeout: 30_000 })
 })
 
 /** “Lift a layer”, on the GM's view as a player. */

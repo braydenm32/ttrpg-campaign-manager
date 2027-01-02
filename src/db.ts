@@ -1646,9 +1646,10 @@ export interface Pin {
   picture?: boolean
   /**
    * With `picture`, and then it is no earlier picture either: today's map with its top layers lifted off
-   * (src/liftPins.ts). How many, and the name of the last one: nothing else of the GM's layers.
+   * (src/liftPins.ts). How many, and the name of the last one: nothing else of the GM's layers. `of`: the picture
+   * players get of the map that it was made beside (`stamp` in src/pictureFit.ts); it counts only while that is still it.
    */
-  lift?: { n: number; name: string }
+  lift?: { n: number; name: string; of?: string }
   /**
    * A token: someone standing on the map (src/mapTokens.ts). Everything in here goes to players with
    * the pin, so it never holds anything GM only. Its `label` is the name players see ("Enemy 1" for

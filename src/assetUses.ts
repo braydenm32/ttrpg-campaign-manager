@@ -1,6 +1,6 @@
 import { underlayOf } from './mapDrawing'
 import { liftSteps, picturesOver } from './pictureLayerList'
-import { isLiftPin, liftFileId, liftsOn } from './liftPins'
+import { besideOf, isLiftPin, liftFileId, liftsOn, ordinaryOf } from './liftPins'
 import { db } from './db'
 import { pinRevealed } from './fog'
 import { splitSecrets } from './Markdown'
@@ -171,6 +171,9 @@ export async function filesForPlayers(worldId: string) {
   // Never sent, whatever else uses it.
   for (const id of (await unshowableImages(worldId)).keys()) out.delete(id)
   // A map with a layer lifted off is had through its pin alone (src/liftPins.ts).
-  for (const [id, m] of shownMaps) for (const l of liftsOn(pins.filter((p) => p.mapId === id), m)) add(l.imageId, `it’s “${m.name}” with the layer “${l.name}” lifted off, which they can do themselves`)
+  for (const [id, m] of shownMaps) {
+    const theirs = pins.filter((p) => p.mapId === id && isLiftPin(p))
+    if (theirs.length) for (const l of liftsOn(theirs, m, besideOf(await db.assets.get(ordinaryOf(m))))) add(l.imageId, `it’s “${m.name}” with the layer “${l.name}” lifted off, which they can do themselves`)
+  }
   return out
 }

@@ -273,8 +273,8 @@ function madeWorld(): WorldRows {
     pin('then-fogged', 'm3', { position: undefined, picture: true, label: `${S} under fog`, note: `![](asset:${THEN_HIDDEN})`, since: { year: 701 }, until: { year: 700 } }),
     pin('then-ahead', 'm1', { position: undefined, picture: true, label: `${S} ahead`, note: `![](asset:${THEN_HIDDEN})`, since: { year: 5001 }, until: { year: 5000 } }),
     // The map with a layer lifted off (src/liftPins.ts): players on the app get it, the page has no lifting, so neither the picture nor the layer's name goes. One that passes for an earlier picture too is no way in.
-    liftPin({ id: 'm1', worldId: 'w' }, 1, `${S} roof`),
-    { ...liftPin({ id: 'm1', worldId: 'w' }, 2, `${S} snow`), since: { year: 801 }, until: { year: 800 } },
+    liftPin({ id: 'm1', worldId: 'w' }, 1, `${S} roof`, `${S} beside`),
+    { ...liftPin({ id: 'm1', worldId: 'w' }, 2, `${S} snow`, `${S} beside`), since: { year: 801 }, until: { year: 800 } },
   ]
 
   const tale = (id: string, name: string, more: Partial<Entity> = {}) => ent(id, name, { type: 'custom', customType: more.parentId ? 'chapter' : 'story', ...more })

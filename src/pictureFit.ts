@@ -1,4 +1,4 @@
-import type { PictureLayer } from './db'
+import type { Asset, PictureLayer } from './db'
 import { solidOf } from './pictureLayerList'
 
 /**
@@ -14,6 +14,8 @@ export const COVER = 'cover'
 
 /** One file as a mark names it, or 'gone' where it isn't on this device. */
 export type Stamp = string
+/** The file as it is: it changes whenever its picture is painted again. The server writes it the same way (supabase/migrations/20270102100000_lift_guard.sql). */
+export const stamp = (a: Pick<Asset, 'id' | 'updatedAt' | 'createdAt' | 'size'> | undefined): Stamp => (a ? `${a.id}@${a.updatedAt ?? a.createdAt}:${a.size}` : 'gone')
 export interface Wanted {
   /** The map's own picture: its id, and its stamp. */
   own: { id: string; stamp: Stamp }

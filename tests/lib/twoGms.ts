@@ -58,10 +58,11 @@ export function sharedCloud() {
 }
 export type Shared = ReturnType<typeof sharedCloud>
 
-export async function device(browser: Browser, shared: Shared) {
-  const context = await browser.newContext({ baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
-  await context.route((url) => url.host !== `localhost:${PORT}`, (route) => route.abort())
-  const state: CloudState = { worldId: WORLD, world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] }
+/** `port`: where its app comes from (an older build of it, say). `guarded`: whether the server holds back lifted pictures that no longer go with their map. */
+export async function device(browser: Browser, shared: Shared, { port = PORT, guarded = true }: { port?: number; guarded?: boolean } = {}) {
+  const context = await browser.newContext({ baseURL: `http://localhost:${port}`, serviceWorkers: 'block', viewport: { width: 1366, height: 860 } })
+  await context.route((url) => url.host !== `localhost:${port}`, (route) => route.abort())
+  const state: CloudState = { worldId: WORLD, world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [], ...(guarded ? {} : { rpc: { lifts_guarded: () => ({ status: 404, body: { code: 'PGRST202', message: 'Could not find the function public.lifts_guarded without parameters in the schema cache' } }) } }) }
   await fakeCloud(context, state)
   const line = { up: true }
   await context.exposeFunction('cloudPut', async (path: string, b64: string, type: string) => {
