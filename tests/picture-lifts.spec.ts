@@ -8,7 +8,7 @@ import { ownPictures, picturePin, picturesOn } from '../src/mapPictures'
 import { expect, test, type Page } from './fixtures'
 import { offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
-import { colours, device, fileOn, forget, HOME, KEY, key, layerRow, listIn, MAP, MAP_URL, openLayers, OWN, paintedSince, playersGet, roof, ROOF, seed, sharedCloud, show, sync, twoDevices, UNDER, WORLD, type Device, type Layer, type Shared } from './lib/twoGms'
+import { colours, device, fileOn, forget, HOME, KEY, key, layerRow, listIn, MAP, MAP_URL, openLayers, OWN, paintedSince, paler, playersGet, roof, ROOF, seed, sharedCloud, show, sync, twoDevices, UNDER, WORLD, type Device, type Layer, type Shared } from './lib/twoGms'
 
 /**
  * “Players can lift this” (docs/notes/maps.md, “Layers players can lift”): a shown layer a player may take off
@@ -440,10 +440,41 @@ test.describe('on two GM devices', () => {
     await b.context.close()
   })
 
+  test('a lifted picture waiting its turn to be sent isn’t, when the GM hides a layer on it meanwhile: the one painted since goes', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [liftable(roof()), key()])
+    await b.context.close()
+    await openLayers(a.page)
+    await sync([a])
+    // Two pictures go up, the map’s and the one with the roof lifted: the first is kept on its way…
+    let [started, letGo] = [() => {}, () => {}]
+    const onItsWay = new Promise<void>((r) => (started = r))
+    const release = new Promise<void>((r) => (letGo = r))
+    shared.hold = () => (started(), release)
+    await paler(a, 'Key')
+    await onItsWay
+    await show(a, 'Key', false)
+    await a.page.waitForTimeout(1500)
+    const from = shared.sent.length
+    letGo()
+    await sync([a], 2)
+    const after = paintedSince(shared, from + 1)
+    expect(after.map((f) => f.id)).toContain(liftFileId(MAP, 1))
+    for (const f of after) expect((await colours(a.page, f))!.key).toBe(0)
+    expect(await liftsInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
+    await a.context.close()
+  })
+
   test('a lifted picture the cloud won’t take has no pin there; the one it had before is taken back when it can’t be replaced', async ({ browser }) => {
     const { shared, a, b } = await twoDevices(browser, [roof(), key()])
     await b.context.close()
     shared.refuse.add(liftFileId(MAP, 1))
+    // (not even for a moment: every row is looked at as it arrives)
+    let early = 0
+    const { take } = shared
+    shared.take = (rows) => {
+      early += rows.filter((r) => r.id === liftPinId(MAP, 1) && r.data.visibility === 'players' && !shared.files.has(liftFileId(MAP, 1))).length
+      take(rows)
+    }
     await letLift(a, 'Roof')
     await sync([a], 2)
     expect(await liftsInCloud(a.page, shared)).toEqual([])
@@ -451,6 +482,7 @@ test.describe('on two GM devices', () => {
     await a.page.goto(HOME)
     await sync([a], 3)
     await expect.poll(async () => (await liftsInCloud(a.page, shared)).length, { timeout: 30_000 }).toBe(1)
+    expect(early, 'a pin sent before its picture').toBe(0)
     // Now the key is made GM only, and the cloud won't take the new lifted picture: the old one, with the key, is out of reach.
     shared.refuse.add(liftFileId(MAP, 1))
     await show(a, 'Key', false)
