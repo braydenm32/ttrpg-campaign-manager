@@ -1,6 +1,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { fakeCloud, type CloudState } from './cloud'
-import { NOT_THERE, sendRecords, type SentTogether } from './sendRecords'
+import { onRealSql, realCloud } from './realRecords'
+import { NOT_THERE, sendRecords, serverTime, toMicros, type SentTogether } from './sendRecords'
 import { PORT } from './server'
 
 /**
@@ -19,7 +20,9 @@ export interface CloudRow {
 }
 export type Sent = Omit<CloudRow, 'updated_at' | 'deleted'> & { deleted?: boolean }
 
-export function pagedCloud() {
+/** (With SEND_RECORDS_SQL set, a real database: tests/lib/realRecords.ts.) */
+export const pagedCloud = (): PagedCloud => (onRealSql ? realCloud() : madeUp())
+function madeUp() {
   const rows = new Map<string, CloudRow>()
   let clock = Date.now()
   const order = (a: CloudRow, b: CloudRow) => a.updated_at.localeCompare(b.updated_at) || a.table_name.localeCompare(b.table_name) || a.id.localeCompare(b.id)
@@ -33,11 +36,16 @@ export function pagedCloud() {
     /** Keeps what was sent, all at one moment (`at`: another time than now). */
     take(sent: Sent[], at?: number) {
       clock = at ?? Math.max(clock + 5, Date.now())
-      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { table_name: r.table_name, id: r.id, data: r.data ?? null, deleted: !!r.deleted, updated_at: new Date(clock).toISOString() })
+      const updated_at = serverTime(clock)
+      for (const r of sent) rows.set(`${r.table_name}:${r.id}`, { table_name: r.table_name, id: r.id, data: r.data ?? null, deleted: !!r.deleted, updated_at })
+    },
+    /** send_records. */
+    send(sent: SentTogether[]) {
+      return sendRecords(rows, this.take, sent)
     },
     answer(q: URLSearchParams) {
       const since = q.get('updated_at')?.replace(/^gte\./, '')
-      const at = since ? new Date(since).toISOString() : ''
+      const at = since ? toMicros(since) : ''
       const ids = q.get('id')?.startsWith('in.') ? new Set(q.get('id')!.slice(4, -1).split(',').map((s) => s.replace(/^"|"$/g, ''))) : undefined
       const table = q.get('table_name')?.replace(/^eq\./, '')
       const or = q.get('or')
@@ -49,7 +57,7 @@ export function pagedCloud() {
     },
   }
 }
-export type PagedCloud = ReturnType<typeof pagedCloud>
+export type PagedCloud = ReturnType<typeof madeUp>
 
 export const stateFor = (worldId: string, more: Partial<CloudState> = {}): CloudState => ({ worldId, world_members: [], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [], ...more })
 
@@ -64,10 +72,12 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     mute: false,
     /** The next send arrives, its answer doesn't, and the line is down after it. */
     lose: false,
+    /** The next send_records arrives twice, as when a browser sends a request again: this happens between the two, and only the second is answered. */
+    between: undefined as undefined | (() => void),
     /** Every row sent, in order. */
     sent: [] as Sent[],
-    /** How often send_records was asked for, there or not. */
-    asked: 0,
+    /** What this device asked of the cloud while sending, in order: `is it there` (send_records with nothing in it), `look` (the last look), and each send with its number of rows: `in one step 3`, `the ordinary way 3`. */
+    log: [] as string[],
     /** Called as a send arrives, just before the cloud looks at it. */
     beforeSend: undefined as undefined | (() => Promise<void> | void),
     /** Called before each question for rows is answered; 'cut' and it never is. */
@@ -83,6 +93,7 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     if (req.method() === 'POST') {
       const body = req.postDataJSON() as Sent | Sent[]
       const sent = Array.isArray(body) ? body : [body]
+      line.log.push(`the ordinary way ${sent.length}`)
       await line.beforeSend?.()
       const no = cloud.refuse?.(sent)
       if (no) return route.fulfill({ status: no.status, contentType: 'application/json', body: JSON.stringify(no.body) })
@@ -95,18 +106,26 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
       return route.fulfill({ status: 201, contentType: 'application/json', body: '[]' })
     }
     const q = new URL(req.url()).searchParams
+    if (q.has('updated_at') && q.get('id')?.startsWith('in.')) line.log.push('look')
     if ((await line.beforeGet?.(q)) === 'cut') return route.abort()
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloud.answer(q)) }).catch(() => {})
   })
   await context.route(/\/rest\/v1\/rpc\/send_records/, async (route) => {
     if (!line.up || line.mute) return route.abort()
-    line.asked++
-    if (!cloud.together) return route.fulfill(NOT_THERE)
     const { sent } = route.request().postDataJSON() as { sent: SentTogether[] }
+    line.log.push(sent.length ? `in one step ${sent.length}` : 'is it there')
+    if (!cloud.together) return route.fulfill(NOT_THERE)
+    if (!sent.length) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloud.send([])) })
     await line.beforeSend?.()
     const no = cloud.refuse?.(sent)
     if (no) return route.fulfill({ status: no.status, contentType: 'application/json', body: JSON.stringify(no.body) })
-    const answer = sendRecords(cloud.rows, cloud.take, sent)
+    const between = line.between
+    if (between) {
+      line.between = undefined
+      cloud.send(sent)
+      between()
+    }
+    const answer = cloud.send(sent)
     line.sent.push(...sent)
     if (line.lose) {
       line.lose = line.up = false

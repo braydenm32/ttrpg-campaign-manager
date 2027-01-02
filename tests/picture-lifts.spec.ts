@@ -492,6 +492,90 @@ test.describe('on two GM devices', () => {
   })
 })
 
+/** What is to be sent is worked out again in mid-send when another device changed something meanwhile (mergeMoved in src/cloud/sync.ts): the pin may not slip into it then. */
+test.describe('a pin players lift a layer by, worked out again in mid-send', () => {
+  test.beforeEach(({ device }) => {
+    test.skip(device !== 'laptop', 'no screen of its own')
+    test.setTimeout(240_000)
+  })
+  /** Another device's change to the world. */
+  const theirs = (shared: Shared, change: (g: { pictureLayers: Record<string, Layer[]>; pictureTurns?: object }) => void, more: object = {}) => {
+    const row = structuredClone(shared.rows.get(`worlds:${WORLD}`)!)
+    change(row.data.gmScreen as never)
+    shared.take([{ table_name: 'worlds', id: WORLD, deleted: false, data: { ...row.data, ...more } }])
+  }
+  /** Every time such a pin goes up for players, the picture the cloud has for it at that moment, and its list. */
+  function pinsSent(shared: Shared) {
+    const out: { file?: { b64: string; type: string }; list: string[] }[] = []
+    const { take } = shared
+    shared.take = (rows) => {
+      take(rows)
+      for (const r of rows) if (r.id === liftPinId(MAP, 1) && r.data?.visibility === 'players') out.push({ file: shared.files.get(liftFileId(MAP, 1)), list: listIn(shared) })
+    }
+    return out
+  }
+
+  test('ticked again while its GM only pin is on its way: it waits for its picture, and both go up by themselves', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [roof(), key(false)])
+    await b.context.close()
+    await openLayers(a.page)
+    // Ticked and unticked with the line down: a GM only pin the cloud has never had, and no picture.
+    a.line.up = false
+    await letLift(a, 'Roof')
+    // (as in letLift: a press too soon after the last one counts for the same press)
+    await expect(async () => {
+      if (await tick(a.page, 'Roof').isChecked()) await tick(a.page, 'Roof').click()
+      await expect(tick(a.page, 'Roof')).not.toBeChecked({ timeout: 2000 })
+    }).toPass({ timeout: 30_000 })
+    await expect.poll(async () => (await pinOn(a.page))!.visibility).toBe('gm')
+    await patchRecord(a.page, 'worlds', WORLD, { system: 'Mine' })
+    const sent = pinsSent(shared)
+    a.line.beforeLook = async () => {
+      theirs(shared, () => {}, { description: 'A road.' })
+      await letLift(a, 'Roof')
+    }
+    a.line.up = true
+    await sync([a])
+    await expect.poll(() => a.line.beforeLook, { timeout: 30_000 }).toBeUndefined()
+    // Nobody presses anything more.
+    await expect.poll(() => liftsInCloud(a.page, shared), { timeout: 30_000 }).toMatchObject([{ name: 'Roof', ...ROOM }])
+    expect(shared.rows.get(`worlds:${WORLD}`)!.data).toMatchObject({ system: 'Mine', description: 'A road.' })
+    for (const { file } of sent) expect(await colours(a.page, file), 'a pin sent before its picture').toMatchObject(ROOM)
+    await a.context.close()
+  })
+
+  test('another device makes a layer GM only after the lifted picture with it went up, and before its pin does: the pin waits for the one without it', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [roof(), key()])
+    await b.context.close()
+    await openLayers(a.page)
+    const sent = pinsSent(shared)
+    const from = shared.sent.length
+    let hidden = false
+    const hideKey = () => {
+      // (a sync still going from before the tick has nothing of it: this waits for the one that has just sent the picture)
+      if (!paintedSince(shared, from).some((f) => f.id === liftFileId(MAP, 1))) return void (a.line.beforeLook = hideKey)
+      hidden = true
+      theirs(shared, (g) => {
+        g.pictureLayers[MAP] = g.pictureLayers[MAP].map((l) => (l.id === 'l-key' ? { ...l, players: undefined } : l))
+        g.pictureTurns = { ...g.pictureTurns, 'l-key': { n: 1, players: false } }
+      })
+    }
+    a.line.beforeLook = hideKey
+    await letLift(a, 'Roof')
+    await expect.poll(() => hidden, { timeout: 30_000 }).toBe(true)
+    await expect.poll(async () => (await liftsInCloud(a.page, shared)).length, { timeout: 40_000 }).toBe(1)
+    expect(listIn(shared)).toEqual(['Roof shown liftable', 'Key GM only'])
+    // The one with the key on it was in the cloud, out of anybody's reach.
+    expect((await colours(a.page, paintedSince(shared, from).find((f) => f.id === liftFileId(MAP, 1))))!.key).toBeGreaterThan(2)
+    expect(sent.length).toBeGreaterThan(0)
+    for (const { file, list } of sent) expect(await colours(a.page, file), `sent with the list ${list.join(', ')}`).toMatchObject(ROOM)
+    const calm = shared.sent.length
+    await sync([a], 2)
+    expect(shared.sent.length).toBe(calm)
+    await a.context.close()
+  })
+})
+
 /** “Lift a layer”, on the GM's view as a player. */
 test('a player lifts the roof on their own map, and puts it back: by hand and by keyboard, with the pins where they were; never on a map with fog', async ({ page, device: kind }) => {
   test.setTimeout(180_000)

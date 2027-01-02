@@ -18,6 +18,20 @@ interface Knows {
 }
 export type SentTogether = Omit<Row, 'updated_at'> & Knows
 
+let moments = 0
+/**
+ * A moment as the real server says it: to the microsecond, `2027-01-02T10:00:00.123456+00:00`. A browser's Date knows
+ * only the first three digits, so an app that passes one of these through a Date gives back another time than it got,
+ * and no row of its would ever go up again: with times like these the tests see that.
+ */
+export const serverTime = (ms: number) => new Date(ms).toISOString().replace('Z', `${String((moments++ % 999) + 1).padStart(3, '0')}+00:00`)
+/** Any time, in that form, to compare as text (the server compares to the microsecond too). */
+export const toMicros = (time: string) => {
+  const [, whole, part = ''] = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6}))?(?:Z|\+00:00)$/.exec(time) ?? [, '']
+  if (!whole) throw new Error(`Not a time the pretend cloud knows: ${time}`)
+  return `${whole}.${part.padEnd(6, '0')}+00:00`
+}
+
 /** What a server without the function answers (PostgREST's own words). */
 export const NOT_THERE = {
   status: 404,
@@ -31,8 +45,8 @@ export function sendRecords(rows: Map<string, Row>, take: (rows: Omit<Row, 'upda
   const moved = (r: SentTogether) => {
     const was = there(r)
     if (!was || r.over) return false
-    if (r.seen) return Date.parse(was.updated_at) !== Date.parse(r.seen)
-    return r.before ? Date.parse(was.updated_at) >= Date.parse(r.before) : !was.deleted
+    if (r.seen) return toMicros(was.updated_at) !== toMicros(r.seen)
+    return r.before ? toMicros(was.updated_at) >= toMicros(r.before) : !was.deleted
   }
   const apart = sent.some((r) => r.together && moved(r))
   const out = sent.filter((r) => moved(r) || (apart && r.together))

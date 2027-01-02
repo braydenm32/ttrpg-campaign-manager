@@ -1,6 +1,6 @@
 import type { Browser } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { comeBack, device, edit, here, pagedCloud, stateFor, type Sent } from './lib/pagedCloud'
+import { comeBack, device, edit, here, pagedCloud, putAll, stateFor, type Sent } from './lib/pagedCloud'
 
 /**
  * The look and the send in one step (send_records on the server, src/cloud/sendTogether.ts): another device sends in
@@ -77,7 +77,8 @@ test('a server without it: asked once, and then everything is sent as it always 
   // The moment is still open there: what is sent in it goes over the other device's, as today.
   await t.crossing('entities', 'olen', { summary: 'mine' }, () => [sent('entities', page(t.W, 'olen', { body: 'theirs', updatedAt: Date.now() }))])
   await t.both('entities', 'olen', { summary: 'mine', body: 'old' })
-  expect(t.line.asked).toBe(1)
+  // Found out with a tiny question, before the last look: no row goes twice, and nothing comes between that look and the send.
+  expect(t.line.log).toEqual(['is it there', 'look', 'the ordinary way 1'])
   await edit(t.device, 'worlds', t.W, { description: 'A road.' })
   await edit(t.device, 'sessions', 's1', { lectern: lectern(7, 20) })
   await comeBack(t.device)
@@ -91,8 +92,45 @@ test('a server without it: asked once, and then everything is sent as it always 
   await edit(t.device, 'entities', 'olen', { summary: 'mine again' })
   await comeBack(t.device)
   await t.both('entities', 'olen', { summary: 'mine again', body: 'theirs' })
-  expect(t.line.asked).toBe(1)
+  expect(t.line.log.filter((l) => l === 'is it there')).toHaveLength(1)
+  expect(t.line.log.filter((l) => l.startsWith('in one step'))).toEqual([])
   await expect(t.device.locator('.save-warning')).toHaveCount(0)
+  await t.close()
+})
+
+test('the function taken away in the middle of play: the same rows go the ordinary way, and no later one is tried with it', async ({ browser }) => {
+  const t = await inStep(browser, true)
+  await edit(t.device, 'entities', 'olen', { summary: 'one' })
+  await comeBack(t.device)
+  await t.both('entities', 'olen', { summary: 'one' })
+  expect(t.line.log).toEqual(['is it there', 'look', 'in one step 1'])
+  t.cloud.together = false
+  await edit(t.device, 'entities', 'varra', { fields: [{ key: 'HP', value: '15 / 20' }], updatedAt: Date.now() })
+  await edit(t.device, 'sessions', 's1', { lectern: lectern(7, 15) })
+  await comeBack(t.device)
+  await expect.poll(t.hp, { timeout: 30_000 }).toEqual([7, 15, '15 / 20'])
+  expect(t.line.log.slice(3)).toEqual(['look', 'in one step 2', 'the ordinary way 2'])
+  await edit(t.device, 'entities', 'olen', { summary: 'two' })
+  await comeBack(t.device)
+  await t.both('entities', 'olen', { summary: 'two' })
+  expect(t.line.log.slice(6)).toEqual(['look', 'the ordinary way 1'])
+  await expect(t.device.locator('.save-warning')).toHaveCount(0)
+  await t.close()
+})
+
+test('an answer that says nothing about it (the server waking up): sent the ordinary way, and asked again before the next', async ({ browser }) => {
+  const t = await inStep(browser, true)
+  let bad = true
+  await t.device.context().route(/\/rest\/v1\/rpc\/send_records/, (r) => (bad ? r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST002', message: 'Could not query the database for the schema cache. Retrying.' }) }) : r.fallback()))
+  await edit(t.device, 'entities', 'olen', { summary: 'one' })
+  await comeBack(t.device)
+  await t.both('entities', 'olen', { summary: 'one' })
+  expect(t.line.log).toEqual(['look', 'the ordinary way 1'])
+  bad = false
+  await edit(t.device, 'entities', 'olen', { summary: 'two' })
+  await comeBack(t.device)
+  await t.both('entities', 'olen', { summary: 'two' })
+  expect(t.line.log.slice(2)).toEqual(['is it there', 'look', 'in one step 1'])
   await t.close()
 })
 
@@ -164,6 +202,34 @@ test('the answer is lost after another device’s change was merged in that mome
   await t.close()
 })
 
+test('the browser sends the same request twice, and another device hits in between: every hit counts once', async ({ browser }) => {
+  const t = await inStep(browser, true)
+  // The first copy is in. The other device has heard it (the mark is still on the session), and hits the goblin for 5 and Varra for 5.
+  t.line.between = () => {
+    const s = structuredClone(t.cloud.data('sessions', 's1')) as Data & { sends: Record<string, number>; lectern: { combat: { combatants: { hp: number }[] } } }
+    for (const c of s.lectern.combat.combatants) c.hp -= 5
+    t.cloud.take([sent('sessions', { ...s, sends: { ...s.sends, 'the-other-one': Date.now() } }), sent('entities', varra(t.W, s.lectern.combat.combatants[1].hp, Date.now()))])
+  }
+  await edit(t.device, 'entities', 'varra', { fields: [{ key: 'HP', value: '19 / 20' }], updatedAt: Date.now() })
+  await edit(t.device, 'sessions', 's1', { lectern: lectern(11, 19) })
+  await comeBack(t.device)
+  await expect.poll(() => t.line.between, { timeout: 30_000 }).toBeUndefined()
+  for (let i = 0; i < 2; i++) (await comeBack(t.device), await t.device.waitForTimeout(1500))
+  await expect.poll(t.hp, { timeout: 30_000 }).toEqual([6, 14, '14 / 20'])
+  const s = await here<{ lectern: { combat: { combatants: { hp: number }[] } } }>(t.device, 'sessions', 's1')
+  expect(s?.lectern.combat.combatants.map((c) => c.hp)).toEqual([6, 14])
+  // The same, but it is a player on their phone who changes Varra's page alone in between: the fight is there as it was sent.
+  t.line.between = () => t.cloud.take([sent('entities', { ...t.cloud.data('entities', 'varra')!, fields: [{ key: 'HP', value: '10 / 20' }], updatedAt: Date.now() })])
+  await edit(t.device, 'entities', 'varra', { fields: [{ key: 'HP', value: '12 / 20' }], updatedAt: Date.now() })
+  await edit(t.device, 'sessions', 's1', { lectern: lectern(6, 12) })
+  await comeBack(t.device)
+  await expect.poll(() => t.line.between, { timeout: 30_000 }).toBeUndefined()
+  for (let i = 0; i < 2; i++) (await comeBack(t.device), await t.device.waitForTimeout(1500))
+  await expect.poll(t.hp, { timeout: 30_000 }).toEqual([6, 10, '10 / 20'])
+  await expect(t.device.locator('.save-warning')).toHaveCount(0)
+  await t.close()
+})
+
 test('a page made or deleted by another device in that moment', async ({ browser }) => {
   const t = await inStep(browser, true)
   // Deleted there, changed here: it goes up again, as after any pull.
@@ -174,18 +240,7 @@ test('a page made or deleted by another device in that moment', async ({ browser
     t.line.beforeSend = undefined
     t.cloud.take([sent('entities', page(t.W, 'twin', { body: 'theirs' }))])
   }
-  await t.device.evaluate(
-    (row) =>
-      new Promise<void>((resolve) => {
-        const req = indexedDB.open('ttrpg-campaign-manager')
-        req.onsuccess = () => {
-          const tx = req.result.transaction('entities', 'readwrite')
-          tx.objectStore('entities').put(row)
-          tx.oncomplete = () => (req.result.close(), resolve())
-        }
-      }),
-    page(t.W, 'twin', { body: 'mine', updatedAt: Date.now() }),
-  )
+  await putAll(t.device, [['entities', page(t.W, 'twin', { body: 'mine', updatedAt: Date.now() })]])
   await comeBack(t.device)
   await t.both('entities', 'twin', { body: 'mine' })
   expect(t.line.beforeSend).toBeUndefined()
@@ -235,27 +290,17 @@ test('a world’s first sync goes the ordinary way: the person was asked whether
   cloud.together = true
   cloud.take([sent('worlds', world(W)), sent('entities', page(W, 'olen', { body: 'in the cloud' }))], now)
   const b = await device(browser, cloud, stateFor(W))
-  for (const [table, row] of [['entities', page(W, 'olen', { body: 'here' })], ['worlds', world(W, { cloud: { enabled: true } })]] as const)
-    await b.page.evaluate(
-      ([table, row]) =>
-        new Promise<void>((resolve) => {
-          const req = indexedDB.open('ttrpg-campaign-manager')
-          req.onsuccess = () => {
-            const tx = req.result.transaction(table as string, 'readwrite')
-            tx.objectStore(table as string).put(row)
-            tx.oncomplete = () => (req.result.close(), resolve())
-          }
-        }),
-      [table, row] as const,
-    )
+  // (the app has made its database by then)
+  await expect(b.page.getByRole('button', { name: /Open on this device/ })).toBeVisible({ timeout: 40_000 })
+  await putAll(b.page, [['entities', page(W, 'olen', { body: 'here' })], ['worlds', world(W, { cloud: { enabled: true } })]])
   await b.page.reload()
   await comeBack(b.page)
   await expect.poll(() => cloud.data('entities', 'olen')?.body, { timeout: 40_000 }).toBe('here')
-  expect(b.line.asked).toBe(0)
+  expect(b.line.log.filter((l) => !l.startsWith('the ordinary way'))).toEqual([])
   await expect.poll(async () => ((await here(b.page, 'worlds', W))?.cloud as { sentWhole?: boolean } | undefined)?.sentWhole, { timeout: 30_000 }).toBe(true)
   await edit(b.page, 'entities', 'olen', { body: 'here again' })
   await comeBack(b.page)
   await expect.poll(() => cloud.data('entities', 'olen')?.body, { timeout: 30_000 }).toBe('here again')
-  expect(b.line.asked).toBe(1)
+  expect(b.line.log.slice(-3)).toEqual(['is it there', 'look', 'in one step 1'])
   await b.context.close()
 })
