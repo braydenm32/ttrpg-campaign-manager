@@ -1,10 +1,10 @@
 #!/bin/sh
-# The changes of 30 December 2026 say they can go live in any order. Here they do, first to last on one
+# The changes of 30 December 2026, and the lift guard of 2 January 2027, say they can go live in any order. Here they do, first to last on one
 # scratch database and last to first on another, and the two servers must end up with the same functions,
 # rights and rules. run.sh runs it (PGHOST and PGPORT say where; the databases are made and dropped here).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-files="20261230100001_plain_box_passages 20261230110001_token_facts 20261230120001_link_without_purse 20261230130001_pages_in_play 20261230140001_shop_prices 20261230150001_shop_piles 20261231210001_portrait_names"
+files="20261230100001_plain_box_passages 20261230110001_token_facts 20261230120001_link_without_purse 20261230130001_pages_in_play 20261230140001_shop_prices 20261230150001_shop_piles 20261231210001_portrait_names 20270102100000_lift_guard"
 back=""
 for f in $files; do back="$f $back"; done
 q() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }

@@ -172,7 +172,8 @@ function mergePiece(base: unknown, mine: unknown, theirs: unknown): { value: unk
  * renamed on the other is shown); where nothing says which of the two came later (both added it, or one
  * deleted it while the other changed it) GM only wins: a secret is never brought back by a merge. `say` hears
  * of every layer both touched and one of them showed or hid (or deleted), with what it is now. Whether players can
- * lift one (`lift`) goes the same way, and never stays on one that is GM only after the merge.
+ * lift one (`lift`) goes the same way, and never stays on one that is GM only after the merge, nor on one ticked on
+ * one device and given another name on the other: players read the name.
  */
 function mergePictures(mapId: string, base: unknown, mine: unknown, theirs: unknown, say?: Told): { value: unknown; clash: boolean } {
   if (!(base === undefined || idList(base)) || !(mine === undefined || idList(mine)) || !(theirs === undefined || idList(theirs))) return mergePiece(base, mine, theirs)
@@ -194,7 +195,10 @@ function mergePictures(mapId: string, base: unknown, mine: unknown, theirs: unkn
       if (v === undefined) delete out[k]
       else out[k] = v
     }
-    if (out.players !== true) delete out.lift
+    // (the GM who ticked it looked over the name it had there: under one given on the other device it would go to players with nobody asked)
+    const ticked = (x: Item) => x.lift === true && b?.lift !== true
+    const unseen = (by: Item, other: Item) => ticked(by) && !same(other.name, b?.name) && !same(other.name, by.name)
+    if (out.players !== true || (b && (unseen(m, t) || unseen(t, m)))) delete out.lift
     if (!same(m.players, t.players)) tell(out)
     return { value: out, clash }
   })

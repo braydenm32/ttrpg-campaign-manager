@@ -4,6 +4,7 @@ import { fakeCloud, putRows, type CloudState } from './lib/cloud'
 import { getRecord } from './lib/records'
 import { makePlayerCopy, offline } from './lib/playerCopy'
 import { PORT } from './lib/server'
+import { liftFileId } from '../src/liftPins'
 import { mergeSuggestion, withoutNewPictures } from '../src/suggestions'
 import { addToPart, partsOf, partWords } from '../src/players/suggestParts'
 import { readKind, withKind } from '../src/players/suggestKind'
@@ -59,6 +60,7 @@ test('a suggestion never brings in a picture the page didn’t already have (a G
   const base = `The inn.\n![sign](asset:${had})`
   const sent = `The inn.\n![sign](asset:${had})\n![map](asset:${secret})\nSee [the plan](asset:${secret.toUpperCase()}) and asset:${secret}.`
   expect(withoutNewPictures(sent, base)).toBe(`The inn.\n![sign](asset:${had})\n\nSee the plan and .`)
+  // A page's text as the GM has it now is what counts (ReviewSuggestion): see the made-up one below.
   // A new page had nothing: every picture is left out.
   expect(withoutNewPictures(`![x](asset:${had})Hi`)).toBe('Hi')
 })
@@ -281,5 +283,35 @@ test.describe('the GM (a pretend cloud)', () => {
     expect(answers[2]).toMatchObject({ sid: 's3', accept: false, note: 'Not yet, anyway.' })
     expect(((await getRecord(page, 'entities', 'inn')) as { summary: string }).summary).toBe('A harbour inn')
     await expect(page.locator('.inbox-empty')).toBeVisible()
+  })
+
+  test('what the player’s app says it showed them is not believed: a picture it makes up is on no page the GM says yes to', async ({ browser, device }) => {
+    test.skip(device !== 'laptop', 'the same on a phone')
+    context = await freshContext(browser, device)
+    const wid = '5f0e2f7a-1111-4222-8333-944455556688'
+    const sam = '00000000-0000-4000-8000-000000000001'
+    await fakeCloud(context, { worldId: wid, world_members: [{ world_id: wid, user_id: sam, display_name: 'Sam', role: 'player', created_at: '2026-10-01T10:00:00Z' }], player_questions: [], downtime_actions: [], character_claims: [], character_requests: [], writes: [] })
+    const page = await context.newPage()
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: /New world/ })).toBeVisible()
+    // The id of a map's picture with a layer lifted off can be worked out from the map's, which players have; and it has no fog on it.
+    const pic = `![](asset:${liftFileId('5f0e2f7a-aaaa-4222-8333-000000000001', 1)})`
+    const had = '![The sign](asset:e0000000-0000-4000-8000-000000000001)'
+    const web = '![](https://example.com/track.png)'
+    const body = `The mill is old.\n${had}\nAda runs it.`
+    await putRows(page, 'worlds', [{ id: wid, name: 'The Salt Coast', description: '', createdAt: 1, updatedAt: 1, cloud: { enabled: true } }])
+    await putRows(page, 'entities', [{ id: 'mill', worldId: wid, type: 'location', name: 'The Mill', summary: 'Old', body, gmNotes: '', visibility: 'players', tags: [], fields: [], createdAt: 1, updatedAt: 1 }])
+    const rows = [{ id: 's1', world_id: wid, user_id: sam, entity_id: 'mill', status: 'pending', gm_note: '', created_at: '2026-10-20T19:00:00Z', updated_at: '2026-10-20T19:00:00Z', suggestion: { name: 'The Mill', summary: `Old ${pic}`, body: `The mill is old.\nIt creaks. ${pic} ${web}\n${had}\nAda runs it.\n${pic}\n${web}`, base: { name: 'The Mill', summary: pic, body: `${body}\n${pic}\n${web}` } } }]
+    await page.route('**/rest/v1/page_suggestions**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) }))
+    await open(page, `/w/${wid}/questions`)
+    await page.locator('.inbox-list .inbox-item').first().getByRole('button', { name: 'Read it' }).click()
+    await page.getByRole('dialog', { name: 'Sam’s edit to The Mill' }).getByRole('button', { name: 'Take it and change the page' }).click()
+    const now = async () => (await getRecord(page, 'entities', 'mill')) as { body: string; summary: string }
+    await expect.poll(async () => (await now()).body).toContain('It creaks.')
+    const got = await now()
+    expect(got.body).toContain(had)
+    expect(`${got.body}${got.summary}`).not.toContain(pic)
+    expect([...`${got.body}${got.summary}`.matchAll(/asset:/g)]).toHaveLength(1)
+    expect(got.body).not.toContain('![](https')
   })
 })

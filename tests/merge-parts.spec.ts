@@ -112,8 +112,14 @@ test('whether players can lift a layer merges part by part too: never on one tha
     expect(both[0]).toEqual(both[1])
     return both[0]
   }
-  // Ticked on one, renamed on the other: both. Unticked on one, renamed on the other: off.
-  expect(merge(plain, lift, { ...plain, name: 'Mill roof' })).toEqual({ ...lift, name: 'Mill roof' })
+  // Ticked on one, renamed on the other: players would read a name nobody was asked about, so not liftable. Ticked on one and moved or paler on the other: both.
+  expect(merge(plain, lift, { ...plain, name: 'Lair of the vampire Vex' })).toEqual({ ...plain, name: 'Lair of the vampire Vex' })
+  expect(merge(plain, lift, { ...plain, opacity: 0.5 } as L)).toEqual({ ...lift, opacity: 0.5 })
+  // Liftable already, and renamed (the app asks then): under its new name. Ticked and renamed on the same device, or the same new name on both: looked over.
+  expect(merge(lift, lift, { ...lift, name: 'Mill roof' })).toEqual({ ...lift, name: 'Mill roof' })
+  expect(merge(plain, { ...lift, name: 'Mill roof' }, plain)).toEqual({ ...lift, name: 'Mill roof' })
+  expect(merge(plain, { ...lift, name: 'Mill roof' }, { ...plain, name: 'Mill roof' })).toEqual({ ...lift, name: 'Mill roof' })
+  // Unticked on one, renamed on the other: off.
   expect(merge(lift, plain, { ...lift, name: 'Mill roof' })).toEqual({ ...plain, name: 'Mill roof' })
   // Ticked on one while the other made it GM only: GM only, and nothing to lift.
   expect(merge(plain, lift, gm)).toEqual(gm)

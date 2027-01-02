@@ -1,4 +1,5 @@
-import type { Pin, PictureLayer, WorldMap } from './db'
+import type { Asset, Pin, PictureLayer, WorldMap } from './db'
+import { stamp } from './pictureFit'
 import { liftSteps, MOST_LIFTS } from './pictureLayerList'
 
 /**
@@ -13,6 +14,12 @@ import { liftSteps, MOST_LIFTS } from './pictureLayerList'
  * only, and under fog a pin with no place counts as covered, so nothing is ever lifted there (it would show what
  * the fog hides). `Pin.lift` on it tells it from an earlier picture: how many layers are off, and the name of the
  * last one. Nothing else about the GM's layers is on it, and no other layer's name.
+ *
+ * It also says which ordinary picture of the map it was made beside (`of`), and counts for nothing once that is
+ * painted again: a GM's other device on a version of the app from before all this makes a layer GM only, paints
+ * the ordinary picture again and leaves these as they were. The app refuses such a one here (liftsOn), and the
+ * server too once supabase/migrations/20270102100000_lift_guard.sql is live; until then the app doesn't offer
+ * “Players can lift this” at all (src/liftsAllowed.ts).
  *
  * Its id and its file's are worked out from the map, so every GM device makes the same ones. The pin is never
  * deleted, only made GM only, for the reason src/mapPictures.ts gives.
@@ -46,18 +53,36 @@ export const isLiftPicture = (a: { tags?: unknown }) => Array.isArray(a.tags) &&
 /** Whether a pin carries one of these, whatever is on it. */
 export const isLiftPin = (p: Pick<Pin, 'picture' | 'lift'>) => !!p.picture && p.lift !== undefined
 
-export const liftPin = (map: Pick<WorldMap, 'id' | 'worldId'>, n: number, name: string, visibility: Pin['visibility'] = 'players'): Pin => ({
+/** `of`: the stamp of the picture players get of the map now (`besideOf`), which this one was made beside. */
+export const liftPin = (map: Pick<WorldMap, 'id' | 'worldId'>, n: number, name: string, of: string): Pin => ({
   id: liftPinId(map.id, n),
   worldId: map.worldId,
   mapId: map.id,
   label: '',
   kind: 'point',
   color: '#000000',
-  visibility,
+  visibility: 'players',
   note: `![](asset:${liftFileId(map.id, n)})`,
   picture: true,
-  lift: { n, name },
+  lift: { n, name, of },
 })
+
+/** The file players have as a map's picture, fog aside (in a player's own copy the map names it itself). */
+export const ordinaryOf = (map: Pick<WorldMap, 'imageId' | 'playerImageId'>) => map.playerImageId || map.imageId
+/** An id as the GM's devices have it: a player's copy adds a tail to each (copyTail in src/paths.ts). */
+const gmId = (id: string) => id.replace(/@[\w-]+$/, '')
+/** What a lifted picture has to be made beside to count: that file as it is. Undefined while it isn't here. */
+export const besideOf = (file: Omit<Asset, 'blob'> | undefined) => file && stamp({ ...file, id: gmId(file.id) })
+
+/** Whether a pin that carries one is at the very id it is given for its map. One at any other (an older version of the app gives every pin of a backup a new id) is nobody's to keep right. */
+export const isOwnLiftPin = (p: Pick<Pin, 'id' | 'mapId' | 'lift'>) => LIFTS.some((n) => p.lift?.n === n && gmId(p.id) === liftPinId(gmId(p.mapId), n))
+
+/** A player's copy as it arrives: the pins without lifted pictures that no longer go with the map's (the new one may take a while to download, and until then the copy still has the one from before). */
+export function withoutOldLifts(pins: Pin[], maps: readonly Pick<WorldMap, 'id' | 'imageId'>[], files: readonly Omit<Asset, 'blob'>[]): Pin[] {
+  if (!pins.some(isLiftPin)) return pins
+  const imageOf = new Map(maps.map((m) => [m.id, m.imageId]))
+  return pins.filter((p) => !isLiftPin(p) || (!!p.lift?.of && p.lift.of === besideOf(files.find((f) => f.id === imageOf.get(p.mapId)))))
+}
 
 /** One choice in “Lift a layer”: this layer off, and every one above it that can be. */
 export interface Lift {
@@ -71,14 +96,15 @@ const NOTE = /^!\[\]\(asset:([0-9a-fA-F-]{36})\)$/
 /**
  * What a player can lift on a map, the top layer first, from its pins as this reader has them. Never on a map
  * with fog: the server holds those pins back (fog_pin_revealed), and the GM's view as a player decides the same.
+ * `beside`: the picture players have of the map now (`besideOf`): one made beside any other isn't offered.
  */
-export function liftsOn(pins: readonly Pin[], map: Pick<WorldMap, 'fog'>): Lift[] {
-  if (map.fog?.on) return []
+export function liftsOn(pins: readonly Pin[], map: Pick<WorldMap, 'fog'>, beside: string | undefined): Lift[] {
+  if (map.fog?.on || !beside) return []
   const out = new Map<number, Lift>()
   for (const p of pins) {
     const { n, name } = isLiftPin(p) && p.lift ? p.lift : { n: 0, name: '' }
     const imageId = NOTE.exec((p.note ?? '').trim())?.[1]
-    if (imageId && p.visibility === 'players' && !p.secretForYou && LIFTS.includes(n) && typeof name === 'string' && name.trim()) out.set(n, { n, name: name.trim().slice(0, 60), imageId })
+    if (imageId === liftFileId(gmId(p.mapId), n) && isOwnLiftPin(p) && p.lift?.of === beside && p.visibility === 'players' && !p.secretForYou && typeof name === 'string' && name.trim()) out.set(n, { n, name: name.trim().slice(0, 60), imageId })
   }
   return [...out.values()].sort((a, b) => a.n - b.n)
 }

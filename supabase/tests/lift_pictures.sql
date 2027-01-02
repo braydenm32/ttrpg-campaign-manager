@@ -5,8 +5,8 @@
 -- with it; neither goes while the map has fog, nor from the moment the pin is GM only; and the GM's list of
 -- layers, their names and their files never go.
 --
--- run.sh runs it on the database latest.sql made (every migration, and the made-up world); by hand:
---   psql -U postgres -d atlas3 -f supabase/tests/lift_pictures.sql
+-- lift_guard.sql runs it, on everything that is live and the made-up world, before the change it tests itself
+-- (20270102100000_lift_guard.sql, which asks one thing more of such a pin).
 \set ON_ERROR_STOP on
 \set QUIET on
 \pset footer off
