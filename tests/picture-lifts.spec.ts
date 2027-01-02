@@ -550,13 +550,19 @@ test.describe('a pin players lift a layer by, worked out again in mid-send', () 
     await openLayers(a.page)
     const sent = pinsSent(shared)
     const from = shared.sent.length
-    a.line.beforeLook = () =>
+    let hidden = false
+    const hideKey = () => {
+      // (a sync still going from before the tick has nothing of it: this waits for the one that has just sent the picture)
+      if (!paintedSince(shared, from).some((f) => f.id === liftFileId(MAP, 1))) return void (a.line.beforeLook = hideKey)
+      hidden = true
       theirs(shared, (g) => {
         g.pictureLayers[MAP] = g.pictureLayers[MAP].map((l) => (l.id === 'l-key' ? { ...l, players: undefined } : l))
         g.pictureTurns = { ...g.pictureTurns, 'l-key': { n: 1, players: false } }
       })
+    }
+    a.line.beforeLook = hideKey
     await letLift(a, 'Roof')
-    await expect.poll(() => a.line.beforeLook, { timeout: 30_000 }).toBeUndefined()
+    await expect.poll(() => hidden, { timeout: 30_000 }).toBe(true)
     await expect.poll(async () => (await liftsInCloud(a.page, shared)).length, { timeout: 40_000 }).toBe(1)
     expect(listIn(shared)).toEqual(['Roof shown liftable', 'Key GM only'])
     // The one with the key on it was in the cloud, out of anybody's reach.
