@@ -725,9 +725,23 @@ test('“Sign out and remove all worlds and keys” says what goes, then leaves 
     await account.getByRole('button', { name: 'Cancel' }).click()
     await expect(account.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
     expect((await worlds()).map((x) => x.name).sort()).toEqual(['The Glass Coast', 'The Lantern Road'])
+    // (a small copy this device keeps of a large map picture, src/smallPictures.ts, is the worlds' own too)
+    const small = () => page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === 'atlas-small-pictures'))
+    await expect.poll(small).toBe(true)
     // Now for real.
     await account.getByRole('button', { name: 'Sign out and remove all worlds and keys from this device…' }).click()
     await account.getByLabel(/I understand that world and that recording are gone for good/).check()
+    await page.evaluate(
+      () =>
+        new Promise<void>((ok) => {
+          const r = indexedDB.open('atlas-small-pictures')
+          r.onsuccess = () => {
+            const t = r.result.transaction('notes', 'readwrite')
+            t.objectStore('notes').put({ id: 'left', mark: 'left@1:1', size: 1, at: 1 })
+            t.oncomplete = () => (r.result.close(), ok())
+          }
+        }),
+    )
     // It starts the app afresh once everything is gone.
     const reloaded = page.waitForEvent('load')
     await remove.click()
@@ -737,6 +751,7 @@ test('“Sign out and remove all worlds and keys” says what goes, then leaves 
     expect(new URL(page.url()).pathname).toBe('/')
     await expect(page.getByRole('heading', { name: /Your worlds/ })).toBeVisible()
     await expect.poll(async () => (await worlds()).map((x) => x.name)).toEqual([])
+    expect(await small(), 'the box of small copies was left').toBe(false)
     expect(await page.evaluate(() => localStorage.getItem('codex.test.marker'))).toBeNull()
     expect(loggedOut.some((u) => u.includes('scope=local'))).toBe(true)
   } finally {

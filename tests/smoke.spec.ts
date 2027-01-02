@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, open, setView, settle, test } from './fixtures'
+import { FILE, ids, MAP, putMap, takeAway, widths } from './lib/bigPicture'
 import { expectPicture, hear, keepingAgain } from './lib/pictures'
 import { getRecord, patchRecord } from './lib/records'
 
@@ -55,6 +56,26 @@ test('a map shows its picture and its pins', async ({ page, world, pageErrors })
   // The picture itself, not only its frame.
   await expectPicture(page, page.locator('.leaflet-image-layer').first(), heard, map.imageId)
   expect(pageErrors).toEqual([])
+})
+
+test('a map with a very large picture shows it, whether or not this browser can keep a small copy', async ({ page, world, pageErrors, browserName }) => {
+  test.setTimeout(90_000)
+  await open(page, `/w/${world.slug}`)
+  await putMap(page, world.id)
+  try {
+    await open(page, `/w/${world.slug}/maps/${MAP}`)
+    await expect.poll(async () => (await widths(page)).at(-1) ?? 0).toBeGreaterThan(0)
+    // Said in the run's output, since not every browser need make one (docs/notes/maps.md, “Very large pictures”).
+    const made = await expect.poll(() => ids(page), { timeout: 25_000 }).toEqual([FILE]).then(() => true, () => false)
+    console.log(`${browserName}: ${made ? 'keeps' : 'keeps no'} small copy of a very large map picture`)
+    // (one of the two; both only for the moment the copy takes over)
+    await expect.poll(async () => (await widths(page)).join(), { timeout: 20_000 }).toMatch(made ? /^4096$/ : /^(4096|6000)$/)
+    await page.reload()
+    await expect.poll(async () => (await widths(page)).join(), { timeout: 20_000 }).toMatch(made ? /^4096$/ : /^(4096|6000)$/)
+    expect(pageErrors).toEqual([])
+  } finally {
+    await takeAway(page)
+  }
 })
 
 test('a page shows its picture, also after the picture’s file was changed and saved again', async ({ page, world, atlas, browserName }) => {

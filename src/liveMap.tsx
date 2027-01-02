@@ -658,7 +658,7 @@ export function LiveMapHost({ world, table }: { world: World; /** On the master 
 
 /** A stored picture once the browser has read it: its address, size and version. The one before stays up until the next is ready. */
 export function useLoadedPicture(asset: Asset | undefined) {
-  const [loaded, setLoaded] = useState<{ id: string; url: string; version: number; size: [number, number] }>()
+  const [loaded, setLoaded] = useState<{ id: string; file: Asset; url: string; version: number; size: [number, number] }>()
   const urls = useRef(new Set<string>())
   useEffect(() => {
     if (!asset) return
@@ -676,7 +676,7 @@ export function useLoadedPicture(asset: Asset | undefined) {
       setLoaded((was) => {
         // The address before is let go once the new picture has had time to take its place.
         if (was && was.url !== url) setTimeout(() => drop(was.url), 3000)
-        return { id: asset.id, url, version: versionOf(asset), size: [img.naturalHeight, img.naturalWidth] }
+        return { id: asset.id, file: asset, url, version: versionOf(asset), size: [img.naturalHeight, img.naturalWidth] }
       })
     }
     img.onerror = () => drop(url)
@@ -863,7 +863,7 @@ export function LiveMap({ showing, worldId, big, play }: { showing: Showing; wor
   const canOpen = !!map && (own || map.visibility === 'players')
   const view = (more: { play?: TokenPlay; fill?: boolean; catcher?: PlayTools['catcher']; onTapMap?: PlayTools['onTapMap']; extra?: PlayTools['extra'] } = {}) => (
     <Suspense fallback={<p className="muted">Loading the map…</p>}>
-      <LiveMapView url={picture?.url} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} extra={big && own && map ? <Suspense fallback={null}><Flames map={map} forTable /></Suspense> : undefined} {...more} />
+      <LiveMapView url={picture?.url} file={picture?.file} size={size} patches={use} pins={pins} doors={doors} cover={cover} big={big} title={showing.title} grid={map?.grid?.lines && (!map.drawing || !!underlayOf(map)) ? map.grid : undefined} shapes={shapes} pings={pings} combat={combat} memberOf={memberOf} ground={ground} hexMap={map?.hexes ? map : undefined} drawn={drawn} fillSeen={!!big && !!world?.screen?.fillMap && (!own || !!map?.fog?.on)} extra={big && own && map ? <Suspense fallback={null}><Flames map={map} forTable /></Suspense> : undefined} {...more} />
     </Suspense>
   )
   // Full screen on a player's own phone: their own tokens move (never on the TV, nor the GM's preview).
