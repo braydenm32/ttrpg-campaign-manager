@@ -75,7 +75,10 @@ const mapStill = (map: L.Map) =>
 export function MapPicture({ file, url, bounds, alt = '', className }: { file?: Asset; url: string; bounds: L.LatLngBounds; alt?: string; className?: string }) {
   const map = useMap()
   const [turn, setTurn] = useState(0)
-  const small = useSmall(file, turn)
+  const kept = useSmall(file, turn)
+  // (one the browser can't open any more counts as none, and is made again)
+  const [broken, setBroken] = useState<string>()
+  const small = kept && kept.url === broken ? null : kept
   const [soft, setSoft] = useState(false)
   // What the browser has opened: the small copy, and the picture itself, by their addresses.
   const [smallUp, setSmallUp] = useState<string>()
@@ -106,18 +109,22 @@ export function MapPicture({ file, url, bounds, alt = '', className }: { file?: 
       else if (now > SOFT) timer = setTimeout(() => setSoft(true), 150)
     }
     // On the way out the picture itself goes as the move begins: opening it again at every size between is what made the map stand still.
-    const leaving = (e: L.ZoomAnimEvent) => {
-      if (drawn(e.zoom) > SHARP) return
+    const leaving = (zoom: number) => {
+      if (drawn(zoom) > SHARP) return
       clearTimeout(timer)
       setSoft(false)
     }
+    const stepping = (e: L.ZoomAnimEvent) => leaving(e.zoom)
+    const pinching = () => leaving(map.getZoom())
     look()
     map.on('zoomend resize', look)
-    map.on('zoomanim', leaving)
+    map.on('zoomanim', stepping)
+    map.on('zoom', pinching)
     return () => {
       clearTimeout(timer)
       map.off('zoomend resize', look)
-      map.off('zoomanim', leaving)
+      map.off('zoomanim', stepping)
+      map.off('zoom', pinching)
     }
   }, [map, width, wide])
 
@@ -129,6 +136,7 @@ export function MapPicture({ file, url, bounds, alt = '', className }: { file?: 
         // (opened, and not only read: the picture itself is taken away on this word)
         void img?.decode().catch(() => {}).then(() => setSmallUp(at))
       },
+      error: (e: L.LeafletEvent) => setBroken((e.target as L.ImageOverlay).getElement()?.src),
     }),
     [],
   )
