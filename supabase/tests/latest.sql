@@ -68,6 +68,7 @@ set client_min_messages = warning;
 \o /dev/null
 \ir ../migrations/20261231210001_portrait_names.sql
 \ir ../migrations/20261231220000_invites_together.sql
+\ir ../migrations/20270102000000_send_records.sql
 \o
 
 \ir lib.sql

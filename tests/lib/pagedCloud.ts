@@ -1,5 +1,6 @@
 import type { Browser, Page } from '@playwright/test'
 import { fakeCloud, type CloudState } from './cloud'
+import { NOT_THERE, sendRecords, type SentTogether } from './sendRecords'
 import { PORT } from './server'
 
 /**
@@ -24,6 +25,10 @@ export function pagedCloud() {
   const order = (a: CloudRow, b: CloudRow) => a.updated_at.localeCompare(b.updated_at) || a.table_name.localeCompare(b.table_name) || a.id.localeCompare(b.id)
   return {
     rows,
+    /** Whether this cloud has send_records (tests/lib/sendRecords.ts): the live one hasn't yet. */
+    together: false,
+    /** What it refuses a batch for, if anything: the table's own rules, the same either way a row is sent. */
+    refuse: undefined as undefined | ((sent: Sent[]) => { status: number; body: object } | undefined),
     data: (table: string, id: string) => rows.get(`${table}:${id}`)?.data as Data | null | undefined,
     /** Keeps what was sent, all at one moment (`at`: another time than now). */
     take(sent: Sent[], at?: number) {
@@ -61,6 +66,10 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     lose: false,
     /** Every row sent, in order. */
     sent: [] as Sent[],
+    /** How often send_records was asked for, there or not. */
+    asked: 0,
+    /** Called as a send arrives, just before the cloud looks at it. */
+    beforeSend: undefined as undefined | (() => Promise<void> | void),
     /** Called before each question for rows is answered; 'cut' and it never is. */
     beforeGet: undefined as undefined | ((q: URLSearchParams) => Promise<'cut' | void> | 'cut' | void),
     /** Called as a file is asked for. */
@@ -74,6 +83,9 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     if (req.method() === 'POST') {
       const body = req.postDataJSON() as Sent | Sent[]
       const sent = Array.isArray(body) ? body : [body]
+      await line.beforeSend?.()
+      const no = cloud.refuse?.(sent)
+      if (no) return route.fulfill({ status: no.status, contentType: 'application/json', body: JSON.stringify(no.body) })
       cloud.take(sent)
       line.sent.push(...sent)
       if (line.lose) {
@@ -85,6 +97,22 @@ export async function device(browser: Browser, cloud: PagedCloud, state: CloudSt
     const q = new URL(req.url()).searchParams
     if ((await line.beforeGet?.(q)) === 'cut') return route.abort()
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(cloud.answer(q)) }).catch(() => {})
+  })
+  await context.route(/\/rest\/v1\/rpc\/send_records/, async (route) => {
+    if (!line.up || line.mute) return route.abort()
+    line.asked++
+    if (!cloud.together) return route.fulfill(NOT_THERE)
+    const { sent } = route.request().postDataJSON() as { sent: SentTogether[] }
+    await line.beforeSend?.()
+    const no = cloud.refuse?.(sent)
+    if (no) return route.fulfill({ status: no.status, contentType: 'application/json', body: JSON.stringify(no.body) })
+    const answer = sendRecords(cloud.rows, cloud.take, sent)
+    line.sent.push(...sent)
+    if (line.lose) {
+      line.lose = line.up = false
+      return route.abort()
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) })
   })
   await context.route(/\/storage\/v1\/object\/(?!list)/, async (route) => {
     if (!line.up) return route.abort()
