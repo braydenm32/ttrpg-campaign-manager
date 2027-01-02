@@ -101,7 +101,8 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
 - `portrait_names.sql` checks `20261231210001_portrait_names.sql`: a new picture is named by a tag that
   doesn't give away the account number, only its own player can use it, and old names still work.
 - `any_order.sh` puts the seven above on one database first to last and on another last to first, and
-  compares every function and rule: they must end the same, so each can go live by itself.
+  compares every function and rule: they must end the same, so each can go live by itself. `20270102100000_lift_guard.sql`
+  changes `player_view` too, and is tried with them.
 - `gms_hear_changes.sql` checks `20261231200000_gms_hear_changes.sql`: a world's owner and co-GMs may
   listen in the room `records:<world id>`; its players, a stranger, another world's GM and the signed
   out may not; nobody at all may send there; odd room names are a no, never an error; the other rooms are
@@ -150,10 +151,15 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
   migration to the end of its list. GitHub runs all of this on every pull request that changes
   something under `supabase/` (`.github/workflows/server-tests.yml`).
-- `lift_pictures.sql` runs on the database `latest.sql` made. “Players can lift this” (a layer over a map) needs no
-  change on the server: its picture travels as a pin. It checks that the pin and its file go to players and to
-  the public link with a map without fog, that neither goes with fog on, with the pin GM only or with the map
-  GM only, and that no layer's file and no other layer's name ever goes.
+- `lift_pictures.sql` checks that “Players can lift this” (a layer over a map) needs no change on the server as it
+  is live: its picture travels as a pin. The pin and its file go to players and to the public link with a map
+  without fog, neither goes with fog on, with the pin GM only or with the map GM only, and no layer's file and no
+  other layer's name ever goes. `lift_guard.sql` runs it first.
+- `lift_guard.sql` checks `20270102100000_lift_guard.sql` (written 2 January 2027, applied by the owner after a
+  separate yes): such a pin goes only while it names the map's players' picture exactly as the cloud has it (the same
+  file, time and size), so one made before an older device painted that picture again goes to nobody; its file goes
+  by way of such a pin alone, whoever names it in a page or a pin; everything else players receive is the same to the
+  letter; and someone signed in is told that it is there.
 - `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`, a file's `owner_id`
   included).
 - `shared-asset.test.mjs` runs `supabase/functions/shared-asset/handler.ts` against a pretend Supabase.
