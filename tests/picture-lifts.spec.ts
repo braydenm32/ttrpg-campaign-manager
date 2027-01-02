@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { strFromU8, unzipSync } from 'fflate'
 import type { PictureLayer, Pin } from '../src/db'
 import { isLiftPicture, isLiftPin, liftFileId, liftPin, liftPinId, LIFTS, liftsOn, LIFT_TAGS } from '../src/liftPins'
 import { cleanPictures, liftSteps, MOST_LIFTS, pictureWords } from '../src/pictureLayerList'
 import { liftFits } from '../src/pictureFit'
 import { ownPictures, picturePin, picturesOn } from '../src/mapPictures'
 import { expect, test, type Page } from './fixtures'
+import { offline } from './lib/playerCopy'
 import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { colours, device, fileOn, forget, HOME, KEY, key, layerRow, listIn, MAP, MAP_URL, openLayers, OWN, paintedSince, playersGet, roof, ROOF, seed, sharedCloud, show, sync, twoDevices, UNDER, WORLD, type Device, type Layer, type Shared } from './lib/twoGms'
 
@@ -81,8 +84,13 @@ const tick = (page: Page, name: string) => layerRow(page, name).getByRole('check
 /** Lets players lift a layer, through its review. */
 async function letLift(d: Pick<Device, 'page'>, name: string) {
   await openLayers(d.page)
-  await tick(d.page, name).click()
-  await d.page.getByRole('dialog').getByRole('button', { name: 'Let players lift it' }).click()
+  const yes = d.page.getByRole('dialog').getByRole('button', { name: 'Let players lift it' })
+  // (a press within half a second of the last one on the same tick is taken for the same press, src/onePress.ts: a test is that quick, so it presses again)
+  await expect(async () => {
+    if (!(await yes.isVisible())) await tick(d.page, name).click({ timeout: 2000 })
+    await expect(yes).toBeVisible({ timeout: 2000 })
+  }).toPass({ timeout: 30_000 })
+  await yes.click()
   await expect(d.page.getByRole('dialog')).toHaveCount(0)
   await expect(tick(d.page, name)).toBeChecked()
 }
@@ -252,6 +260,70 @@ test.describe('on the GM’s devices', () => {
     await page.goto(HOME)
     await expect.poll(mark).toMatch(/\|#[0-9a-f]{32}$/)
     expect(was).not.toContain('#')
+    await context.close()
+  })
+
+  test('a joined player’s own copy, as the server sends it: they lift the roof there, and nothing else of the GM’s layers is in it', async ({ browser }) => {
+    const { page, context } = await alone(browser, [liftable(roof()), { ...key(false), name: `${S} key` }])
+    await page.goto(MAP_URL)
+    await expect.poll(async () => (await pinOn(page))?.visibility, { timeout: 15_000 }).toBe('players')
+    // The server's own way with it (player_view, supabase/tests/lift_pictures.sql): the map and the pin whole, the file with no tags and a plain name, and no gmScreen. The copy gives each id a tail (src/cloud/share.ts).
+    const [COPY, tail] = ['member-testcopy', '@mtestcopy']
+    const [world, map, pin] = [await getRecord(page, 'worlds', WORLD), await getRecord(page, 'maps', MAP), await pinOn(page)] as unknown as Record<string, unknown>[]
+    await page.goto('/')
+    const { gmScreen: _g, cloud: _c, ...base } = world
+    await putBack(page, 'worlds', [[COPY, { ...base, id: COPY, shared: { memberOf: 'testcopy', fetchedAt: Date.now(), me: 'u-sam', members: [{ userId: 'u-sam', name: 'Sam', role: 'player' }], claims: [], notes: [], questions: [] } } as unknown as Row]])
+    await putBack(page, 'pins', [[pin.id + tail, { ...pin, id: pin.id + tail, worldId: COPY, mapId: MAP + tail } as unknown as Row]])
+    const theirs = map.playerImageId as string
+    await putBack(page, 'maps', [[MAP + tail, { ...map, id: MAP + tail, worldId: COPY, imageId: theirs + tail, playerImageId: undefined } as unknown as Row]])
+    await page.evaluate(
+      async ({ ids, tail, COPY }) => {
+        const db = await new Promise<IDBDatabase>((ok) => ((r) => (r.onsuccess = () => ok(r.result)))(indexedDB.open('ttrpg-campaign-manager')))
+        for (const id of ids) {
+          const a = await new Promise<{ blob: Blob; mime: string; size: number }>((ok) => ((r) => (r.onsuccess = () => ok(r.result)))(db.transaction('assets').objectStore('assets').get(id)))
+          const blob = new Blob([await a.blob.arrayBuffer()], { type: a.blob.type })
+          const t = db.transaction('assets', 'readwrite')
+          t.objectStore('assets').put({ id: id + tail, worldId: COPY, name: 'Picture', tags: [], mime: a.mime, size: a.size, blob, visibility: 'players', createdAt: 1 })
+          await new Promise((ok) => (t.oncomplete = ok))
+        }
+        db.close()
+      },
+      { ids: [theirs, liftFileId(MAP, 1)], tail, COPY },
+    )
+    await offline(page)
+    await page.goto(`/w/${COPY}/maps/${MAP + tail}`)
+    const shows = async () => {
+      const b64 = await page.locator('.leaflet-map img.leaflet-image-layer').evaluate(async (i: HTMLImageElement) => ((b) => new Promise<string>((ok) => ((r) => ((r.onload = () => ok(String(r.result).split(',')[1])), r.readAsDataURL(b)))(new FileReader())))(await (await fetch(i.src)).blob()))
+      const c = (await colours(page, { b64, type: '' }))!
+      return [c.room > 2, c.roof > 2, c.key > 0]
+    }
+    await page.getByRole('button', { name: 'Lift a layer' }).click({ timeout: 20_000 })
+    expect(await shows()).toEqual([false, true, false])
+    await page.getByRole('group', { name: 'Lift a layer' }).getByRole('button', { name: 'Roof' }).click()
+    await expect.poll(shows).toEqual([true, false, false])
+    expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(S)
+    await context.close()
+  })
+
+  test('a backup holds the layers and not the lifted pictures; opened on another device they are painted there again, for the map’s new id', async ({ browser }) => {
+    const { page, context } = await alone(browser, [liftable(roof()), key(false)])
+    await page.goto(MAP_URL)
+    await expect.poll(async () => (await pinOn(page))?.visibility, { timeout: 15_000 }).toBe('players')
+    await page.goto(`${HOME}/settings?tab=data`)
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download backup/ }).first().click()])
+    const path = (await download.path())!
+    const inside = Object.entries(unzipSync(new Uint8Array(readFileSync(path)))).map(([name, bytes]) => name + (/\.json$/.test(name) ? strFromU8(bytes) : '')).join('\n')
+    expect(inside).toContain(ROOF)
+    for (const id of [liftPinId(MAP, 1), liftFileId(MAP, 1)]) expect(inside).not.toContain(id)
+    const there = await device(browser, sharedCloud())
+    await there.page.locator('input[type=file]').first().setInputFiles(path)
+    await there.page.waitForURL(/\/w\/[^/]+/, { timeout: 90_000 })
+    const all = <T,>(table: string) => there.page.evaluate((table) => new Promise<unknown[]>((ok) => ((q) => (q.onsuccess = () => ((r) => (r.onsuccess = () => (q.result.close(), ok(r.result.map((x: object) => ({ ...x, blob: undefined }))))))(q.result.transaction(table).objectStore(table).getAll())))(indexedDB.open('ttrpg-campaign-manager'))), table) as Promise<T[]>
+    await expect.poll(async () => (await all<Pin>('pins')).filter((p) => p.lift).map((p) => [p.visibility, p.lift]), { timeout: 60_000 }).toEqual([['players', { n: 1, name: 'Roof' }]])
+    const map = (await all<{ id: string }>('maps'))[0].id
+    expect((await all<Pin>('pins')).find((p) => p.lift)).toMatchObject({ id: liftPinId(map, 1), mapId: map })
+    expect(await colours(there.page, await fileOn(there.page, liftFileId(map, 1)))).toMatchObject(ROOM)
+    await there.context.close()
     await context.close()
   })
 })

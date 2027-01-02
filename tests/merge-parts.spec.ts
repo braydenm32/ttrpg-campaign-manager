@@ -3,6 +3,7 @@ import { mergeLines } from '../src/cloud/mergeLines'
 import { told } from '../src/cloud/mergeLectern'
 import { mergeGmScreen, mergeList, whoSees } from '../src/cloud/mergeParts'
 import { mergeRows } from '../src/cloud/mergeRows'
+import { liftTurn } from '../src/pictureLayerList'
 
 /**
  * The GM's own things on a world (World.gmScreen: stars, bookmarks, margin comments, secret wants,
@@ -97,6 +98,39 @@ test('one picture layer changed on both devices merges part by part: GM only on 
   expect(merge(undefined, hidden, shown)).toMatchObject({ layer: hidden, said: [{ players: false }] })
   // The same part changed on both, and nothing about who sees it: this device's, and no note about players.
   expect(merge(shown, { ...shown, name: 'One' }, { ...shown, name: 'Two' })).toEqual({ layer: { ...shown, name: 'One' }, clash: true, said: [] })
+})
+
+test('whether players can lift a layer merges part by part too: never on one that is GM only after the merge, and not where nothing says which came later', () => {
+  type L = { id: string; name: string; imageId: string; players?: true; lift?: true }
+  const gm: L = { id: 'roof', name: 'Roof', imageId: 'a' }
+  const plain: L = { ...gm, players: true }
+  const lift: L = { ...plain, lift: true }
+  /** The layer after a merge, the same both ways round. */
+  const merge = (b: L | undefined, m: L | undefined, t: L | undefined) => {
+    const world = (l: L | undefined) => ({ ...base, ...(l ? { pictureLayers: { m1: [l] } } : {}) })
+    const both = [[m, t], [t, m]].map(([x, y]) => (mergeGmScreen(world(b), world(x), world(y)).value as { pictureLayers?: { m1?: L[] } }).pictureLayers?.m1?.[0])
+    expect(both[0]).toEqual(both[1])
+    return both[0]
+  }
+  // Ticked on one, renamed on the other: both. Unticked on one, renamed on the other: off.
+  expect(merge(plain, lift, { ...plain, name: 'Mill roof' })).toEqual({ ...lift, name: 'Mill roof' })
+  expect(merge(lift, plain, { ...lift, name: 'Mill roof' })).toEqual({ ...plain, name: 'Mill roof' })
+  // Ticked on one while the other made it GM only: GM only, and nothing to lift.
+  expect(merge(plain, lift, gm)).toEqual(gm)
+  expect(merge(lift, { ...lift, name: 'Mill roof' }, gm)).toEqual({ ...gm, name: 'Mill roof' })
+  // Nothing says which came later: not liftable.
+  expect(merge(undefined, lift, plain)).toEqual(plain)
+  expect(merge(undefined, lift, lift)).toEqual(lift)
+  expect(merge(lift, undefined, { ...lift, name: 'Mill roof' })).toEqual({ ...gm, name: 'Mill roof' })
+
+  // Sent over by a device that hadn't seen it taken back: off still, unless that one ticked it since.
+  type G = { pictureLayers: { m1: L[] }; pictureTurns?: Record<string, { n: number; players: boolean }> }
+  const g = (l: L, n?: number, on = false): G => ({ pictureLayers: { m1: [l] }, ...(n ? { pictureTurns: { [liftTurn('roof')]: { n, players: on } } } : {}) })
+  const after = (mine: G, theirs: G) => (whoSees(mine, theirs, theirs, told()) as G).pictureLayers.m1[0]
+  expect(after(g(plain, 1), g({ ...lift, name: 'Mill roof' }))).toEqual({ ...plain, name: 'Mill roof' })
+  expect(after(g(plain, 1), g(lift, 2, true))).toEqual(lift)
+  // (ticked here and sent over by one that hadn't: the safe side, not liftable)
+  expect(after(g(lift, 1, true), g(plain))).toEqual(plain)
 })
 
 test('two devices that send in the same moment write over each other: a layer made GM only, or deleted, is not shown again by the one that hadn’t seen it', () => {
