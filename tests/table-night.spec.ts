@@ -57,7 +57,7 @@ test('a call for a roll is read in the campaign’s own game: its die, and wheth
   expect(passes({ dc: 15 }, 16)).toBe(true)
   expect(parseCall('@all roll agility 14', party, 'Daggerheart')?.dice).toBe('duality')
   expect(parseCall('@all roll stealth 3', party, 'Vampire: The Masquerade 5e')).toMatchObject({ dice: '4d10>=6', dc: 3, way: 'asIs' })
-  expect(parseCall('@all roll prowl', party, 'Blades in the Dark')?.dice).toBe('d6')
+  expect(parseCall('@all roll prowl', party, 'Blades in the Dark')?.dice).toBe('action')
 })
 
 test('Call for a roll in Call of Cthulhu: a d100, the right people pass, and phones are told the same', async ({ page, world }) => {
@@ -155,7 +155,7 @@ test('“Ask for initiative”: phones’ numbers land in the fight once each, t
     const l = await lecternOf(page, s1.id)
     await patchRecord(page, 'sessions', s1.id, { lectern: { ...l, combat: { ...l.combat, combatants: l.combat.combatants.map((c) => (c.entityId === first ? { ...c, conditions: ['Poisoned', 'Charmed by the Duke'] } : c)) } } })
     // The fight can start with numbers still missing (8.1a): those who haven't answered are still asked, until the first Next.
-    await panel.getByRole('button', { name: /Start combat/ }).click()
+    await panel.getByRole('button', { name: /Start the fight/ }).click()
     await expect.poll(() => !!lastTable(rt.sent)?.combat).toBe(true)
     expect(lastTable(rt.sent)!.call?.initiative).toBe(true)
     await panel.getByRole('button', { name: /^Next turn/ }).click()

@@ -1,7 +1,7 @@
 import { DotsThreeOutline, Toolbox as ToolboxIcon } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { useBin } from '../bin'
 import { db, type World } from '../db'
 import { Help, HelpTipsToggle, TipsSwitch } from '../help'
@@ -9,7 +9,7 @@ import { formatBytes, useTemplates, useWorld } from '../hooks'
 import { Ico } from '../icons'
 import { moreFor, PLAN_FIRST, type NavTab } from '../nav'
 import { onPhone } from '../onPhone'
-import { hrefFor } from '../paths'
+import { hrefFor, worldPath } from '../paths'
 import { SettingsLink, ShellFoot, SyncBadge, useFrameContext, ViewingAs } from '../Sidebar'
 import { matches } from '../finder'
 import { useKeepScroll } from '../jump'
@@ -22,10 +22,10 @@ import '../more.css'
  * The More page. For the GM it is the Toolbox (December 2026): every tool in the app, those with a
  * screen of their own (the More groups) and those inside another screen (TOOLS in src/nav.ts, each
  * with where it is), on one card per screen (3c), a box that narrows them, and stars that keep a
- * tool in the sidebar (src/toolbox.tsx). Players get what isn't on a tab of their own. It only lists
- * what the viewer can open (moreFor). On a phone it also carries what the sidebar's foot has on a
- * computer: World settings, sync and the GM / Player switch (the GM's at the top, 4a; a player's at
- * the foot); the phone's bar still calls it More.
+ * tool in the sidebar (src/toolbox.tsx). A reader of a public link gets what isn't on a tab of its own; a
+ * player has no such page. It only lists what the viewer can open (moreFor). On a phone it also carries what the sidebar's foot has on a
+ * computer: World settings, sync and the GM / Player switch (at the top for the GM, 4a; at the foot
+ * otherwise); the phone's bar still calls it More.
  */
 export default function More() {
   const { worldId, world } = useWorld()
@@ -50,6 +50,9 @@ export default function More() {
   )
   if (gm && !world.shared) return <Toolbox world={world} counts={counts} />
   const groups = moreFor(frame.facts)
+  // A player's things are all where they look for them (18h), so there is no empty page to open (the owner's
+  // question 29): an old address to it goes to the world's first screen. A reader has one only while it holds something.
+  if (!gm && !groups.length) return frame.ready ? <Navigate to={worldPath(world.id)} replace /> : null
   return (
     <div className="page more-page more-screen">
       <header className="page-header">
@@ -73,12 +76,6 @@ export default function More() {
           </ul>
         </section>
       ))}
-      {/* A player's tiles moved where they look (18h): an old address to More says where. */}
-      {!gm && !groups.length && (
-        <p className="muted">
-          {frame.facts.viewer === 'player' ? 'Nothing else to open here. Relationships is under People, and Date and time under Timeline (and the date at the top).' : 'Nothing else to open here.'}
-        </p>
-      )}
       {foot}
     </div>
   )

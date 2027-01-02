@@ -134,7 +134,7 @@ test('Show this map (live) puts up the players’ copy: the fog stays on it, and
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
     await (await mapTool(page, 'Show this map (live)')).click()
-    await expect(page.locator('.undo-toast')).toContainText(`“${MAP}” is on the players’ screens. It stays live`)
+    await expect(page.locator('.undo-toast')).toContainText(`“${MAP}” is ready to show. Open the table screen to see it. It stays live`)
     await expect(page.locator('.map-live-chip')).toContainText('On players’ screens')
     await expect(page.getByText(`${MAP} (live map)`).first()).toBeVisible()
 
@@ -195,33 +195,28 @@ async function makeJoinedCopy(page: Page, world: World, map: MapRow, showing: Ro
   await putBack(page, 'worlds', [[COPY, { ...base, id: COPY, shared, showing: mine, handouts: [mine] } as Row]])
   const { fog: _f, ...plain } = map
   await putBack(page, 'maps', [[map.id + TAIL, { ...plain, id: map.id + TAIL, worldId: COPY, imageId: showing.assetId + TAIL } as Row]])
-  // The picture itself (a file) is copied in the page.
+  // The picture itself (a file) is copied in the page, made afresh from its bytes (tests/lib/keptBlobs.ts).
   await page.evaluate(
-    ({ from, to, worldId }) =>
-      new Promise<void>((resolve, reject) => {
+    async ({ from, to, worldId }) => {
+      const idb = await new Promise<IDBDatabase>((resolve, reject) => {
         const req = indexedDB.open('ttrpg-campaign-manager')
         req.onerror = () => reject(req.error)
-        req.onsuccess = () => {
-          const get = req.result.transaction('assets').objectStore('assets').get(from)
-          get.onerror = () => reject(get.error)
-          get.onsuccess = () => {
-            const row = get.result as { blob: Blob }
-            // (made afresh from its bytes, as the app does: one put back as it was read is refused, lib/keptBlobs.ts)
-            row.blob
-              .arrayBuffer()
-              .then((bytes) => {
-                const tx = req.result.transaction('assets', 'readwrite')
-                tx.objectStore('assets').put({ ...row, blob: new Blob([bytes], { type: row.blob.type }), id: to, worldId })
-                tx.oncomplete = () => {
-                  req.result.close()
-                  resolve()
-                }
-                tx.onerror = () => reject(tx.error)
-              })
-              .catch(reject)
-          }
-        }
-      }),
+        req.onsuccess = () => resolve(req.result)
+      })
+      const row = await new Promise<{ blob: Blob }>((resolve, reject) => {
+        const get = idb.transaction('assets').objectStore('assets').get(from)
+        get.onerror = () => reject(get.error)
+        get.onsuccess = () => resolve(get.result)
+      })
+      const blob = new Blob([await row.blob.arrayBuffer()], { type: row.blob.type })
+      await new Promise<void>((resolve, reject) => {
+        const tx = idb.transaction('assets', 'readwrite')
+        tx.objectStore('assets').put({ ...row, blob, id: to, worldId })
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error)
+      })
+      idb.close()
+    },
     { from: showing.assetId, to: showing.assetId + TAIL, worldId: COPY },
   )
   return async () => {
@@ -572,10 +567,10 @@ test('Print on a map offers the GM copy or the player copy, and the player copy 
   const wasMap = await fogWith(page, map.id, pins.box, { numbers: true })
   try {
     await open(page, `/w/${world.slug}/maps/${map.id}`)
-    await page.locator('.map-tools').getByRole('button', { name: 'Print', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Print this map' })
-    await expect(dialog.getByRole('link', { name: /Your copy/ })).toHaveAttribute('href', new RegExp(`/print/m/${map.id}$`))
-    await dialog.getByRole('link', { name: /Players’ copy/ }).click()
+    await page.locator('.map-tools').getByRole('button', { name: /Export or print/ }).click()
+    const menu = page.locator('.map-out-menu')
+    await expect(menu.getByRole('menuitem', { name: /Your copy/ })).toHaveAttribute('href', new RegExp(`/print/m/${map.id}$`))
+    await menu.getByRole('menuitem', { name: /Players’ copy/ }).click()
     await page.waitForURL(new RegExp(`/print/m/${map.id}\\?copy=players$`))
     const sheet = page.locator('.print-map')
     await expect(sheet.getByRole('heading', { name: MAP })).toBeVisible()

@@ -243,7 +243,7 @@ test('a backup whose own kind of page has no plural never locks the app: it is g
   }
 })
 
-for (const [what, odd] of [['a name that is a number', { name: 7 }], ['a kind of page with no plural', { customTypes: [{ id: 'x', one: 'Ship' }] }]] as const)
+for (const [what, odd] of [['a name that is a number', { name: 7 }], ['a kind of page with no plural', { customTypes: [{ id: 'x', one: 'Ship' }] }], ['a look that is a number', { look: 7 }]] as const)
   test(`a shared link to a world with ${what} opens, and so does Home the next time`, async ({ page }) => {
     const server = await memberServer(page)
     server.answers.shared_world = () => ({ body: memberPayload([{ id: 'p1', type: 'npc', name: 'Old Wick' }], undefined, odd) })

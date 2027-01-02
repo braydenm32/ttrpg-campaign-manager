@@ -227,9 +227,29 @@ test('an ordinary sync reads only what changed, in this tab or another; Sync now
     const revealed = () => sent.some((r) => r.id === 'sync-changes-0' && r.data?.visibility === 'players')
     await page.waitForTimeout(4500)
     if (await note.isVisible()) expect(revealed(), 'sent while Undo was still on screen').toBe(false)
-    await expect(note).toHaveCount(0, { timeout: 15_000 })
+    await expect(note).toHaveCount(0, { timeout: 30_000 })
     await expect.poll(revealed, { timeout: 15_000 }).toBe(true)
     await readOnly(page, 1)
+
+    // “Keep notes until I close them” (question 25, A11Y-4): the note and its Undo stay, but players wait on them half
+    // a minute at most, then it goes up. Undo pressed after that is a change of its own, and takes it back for them too.
+    await page.evaluate(() => localStorage.setItem('notes.stay', 'on'))
+    await page.goto(`${w}/npcs?view=table`)
+    await expect.poll(async () => (await looked(page)).whole, { timeout: 20_000 }).toBe(1)
+    sent.length = 0
+    await page.getByRole('checkbox', { name: 'Tick Miller' }).check()
+    await page.getByRole('group', { name: 'The ticked pages' }).getByRole('button', { name: 'Make public' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Make them public' }).click()
+    await expect(note).toContainText('made public')
+    const miller = (visibility: string) => sent.some((r) => r.id === 'sync-changes-1' && r.data?.visibility === visibility)
+    await page.waitForTimeout(16_000)
+    await expect(note).toBeVisible()
+    expect(miller('players'), 'sent while it could still be taken back unseen').toBe(false)
+    await expect.poll(() => miller('players'), { timeout: 30_000 }).toBe(true)
+    await expect(note).toBeVisible()
+    await note.getByRole('button', { name: 'Undo' }).click()
+    await expect(note).toHaveCount(0)
+    await expect.poll(() => miller('gm'), { timeout: 15_000 }).toBe(true)
   } finally {
     await context.close()
   }

@@ -6,7 +6,7 @@ import { onePress } from './onePress'
 import { db, type Entity, type Session, type World } from './db'
 import { roll, rollName, statRoll, typedRoll, type Roll } from './dice'
 import { DiceRoller, RollResult, useDeviceRolls, type ShownRoll } from './diceRoller'
-import { callBonus, callExpr, goalWords, passes } from './rollCall'
+import { callAdds, callBonus, callExpr, goalWords, passes } from './rollCall'
 import {
   answerCall,
   answerSignal,
@@ -41,6 +41,7 @@ import { stripForTable } from './Markdown'
 import { TableRoller } from './tableRoller'
 import { beep } from './gameClock'
 import { toast, warnUntilClosed } from './undo'
+import { firstName } from './firstName'
 
 /**
  * The live table, both ends: the GM's app tells players what's happening (TableHost) and hears
@@ -217,7 +218,7 @@ export function useMe(world: World) {
   return {
     characters,
     gmIds: new Set(characters.map((c) => gmIdOf(c.id))),
-    who: characters.map((c) => c.name.split(' ')[0]).join(' & ') || me?.name || 'A player',
+    who: characters.map((c) => firstName(c.name)).join(' & ') || me?.name || 'A player',
   }
 }
 
@@ -264,14 +265,17 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
   const [error, setError] = useState('')
   if (!call || !asked.length || closed === call.id) return null
   const done = answered[call.id]
+  const adds = callAdds(call)
+  // A number of dice is for this roll alone: the next one is of another action.
+  const slot = (id: string) => (adds === 'dice' ? `${call.id}:${id}` : id)
   const go = async (c: Entity, typed?: number) => {
-    const b = call.way ? '0' : (bonus[c.id] ?? String(callBonus(c, call)))
+    const b = !callAdds(call) ? '0' : (bonus[slot(c.id)] ?? String(callBonus(c, call)))
     try {
       const r = typed !== undefined ? typedRoll(typed) : roll(callExpr(call, Number(b) || 0))
       setError('')
       const sent = await answerCall(
         cloudId,
-        { callId: call.id, entityId: gmIdOf(c.id), who: c.name.split(' ')[0], expr: `${call.label}: ${r.typed ? 'real dice' : r.expr}`, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed },
+        { callId: call.id, entityId: gmIdOf(c.id), who: firstName(c.name), expr: `${call.label}: ${r.typed ? 'real dice' : r.expr}`, total: r.total, detail: r.detail, crit: r.crit, outcome: r.outcome, typed: r.typed },
         !!call.secret,
       )
       // A secret roll that didn't reach the GM went nowhere else, so say so rather than "only your GM sees it".
@@ -303,24 +307,24 @@ function RollCallPrompt({ world, cloudId }: { world: World; cloudId: string }) {
                 void go(c)
               }}
             >
-              {asked.length > 1 && <span>{c.name.split(' ')[0]}</span>}
+              {asked.length > 1 && <span>{firstName(c.name)}</span>}
               <span>
-                {rollName(call.dice)}{!call.way && ' +'}
+                {rollName(call.dice)}{adds === 'bonus' ? ' +' : adds === 'dice' ? ', with' : ''}
               </span>
-              {!call.way && (
+              {adds && (
                 <input
                   className="hp-input"
                   type="number"
-                  value={bonus[c.id] ?? String(callBonus(c, call))}
-                  onChange={(e) => setBonus({ ...bonus, [c.id]: e.target.value })}
-                  aria-label="Your bonus"
-                  title="Your bonus for this roll"
+                  value={bonus[slot(c.id)] ?? String(callBonus(c, call))}
+                  onChange={(e) => setBonus({ ...bonus, [slot(c.id)]: e.target.value })}
+                  {...(adds === 'dice' ? { min: 0, max: 10, 'aria-label': 'How many dice', title: 'Your dots, and a die for each bit of help. 0 rolls two dice and keeps the worse' } : { 'aria-label': 'Your bonus', title: 'Your bonus for this roll' })}
                 />
               )}
+              {adds === 'dice' && <span>dice</span>}
               <button className="primary">
                 <Ico as={DiceFive} /> Roll
               </button>
-              <RealDice bonus={!call.way} onAdd={(n) => void go(c, n)} />
+              <RealDice bonus={adds === 'bonus'} onAdd={(n) => void go(c, n)} />
             </form>
           ))
         )}
@@ -382,7 +386,7 @@ function YourTurn({ world, cloudId }: { world: World; cloudId: string }) {
   const name = characters.find((c) => gmIdOf(c.id) === turn!.entityId)?.name ?? turn!.name
   return (
     <div className="your-turn" role="alert">
-      <Ico as={Sword} /> <strong>Your turn, {name.split(' ')[0]}!</strong>
+      <Ico as={Sword} /> <strong>Your turn, {firstName(name)}!</strong>
       <span className="muted small">Round {combat!.round}</span>
       {/* A map is up: where the turn is played (LIVE-14). */}
       {!world.spread && isLiveMap(world.showing) && (

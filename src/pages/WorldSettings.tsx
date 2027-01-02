@@ -4,17 +4,18 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Help, HelpTipsToggle, readHelpTips, type HelpTopic } from '../help'
 import '../more.css'
-import { ThemePicker } from '../theme'
+import { DeviceLook, WorldsLookSetting } from '../lookPicker'
+import { LecternKeysTick, NotesStayTick, TextSizePicker } from '../easierToUse'
 import { RecentlyDeleted } from '../History'
 import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { aiHidden } from '../ai/hidden'
 import { useBuilding } from '../building'
-import { gamesInOrder } from '../firstRun'
+import { GamePicker } from '../gamePicker'
 import { BackupButton } from '../BackupReminder'
 import { DeviceStorage } from '../deviceStorage'
 import { backupStore, recordingsSize } from '../backup'
 import { saveFailed, toast, warnUntilClosed } from '../undo'
-import { db, GAME_SYSTEMS, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
+import { db, ENTITY_TYPES, kindLabel, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
 import { beastKind } from '../beasts'
 import { BeastKindButton } from '../beastKind'
 import { familyKind } from '../families'
@@ -24,6 +25,9 @@ import CloudSettings from './CloudSettings'
 import { DiscordSettings } from '../discord'
 import { ImportPages } from '../ImportPages'
 import { Ico, PageIcon } from '../icons'
+import { InstallHere } from '../install'
+import { showShortcuts } from '../shortcuts'
+import { sameLetters } from '../text'
 import {
   Blueprint,
   CalendarBlank,
@@ -32,6 +36,7 @@ import {
   GearSix,
   GlobeHemisphereWest,
   Info,
+  Keyboard,
   MagnifyingGlass,
   Monitor,
   Notebook,
@@ -187,8 +192,11 @@ export default function WorldSettings() {
             <p className="lead">Pick what you want to change. Each one opens a short screen of its own.</p>
           </div>
         </header>
+        {/* The box the laptop has over its list of sections (FRAME-39): a phone needs it more, each section being a screen of its own. */}
+        <FindSetting find={find} setFind={setFind} />
+        <SettingsFound worldId={worldId} find={find} building={building} example={!!world.example} />
         <ul className="more-list settings-cards">
-          {SCREENS.map((x) => sectionAs(x, building)).map((x) => (
+          {SCREENS.filter((x) => sectionMatches(x.id, find, { building, example: !!world.example })).map((x) => sectionAs(x, building)).map((x) => (
             <li key={x.id}>
               <Link className="more-item" data-id={x.id} to={`${worldPath(worldId)}/settings?tab=${x.id}`}>
                 <Ico as={ICONS[x.id]} size="1.3em" />
@@ -217,19 +225,19 @@ export default function WorldSettings() {
         <>
           <div className="form" id="settings-name">
             <WorldName world={world} update={update} />
-            <label id="settings-game-system">
-              <span>
-                Default game system <Help topic="gameSystem" />
-              </span>
-              <select value={world.system} onChange={(e) => update({ system: e.target.value })}>
-                {/* A system in its own words (an imported or example world) shows as it is, and stays until another is picked (FRAME-22). */}
-                {!!world.system && !GAME_SYSTEMS.includes(world.system) && <option>{world.system}</option>}
-                {gamesInOrder(GAME_SYSTEMS).map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-              <small className="muted">{building ? 'It sets the starter sheet for people and where Look it up’s rules open. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>
-            </label>
+            {/* A system in its own words (an imported or example world) shows as it is, and stays until another is picked (FRAME-22). */}
+            <GamePicker
+              id="settings-game-system"
+              title={
+                <span>
+                  Default game system <Help topic="gameSystem" />
+                </span>
+              }
+              value={world.system}
+              onChange={(system) => update({ system })}
+              note={<small className="muted">{building ? 'It sets the starter sheet for people and where Look it up’s rules open. Once you start a campaign, each has its own game system, and this one is used where a campaign doesn’t say.' : 'Used where a campaign doesn’t say its own: each campaign’s game system wins (Campaign settings).'}</small>}
+              whenLeft
+            />
             <label>
               Description
               <DraftText multiline rows={4} value={world.description} onCommit={(description) => update({ description })} />
@@ -238,6 +246,7 @@ export default function WorldSettings() {
           </div>
 
           <WorldLook world={world} update={update} />
+          <WorldsLookSetting world={world} update={update} />
           <section className="settings-arms" id="settings-arms">
             <h2>
               Coats of arms <Help topic="armsRules" />
@@ -309,11 +318,24 @@ export default function WorldSettings() {
           </div>
           <section id="settings-theme">
             <h2>
-              Look and help tips <Help topic="theme" />
+              Look, text size and help tips <Help topic="theme" />
             </h2>
-            <ThemePicker />
+            <DeviceLook world={world} />
+            <TextSizePicker />
             <HelpTipsToggle />
           </section>
+          <section id="settings-notes-keys">
+            <h2>Notes and keys</h2>
+            <NotesStayTick />
+            {/* (the Lectern is for a game) */}
+            {!building && <LecternKeysTick />}
+            <p>
+              <button className="small" onClick={showShortcuts}>
+                <Ico as={Keyboard} /> Keyboard shortcuts
+              </button>
+            </p>
+          </section>
+          <InstallHere />
           <DiscordSettings worldId={worldId} />
           <AiSettingsSection />
         </>
@@ -381,6 +403,7 @@ export default function WorldSettings() {
                     return
                   try {
                     navigate(worldPath(await resetExampleWorld(worldId)))
+                    toast('The example world is as it came.')
                   } catch (e) {
                     warnUntilClosed(`The example world couldn’t be reset. Your copy is unchanged. ${errorText('Try again in a moment.', e)}`)
                   }
@@ -438,7 +461,6 @@ export default function WorldSettings() {
  */
 function SettingsList({ worldId, tab, at, find, setFind, building, example }: { worldId: string; tab: Tab; at: string | null; find: string; setFind: (q: string) => void; building: boolean; example: boolean }) {
   const w = worldPath(worldId)
-  const found = findSettings(find, { building, example })
   const shows = (id: Tab | 'calendar') => sectionMatches(id, find, { building, example })
   const item = (id: string, label: string, icon: PhosphorIcon, to: string, on: boolean, sub?: boolean) => (
     <li key={id}>
@@ -461,17 +483,12 @@ function SettingsList({ worldId, tab, at, find, setFind, building, example }: { 
         ]
       return [main]
     })
-  const section = (id?: Tab) => SCREENS.map((s) => sectionAs(s, building)).find((s) => s.id === id)?.label ?? 'Date and time'
   return (
     <nav className="settings-nav" aria-label="World settings">
       <p className="settings-nav-title">
         World settings <Help topic="settings" />
       </p>
-      <div className="settings-find">
-        <Ico as={MagnifyingGlass} />
-        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" />
-        <Help topic="findSetting" keep />
-      </div>
+      <FindSetting find={find} setFind={setFind} />
       {SETTINGS_GROUPS.map((g) => {
         const list = rows(g.id)
         if (!list.length) return null
@@ -482,28 +499,47 @@ function SettingsList({ worldId, tab, at, find, setFind, building, example }: { 
           </div>
         )
       })}
-      {find.trim() && (
-        <div className="settings-found">
-          <p className="settings-nav-heading">Settings that match</p>
-          {found.length ? (
-            <ul>
-              {found.map((e) => (
-                <li key={e.id}>
-                  <Link className="settings-nav-item found" data-id={e.id} to={`${w}/${e.to}`}>
-                    <span>
-                      {e.label}
-                      <small>{e.where ?? section(e.tab)}</small>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted small">Nothing matches “{find.trim()}”.</p>
-          )}
-        </div>
-      )}
+      <SettingsFound worldId={worldId} find={find} building={building} example={example} />
     </nav>
+  )
+}
+
+/** “Find a setting”: over the laptop's list of sections and over a phone's cards. */
+function FindSetting({ find, setFind }: { find: string; setFind: (q: string) => void }) {
+  return (
+    <div className="settings-find">
+      <Ico as={MagnifyingGlass} />
+      <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" />
+      <Help topic="findSetting" keep />
+    </div>
+  )
+}
+
+/** The settings that match what was typed, each opening its section at that setting. */
+function SettingsFound({ worldId, find, building, example }: { worldId: string; find: string; building: boolean; example: boolean }) {
+  if (!find.trim()) return null
+  const found = findSettings(find, { building, example })
+  const section = (id?: Tab) => SCREENS.map((s) => sectionAs(s, building)).find((s) => s.id === id)?.label ?? 'Date and time'
+  return (
+    <div className="settings-found">
+      <p className="settings-nav-heading">Settings that match</p>
+      {found.length ? (
+        <ul>
+          {found.map((e) => (
+            <li key={e.id}>
+              <Link className="settings-nav-item found" data-id={e.id} to={`${worldPath(worldId)}/${e.to}`}>
+                <span>
+                  {e.label}
+                  <small>{e.where ?? section(e.tab)}</small>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">Nothing matches “{find.trim()}”.</p>
+      )}
+    </div>
   )
 }
 
@@ -567,6 +603,14 @@ function WorldName({ world, update }: { world: World; update: (patch: Partial<Wo
 function CustomTypes({ world }: { world: World }) {
   const types = world.customTypes ?? []
   const [draft, setDraft] = useState<Omit<CustomType, 'id'>>({ one: '', many: '', icon: '📄' })
+  // Two kinds with one name can't be told apart in a list or a menu (FRAME-44): it says so, and keeps neither.
+  const [taken, setTaken] = useState<{ name: string; at: string; n: number }>()
+  const has = (name: string, but?: string) => {
+    const n = sameLetters(name.trim())
+    const own = types.find((c) => c.id !== but && [c.one, c.many].some((x) => sameLetters(x) === n))
+    const t = own ? undefined : ENTITY_TYPES.find((x) => x !== 'custom' && [kindLabel(x, world.id).one, kindLabel(x, world.id).many].some((l) => sameLetters(l) === n))
+    return own?.one ?? (t && kindLabel(t, world.id).one)
+  }
   const counts =
     useLiveQuery(
       () =>
@@ -600,7 +644,16 @@ function CustomTypes({ world }: { world: World }) {
             return (
               <li key={c.id} className="row">
                 <DraftText className="icon-input" value={c.icon} onCommit={(icon) => change({ icon })} aria-label="Icon" />
-                <DraftText value={c.one} onCommit={(one) => change({ one })} aria-label="Name for one" />
+                <DraftText
+                  key={taken?.at === c.id ? taken.n : 'one'}
+                  value={c.one}
+                  onCommit={(one) => {
+                    const same = has(one, c.id)
+                    setTaken(same ? { name: same, at: c.id, n: Date.now() } : undefined)
+                    if (!same) void change({ one })
+                  }}
+                  aria-label="Name for one"
+                />
                 <DraftText value={c.many} onCommit={(many) => change({ many })} aria-label="Name for several" />
                 <Link className="small" to={`${typePath(world.id, 'custom', c.id)}`}>
                   {n} page{n === 1 ? '' : 's'}
@@ -638,13 +691,16 @@ function CustomTypes({ world }: { world: World }) {
           e.preventDefault()
           const one = draft.one.trim()
           if (!one) return
+          const same = has(one)
+          setTaken(same ? { name: same, at: 'new', n: Date.now() } : undefined)
+          if (same) return
           const made = { id: newId(), one, many: draft.many.trim() || `${one}s`, icon: draft.icon.trim() || '📄' }
           void set((now) => [...now, made])
           setDraft({ one: '', many: '', icon: '📄' })
         }}
       >
         <input className="icon-input" value={draft.icon} onChange={(e) => setDraft({ ...draft, icon: e.target.value })} aria-label="Icon" />
-        <input value={draft.one} onChange={(e) => setDraft({ ...draft, one: e.target.value })} placeholder="Name, e.g. Ship" />
+        <input value={draft.one} onChange={(e) => (setDraft({ ...draft, one: e.target.value }), setTaken(undefined))} placeholder="Name, e.g. Ship" />
         <input
           value={draft.many}
           onChange={(e) => setDraft({ ...draft, many: e.target.value })}
@@ -652,6 +708,11 @@ function CustomTypes({ world }: { world: World }) {
         />
         <button disabled={!draft.one.trim()}>+ New kind</button>
       </form>
+      {taken && (
+        <p className="error" role="alert">
+          You already have {taken.name}.{taken.at === 'new' ? ' Give this kind another name.' : ' The kind keeps the name it had.'}
+        </p>
+      )}
       {(!beastKind(world) || !familyKind(world)) && (
         <p className="row wrap small ready-kinds">
           <span className="muted">Or a ready-made one:</span>

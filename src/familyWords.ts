@@ -4,8 +4,8 @@
  * page. Plain sums, no React; the tree, the Relationships box and a Family page's members use them.
  */
 
-/** What a tie says the page it is written on is to the other: their parent, child, partner or sibling. */
-export type FamilyTie = 'parent' | 'child' | 'partner' | 'sibling'
+/** What a tie says the page it is written on is to the other: their parent, child, partner or sibling, or further back or further on than that. */
+export type FamilyTie = 'parent' | 'child' | 'partner' | 'sibling' | 'ancestor' | 'descendant'
 
 const tidy = (kind: string) =>
   kind
@@ -20,6 +20,9 @@ const PARENT = /^(?:parent|mother|father|mum|mom|mam|dad|ma|pa) of$/
 const CHILD = /^(?:child|son|daughter|sons?|offspring|kid|issue) of$/
 const PARTNER = /^(?:married to|wed to|wedded to|partner of|partner to|husband of|wife of|spouse of|consort of|husband to|wife to|spouse to|consort to)$/
 const SIBLING = /^(?:sibling of|brother of|sister of|brother to|sister to|twin of|twin to|sibling to)$/
+/** Family too (HISTORY-31), any number of generations apart: the tree draws it as a broken line, never as a parent. */
+const ANCESTOR = /^(?:distant |direct )?ancestor (?:of|to)$/
+const DESCENDANT = /^(?:distant |direct )?(?:descendant of|descended from)$/
 
 /** The family tie a relationship's words name, if they name one. */
 export function familyTie(kind: string): FamilyTie | undefined {
@@ -28,6 +31,8 @@ export function familyTie(kind: string): FamilyTie | undefined {
   if (CHILD.test(k)) return 'child'
   if (PARTNER.test(k)) return 'partner'
   if (SIBLING.test(k)) return 'sibling'
+  if (ANCESTOR.test(k)) return 'ancestor'
+  if (DESCENDANT.test(k)) return 'descendant'
   return undefined
 }
 
@@ -49,8 +54,8 @@ const OTHER_SIDE: [RegExp, string][] = [
   [/^(?:great-? ?grandmother|great-? ?grandfather|great-? ?grandparent) of$/, 'great-grandchild of'],
   [/^(?:godparent|godmother|godfather) of$/, 'godchild of'],
   [/^(?:godchild|goddaughter|godson) of$/, 'godparent of'],
-  [/^ancestor of$/, 'descendant of'],
-  [/^descendant of$/, 'ancestor of'],
+  [ANCESTOR, 'descendant of'],
+  [DESCENDANT, 'ancestor of'],
   [/^heir (?:of|to)$/, 'has as heir'],
   [/^(?:widow|widower) of$/, 'was married to'],
   [/^(?:betrothed|engaged) to$/, 'betrothed to'],

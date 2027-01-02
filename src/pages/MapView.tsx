@@ -6,17 +6,19 @@ import { useGameSystem } from '../gameSystem'
 import { binPin, deletedNote } from '../bin'
 import { DeleteMapButton } from '../deleteAsk'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Help } from '../help'
+import { Help, type HelpTopic } from '../help'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Circle, ImageOverlay, MapContainer, Marker, Polygon, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { DraftText, Modal, VisibilityBadge } from '../components'
+import { DraftText, VisibilityBadge } from '../components'
 import { SHOW_MAP, ShowMapButton } from '../showing'
 import '../liveMap.css'
 import { RoomForNames } from '../mapNames'
 import { WholeMapButton } from '../wholeMap'
+import { MapOpens } from '../mapOpening'
+import { ALL_DARK, useAllDark } from '../seenGround'
 import { pinsWithMap } from '../pinsWithMap'
 import { useReview, VisibilityControl } from '../reveal'
 import { sessionInHand } from '../threads'
@@ -24,7 +26,7 @@ import { goToScene } from '../sceneCards'
 import { useFrameContext } from '../Sidebar'
 import { mapKey, numberPins, type KeyEntry } from '../mapKey'
 import { toast } from '../undo'
-import { db, ENTITY_LABELS, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PinWhen, type World, type WorldMap } from '../db'
+import { db, kindLabel, ENTITY_TYPES, newId, type Entity, type FogShape, type LineKind, type Pin, type PictureLayer, type PinWhen, type World, type WorldMap } from '../db'
 import { useAssetUrl, useFromAddress, usePicture, useVisibleEntities, useWorld } from '../hooks'
 import { CANT_KEEP_PICTURES, useCantKeepPictures } from '../pictures'
 import { Markdown } from '../Markdown'
@@ -97,18 +99,23 @@ import { feetToPixels, Pings, SHAPE_KINDS, ShapesLayer, shapeColour, shapeName, 
 import { useMe } from '../atTheTable'
 import { copyTail, idHere, pagePath, worldPath } from '../paths'
 import { MapUpLink } from '../mapUp'
-import { nameKey, paintedNames, paintedSpots, writesRealm } from '../paintedNames'
+import { nameKey, paintedSpots, writtenOn } from '../paintedNames'
 import { ExportMap } from '../ExportMap'
-import { drawingOn, toClassic, underlayOf } from '../mapDrawing'
+import { drawingOn, hasSecrets, toClassic, underlayOf } from '../mapDrawing'
 import { addFogShapes as addFogShapesTo, roomShapesAt } from '../fogAt'
 import { DrawOnPicture, TakeDrawingOff } from '../drawOnPicture'
+import { DarkReach } from '../darkReach'
+import { Flames } from '../flames'
+import type { LightLook } from '../lightColour'
 import { addLight, DarkLayer, LightBar, LightMarkers, lightNote } from '../mapLightBar'
 import { MapSideSwitch, PlayersSeePanel, useMapSide, type MapSide } from '../mapToolbar'
-import { NobodyToLook, TheySeeBox, UncoverChoice } from '../partyView'
+import { DarkSight, NobodyToLook, TheySeeBox, UncoverChoice } from '../partyView'
 import { uncoveringOf } from '../mapSight'
 import { doorsOf, fileWallsOf } from '../mapDoors'
 import { DoorBadges, DoorsNote } from '../mapDoorsLayer'
 import { usePinKeys } from '../mapPinKeys'
+import { pinGlyph } from '../pinGlyph'
+import { CarryBar, CarryKeys, focusOn, MoveButton, useCarry, type Movable } from '../mapMove'
 import { carriedLights, carriedOf, lit, type LightKind } from '../mapLight'
 import { canSeeMap, useVisibleMaps } from '../counts'
 import { fitUnit, joinsToPins, lineEnds, lineLength, PinLine, PinRealm, RealmNameAt, Reshape, setJoinsToPins } from '../mapLines'
@@ -118,14 +125,18 @@ import { hiddenLayers, layerOf, layersElsewhere, layersOf, NO_LAYER } from '../m
 import { useWords } from '../building'
 import { ageAt, agesOf, atParam, changeList, dayText, eventsOnBar, existsAt, hasTime, keptBack, movePatch, nowDay, pinAt, playersPin, readAt, shapeAt, spanText, stageAt, startOf, timeRange, whenOfDay, withAges } from '../mapTime'
 import { AgesSetting } from '../mapAges'
+import { PictureLayers } from '../pictureLayersPanel'
+import { pictureKey, pictureWords, picturesOver, shownPictures, solidOf, takesPictures, visiblePictures } from '../pictureLayerList'
+import { neverForPlayers, ownPictures, picturesOn } from '../mapPictures'
 import { PinTimes, TimeBar } from '../mapTimeBar'
 import { PARTY_LABEL, partyPinOf, putParty } from '../partyMarker'
 import { partyIcon } from '../partyIcon'
 import { RevealToPicker, useWorldPlayers } from '../players/Secrets'
 import { fogOff, isSeen, outOfSight, sightWrite, useMapOpenHere } from '../partySight'
 import { sure } from '../review'
-import { forDevice } from '../onPhone'
-import { canPrint } from '../appKind'
+import { forDevice, onTouch } from '../onPhone'
+import { canPrint, PRINT_ELSEWHERE } from '../appKind'
+import { MapOutBox, MapOutMenu, mapOutName } from '../mapOut'
 import { PrintElsewhere } from '../printButton'
 
 type Tool = 'select' | 'light' | 'pin' | 'party' | 'hex' | 'region' | 'line' | 'fog-rect' | 'fog-shape' | 'fog-circle' | 'fog-room' | 'measure' | 'ping' | 'trip' | 'grid-mark' | 'shape' | 'tokens' | 'draw'
@@ -180,8 +191,7 @@ function useWhereWeAre(world: World | null | undefined, entities: Entity[], scen
   return { place, around }
 }
 
-/** Where the map was looking last time, for this tab: Back to a map comes back to the same spot. */
-const viewKey = (mapId: string) => `atlas.mapView.${mapId}`
+const NO_PATCHES: never[] = []
 
 export default function MapView() {
   const { worldId } = useWorld()
@@ -220,7 +230,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // Previewing as one player: the pins revealed to them alone are theirs to see too.
   const asId = previewAs?.userId
   // A worldbuilding world has no party to put on its maps.
-  const building = useWords().building
+  const words = useWords()
+  const building = words.building
   const fog = map.fog?.on ? map.fog : undefined
   // Players never see pins under the fog (the server holds them back too).
   // Nor a date still to come in the world, or one the GM keeps Private (playersPin: the server does the same).
@@ -235,7 +246,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     },
     [map.id, isGM, fog, today, asId],
   )
-  const everyPin = useMemo(() => stored ?? [], [stored])
+  // (an earlier picture of the map players have travels as a pin with no place, and is never one of the map's pins: src/mapPictures.ts)
+  const everyPin = useMemo(() => (stored ?? []).filter((p) => !p.picture), [stored])
   // Tokens (src/mapTokens.ts) are table play, drawn by a layer of their own: never one of the map's
   // own pins (its key and numbers, layers, the time bar, trips, "What is here?", the pin editor).
   const allPins = useMemo(() => everyPin.filter((p) => !p.token), [everyPin])
@@ -287,6 +299,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // "As players see it" in What players see: the map drawn as players get it, on this screen only (src/asPlayers.tsx).
   const [asPlayers, setAsPlayers] = useState(false)
   const [lightKind, setLightKind] = useState<LightKind>('torch')
+  const [lightLook, setLightLook] = useState<LightLook>({})
   const [pickedLight, setPickedLight] = useState<string>()
   // The Hexes tool: the hex picked (by its number), and whether a tap uncovers it too.
   const hx = useHexes(map)
@@ -294,10 +307,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const [uncoverOnTap, setUncoverOnTap] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [drawOn, setDrawOn] = useState(false)
-  const [printing, setPrinting] = useState(false)
+  const [takingOut, setTakingOut] = useState(false)
   const exportDrawing = useMemo(() => (map.drawing ? toClassic(map.drawing) : undefined), [map.drawing])
-  // the names the picture writes itself: a linked piece's name shows with Names on unless it is one of them (17e)
-  const painted = useMemo(() => paintedNames(exportDrawing, isGM), [exportDrawing, isGM])
   const [fogMode, setFogMode] = useState<'reveal' | 'hide'>('reveal')
   const [fogCorner, setFogCorner] = useState<[number, number]>()
   const [fogSize, setFogSize] = useState(0.06)
@@ -351,7 +362,14 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   if (sides && toolSide && toolSide !== side) setSide(toolSide, false)
   const layerList = ownWorld?.gmScreen?.mapLayers?.[map.id]
   const layers = useMemo(() => layersOf(allPins, layerList), [allPins, layerList])
-  const hidden = useMemo(() => hiddenLayers(params, layers), [params, layers])
+  // The pictures laid over the map (src/pictureLayers.ts): the owner's own. Players get one picture with the shown ones painted in.
+  const ownPictureLayers = ownWorld?.gmScreen?.pictureLayers
+  const pictureList = useMemo(() => picturesOver({ gmScreen: { pages: [], rolls: [], pictureLayers: ownPictureLayers } }, map.id), [ownPictureLayers, map.id])
+  // (named layers and pictures are hidden the same way: `hide=` has a picture by its id)
+  const hideable = useMemo(() => [...layers, ...pictureList.map((l) => ({ name: pictureKey(l), off: l.off }))], [layers, pictureList])
+  const hidden = useMemo(() => hiddenLayers(params, hideable), [params, hideable])
+  // One whose slider is being dragged, as solid as the slider says.
+  const [trying, setTrying] = useState<{ id: string; solid: number }>()
   // The choice lives in the address, so Back keeps it; picking a pin keeps it too.
   const setHidden = (next: Set<string>) =>
     setParams(
@@ -359,7 +377,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         const q = new URLSearchParams(prev)
         q.delete('only')
         // "nothing hidden" has to be said when some layers start hidden
-        if (next.size || layers.some((l) => l.off)) q.set('hide', [...next].join('|'))
+        if (next.size || hideable.some((l) => l.off)) q.set('hide', [...next].join('|'))
         else q.delete('hide')
         return q
       },
@@ -368,7 +386,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   const layerNames = useMemo(() => layers.filter((l) => l.name !== NO_LAYER).map((l) => l.name), [layers])
   // One set of layer names for the world: the layers of its other maps are offered here too (the owner's own screen only).
   const ownId = ownWorld?.id
-  const worldPins = useLiveQuery(() => (ownId ? db.pins.where({ worldId: ownId }).toArray() : []), [ownId])
+  const worldPins = useLiveQuery(() => (ownId ? db.pins.where({ worldId: ownId }).filter((p) => !p.picture).toArray() : []), [ownId])
   const elsewhere = useMemo(() => (ownWorld && worldPins ? layersElsewhere(worldPins, ownWorld.gmScreen?.mapLayers, map.id) : []), [ownWorld, worldPins, map.id])
   const [showLayers, setShowLayers] = useState(false)
   // Through time: the date the map shows (nothing: today). It lives in the address like the layers do,
@@ -403,10 +421,19 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     return () => clearTimeout(id)
     // (looked at again whenever the address's own date changes, so one that was dropped is put back)
   }, [atText, urlAt])
-  // The map's earlier pictures (the owner's own): the land as it was up to a date.
-  const ageList = ownWorld?.gmScreen?.mapAges?.[map.id]
+  // The map's earlier pictures, the land as it was up to a date: all of them for the owner, for a player (and
+  // the view as one) the ones the GM has shown, under every rule a pin is under (src/mapPictures.ts).
+  const ownAges = ownWorld?.gmScreen?.mapAges?.[map.id]
+  const never = useLiveQuery(async () => (isGM ? undefined : neverForPlayers(await db.maps.where({ worldId }).toArray())), [isGM, worldId])
+  const ageList = useMemo(() => (isGM ? (ownWorld ? ownPictures(ownAges, stored ?? [], calendar) : []) : picturesOn(stored ?? []).filter((a) => never && !never.has(a.imageId))), [isGM, ownWorld, ownAges, stored, calendar, never])
   const ages = useMemo(() => agesOf(ageList, calendar), [ageList, calendar])
-  const ageUrl = useAssetUrl(at ? ageAt(ageList, calendar, t)?.imageId : undefined)
+  const agePicture = at ? ageAt(ageList, calendar, t)?.imageId : undefined
+  // (a picture over the map can cover a name the map's own picture writes: then every name shows)
+  const coveredOver = isGM ? visiblePictures(pictureList, hidden).length > 0 : shownPictures(picturesOver(world, map.id)).length > 0
+  // The names the picture writes itself: with Names on, a pin's or a place's name shows unless it is one of them
+  // (17e, MAPSBUILD-4). An earlier picture of the map says nothing for certain, so every name shows on one.
+  const written = useMemo(() => (agePicture ? () => false : writtenOn({ drawing: exportDrawing, fog: map.fog, height: map.height }, isGM, coveredOver)), [agePicture, exportDrawing, map.fog, map.height, isGM, coveredOver])
+  const ageUrl = useAssetUrl(agePicture && (isGM ? agePicture : idHere(agePicture, copyTail(world?.shared))))
   // While Play runs, a pin that moves glides to its next spot.
   const [playing, setPlaying] = useState(false)
   const timed = useMemo(() => allPins.some(hasTime) || ages.length > 0, [allPins, ages])
@@ -438,6 +465,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   }, [stored, partyPin?.position, tokenPins])
   const selected = selectedRaw ? shapeAt(selectedRaw, calendar, t) : undefined
   const away = !!selectedRaw && !existsAt(selectedRaw, calendar, t)
+  // (a player's map that is dark from edge to edge says so, src/seenGround.ts; the fog's own picture counts, not the map under it)
+  const allDark = useAllDark(!isGM && !!stored && !stored.length, url, NO_PATCHES, [map.height, map.width])
   const pins = useMemo(() => {
     const seen = hidden.size ? onMap.filter((p) => !hidden.has(layerOf(p)) || p.id === selectedId) : onMap
     return selected && !seen.some((p) => p.id === selected.id) ? [...seen, selected] : seen
@@ -492,7 +521,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // (sliding the time bar onto another of its shapes ends the reshaping: "Put it back" belongs to the shape it began on)
   const reshaping = reshape && selected?.id === reshape.id && editingPin === reshape.id && stageAt(selected, calendar, t) === reshape.stage ? reshape : undefined
   /** Its new bends, on the pin as it is saved: written from the pin as drawn, a “GM only” just ticked on one of its changes would be lost. */
-  const reshapeTo = (id: string, points: [number, number][]) => db.pins.where('id').equals(id).modify((p) => void Object.assign(p, movePatch(p, calendar, t, { points })))
+  const reshapeTo = (id: string, to: [number, number][] | ((saved: [number, number][]) => [number, number][])) =>
+    db.pins
+      .where('id')
+      .equals(id)
+      .modify((p) => void Object.assign(p, movePatch(p, calendar, t, { points: typeof to === 'function' ? to(shapeAt(p, calendar, t).points ?? []) : to })))
   // "Pin on a map…" from a page: the next click on the map places a pin for that page.
   const placing = isGM ? entities.find((e) => e.id === params.get('place')) : undefined
   // The Pin tool's “Number rooms” (17c): click after click puts down the next number of the key.
@@ -678,7 +711,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // Where tokens stand on this map, how big they are, and how a drag is counted.
   const ground = useMemo(() => tokenGround(map), [map])
   // Lines drawn and rulers on this map while it is the one shown to players (src/tableMarks.ts): the live
-  // table keeps them, never the map. Players' are hidden while "Can draw" is off; the GM's own never.
+  // table keeps them, never the map. Players' are hidden while "Players can draw" is off; the GM's own never.
   const noDraw = !!ownWorld?.gmScreen?.tokenRules?.noDraw
   // (only the drawings layer and the Draw bar's buttons hear the drawings themselves: StoreDrawings, useLineCounts)
   const drawn = useMemo<DrawnOn | undefined>(() => {
@@ -718,6 +751,69 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       void sendRuler(marks, asGM, 'off')
     }
   }, [sharingRuler, sayRuler, marks, asGM])
+  // A token of the GM's put down at a spot, by a drag, by Move or by the arrow keys: one road for all three.
+  const moveTokenHere = (id: string, at: [number, number], via: [number, number][]) => {
+      const p = tokenPins.find((x) => x.id === id)
+      const move = newId()
+      // In its own turn in the fight, the move counts toward its speed for the rest of the turn (the chip adds it up).
+      if (p?.position && fightTurn && fight && fighterOf(p, fight.combatants)?.id === fight.activeId) {
+        const feet = feetOf(ground, [p.position, ...via, at], p.token?.size)
+        setTally((t) => tallyMove(t, fightTurn, { id: move, pin: id, feet }))
+      }
+      // (on a Party's view map a foe no character sees there goes out of sight in the same write)
+      const from = p?.position
+      void sightWrite(map.id, () => db.pins.update(id, tokenPatch(p ?? {}, { position: at }))).then(() => {
+        if (!from || sameSpot(from, at, 1e-6)) return
+        toast(`“${realName(p, byId, fightOrder)}” moved.`, async () => {
+          setTally((t) => untallyMove(t, move))
+          // Back by the same kind of write; one moved again since (by its player, or from another screen) stays where it is now.
+          const now = await db.pins.get(id)
+          if (now?.token && now.mapId === map.id && now.position && sameSpot(now.position, at, 1e-6)) await moveToken(map.id, now, from)
+        })
+      })
+    }
+  // A pin put down elsewhere. (With the time bar on a date, it moves in the stage showing then: its other spots stay;
+  // the pin is read again first, so a move added a moment ago, or on another device, is the one that moves.)
+  const movePinHere = (p: Pin, at: [number, number]) =>
+    db.transaction('rw', db.pins, async () => {
+      const now = (await db.pins.get(p.id)) ?? p
+      await db.pins.update(p.id, movePatch(now, calendar, t, { position: at }))
+    })
+  // Moving without a drag (src/mapMove.tsx): Move on a card, or the arrow keys with a pin or token picked.
+  const carry = useCarry({
+    ground,
+    size: [map.height, map.width],
+    put: (thing, at, via) => {
+      if (thing.token) return moveTokenHere(thing.id, at, via)
+      const p = allPins.find((x) => x.id === thing.id)
+      if (!p) return
+      if (p.party) return void putParty(map, at).then((undo) => toast('The party marker moved.', undo))
+      void movePinHere(p, at).then(() =>
+        toast(`“${thing.name}” moved.`, async () => {
+          const now = await db.pins.get(p.id)
+          if (now && now.mapId === map.id) await movePinHere(now, thing.from)
+        }),
+      )
+    },
+  })
+  const canCarry = isGM && (tool === 'select' || tool === 'tokens') && !reshaping
+  const movable = (id: string | undefined | null): Movable | undefined => {
+    if (!canCarry || !id) return undefined
+    const token = tokens.find((x) => x.id === id)
+    if (token) return { id, name: token.name, at: token.at, token: { size: token.size, speed: token.speed, before: token.before, whose: 'its' } }
+    const p = pins.find((x) => x.id === id)
+    if (!p?.position || p.points || tool !== 'select') return undefined
+    return { id, name: p.party ? PARTY_LABEL : p.label || (p.entityId ? byId.get(p.entityId)?.name : undefined) || 'Pin', at: p.position }
+  }
+  const pickedToMove = movable(selectedId)
+  const moveIt = pickedToMove && <MoveButton onClick={() => carry.begin(pickedToMove)} />
+  // Another tool taken up, or the thing itself gone (another device, the bin): nothing is being carried any more.
+  const carriedId = carry.carried?.id
+  const carryGone = !!carriedId && (!canCarry || !everyPin.some((p) => p.id === carriedId))
+  const letGoOf = carry.cancel
+  useEffect(() => {
+    if (carryGone) letGoOf()
+  }, [carryGone, letGoOf])
   const bounds = useMemo(() => L.latLngBounds([0, 0], [map.height, map.width]), [map.height, map.width])
   // Where each realm's name is written: its middle, or the nearest clear spot when a pin and its name are there.
   // (17h: clear of the picture's own names and of “The party is here” too, and not at all when the picture writes the realm's name itself)
@@ -726,11 +822,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const nameOf = (p: Pin) => p.label || (p.entityId ? byId.get(p.entityId)?.name : '') || ''
     const others = [
       ...pins.flatMap((p) => (p.position ? [{ at: p.position, name: `${p.id === hereId ? 'The party is here · ' : ''}${nameOf(p) || 'Pin'}` }] : [])),
-      ...paintedSpots(exportDrawing, map.height, isGM),
+      ...(coveredOver ? [] : paintedSpots(exportDrawing, map.height, isGM)),
     ]
     const unit = fitUnit(map.width, map.height)
-    return new Map(pins.flatMap((p) => (isRealm(p) && p.points && !writesRealm(exportDrawing, nameOf(p), isGM) ? [[p.id, realmNameSpot(p.points, nameOf(p) || 'Realm', others, unit)] as const] : [])))
-  }, [pins, byId, map.width, map.height, hereId, exportDrawing, isGM])
+    return new Map(pins.flatMap((p) => (isRealm(p) && p.points && !written(nameOf(p), true) ? [[p.id, realmNameSpot(p.points, nameOf(p) || 'Realm', others, unit, p.straight)] as const] : [])))
+  }, [pins, byId, map.width, map.height, hereId, exportDrawing, isGM, written, coveredOver])
   // A linked piece's name shows with Names on only when it is the one piece of that name here (nine wards
   // linked to one page wait for the zoom, like regions) and the picture doesn't write it (17e).
   const pieceNames = useMemo(() => {
@@ -826,9 +922,21 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     )
   }
 
+  // What a key means right now (MAPSBUILD-22): Escape puts down the tool in hand, or with nothing in hand
+  // closes the card of a pin or token; Enter ends the region or line being drawn.
+  const keysNow = useRef<{ inHand: boolean; close?: () => void; finish?: () => void }>({ inHand: false })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const { inHand, close, finish } = keysNow.current
+      const at = e.target instanceof Element ? e.target : undefined
+      if (e.key === 'Enter') {
+        // (a press on something with an Enter of its own, a button, a pin or a box being typed in, stays its own)
+        if (!finish || e.repeat || e.defaultPrevented || at?.closest('button, a, summary, input, textarea, select, [role="button"], [contenteditable="true"], [role="dialog"]')) return
+        e.preventDefault()
+        return finish()
+      }
       if (e.key === 'Escape') {
+        if (!inHand && close && !e.defaultPrevented && !at?.closest('input, textarea, select, [contenteditable="true"], [aria-expanded="true"]') && !document.querySelector('[role="dialog"], dialog[open]')) close()
         setArmed(undefined)
         setDraft([])
         setMeasure([])
@@ -905,6 +1013,25 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     select(id)
   }
 
+  useEffect(() => {
+    keysNow.current = {
+      inHand: tool !== 'select' || !!carry.carried,
+      close: selectedId ? () => select() : undefined,
+      finish: tool === 'region' && draft.length >= 3 ? () => void finishRegion() : tool === 'line' && draft.length >= 2 ? () => void finishLine() : tool === 'fog-shape' && draft.length >= 3 ? () => void finishFogShape() : undefined,
+    }
+  })
+  // Another tool taken up closes a pin's card: it would lie over the very ground to be drawn on (on a phone, a
+  // second sheet). A token's card is the Tokens tool's own, and stays with it.
+  const cardIn = selectedToken ? tool === 'select' || tool === 'tokens' : tool === 'select'
+  const cardWas = useRef(cardIn)
+  useEffect(() => {
+    const put = cardWas.current && !cardIn && !!selectedId && !placing
+    cardWas.current = cardIn
+    if (put) select()
+    // (only as the tool changes: a pin opened from the Hexes tool or a list keeps its card)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardIn])
+
   // Map settings › Squares › Mark one square: two opposite corners of one square on the picture.
   const [gridCorner, setGridCorner] = useState<[number, number]>()
   const markSquare = (pos: [number, number]) => {
@@ -918,7 +1045,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
     const size = (w + h) / 2
     const wrap = (n: number) => Math.round((((n % size) + size) % size) * 10) / 10
     const was = map.grid
-    void db.maps.update(map.id, { grid: { lines: true, ...map.grid, size, x: wrap(Math.min(ax, bx)), y: wrap(Math.min(ay, by)) } })
+    void db.maps.update(map.id, { grid: { lines: false, ...map.grid, size, x: wrap(Math.min(ax, bx)), y: wrap(Math.min(ay, by)) } })
     setTool('select')
     toast(`Squares lined up: about ${Math.round(map.width / size)} across.`, () => db.maps.update(map.id, { grid: was }))
   }
@@ -1016,16 +1143,16 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               map.drawing
                 ? { id: 'edit', group: 'map', label: 'Edit map', icon: <Ico as={PencilSimple} />, to: `${worldPath(worldId)}/maps/${map.id}/draw`, title: 'Change this map in the map builder' }
                 : { id: 'edit', group: 'map', label: 'Draw on it', icon: <Ico as={PencilSimple} />, run: () => setDrawOn(true) },
-              { id: 'export', group: 'map', label: 'Export', icon: <Ico as={DownloadSimple} />, run: () => setExporting(true) },
-              ...(canPrint() ? [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, run: () => setPrinting(true) }] : []),
+              { id: 'print', group: 'map', label: mapOutName(), icon: <Ico as={DownloadSimple} />, run: () => setTakingOut(true) },
               { id: 'settings', group: 'map', label: 'Map settings', icon: <Ico as={SlidersHorizontal} />, on: showSettings, run: () => setShowSettings((x) => !x) },
             ] as MapTool[])
           : !canPrint()
-            ? []
+            ? // (a phone's app can't print: the tile says where to)
+              [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, run: () => toast(PRINT_ELSEWHERE) } as MapTool]
             : [{ id: 'print', group: 'map', label: 'Print', icon: <Ico as={Printer} />, to: `${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}` } as MapTool]),
       ]
     : []
-  const phoneBar = useMapBar(isGM ? 'gm' : 'player', phoneTools)
+  const phoneBar = useMapBar(phoneTools)
   // What the Party, Line and Region tools ask for while they are picked: beside them on a laptop, in their sheet on a phone.
   const markControls = (
     <>
@@ -1045,7 +1172,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           </option>
         ))}
       </select>
-      <span className="small mark-how">{forDevice('Click along its way, then Finish line.')}</span>
+      <span className="small mark-how">{forDevice('Click along its way, then Finish line.')}{!onTouch() && ' Enter ends it too.'}</span>
       {lineKind === 'border' && <span className="muted small">For a realm with its name across it, draw a Region and tick “Draw it as a realm”.</span>}
       <span className="muted">{draft.length} points</span>
       <button className="primary" disabled={draft.length < 2} onClick={finishLine}>
@@ -1062,7 +1189,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   )}
   {tool === 'region' && (
     <>
-      <span className="small mark-how">{forDevice('Click each corner, then Finish region.')}</span>
+      <span className="small mark-how">{forDevice('Click each corner, then Finish region.')}{!onTouch() && ' Enter ends it too.'}</span>
       <span className="muted">{draft.length} points</span>
       <button className="primary" disabled={draft.length < 3} onClick={finishRegion}>
         Finish region
@@ -1115,7 +1242,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'shape' && (
         <div className="map-toolbar measure-bar shapes-bar">
-          <strong>Shapes</strong> <Help topic="mapShapes" />
+          <span className="bar-name"><strong>Shapes</strong> <Help topic="mapShapes" /></span>
           {!shapeSize ? (
             <span className="muted small">{isGM ? 'Shapes need a map measured in feet: give it Squares in Map settings, or a scale in feet.' : 'Your GM hasn’t given this map squares yet.'}</span>
           ) : (
@@ -1210,7 +1337,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'grid-mark' && (
         <div className="map-toolbar measure-bar">
-          <span className="small">{forDevice(gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.')}</span> <Help topic="mapSquares" keep />
+          <span className="small">{forDevice(gridCorner ? 'Now click the corner across from it.' : 'Zoom in, then click one corner of a square on the picture.')}</span><Help topic="mapSquares" keep />
           <button
             className="small"
             onClick={() => {
@@ -1224,7 +1351,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'draw' && ownWorld && (
         <div className="map-toolbar measure-bar draw-bar">
-          <strong>Draw</strong> <Help topic="mapDrawing" />
+          <span className="bar-name"><strong>Draw</strong> <Help topic="mapDrawing" /></span>
           {!shownNow ? (
             <span className="muted small">Drawings are for a map you’re showing players: use Show this map (live) first.</span>
           ) : (
@@ -1252,7 +1379,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
       {tool === 'ping' && (
         <div className="map-toolbar measure-bar">
-          <span className="small">{forDevice('Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.')}</span> <Help topic="ping" keep />
+          <span className="small">{forDevice('Click the map to point at a spot. Everyone looking at this map sees it for a few seconds.')}</span><Help topic="ping" keep />
         </div>
       )}
       {tool === 'hex' && ownWorld && (
@@ -1296,32 +1423,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       )}
     </>
   )
+  // Print and Export, one menu on a laptop and one box on a phone (src/mapOut.tsx).
+  const mapOut = { map, building, fog: !!fog, ...(pictureList.length ? { hide: pictureList.map(pictureKey).filter((k) => hidden.has(k)).join('|') } : {}), day: atText ? { at: atText, words: dayText(calendar, t) } : undefined, onExport: () => setExporting(true) }
   const modals = (
     <>
-      {isGM && printing && (
-        <Modal title="Print this map" onClose={() => setPrinting(false)}>
-          <div className="print-choice">
-            <p className="small">
-              Which copy? <Help topic="printMap" />
-              {at && <span className="muted"> Either prints the map as it stood on {dayText(calendar, t)}.</span>}
-            </p>
-            <Link className="button primary" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`}>
-              <Ico as={Eye} />
-              <span>
-                {building ? 'Public copy' : 'Players’ copy'}
-                <small>What {building ? 'readers' : 'players'} may see: {fog ? 'the fog stays on, and ' : ''}{building ? 'private' : 'GM-only'} pins and pieces are left out.</small>
-              </span>
-            </Link>
-            <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}${atText ? `?at=${atText}` : ''}`}>
-              <Ico as={Lock} />
-              <span>
-                Your copy
-                <small className="muted">Your own picture, with the secrets{map.numbers ? ', every numbered pin and the whole key' : ''}. Not for handing out.</small>
-              </span>
-            </Link>
-          </div>
-        </Modal>
-      )}
+      {isGM && takingOut && <MapOutBox {...mapOut} onClose={() => setTakingOut(false)} />}
       {isGM && drawOn && !map.drawing && <DrawOnPicture map={map} onClose={() => setDrawOn(false)} />}
       {isGM && exporting && (
         <ExportMap
@@ -1404,10 +1510,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             setPlacing={(on) => setTool(on ? 'light' : 'select')}
             kind={lightKind}
             setKind={setLightKind}
+            look={lightLook}
+            setLook={setLightLook}
             selected={pickedLight}
             setSelected={setPickedLight}
             hasParty={!!partyPin}
             partyTokens={partyTokensOf(tokenPins).length > 0}
+            darkSight={ownWorld && <DarkSight map={map} tokens={tokenPins} loans={ownWorld.gmScreen?.tokenLoans} pages={byId} />}
           />
         )
       }
@@ -1451,6 +1560,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           armed={armed}
           setArmed={setArmed}
           selected={selectedToken}
+          moveIt={moveIt}
           select={select}
           showList={tokensOn}
           hitBox={(c) =>
@@ -1504,7 +1614,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           }}
         />
       ) : selected?.party ? (
-        <PartyPanel pin={selectedRaw ?? selected} map={map} onClose={() => select()} />
+        <PartyPanel pin={selectedRaw ?? selected} map={map} moveIt={moveIt} onClose={() => select()} />
       ) : selected ? (
         isGM && editingPin === selected.id ? (
           <PinEditor
@@ -1549,6 +1659,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             maps={allMaps.filter((m) => m.id !== map.id)}
             onClose={() => select()}
             onEdit={isGM ? () => setEditingPin(selected.id) : undefined}
+            moveIt={moveIt}
             fog={isGM && selected.kind === 'region' && selected.points && map.fog?.on ? <RegionFog map={map} pin={selected} /> : undefined}
             scenes={
               isGM && inHand && world
@@ -1563,7 +1674,16 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       ) : seePanel ? (
         seePanel
       ) : showLayers && ownWorld ? (
-        <LayersPanel world={ownWorld} mapId={map.id} pins={allPins} elsewhere={elsewhere} hidden={hidden} setHidden={setHidden} onClose={() => setShowLayers(false)} />
+        <LayersPanel world={ownWorld} mapId={map.id} pins={allPins} elsewhere={elsewhere}
+          pictures={
+            (takesPictures(map) || pictureList.length > 0) && (
+              <PictureLayers world={ownWorld} map={map} list={pictureList} hidden={hidden} setHidden={setHidden} onTry={(id, solid) => setTrying(solid === undefined ? undefined : { id, solid })} />
+            )
+          }
+          hidden={hidden}
+          setHidden={setHidden}
+          onClose={() => setShowLayers(false)}
+        />
       ) : (
         <MapKeyPanel entries={keyEntries} onPick={(id) => select(id)} onClose={() => setShowKey(false)} isGM={isGM} mapId={map.id} H={map.height} />
       )}
@@ -1573,6 +1693,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   // open beside the map (the Tokens list) under them; a pin or the key alone keep their own sheet.
   const SHEET_NAMES: Partial<Record<Tool, string>> = { measure: 'Ruler', trip: 'Trip', ping: 'Ping', draw: 'Draw', tokens: 'Tokens', shape: 'Shapes', pin: 'Pin', region: 'Region', line: 'Line', party: 'Party', hex: 'Hexes', 'grid-mark': 'Squares' }
   const sheetName = placing ? 'Place it' : seeShown ? seeWord : SHEET_NAMES[tool]
+  const SHEET_HELP: Partial<Record<Tool, HelpTopic>> = { measure: 'ruler', trip: 'trip', ping: 'ping', draw: 'mapDrawing', tokens: 'mapTokens', shape: 'mapShapes', line: 'mapLines', party: 'partyMarker', hex: 'hexcrawl', 'grid-mark': 'mapSquares' }
+  const sheetHelp = placing ? undefined : seeShown ? 'playersSee' : SHEET_HELP[tool]
   const sheetIcon = phoneTools.find((x) => (seeShown ? x.id === 'see' : x.id === tool))?.icon
   const closeSheet = () => {
     setSeeOpen(false)
@@ -1587,7 +1709,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
       })
   }
   const sheet = sheetName ? (
-    <ToolSheet title={sheetName} icon={sheetIcon} onClose={closeSheet} toolKey={sheetName}>
+    <ToolSheet title={sheetName} icon={sheetIcon} help={sheetHelp && <Help key={sheetHelp} topic={sheetHelp} keep />} onClose={closeSheet} toolKey={sheetName}>
       {toolBars}
       {(tool === 'party' || tool === 'line' || tool === 'region') && <div className="map-toolbar measure-bar mark-bar">{markControls}</div>}
       {tool === 'pin' && (
@@ -1601,7 +1723,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
   ) : (
     panel
   )
-  const allTools = (
+  const allTools = isGM && (
     <AllToolsSheet
       tools={phoneTools}
       bar={phoneBar.bar}
@@ -1682,15 +1804,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </>
           )
   )
-  const printTool = (
+  // (a player's: the GM's is in Export or print, on Build)
+  const printTool = !isGM && (
     !canPrint() ? (
-            !(isGM && sides) && <PrintElsewhere short />
-          ) : isGM ? (
-            !sides && (
-              <button type="button" onClick={() => setPrinting(true)} title={`Print this map, or save it as a PDF: your copy or the ${building ? 'public one' : 'players’'}`}>
-                <Ico as={Printer} /> Print
-              </button>
-            )
+            <PrintElsewhere short />
           ) : (
             <Link className="button" to={`${worldPath(worldId)}/print/m/${map.id}?copy=players${atText ? `&at=${atText}` : ''}`} title="Print this map, or save it as a PDF">
               <Ico as={Printer} /> Print
@@ -1698,7 +1815,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )
   )
   return (
-    <div className={`map-page${phone && shownNow ? ' live-now' : ''}`}>
+    <div className={`map-page${phone && shownNow ? ' live-now' : ''}${isGM ? '' : ' few-tools'}`}>
       <div className="map-toolbar">
         <Link className="map-back" to={`${worldPath(worldId)}/maps`} aria-label="All maps">
           ← <span>Maps</span>
@@ -1736,7 +1853,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={ListNumbers} /> Key
             </button>
           )}
-          {/* (Layers and Time are on Build, with the tools that set up the map) */}
+          {/* (Layers, Time and Map settings are on Build, with the tools that set up the map) */}
           {ownWorld && showBuild && !(phone && shownNow) && (
             <button
               type="button"
@@ -1749,6 +1866,12 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             </button>
           )}
           {ownWorld && !phone && showBuild && timeToggle}
+          {/* (beside Names, Layers and Time, so the row of tools under them stays short: MAPSBUILD-23) */}
+          {isGM && !phone && showBuild && (
+            <button type="button" className={showSettings ? 'on' : ''} aria-pressed={showSettings} onClick={() => setShowSettings((s) => !s)} title="This map’s name, scale, grid, hexes and picture">
+              <Ico as={SlidersHorizontal} /> Map settings
+            </button>
+          )}
         </div>
         {!phone && <div className="row map-tools">
           {/* Build | Play (11c): the GM's tools one side at a time; a player, and a worldbuilding world, have every tool here at once */}
@@ -1760,8 +1883,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           )}
           {/* In a worldbuilding world the building tools come first, and these after them (17i) */}
           {!buildFirst && playTools}
-          {/* (the GM's Print is on Build, after What players see; with no switch it stays here) */}
-          {!buildFirst && printTool}
+          {printTool}
           {isGM && showBuild && (
             <>
             <div className="segmented">
@@ -1810,9 +1932,6 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 <Ico as={PencilSimple} /> Edit map
               </Link>
             )}
-            <button onClick={() => setExporting(true)} title="Download as a picture or a virtual tabletop file">
-              <Ico as={DownloadSimple} /> Export
-            </button>
             {hx && ownWorld && (
               <button className={tool === 'hex' ? 'on' : ''} aria-pressed={tool === 'hex'} onClick={() => setTool(tool === 'hex' ? 'select' : 'hex')} title="Hexcrawl: tap a hex to see its number and ground, uncover it, write its key note or move the party into it">
                 <Ico as={Hexagon} /> Hexes
@@ -1826,24 +1945,13 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               <Ico as={Eye} /> {seeWord}
             </button>
           )}
-          {isGM && showBuild && (
-            <>
-              {sides && !canPrint() && <PrintElsewhere short />}
-              {sides && canPrint() && (
-                <button type="button" onClick={() => setPrinting(true)} title={`Print this map, or save it as a PDF: your copy or the ${building ? 'public one' : 'players’'}`}>
-                  <Ico as={Printer} /> Print
-                </button>
-              )}
-              <button onClick={() => setShowSettings((s) => !s)}><Ico as={SlidersHorizontal} /> Map settings</button>
-            </>
-          )}
+          {isGM && showBuild && <MapOutMenu {...mapOut} />}
           {buildFirst && playTools}
-          {buildFirst && printTool}
         </div>}
       </div>
       {!phone && toolBars}
       {modals}
-      {layers.length > 0 && <LayersBar layers={layers} hidden={hidden} setHidden={setHidden} fold={!!ownWorld} />}
+      {hideable.length > 0 && <LayersBar layers={layers} pictures={pictureList} hidden={hidden} setHidden={setHidden} fold={!!ownWorld} />}
       <div className={`map-body${playing ? ' gliding' : ''}`}>
         {/* Party, Line and Region ask for their clicks in a strip over the map on a laptop, so the toolbar
             never wraps and the map never moves while a shape is drawn (in their sheet on a phone) */}
@@ -1859,15 +1967,23 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           attributionControl={false}
         >
           <ImageOverlay url={ageUrl ?? url} bounds={bounds} />
-          {map.grid?.lines && (!map.drawing || !!underlayOf(map)) && <GridLines grid={map.grid} width={map.width} height={map.height} />}
+          {/* (an earlier picture of the map has none: they lie over today's) */}
+          {isGM &&
+            !agePicture &&
+            visiblePictures(pictureList, hidden).map((l) => <PictureOver key={l.id} layer={l} solid={trying?.id === l.id ? trying.solid : solidOf(l)} above={pictureList.length - pictureList.findIndex((x) => x.id === l.id)} bounds={bounds} />)}
+          {map.grid && (map.grid.lines || (isGM && showSettings)) && (!map.drawing || !!underlayOf(map)) && <GridLines key={map.grid.lines ? 'lines' : 'faint'} grid={map.grid} width={map.width} height={map.height} faint={!map.grid.lines} />}
           {hx && <HexLines map={map} hx={hx} gm={isGM} crawl={isGM ? ownWorld?.gmScreen?.hexcrawl?.[map.id] : undefined} picked={tool === 'hex' ? hexPicked : undefined} />}
           {fog && <FogLayer map={map} bounds={bounds} opacity={isGM ? 0.6 : 1} />}
+          {allDark && <p className="map-all-dark">{ALL_DARK}</p>}
           {isGM && <DarkLayer map={map} bounds={bounds} party={partyPin?.visibility === 'players' ? partyPin.position : undefined} />}
+          {isGM && <Flames map={map} />}
+          {isGM && !building && selectedToken && <DarkReach map={map} token={selectedToken} page={selectedToken.entityId ? byId.get(selectedToken.entityId) : undefined} />}
           {isGM && seeOpen && <LightMarkers map={map} selected={pickedLight} setSelected={setPickedLight} />}
           <ClickHandler
             onClick={(pos) => {
-              if (tool.startsWith('fog')) fogClick(pos)
-              else if (tool === 'light') void addLight(map, lightKind, pos).then(setPickedLight)
+              if (carry.carried) carry.drop(pos)
+              else if (tool.startsWith('fog')) fogClick(pos)
+              else if (tool === 'light') void addLight(map, lightKind, pos, lightLook).then(setPickedLight)
               else if (tool === 'measure') setMeasure((m) => [...m, pos])
               else if (tool === 'trip') setTrip((t) => [...t, { at: pos }])
               else if (tool === 'grid-mark') markSquare(pos)
@@ -1895,17 +2011,21 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               leaflet.current = m
             }}
           />
-          <KeepView mapId={map.id} bounds={bounds} party={partyAt} />
+          <MapOpens mapId={map.id} bounds={bounds} party={partyAt} picked={!!selected || !!selectedToken} tool={tool !== 'select'} />
           <RoomForNames />
           <WholeMapButton bounds={bounds} />
           <FocusPin pin={selected ?? selectedToken} />
-          <ResizeWatcher bounds={bounds} picked={!!selected || !!selectedToken} />
           {pins.map((p) => {
             const entity = p.entityId ? byId.get(p.entityId) : undefined
             const isHere = p.id === herePin?.id
             const label = `${isHere ? (isGM ? 'The party is here · ' : 'You are here · ') : ''}${statusIcon(entity)} ${p.label || entity?.name || 'Pin'}`.trim()
             const handlers = {
               click: (ev: L.LeafletMouseEvent) => {
+                // Something is being moved: a press on a pin puts it there.
+                if (carry.carried) {
+                  L.DomEvent.stopPropagation(ev)
+                  return carry.drop([ev.latlng.lat, ev.latlng.lng])
+                }
                 // Planning a trip: a pin is a stop, by name (and a place's page, so arriving moves the party there).
                 if (tool === 'trip') {
                   // a road or a realm isn't a stop: the click goes on to the map, and the stop lands where it was clicked
@@ -1927,6 +2047,9 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 if (tool === 'line' && (p.position || p.pieceId) && !p.party) {
                   L.DomEvent.stopPropagation(ev)
                   const at = joins ? pinSpot(p) : undefined
+                  // (Enter on the pin the line has just reached ends it there, as Enter on the map does)
+                  const end = draft[draft.length - 1]
+                  if (ev.type === 'keydown' && at && draft.length > 1 && end[0] === at[0] && end[1] === at[1]) return void finishLine()
                   setDraft((d) => [...d, at ? [at[0], at[1]] : [ev.latlng.lat, ev.latlng.lng]])
                   return
                 }
@@ -1942,19 +2065,24 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                 select(p.id)
               },
             }
+            const secret = isGM && p.visibility === 'gm'
             // Its name, and Enter or Space (A11Y-1). They press the pin at its own spot, whatever tool is in hand.
             const spot = pinSpot(p)
             Object.assign(
               handlers,
               pinKeys.keys(p.id, p.party ? (isGM ? PARTY_LABEL : 'You are here') : label, {
                 open: tool === 'select' ? () => select(p.id) : undefined,
+                about: secret ? words.hidden : undefined,
                 press: (ev) => spot && handlers.click({ ...ev, latlng: { lat: spot[0], lng: spot[1] } } as L.LeafletMouseEvent),
               }),
             )
             // a linked piece on a drawn map: the piece itself is what you click, so only its outline shows,
             // faintly for the GM and on hover for players
             const pieceKey = nameKey(p.label || entity?.name || '')
-            const pieceName = !!p.pieceId && namesOn && !!pieceKey && pieceNames.get(pieceKey) === 1 && !painted.has(pieceKey)
+            const pieceName = !!p.pieceId && namesOn && !!pieceKey && pieceNames.get(pieceKey) === 1 && !written(pieceKey)
+            // (its name is on the picture already: no tag beside it, though pointing at it still says it)
+            const twice = !isHere && written(p.label || entity?.name || '')
+            const areaTag = areaNamesOn && !twice
             if (p.pieceId && p.points)
               return (
                 <Polygon
@@ -1969,24 +2097,24 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   }}
                   eventHandlers={handlers}
                 >
-                  <PinName key={isHere ? 'here' : areaNamesOn || pieceName ? 'name' : 'hover'} label={label} on={areaNamesOn || pieceName || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaTag || pieceName ? 'name' : 'hover'} secret={secret} label={label} on={areaTag || pieceName || isHere} center here={isHere} />
                   {numbered && p.number ? <PinNumber n={p.number} /> : null}
                 </Polygon>
               )
             if (p.kind === 'line' && p.points)
               return (
                 <PinLine key={p.id} pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm' || (away && p.id === selectedId)} handlers={handlers}>
-                  <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} label={label} on={areaNamesOn || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaTag ? 'name' : 'hover'} secret={secret} label={label} on={areaTag || isHere} center here={isHere} />
                 </PinLine>
               )
             if (isRealm(p) && p.points)
               return (
                 <Fragment key={p.id}>
                   <PinRealm pin={p} selected={p.id === selectedId} faint={p.visibility === 'gm' || (away && p.id === selectedId)} handlers={handlers}>
-                    {showNames && !isHere ? null : <PinName key={isHere ? 'here' : 'hover'} label={label} on={isHere} center here={isHere} />}
+                    {showNames && !isHere ? null : <PinName key={isHere ? 'here' : 'hover'} secret={secret} label={label} on={isHere} center here={isHere} />}
                     {numbered && p.number ? <PinNumber n={p.number} /> : null}
                   </PinRealm>
-                  {showNames && !isHere && realmSpots.get(p.id) && <RealmNameAt pin={p} label={p.label || entity?.name || 'Realm'} at={realmSpots.get(p.id)!} />}
+                  {showNames && !isHere && realmSpots.get(p.id) && <RealmNameAt pin={p} secret={secret} label={p.label || entity?.name || 'Realm'} at={realmSpots.get(p.id)!} />}
                 </Fragment>
               )
             if (p.kind === 'region' && p.points)
@@ -2002,7 +2130,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   }}
                   eventHandlers={handlers}
                 >
-                  <PinName key={isHere ? 'here' : areaNamesOn ? 'name' : 'hover'} label={label} on={areaNamesOn || isHere} center here={isHere} />
+                  <PinName key={isHere ? 'here' : areaTag ? 'name' : 'hover'} secret={secret} label={label} on={areaTag || isHere} center here={isHere} />
                   {numbered && p.number ? <PinNumber n={p.number} /> : null}
                 </Polygon>
               )
@@ -2011,7 +2139,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               return (
                 <Marker
                   key={p.id}
-                  position={p.position}
+                  position={carriedId === p.id ? carry.carried!.at : p.position}
                   icon={partyIcon({ active: p.id === selectedId, gm: isGM && p.visibility === 'gm' })}
                   title={isGM ? PARTY_LABEL : 'You are here'}
                   alt={isGM ? PARTY_LABEL : 'You are here'}
@@ -2032,7 +2160,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
             return (
               <Marker
                 key={p.id}
-                position={p.position}
+                position={carriedId === p.id ? carry.carried!.at : p.position}
                 icon={pinIcon(p, entity, p.id === selectedId, isHere, numbered ? p.number : undefined, away && p.id === selectedId)}
                 title={label}
                 alt={label}
@@ -2041,16 +2169,11 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
                   ...handlers,
                   dragend: (ev) => {
                     const ll = (ev.target as L.Marker).getLatLng()
-                    // (with the time bar on a date, it moves in the stage showing then: its other spots stay;
-                    // the pin is read again first, so a move added a moment ago, or on another device, is the one that moves)
-                    void db.transaction('rw', db.pins, async () => {
-                      const now = (await db.pins.get(p.id)) ?? p
-                      await db.pins.update(p.id, movePatch(now, calendar, t, { position: [ll.lat, ll.lng] }))
-                    })
+                    void movePinHere(p, [ll.lat, ll.lng])
                   },
                 }}
               >
-                <PinName key={isHere ? 'here' : namesOn ? 'name' : 'hover'} label={label} on={namesOn || isHere} here={isHere} />
+                <PinName key={isHere ? 'here' : namesOn && !twice ? 'name' : 'hover'} secret={secret} label={label} on={(namesOn && !twice) || isHere} here={isHere} />
               </Marker>
             )
           })}
@@ -2059,6 +2182,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {reshaping && selected && (
             <Reshape
               pin={selected}
+              onNudge={(bend, by) => void reshapeTo(selected.id, (saved) => saved.map((q, i) => (i === bend ? [q[0] + by[0], q[1] + by[1]] : q)))}
               onChange={(points) => {
                 // a bend of a line dragged onto a pin joins it (the one bend that moved)
                 const was = selected.points ?? []
@@ -2093,34 +2217,19 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               picked={isGM ? selectedToken?.id : undefined}
               // The GM picks and drags tokens with Select or Tokens; with any other tool a click goes through to the map.
               interactive={isGM && (tool === 'select' || tool === 'tokens')}
-              onPick={isGM ? (id) => select(id) : undefined}
+              onPick={isGM ? (id) => (carry.carried ? carry.drop(tokens.find((x) => x.id === id && id !== carriedId)?.at) : select(id)) : undefined}
+              carried={carry.carried?.token ? carry.carried : undefined}
+              canMove={() => !carriedId}
+              keys={isGM && (tool === 'select' || tool === 'tokens') ? (x) => pinKeys.keys(x.id, x.name, { open: () => select(x.id), press: () => {}, about: x.hidden ? words.hidden : undefined }) : undefined}
               // The GM's own drag goes anywhere: walls and the fog stop only players' moves (src/tokenMoves.ts).
               onMove={
                 isGM
-                  ? (id, at, via) => {
-                      const p = tokenPins.find((x) => x.id === id)
-                      const move = newId()
-                      // In its own turn in the fight, the move counts toward its speed for the rest of the turn (the chip adds it up).
-                      if (p?.position && fightTurn && fight && fighterOf(p, fight.combatants)?.id === fight.activeId) {
-                        const feet = feetOf(ground, [p.position, ...via, at], p.token?.size)
-                        setTally((t) => tallyMove(t, fightTurn, { id: move, pin: id, feet }))
-                      }
-                      // (on a Party's view map a foe no character sees there goes out of sight in the same write)
-                      const from = p?.position
-                      void sightWrite(map.id, () => db.pins.update(id, tokenPatch(p ?? {}, { position: at }))).then(() => {
-                        if (!from || sameSpot(from, at, 1e-6)) return
-                        toast(`“${realName(p, byId, fightOrder)}” moved.`, async () => {
-                          setTally((t) => untallyMove(t, move))
-                          // Back by the same kind of write; one moved again since (by its player, or from another screen) stays where it is now.
-                          const now = await db.pins.get(id)
-                          if (now?.token && now.mapId === map.id && now.position && sameSpot(now.position, at, 1e-6)) await moveToken(map.id, now, from)
-                        })
-                      })
-                    }
+                  ? moveTokenHere
                   : undefined
               }
             />
           )}
+          {isGM && <CarryKeys carry={carry} picked={(focus) => focusOn(focus, pickedToMove, movable)} />}
           {doorsOn && <DoorBadges map={map} doors={doorList} />}
           {tool === 'shape' && <Aim onAim={setAim} />}
           {shapeStart && tool === 'shape' && <Marker position={shapeStart} icon={cornerIcon} interactive={false} />}
@@ -2129,8 +2238,10 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
           {gridCorner && <Marker position={gridCorner} icon={cornerIcon} interactive={false} />}
         </MapContainer>
         {seeShown && asPlayers && ownWorld && !building && <AsPlayersView map={map} onClose={() => setAsPlayers(false)} />}
+        {isGM && <CarryBar carry={carry} ground={ground} />}
         {!phone && panel}
-        {phone && sheet}
+        {/* (put away while something is moved: it would lie over the very spots it may go to) */}
+        {phone && !carriedId && sheet}
         {phone && allOpen && allTools}
         {sceneDialog}
         {isGM && asked && (
@@ -2170,7 +2281,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
               setAskingNew(undefined)
               const realm = choice.realm && asked.kind === 'region' && !isRealm(asked) && !asked.pieceId
               const link = pinLink(choice, realm && asked.label === 'New region' ? 'New realm' : asked.label)
-              await db.pins.update(id, { ...link, ...(realm ? { line: 'border' as const, ...(asked.category ? {} : { category: REALM_LAYER }), ...(link.label === undefined && asked.label === 'New region' ? { label: 'New realm' } : {}) } : {}) })
+              await db.pins.update(id, { ...link, ...(realm ? { line: 'border' as const, straight: true, ...(asked.category ? {} : { category: REALM_LAYER }), ...(link.label === undefined && asked.label === 'New region' ? { label: 'New realm' } : {}) } : {}) })
               // a map made just now is drawn straight away; the pin opens it from here on
               if (choice.drawn && choice.map) navigate(`${worldPath(worldId)}/maps/${choice.map.id}/draw`, { state: { fresh: true } })
               else setEditingPin(id)
@@ -2179,7 +2290,7 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
         )}
       </div>
       {showTime && <TimeBar worldId={worldId} calendar={calendar} range={timeRangeNow} t={t} isNow={!at} changes={timeChanges} events={timeEvents} onPick={pickDay} onPlaying={setPlaying} canEdit={!!ownWorld} />}
-      {phone && <MapDock bar={phoneBar.bar} allOpen={allOpen} onAll={() => setAllOpen(!allOpen)} onPicked={() => setAllOpen(false)} toggle={phoneBar.toggle} />}
+      {phone && <MapDock bar={isGM ? phoneBar.bar : phoneTools} all={isGM ? { open: allOpen, onAll: () => setAllOpen(!allOpen), onPicked: () => setAllOpen(false), toggle: phoneBar.toggle } : undefined} />}
     </div>
   )
 }
@@ -2187,7 +2298,8 @@ function MapEditor({ map, url }: { map: WorldMap; url: string }) {
 const measureDot = L.divIcon({ className: '', html: '<div class="measure-dot"></div>', iconSize: [10, 10], iconAnchor: [5, 5] })
 
 /** A pin's name: kept showing by it (when names are on), or on hover. */
-function PinName({ label, on, center, here }: { label: string; on: boolean; center?: boolean; here?: boolean }) {
+function PinName({ label: name, on, center, here, secret }: { label: string; on: boolean; center?: boolean; here?: boolean; /** GM only: a lock before its name. */ secret?: boolean }) {
+  const label = secret ? <><Ico as={Lock} /> {name}</> : name
   if (center) return on ? <Tooltip permanent direction="center" className={`pin-name${here ? ' here' : ''}`}>{label}</Tooltip> : <Tooltip sticky>{label}</Tooltip>
   return (
     <Tooltip direction="top" offset={[0, -34]} permanent={on} className={on ? `pin-name${here ? ' here' : ''}` : undefined}>
@@ -2259,68 +2371,6 @@ function MapKeyPanel({ entries, onPick, onClose, isGM, mapId, H }: { entries: Ke
   )
 }
 
-/**
- * Where the map looks when it opens: where it was last time in this tab (so Back lands on the same
- * spot), else the whole map; on a tall phone screen, a wide map fills the height instead of sitting
- * in a strip with empty space above and below, centred on the party when it is on the map (and the
- * whole map when the party doesn't fit that way), so no one is cut off at the edge. It waits for the
- * pins (`party` is undefined until they are read).
- */
-function KeepView({ mapId, bounds, party }: { mapId: string; bounds: L.LatLngBounds; party?: [number, number][] }) {
-  const map = useMap()
-  const done = useRef(false)
-  useEffect(() => {
-    if (done.current || !party) return
-    done.current = true
-    let saved: { lat: number; lng: number; zoom: number } | undefined
-    try {
-      saved = JSON.parse(sessionStorage.getItem(viewKey(mapId)) ?? 'null') ?? undefined
-    } catch {
-      // Storage blocked: start from the whole map.
-    }
-    // (one far smaller than the whole map was kept by an older version as the map left the page: not a view anyone chose)
-    if (saved && !(saved.zoom >= map.getBoundsZoom(bounds) - 2)) saved = undefined
-    if (saved) map.setView([saved.lat, saved.lng], saved.zoom, { animate: false })
-    else {
-      const size = map.getSize()
-      const tall = size.y / Math.max(1, size.x) > 1.25 * ((bounds.getNorth() - bounds.getSouth()) / Math.max(1, bounds.getEast() - bounds.getWest()))
-      if (!tall) return
-      const zoom = map.getBoundsZoom(bounds, true)
-      if (!party.length) {
-        map.setView(bounds.getCenter(), zoom, { animate: false })
-        return
-      }
-      // how much of the map's width the screen holds at that zoom, less room for a token at each side
-      const across = size.x / map.options.crs!.scale(zoom)
-      const box = L.latLngBounds(party)
-      const margin = Math.min(across / 4, 60)
-      if (box.getEast() - box.getWest() > across - 2 * margin) {
-        map.fitBounds(bounds, { animate: false })
-        return
-      }
-      const half = across / 2
-      const mid = box.getCenter()
-      const lng = Math.min(Math.max(mid.lng, bounds.getWest() + half), bounds.getEast() - half)
-      map.setView([bounds.getCenter().lat, lng], zoom, { animate: false })
-    }
-    // Once, as the map opens and its pins are read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [party])
-  useMapEvents({
-    moveend: () => {
-      const { x, y } = map.getSize()
-      if (!x || !y) return
-      const c = map.getCenter()
-      try {
-        sessionStorage.setItem(viewKey(mapId), JSON.stringify({ lat: c.lat, lng: c.lng, zoom: map.getZoom() }))
-      } catch {
-        // Not remembered this time.
-      }
-    },
-  })
-  return null
-}
-
 /** Hands the page the map itself (for sums that need its zoom), and marks the map while it is zooming (pins don't glide then). */
 function MapHandle({ onMap }: { onMap: (map: L.Map | null) => void }) {
   const map = useMap()
@@ -2374,7 +2424,13 @@ function FogLayer({ map, bounds, opacity }: { map: WorldMap; bounds: L.LatLngBou
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shapesText, map.width, map.height])
   if (!url) return null
-  return <ImageOverlay url={url} bounds={bounds} opacity={opacity} className="fog-layer" />
+  return <ImageOverlay url={url} bounds={bounds} opacity={opacity} className="fog-layer" zIndex={60} />
+}
+
+/** A picture laid over the map, on the GM's own screen: over the map's own and under the fog, the dark and everything drawn on it. */
+function PictureOver({ layer, solid, above, bounds }: { layer: PictureLayer; solid: number; above: number; bounds: L.LatLngBounds }) {
+  const url = useAssetUrl(layer.imageId)
+  return url ? <ImageOverlay url={url} bounds={bounds} opacity={solid} zIndex={1 + above} className="picture-over" /> : null
 }
 
 /** The GM's fog tools, the Fog part of What players see (src/mapToolbar.tsx): uncover or cover a box, a circle or a shape, and the big switches. */
@@ -2487,6 +2543,12 @@ function FogBar({
         })
     })
   }
+  // Uncover and Cover work at once (MAPSPLAY-14): with no way of doing it picked yet, Circle comes with them. Lit only while a press on the map does it.
+  const inHand = tool.startsWith('fog-')
+  const ready = (next: 'reveal' | 'hide') => {
+    setMode(next)
+    if (!inHand) setTool('fog-circle')
+  }
   return (
     <section className="see-part fog-bar">
       {dialog}
@@ -2523,10 +2585,10 @@ function FogBar({
         <>
           <span className="see-row">
             <span className="segmented">
-              <button className={mode === 'reveal' ? 'on' : ''} aria-pressed={mode === 'reveal'} onClick={() => setMode('reveal')}>
+              <button className={inHand && mode === 'reveal' ? 'on' : ''} aria-pressed={inHand && mode === 'reveal'} onClick={() => ready('reveal')}>
                 <Ico as={Sun} /> Uncover
               </button>
-              <button className={mode === 'hide' ? 'on' : ''} aria-pressed={mode === 'hide'} onClick={() => setMode('hide')}>
+              <button className={inHand && mode === 'hide' ? 'on' : ''} aria-pressed={inHand && mode === 'hide'} onClick={() => ready('hide')}>
                 <Ico as={CloudFog} /> Cover
               </button>
             </span>
@@ -2608,7 +2670,7 @@ function FogBar({
  */
 const PIN_ICONS = new Map<string, L.DivIcon>()
 function pinIcon(p: Pin, entity: Entity | undefined, active: boolean, here = false, n?: number, away = false) {
-  const glyph = n ? `<b class="pin-no">${Math.round(n)}</b>` : entity ? (ENTITY_LABELS[entity.type]?.icon ?? '📄') : p.childMapId ? '🗺️' : '📍'
+  const glyph = n ? `<b class="pin-no">${Math.round(n)}</b>` : entity ? pinGlyph(entity) : p.childMapId ? '🗺️' : '📍'
   // The colour goes into HTML, so only a plain colour code is used (a synced or imported pin could hold anything).
   const c = /^#[0-9a-f]{3,8}$/i.test(p.color) ? p.color : COLORS[0]
   const html = `<div class="map-pin${active ? ' active' : ''}${here ? ' here' : ''}${p.visibility === 'gm' ? ' hidden-pin' : ''}${away ? ' away' : ''}" style="--c:${c}"><span>${glyph}</span></div>`
@@ -2686,57 +2748,6 @@ function Aim({ onAim }: { onAim: (at?: [number, number]) => void }) {
 
 function ClickHandler({ onClick }: { onClick: (pos: [number, number]) => void }) {
   useMapEvents({ click: (e) => onClick([e.latlng.lat, e.latlng.lng]) })
-  return null
-}
-
-/**
- * The side panel, a tool's bar and the time bar change the map's size; Leaflet needs telling or clicks
- * land in the wrong place. The map stays where it is on the screen as a panel opens or closes beside
- * it (the panel takes the map's edge), so nothing jumps from under the pointer. When room is taken
- * off its height (a tool's bar, the time bar), a map still showing whole as it opened is fitted again
- * into the room left, so its foot isn't cut off; one that was dragged or zoomed stays put, and so does
- * any map while a pin or a token is picked (`picked`: that was a click on the map itself).
- */
-function ResizeWatcher({ bounds, picked }: { bounds: L.LatLngBounds; picked: boolean }) {
-  const map = useMap()
-  const dragged = useRef(false)
-  useMapEvents({ dragstart: () => (dragged.current = true) })
-  // (“Whole map” makes it a map showing whole as it opened again)
-  useEffect(() => {
-    const whole = () => {
-      dragged.current = false
-    }
-    map.on('wholemap', whole)
-    return () => void map.off('wholemap', whole)
-  }, [map])
-  // (a layout effect: the pick has to be known before the size change it comes with is seen; and just
-  // after it too, since the bar closing as the pick is let go is the same click on the map)
-  const pickedNow = useRef(picked)
-  const pickedBefore = useRef(picked)
-  useLayoutEffect(() => {
-    pickedBefore.current = pickedNow.current
-    pickedNow.current = picked
-  }, [picked])
-  useEffect(() => {
-    if (typeof ResizeObserver === 'undefined') return
-    const told = () => {
-      // (as the map leaves the page its box closes down to nothing: fitted to that, it came back as a speck, MAPSBUILD-1)
-      const box = map.getContainer()
-      if (!box.isConnected || !box.clientWidth || !box.clientHeight) return
-      // (until it's told, the map still reckons with its old size: so this is the zoom it opened at)
-      const was = map.getSize()
-      const whole = !dragged.current && Math.abs(map.getZoom() - map.getBoundsZoom(bounds)) < 0.01
-      map.invalidateSize({ pan: false })
-      if (map.getSize().equals(was)) return
-      const onMap = pickedNow.current || pickedBefore.current
-      pickedBefore.current = pickedNow.current
-      if (whole && !onMap && map.getSize().y !== was.y) map.fitBounds(bounds, { animate: false })
-    }
-    const watch = new ResizeObserver(told)
-    watch.observe(map.getContainer())
-    return () => watch.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map])
   return null
 }
 
@@ -2842,6 +2853,7 @@ function PinDetails({
   maps,
   onClose,
   onEdit,
+  moveIt,
   scenes = [],
   sessionName,
   fog,
@@ -2861,6 +2873,8 @@ function PinDetails({
   onClose: () => void
   /** The GM's way to the pin's own settings. */
   onEdit?: () => void
+  /** The GM's Move: then a press where it goes. */
+  moveIt?: ReactNode
   /** Scenes of the session in hand that happen here (GM only). */
   scenes?: { id: string; text: string; start: () => void }[]
   sessionName?: string
@@ -2922,6 +2936,7 @@ function PinDetails({
             <Ico as={PencilSimple} /> Edit {pin.pieceId ? 'this place' : thingWord(pin)}
           </button>
         )}
+        {moveIt}
       </div>
       {groups.map(([t, xs]) => (
         <section key={t}>
@@ -3008,7 +3023,7 @@ function PinRevealBadge({ pin, entities }: { pin: Pin; entities: Entity[] }) {
 }
 
 /** The party marker's own panel: what it is, who sees it, and taking it off the map. */
-function PartyPanel({ pin, map, onClose }: { pin: Pin; map: WorldMap; onClose: () => void }) {
+function PartyPanel({ pin, map, moveIt, onClose }: { pin: Pin; map: WorldMap; moveIt?: ReactNode; onClose: () => void }) {
   const { isGM } = useViewMode()
   const players = pin.visibility === 'players'
   return (
@@ -3053,6 +3068,7 @@ function PartyPanel({ pin, map, onClose }: { pin: Pin; map: WorldMap; onClose: (
             >
               Take it off the map
             </button>
+            {moveIt}
             <button className="primary" onClick={onClose}>
               Done
             </button>
@@ -3134,7 +3150,8 @@ function PinEditor({
   }
   // A region becomes a realm (and back): a realm goes on the Realms layer unless it has a layer already.
   const setRealm = (on: boolean) =>
-    update({ line: on ? 'border' : undefined, ...(on && !pin.category ? { category: REALM_LAYER } : {}), ...(!on && pin.category === REALM_LAYER ? { category: undefined } : {}), ...(on && pin.label === 'New region' ? { label: 'New realm' } : {}) })
+    // (a new realm's outline is straight, as the region was drawn; one that was a realm before keeps the border it had)
+    update({ line: on ? 'border' : undefined, straight: on ? (pin.straight ?? true) : !!pin.straight, ...(on && !pin.category ? { category: REALM_LAYER } : {}), ...(!on && pin.category === REALM_LAYER ? { category: undefined } : {}), ...(on && pin.label === 'New region' ? { label: 'New realm' } : {}) })
 
   return (
     <div className="form pin-editor">
@@ -3182,6 +3199,20 @@ function PinEditor({
           </div>
         </div>
       )}
+      {isRealm(pin) && !pin.pieceId && (
+        <div className="line-kinds">
+          <span className="small">
+            Border <Help topic="realmBorder" />
+          </span>
+          <div className="segmented" role="group" aria-label="Border">
+            {[true, false].map((straight) => (
+              <button key={String(straight)} type="button" className={!!pin.straight === straight ? 'on' : ''} aria-pressed={!!pin.straight === straight} onClick={() => void update({ straight })}>
+                {straight ? 'Straight' : 'Curved'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {pin.kind !== 'point' && !pin.pieceId && (
         <div className="row wrap reshape-row">
           <button type="button" className={reshaping ? 'on' : ''} aria-pressed={reshaping} onClick={() => onReshape(!reshaping)}>
@@ -3197,7 +3228,7 @@ function PinEditor({
               <input type="checkbox" checked={joins} onChange={(e) => onJoins(e.target.checked)} /> Join to pins
             </label>
           )}
-          {reshaping && <span className="muted small">{forDevice('Drag a dot to move a bend. Click a small dot to add one, a big dot to take it out.')}</span>}
+          {reshaping && <span className="muted small">{forDevice('Drag a dot to move a bend. Click a small dot to add one, a big dot to take it out.')}{onTouch() ? '' : ' The arrow keys move the dot in focus.'}</span>}
         </div>
       )}
       <div className="row wrap">
@@ -3406,13 +3437,16 @@ const fogNote = (pin: Pin) =>
 function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
   const all = useLiveQuery(() => db.pins.where({ mapId: map.id }).toArray(), [map.id]) ?? []
   // (tokens counted as tokens, not as pins: JOURNEYS-17)
-  const pins = all.filter((p) => !p.token)
+  const pins = all.filter((p) => !p.token && !p.picture)
   const tokens = all.filter((p) => p.token)
+  const earlier = map.fog?.on ? 0 : all.filter((p) => p.picture && p.visibility === 'players').length
   const shown = pins.filter((p) => p.visibility === 'players').length
+  const { world } = useWorld()
   // (under the fog a token players may see still waits for its ground: only those standing in the open are counted, MAPSPLAY-11)
   const mayBeSeen = tokens.filter((p) => p.visibility === 'players')
   const shownTokens = map.fog?.on ? mayBeSeen.filter((p) => pinRevealed(map.fog, p)).length : mayBeSeen.length
   const words = useWords()
+  const layers = pictureWords(map, picturesOver(world, map.id), !!map.drawing && hasSecrets(map.drawing), words.hidden)
   const keptPins = (n: number, other = '') => (n ? [`${n} ${other}${words.building ? 'private' : 'GM-only'} ${n === 1 ? 'pin' : 'pins'}`] : [])
   const keptTokens = tokens.length - shownTokens ? [`${tokens.length - shownTokens} hidden ${tokens.length - shownTokens === 1 ? 'token' : 'tokens'}${mayBeSeen.length > shownTokens ? ' (those under the fog too)' : ''}`] : []
   return (
@@ -3422,16 +3456,17 @@ function MapVisibility({ map, compact }: { map: WorldMap; compact?: boolean }) {
       // “Also show the 3 pins of pages players can already see” (7.2a)
       also={async () => {
         const more = await pinsWithMap(map.id, words.building)
-        return more && { ...more, kept: [...keptPins(pins.length - shown - more.count, 'other '), ...keptTokens] }
+        return more && { ...more, kept: [...keptPins(pins.length - shown - more.count, 'other '), ...keptTokens, ...(layers?.kept ?? [])] }
       }}
       onChange={(v) => db.maps.update(map.id, { visibility: v })}
       name={`the map “${map.name}”`}
       see={[
-        map.fog?.on ? 'The picture, under the fog: only what you’ve uncovered' : map.playerImageId ? `The picture, without the pieces you marked ${words.hidden}` : 'The whole picture',
+        layers?.see ?? (map.fog?.on ? 'The picture, under the fog: only what you’ve uncovered' : map.playerImageId ? `The picture, without the pieces you marked ${words.hidden}` : 'The whole picture'),
         `${shown} ${words.building ? 'public' : 'revealed'} ${shown === 1 ? 'pin' : 'pins'}${map.fog?.on ? ' (those you’ve uncovered)' : ''}`,
+        ...(earlier ? [`${earlier} earlier ${earlier === 1 ? 'picture' : 'pictures'} you’ve ${words.building ? 'made public' : 'shown them'}, with ${earlier === 1 ? 'its date' : 'their dates'}`] : []),
         ...(tokens.length ? [`${shownTokens} ${shownTokens === 1 ? 'token' : 'tokens'} they can see${map.fog?.on ? ' (those on uncovered ground)' : ''}`] : []),
       ]}
-      kept={[...keptPins(pins.length - shown), ...keptTokens]}
+      kept={[...keptPins(pins.length - shown), ...keptTokens, ...(layers?.kept ?? [])]}
     />
   )
 }

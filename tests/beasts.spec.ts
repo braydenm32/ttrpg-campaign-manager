@@ -81,9 +81,10 @@ test('Beast lore belongs to no game, and the kind’s sheet, template and tables
   expect(beastKind({ customTypes: [{ id: 'b', one: ' beast ', many: 'Creatures', icon: '🐾' }] })?.id).toBe('b')
   // The opening line is the page's summary, so the page's text starts after it.
   const kept = beastPage({ summary: 'A line.', body: 'A line.\n\n### Looks and habits\n\nLore.', credit: '*Credit.*' })
-  expect(kept.body).toBe('### Looks and habits\n\nLore.\n\n### What people here believe\n\n\n---\n\n*Credit.*')
-  expect(beastPage({ summary: 'Another.', body: 'Lore.', credit: '*Credit.*' }).body).toBe('Lore.\n\n### What people here believe\n\n\n---\n\n*Credit.*')
-  expect(kept.gmNotes).toBe('### The truth of it\n')
+  expect(kept.body).toBe('### Looks and habits\n\nLore.\n\n---\n\n*Credit.*')
+  expect(beastPage({ summary: 'Another.', body: 'Lore.', credit: '*Credit.*' }).body).toBe('Lore.\n\n---\n\n*Credit.*')
+  // No heading with nothing under it (WORLDBUILDING-20): those are the template's, for a beast written from nothing.
+  expect(kept).not.toHaveProperty('gmNotes')
 })
 
 const allPages = (page: import('@playwright/test').Page) =>
@@ -143,12 +144,12 @@ test('a beast is found by another name, read, and kept as a Beast, which adds th
     expect(kept).toMatchObject({ type: 'custom', customType: kind.id, visibility: 'gm' })
     expect(kept.fields.find((f) => f.key === 'Kind')?.value).toBe('Serpent')
     expect(kept.fields.find((f) => f.key === 'Weakness')?.value).toContain('weasel')
-    expect(kept.body).toContain('### What people here believe')
+    expect(kept.body).not.toMatch(/^#+ .*\n+(?=#|---|(?![^]))/m)
     // Its opening line is the summary, said once.
     expect(kept.summary).toBe('The little king of serpents, half a foot long, whose look, breath and hiss all kill.')
     expect(kept.body.startsWith('Also called cockatrice, regulus.')).toBe(true)
     expect(kept.body).toContain('[Basilisk at The Medieval Bestiary](https://medievalbestiary.info/beasts/beast265.htm), by David Badke.')
-    expect(kept.gmNotes).toContain('### The truth of it')
+    expect(kept.gmNotes ?? '').toBe('')
     expect(made.filter((e) => e.template).map((e) => e.name)).toEqual(['Beast'])
     expect(made.filter((e) => e.type === 'table').map((e) => e.name).sort()).toEqual(BEAST_TABLES.map((x) => x.name).sort())
 

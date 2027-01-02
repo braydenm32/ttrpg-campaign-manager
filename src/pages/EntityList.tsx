@@ -3,6 +3,7 @@ import { DrawnInParts } from '../drawMore'
 import { armsBearers, type Borne } from '../arms/bearer'
 import { useNoCampaign, useWords } from '../building'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
+import { ToolAsked } from '../toolAsked'
 import { Help } from '../help'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Skeleton } from '../components'
@@ -52,7 +53,7 @@ export default function EntityList() {
   const kind = params.kind && resolveCustom(worldId, params.kind)
   const { isGM } = useViewMode()
   const words = useWords()
-  // A player or reader of a world with no campaign reads it as a wiki (PLAYERS-8): People, never NPCs and player characters.
+  // A player or reader of a world with no campaign reads it as a wiki (PLAYERS-8): people, with no player characters beside them. (Every player reads People, never NPCs: PLAYERS-17.)
   const noCampaign = useNoCampaign()
   const system = useGameSystem(world)
   const all = useVisibleEntities(worldId)
@@ -78,7 +79,7 @@ export default function EntityList() {
   // The GM's tables live on Generators and tables (one place, not two); players keep this list.
   if (t === 'table' && isGM) return <Navigate to={`${worldPath(worldId)}/generators${search.size ? `?${search}` : ''}#tables`} replace />
   const wiki = !isGM && noCampaign === true
-  const labelOf = (x: { type: EntityType; customType?: string }) => (wiki && x.type === 'npc' ? PERSON_LABEL : typeLabel(x, world))
+  const labelOf = (x: { type: EntityType; customType?: string }) => (!isGM && x.type === 'npc' ? PERSON_LABEL : typeLabel(x, world))
   const label = labelOf({ type: t, customType: kind })
   // With no custom type named, the custom section is "Other pages": custom pages with no type of their own.
   // Narrowed to one campaign (the Campaign box), its pages and the shared world's, in every view.
@@ -120,6 +121,8 @@ export default function EntityList() {
   // pages under others of the same kind (a faction's smaller factions). A filter shows plain cards.
   const treeKind = t !== 'quest' && (t === 'location' || hasNesting(ofType))
   const showTree = !q && !tag && t !== 'quest' && (t === 'location' || hasNesting(filtered))
+  // An inn or a shop is a place to stand in too: it hangs in the tree of places, under the town it is in (JOURNEYS-36).
+  const inTree = t === 'location' ? [...filtered, ...camp.pick(pagesIn(all, world, 'shop'))] : filtered
   const byId = new Map(all.map((e) => [e.id, e]))
   // A person with no arms of their own shows their family's or faction's, from the pages this reader has.
   const bearer = armsBearers(all, world, !isGM)
@@ -144,6 +147,7 @@ export default function EntityList() {
           </span>
         )}
       </header>
+      <ToolAsked />
       {isGM && ofType.length > 0 && (
         <p className="muted small list-seen">
           {ofType.length} {ofType.length === 1 ? 'page' : 'pages'} · <SeenMark entity={{ visibility: 'players' }} /> {words.building ? 'public' : 'players can see'} {ofType.filter((e) => e.visibility === 'players').length}
@@ -231,7 +235,7 @@ export default function EntityList() {
       ) : filtered.length === 0 ? (
         ofKind.length === 0 ? <EmptyList world={world ?? undefined} type={t} customType={kind} isGM={isGM} building={words.building} /> : <Empty>Nothing matches.</Empty>
       ) : showTree ? (
-        <PageTree worldId={worldId} entities={filtered} isGM={isGM} />
+        <PageTree worldId={worldId} entities={inTree} isGM={isGM} />
       ) : t === 'quest' ? (
         <QuestGroups worldId={worldId} entities={filtered} isGM={isGM} tree={!q && !tag} byId={byId} />
       ) : (

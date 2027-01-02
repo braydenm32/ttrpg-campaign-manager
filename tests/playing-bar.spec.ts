@@ -140,12 +140,22 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
     await expect(kit.getByRole('heading', { name: 'Bookmarks' })).toBeVisible()
     await expect(kit.getByRole('link', { name: /Dannic Rook/ })).toContainText('open now')
     await expect(kit.getByRole('link', { name: /Cinderford/ })).toBeVisible()
+    // A fighter opens to take damage or healing, with an Undo, without going back to the Lectern.
+    const borrin = kit.getByRole('button', { name: /ZZBorrin Halt/ })
+    await borrin.click()
+    await kit.getByRole('textbox', { name: 'Damage or healing for ZZBorrin Halt' }).fill('4')
+    await kit.getByRole('button', { name: 'Damage', exact: true }).click()
+    await expect(borrin).toContainText('5/13')
+    if (device === 'phone') expect(await smallIn(page, '.kit-fight')).toEqual([])
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(borrin).toContainText('9/13')
+    await borrin.click()
     if (device === 'laptop') {
       // On a laptop: the fight order from whoever's turn it is, and the notes so far, newest first.
       await expect(kit.getByRole('heading', { name: 'Fight · round 2' })).toBeVisible()
       await expect(kit.locator('.kit-fighter').first()).toContainText('ZZBorrin Halt')
       await expect(kit.locator('.kit-fighter').first()).toContainText('9/13')
-      await expect(kit.getByRole('link', { name: 'All 3 on the Lectern' })).toBeVisible()
+      await expect(kit.getByRole('link', { name: 'On the Lectern' })).toBeVisible()
       await expect(kit.getByRole('heading', { name: 'Notes so far' })).toBeVisible()
       await expect(kit.locator('.kit-notes li').first()).toContainText('ZZTibbet walked into a web.')
       // The bar stays where it was, so Next is in the same place.
@@ -157,9 +167,10 @@ test('Table kit pops the whole kit up from one button and folds it away', async 
       expect(content.x + content.width + pad).toBeGreaterThanOrEqual(kitBox.x + kitBox.width - 1)
       expect(pad).toBeGreaterThanOrEqual(300)
     } else {
-      // On a phone: one sheet with the quick note in it; the bar says whose turn it is, so no fight order.
+      // On a phone: one sheet with the quick note in it.
       await expect(kit.getByRole('heading', { name: 'Quick note' })).toBeVisible()
-      await expect(kit.locator('.kit-fight')).toBeHidden()
+      // The fight is here on a phone too, for its hit points (SESSION-39).
+      await expect(kit.locator('.kit-fight')).toBeVisible()
       await expect(kit.locator('.kit-note li').first()).toContainText('ZZTibbet walked into a web.')
       expect(await smallIn(page, '.playing-dock')).toEqual([])
       await kit.getByRole('textbox', { name: 'Quick note' }).fill('ZZThe lantern went out.')
@@ -215,8 +226,30 @@ test('no playing bar when nothing is being played, or in the player view', async
   }
 })
 
+test('two foes of one name stay two: the bar cuts the name and keeps its number', async ({ page, world, device }) => {
+  const { s1, done } = await playing(page, world)
+  try {
+    const session = (await getRecord(page, 'sessions', s1.id))!
+    const two = FIGHT.map((c, i) => ({ ...c, name: `Glass-sick digger of the drowned company ${i + 1}` }))
+    await patchRecord(page, 'sessions', s1.id, { lectern: { ...(session.lectern as object), combat: { round: 2, activeId: two[0].id, combatants: two } } })
+    if (device === 'laptop') await page.setViewportSize({ width: 1024, height: 768 })
+    await open(page, `/w/${world.slug}/npcs`)
+    const now = page.locator('.play-now')
+    await expect(now.locator('.play-name-no')).toHaveText(/^\s*1$/)
+    const drawn = await now.evaluate((el) => {
+      const name = el.querySelector('.play-name')!
+      const no = el.querySelector('.play-name-no')!.getBoundingClientRect()
+      return { cut: name.scrollWidth > name.clientWidth, no: no.width > 4 && no.right <= el.closest('.play-turn')!.getBoundingClientRect().right + 1 }
+    })
+    expect(drawn).toEqual({ cut: true, no: true })
+    await expect(now).toContainText('Glass-sick digger of the drowned company 1')
+  } finally {
+    await done()
+  }
+})
+
 test('a long name in the kit’s fight list ends in “…”, and on a tablet the open kit leaves the editor’s Cancel and Save in reach', async ({ page, world, device }) => {
-  test.skip(device !== 'laptop', 'on a phone the kit has no fight list, and the bar steps aside while editing')
+  test.skip(device !== 'laptop', 'on a phone the bar steps aside while editing')
   const { s1, done } = await playing(page, world)
   try {
     const long = FIGHT.map((c) => ({ ...c, name: `${c.name} of the ash-drowned, half-made and wholly forgotten` }))

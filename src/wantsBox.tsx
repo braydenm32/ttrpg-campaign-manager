@@ -9,6 +9,7 @@ import { hooksOf, newHook, putBackHook, changeHooks, sessionsSince, type PlacedH
 import { setMyHooks } from './cloud/players'
 import { useCharacterOwners } from './players/owners'
 import { errorText } from './errorWords'
+import { firstName } from './firstName'
 
 /**
  * “Wants and hooks” on a player character's page (sums in src/wants.ts). The GM writes what the
@@ -35,7 +36,7 @@ export function WantsBox({ entity, world, isGM, sessions }: { entity: Entity; wo
       <h3>
         <Ico as={Target} /> Wants and hooks <Help topic="wants" />
       </h3>
-      {list.length === 0 && <p className="muted small">What is {entity.name.split(/\s+/)[0]} after, afraid of or tied to? The prep helper builds sessions around these.</p>}
+      {list.length === 0 && <p className="muted small">What is {firstName(entity.name)} after, afraid of or tied to? The prep helper builds sessions around these.</p>}
       <ul className="wants-list">
         {list.map((h) => {
           const waited = h.done ? 0 : sessionsSince(h, sessions, entity.campaignId)
@@ -120,7 +121,7 @@ function PlayerWants({ entity, world }: { entity: Entity; world: World }) {
       <h3>
         <Ico as={Target} /> Wants and hooks <Help topic={mine ? 'wantsMine' : 'wantsPlayer'} />
       </h3>
-      {!list.length && <p className="muted small">What is {entity.name.split(/\s+/)[0]} after, afraid of or tied to? Write it here and your GM can build sessions around it.</p>}
+      {!list.length && <p className="muted small">What is {firstName(entity.name)} after, afraid of or tied to? Write it here and your GM can build sessions around it.</p>}
       <ul className="wants-list">
         {list.map((h) => (
           <li key={h.id} className={h.done ? 'done' : ''}>

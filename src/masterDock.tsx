@@ -84,7 +84,7 @@ export function MasterDock({
   setEdge: (e: DockEdge) => void
   tool: DockTool
   setTool: (t: DockTool) => void
-  /** Tools that can't be used now, each with why (Draw and Ruler while "Can draw" is off; Shapes on a map with no scale in feet). */
+  /** Tools that can't be used now, each with why (Draw and Ruler while "Players can draw" is off; Shapes on a map with no scale in feet). */
   off: Partial<Record<DockTool, string>>
   canUndo: boolean
   onUndo: () => void

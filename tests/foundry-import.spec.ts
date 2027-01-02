@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { zipSync } from 'fflate'
 import { expect, open, test, type Page } from './fixtures'
-import { putBack } from './lib/records'
+import { getRecord, putBack, type Row } from './lib/records'
 
 /**
  * Foundry VTT import (World settings › Data and backups › Import pages), on a laptop. The world in
@@ -74,6 +74,8 @@ async function tidy(page: Page, worldId: string, prefix: string) {
   await forget(page, 'assets', maps.map((m) => m.imageId as string))
   await forget(page, 'maps', [...mapIds])
   await forget(page, 'entities', (await rows(page, 'entities')).filter((e) => e.worldId === worldId && e.name?.startsWith(prefix)).map((e) => e.id))
+  // (what an undone import put in Recently deleted too, or the next test finds two of it)
+  await forget(page, 'bin', (await rows(page, 'bin')).filter((b) => b.worldId === worldId && String(b.label).startsWith(prefix)).map((b) => b.id))
 }
 
 test('a Foundry world’s folder brings its journals, scene, actor and table', async ({ page, world }) => {
@@ -127,7 +129,66 @@ test('a Foundry world’s folder brings its journals, scene, actor and table', a
     // The map opens with its pins.
     await open(page, `/w/${world.slug}/maps/${map.id}`)
     await expect(page.locator('.leaflet-container')).toBeVisible()
+
+    // Undo the import: the map goes with its pins and its picture, and the pages with it (question 22).
+    await open(page, `/w/${world.slug}/everything?new=1`)
+    await page.getByRole('button', { name: 'Undo the import' }).click()
+    await page.getByRole('dialog', { name: 'Undo the import?' }).getByRole('button', { name: 'Undo the import' }).click()
+    await expect(page.locator('.undo-toast')).toContainText('Import undone: 4 pages and 1 map taken out again.')
+    expect((await rows(page, 'maps')).some((m) => m.id === map.id)).toBe(false)
+    expect((await rows(page, 'pins')).some((p) => p.mapId === map.id)).toBe(false)
+    expect((await rows(page, 'assets')).some((x) => x.id === map.imageId)).toBe(false)
+    expect((await rows(page, 'entities')).some((e) => e.worldId === world.id && e.name?.startsWith('Foundry Test'))).toBe(false)
   } finally {
+    await tidy(page, world.id, 'Foundry Test')
+  }
+})
+
+test('undoing an import: a map with things of the GM’s own on it stays, a map that goes can be restored, a picture used only in a campaign’s words stays', async ({ page, world }) => {
+  test.setTimeout(180_000)
+  await open(page, `/w/${world.slug}/settings?tab=data`)
+  const before = (await getRecord(page, 'worlds', world.id))!
+  const campaign = (await rows(page, 'campaigns')).find((c) => c.worldId === world.id)! as Row
+  const bring = async () => {
+    await open(page, `/w/${world.slug}/settings?tab=data`)
+    await foundry(page).setInputFiles({ name: 'foundry-test.zip', mimeType: 'application/zip', buffer: worldZip() })
+    await importArea(page).getByRole('button', { name: 'Import 4 pages and 1 map' }).click()
+    await expect(importArea(page)).toContainText('Added 4 pages and 1 map')
+    return (await rows(page, 'maps')).find((m) => m.worldId === world.id && m.name === 'Foundry Test Tavern Map')!
+  }
+  const undo = async () => {
+    await open(page, `/w/${world.slug}/everything?new=1`)
+    await page.getByRole('button', { name: 'Undo the import' }).click()
+    await page.getByRole('dialog', { name: 'Undo the import?' }).getByRole('button', { name: 'Undo the import' }).click()
+  }
+  try {
+    // A layer of the GM's own, which is kept apart from the map (review-b2-secrets N6).
+    let map = await bring()
+    const now = (await getRecord(page, 'worlds', world.id))!
+    await putBack(page, 'worlds', [[world.id, { ...now, gmScreen: { ...(now.gmScreen as object), mapLayers: { [map.id]: [{ name: 'Smugglers' }] } } } as Row]])
+    await undo()
+    await expect(page.locator('.undo-toast')).toContainText('Import undone: 4 pages taken out again. 1 changed since stays.')
+    expect((await rows(page, 'maps')).some((m) => m.id === map.id)).toBe(true)
+    expect((await rows(page, 'assets')).some((a) => a.id === map.imageId)).toBe(true)
+    await putBack(page, 'worlds', [[world.id, before]])
+    await tidy(page, world.id, 'Foundry Test')
+
+    map = await bring()
+    const pins = (await rows(page, 'pins')).filter((p) => p.mapId === map.id).length
+    await putBack(page, 'campaigns', [[campaign.id, { ...campaign, description: `The inn: ![](asset:${map.imageId as string})` }]])
+    await undo()
+    await expect(page.locator('.undo-toast')).toContainText('Import undone: 4 pages and 1 map taken out again.')
+    expect((await rows(page, 'maps')).some((m) => m.id === map.id)).toBe(false)
+    expect((await rows(page, 'assets')).some((a) => a.id === map.imageId)).toBe(true)
+    await open(page, `/w/${world.slug}/settings?tab=data`)
+    await page.locator('li', { hasText: 'Foundry Test Tavern Map' }).getByRole('button', { name: 'Restore' }).click()
+    await expect.poll(async () => (await rows(page, 'pins')).filter((p) => p.mapId === map.id).length).toBe(pins)
+    await open(page, `/w/${world.slug}/maps/${map.id}`)
+    await expect(page.locator('.leaflet-container')).toBeVisible()
+  } finally {
+    await putBack(page, 'worlds', [[world.id, before]])
+    await putBack(page, 'campaigns', [[campaign.id, campaign]])
+    await page.evaluate((k) => localStorage.removeItem(k), `atlas.lastImport.${world.id}`)
     await tidy(page, world.id, 'Foundry Test')
   }
 })

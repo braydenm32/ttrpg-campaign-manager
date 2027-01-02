@@ -57,6 +57,10 @@ test('the sums: played sessions, each version’s line, loose ends, the cast and
   expect(gm.cast.most).toEqual([expect.objectContaining({ name: 'Vey', sessions: 2, status: 'dead' })])
   expect(gm.cast.fates).toEqual([{ id: 'Vey', name: 'Vey', status: 'dead' }])
 
+  // Only what came up in play counts, not the rest of the plan: Mill was planned and never came up (CAMPAIGN-16).
+  const begun = session(1, { playedAt: 1, startedAt: 1, entityIds: ['Vey', 'Mill'], playStart: { entityIds: ['Mill'] } as Session['playStart'] })
+  expect(summaryFacts({ campaign: { id: 'c' }, sessions: [begun], entities, gm: true }).glance).toMatchObject({ people: 1, places: 0 })
+
   const players = summaryFacts({ campaign: { id: 'c' }, sessions, entities, gm: false })
   expect(players.sessions[0].line).toBe('They reached Vey.')
   // (`played` is the sessions as given: on a player's device they never hold the GM's notes.)

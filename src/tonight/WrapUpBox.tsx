@@ -1,16 +1,25 @@
-import { useState } from 'react'
-import { FlagCheckered, Plus, Sparkle, Stop, Trophy, X } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
+import { titleOf } from '../text'
+import { Link } from 'react-router-dom'
+import { CheckCircle, FlagCheckered, House, ListChecks, NotePencil, Plus, Sparkle, Stop, Trophy, X } from '@phosphor-icons/react'
 import { changeInspiration } from '../inspiration'
-import { blankPrep, db, newId, type Entity, type LecternState, type Session, type SessionHighlight, type SessionPrep, type World } from '../db'
+import { awardExample, hasInspiration } from '../gameWords'
+import { useGameSystem } from '../gameSystem'
+import { blankPrep, db, newId, type Entity, type Session, type SessionHighlight, type SessionPrep, type World } from '../db'
 import { Modal } from '../components'
 import { TextArea } from '../stretch'
 import { Help } from '../help'
 import { Ico } from '../icons'
 import { lastNoteLines } from '../playing'
 import { addHappened, leftoversFor } from '../sessions'
+import { takeLine } from '../inPlay'
 import { useFinish, useNextSession } from '../EndSession'
 import { endRecording, useLiveRecording } from '../recordingStore'
 import { oneShotOf } from '../oneShot'
+import { ResetButton, ResetDialog } from '../oneShotPanel'
+import { atTheTop, offTheTop } from '../planTop'
+import { worldPath } from '../paths'
+import './tonight.css'
 import { toast, warnUntilClosed } from '../undo'
 
 /** “a, b and c”. */
@@ -39,20 +48,6 @@ const prepBack = (now: SessionPrep | undefined, was: SessionPrep | undefined, wr
   return back
 }
 
-/** Takes the last copy of exactly this line out of a session's What happened (or its notes). */
-const takeLine = (sessionId: string, line: string, from: 'happened' | 'notes' = 'happened') =>
-  db.sessions
-    .where('id')
-    .equals(sessionId)
-    .modify((s) => {
-      const lines = (s[from] ?? '').split('\n')
-      const at = lines.lastIndexOf(line)
-      if (at < 0) return
-      lines.splice(at, 1)
-      const left = lines.join('\n')
-      s[from] = from === 'notes' ? left.trimEnd() : left
-    })
-
 /**
  * The two-minute wrap-up (the owner's 5b): what happened in a line or two (tonight's notes listed
  * above it, already saved), the awards (inspiration as the party panel gives it, and awards as the
@@ -63,20 +58,29 @@ const takeLine = (sessionId: string, line: string, from: 'happened' | 'notes' = 
  * the awards once the session is revealed (at once, if it is already); the line about the night and
  * next time's opening are the GM's alone. The box is a form, so the shared dialog asks before
  * throwing away anything typed in it (Escape, a tap outside).
+ *
+ * Every “Wrap up” opens it while the session is being played (src/wrapBox.tsx; JOURNEYS-8). Once finished, the
+ * box is a short card (SESSION-30): that night is done, with the ways on. A one-shot finishes and resets (SESSION-34).
  */
-export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { session: Session; world: World; lectern: LecternState; party: Entity[]; onClose: () => void; wholeChecklist: () => void }) {
+export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { session: Session; world: World; party: Entity[]; onClose: () => void; wholeChecklist: () => void }) {
+  const [finished, setFinished] = useState<Session>()
+  const [resetting, setResetting] = useState(false)
   const [line, setLine] = useState('')
   const [award, setAward] = useState('')
   const [who, setWho] = useState('')
   const [awards, setAwards] = useState<SessionHighlight[]>([])
   const [opener, setOpener] = useState('')
   const { finish, busy, blocked } = useFinish(session)
+  const system = useGameSystem(world, session.campaignId)
+  // The game's own awards (JOURNEYS-34): no inspiration in Call of Cthulhu, unless somebody has some to take back.
+  const inspires = hasInspiration(system)
+  const inspired = party.filter((e) => inspires || !!e.inspiration)
   const recording = useLiveRecording()
   const [stopping, setStopping] = useState(false)
   const next = useNextSession(session)
   const notes = lastNoteLines(session.happened, 4).reverse()
   const carry = next === undefined ? undefined : carriedWords(session, next ?? undefined)
-  const nextName = next ? `#${next.number} ${next.title}` : `#${session.number + 1}`
+  const nextName = next ? `#${next.number} ${titleOf(next)}` : `#${session.number + 1}`
   const shown = session.visibility === 'players'
   // Inspiration as the party panel gives it: players see it on their characters at once, so each change has its Undo.
   const give = async (e: Entity, by: number) => {
@@ -94,17 +98,19 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
     setAward('')
   }
 
-  const done = async () => {
+  const done = async (reset = false) => {
     // An award typed but not added is added: it was meant.
     const all = award.trim() ? [...awards, { id: newId(), kind: 'award' as const, text: award.trim(), who: who || undefined }] : awards
     const short = line.trim()
     const opening = opener.trim().replace(/\s+/g, ' ')
     const said = short ? `- In short: ${short.replace(/\s*\n\s*/g, ' ')}` : ''
+    let after: Session | undefined
     const ok = await finish({
       // What wasn't saved, if the writes below fail: the GM's own words, to write again.
       lost: () =>
         inWords([said ? `the line “${short}”` : '', all.length ? `the awards (${all.map((a) => a.text).join(', ')})` : '', opening ? `next time’s opening “${opening}”` : ''].filter(Boolean)) || 'nothing of the box',
       also: async (nextSession) => {
+        after = nextSession
         let where = ''
         let made: { prep?: SessionPrep; strongStart?: string; note?: string } = {}
         // All of it or none of it: one write.
@@ -127,8 +133,8 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
           } else {
             const note = `- Next time opens with: ${opening}`
             made = { note }
-            await db.sessions.update(was.id, { notes: `${was.notes.trimEnd()}${was.notes.trim() ? '\n' : ''}${note}` })
-            where = `#${was.number} has a strong start already, so the opening is in its plan.`
+            await db.sessions.update(was.id, { notes: atTheTop(was.notes, note) })
+            where = `#${was.number} has a strong start already, so the opening is at the top of its Plan.`
           }
         })
         const ids = new Set(all.map((a) => a.id))
@@ -154,13 +160,16 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
                   if (back) s.prep = back
                   else delete s.prep
                 })
-            if (made.note) await takeLine(nextSession.id, made.note, 'notes')
+            if (made.note) await db.sessions.where('id').equals(nextSession.id).modify((s) => void (s.notes = offTheTop(s.notes ?? '', made.note!)))
           },
         }
       },
     })
     // Not marked played (it said why): the box stays, with every word in it.
-    if (ok) onClose()
+    if (!ok) return
+    if (reset) setResetting(true)
+    if (after) setFinished(after)
+    else onClose()
   }
   const oneShot = !!oneShotOf(world)
   const stop = async () => {
@@ -174,6 +183,16 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
     }
   }
 
+  // Taken back with Undo: the night isn't over, so the card that says so goes.
+  const wasPlayed = useRef(false)
+  useEffect(() => {
+    if (!finished) return
+    if (session.playedAt) wasPlayed.current = true
+    else if (wasPlayed.current) onClose()
+  }, [finished, session.playedAt, onClose])
+  if (finished && resetting) return <ResetDialog world={world} onClose={() => setResetting(false)} />
+  if (finished) return <NightDone session={session} next={finished} world={world} oneShot={oneShot} onClose={onClose} />
+
   return (
     <Modal title="Wrap up the night" onClose={onClose}>
       {/* A form, so the dialog asks before throwing away what was typed; Finish the night sends it. */}
@@ -181,11 +200,11 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
         className="tonight-wrap"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!busy && !blocked) void done()
+          if (!busy && !blocked) void done(oneShot)
         }}
       >
         <p className="muted small">
-          Two minutes, then you’re done. Inspiration reaches players at once; awards reach them with this session ({shown ? 'at once' : 'once you reveal it'}). The line about the night and next time’s opening are yours alone. <Help topic="tonightWrap" />
+          Two minutes, then you’re done. {inspired.length ? 'Inspiration reaches players at once; awards reach them' : 'Awards reach players'} with this session ({shown ? 'at once' : 'once you reveal it'}). The line about the night and next time’s opening are yours alone. <Help topic="tonightWrap" />
         </p>
         {shown && <p className="notice small">Players can already see this session, so they see the awards as soon as you finish.</p>}
         <section>
@@ -205,9 +224,9 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
           <h3>
             <span className="tonight-wrap-n">2</span> Awards
           </h3>
-          {party.length > 0 && (
+          {inspired.length > 0 && (
             <ul className="tonight-awards">
-              {party.map((e) => (
+              {inspired.map((e) => (
                 <li key={e.id}>
                   <span className="grow">{e.name}</span>
                   <button type="button" className="ghost small" aria-label={`Take inspiration from ${e.name}`} disabled={!e.inspiration} onClick={() => void give(e, -1)}>
@@ -237,7 +256,7 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
             </ul>
           )}
           <div className="row wrap tonight-award-add">
-            <input value={award} onChange={(e) => setAward(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addAward())} placeholder="An award: Bravest Fool…" aria-label="An award" />
+            <input value={award} onChange={(e) => setAward(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addAward())} placeholder={awardExample(system)} aria-label="An award" />
             <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Who won it">
               <option value="">The party</option>
               {party.map((e) => (
@@ -255,13 +274,24 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
           <h3>
             <span className="tonight-wrap-n">3</span> What’s next
           </h3>
-          {carry !== undefined && <p className="small">{carry ? <>Carries over to {nextName}: {carry}.</> : <>Nothing left over: {nextName} starts clean.</>}</p>}
-          <TextArea rows={2} value={opener} onChange={(e) => setOpener(e.target.value)} placeholder="Next time opens with… (the next session’s strong start)" aria-label="Next time opens with" />
+          {oneShot ? (
+            <p className="small">This world is a one-shot: after the reset the next table starts where this one did. You see what goes back before anything changes.</p>
+          ) : (
+            <>
+              {carry !== undefined && <p className="small">{carry ? <>Carries over to {nextName}: {carry}.</> : <>Nothing left over: {nextName} starts clean.</>}</p>}
+              <TextArea rows={2} value={opener} onChange={(e) => setOpener(e.target.value)} placeholder="Next time opens with… (the next session’s strong start)" aria-label="Next time opens with" />
+            </>
+          )}
         </section>
         <div className="tonight-wrap-foot">
           <button type="submit" className="primary" disabled={busy || !!blocked} title={blocked}>
-            <Ico as={FlagCheckered} /> {blocked ?? 'Finish the night'}
+            <Ico as={FlagCheckered} /> {blocked ?? (oneShot ? 'Finish and reset for the next table' : 'Finish the night')}
           </button>
+          {oneShot && !blocked && (
+            <button type="button" disabled={busy} onClick={() => void done()}>
+              Only finish
+            </button>
+          )}
           {blocked && recording?.sessionId === session.id && (
             <button type="button" className="danger" disabled={stopping} onClick={() => void stop()}>
               <Ico as={Stop} /> Stop recording
@@ -273,9 +303,37 @@ export function WrapUpBox({ session, world, party, onClose, wholeChecklist }: { 
         </div>
         <p className="muted small">
           Finish ends the live session, clears players’ screens and marks #{session.number} played, with one Undo. The recording, the players’ recap and updating your pages wait in the whole checklist, for tomorrow.
-          {oneShot && ' Reset for the next table is in the whole checklist.'}
         </p>
       </form>
+    </Modal>
+  )
+}
+
+/** The end of the evening (SESSION-30): that night is done, and the three ways on. The note under it still has the Undo. */
+function NightDone({ session, next, world, oneShot, onClose }: { session: Session; next: Session; world: World; oneShot: boolean; onClose: () => void }) {
+  const w = worldPath(world.id)
+  return (
+    <Modal title={`That’s #${session.number} done`} onClose={onClose}>
+      <div className="tonight-wrap night-done">
+        <p>
+          <Ico as={CheckCircle} /> <strong>{session.title.trim() || `Session ${session.number}`}</strong> is played. {oneShot ? 'Reset the world when the next table is on its way.' : 'The recording, the recap and your pages can wait until tomorrow.'}
+        </p>
+        <div className="night-done-ways">
+          {oneShot ? (
+            <ResetButton world={world} className="primary" label="Reset for the next table" />
+          ) : (
+            <Link className="button primary" to={`${w}/s/${next.id}?tab=prep`} onClick={onClose}>
+              <Ico as={ListChecks} /> Prepare #{next.number}
+            </Link>
+          )}
+          <Link className="button" to={`${w}/s/${session.id}?tab=recap`} onClick={onClose}>
+            <Ico as={NotePencil} /> Write the recap
+          </Link>
+          <Link className="button" to={w} onClick={onClose}>
+            <Ico as={House} /> Back to the Desk
+          </Link>
+        </div>
+      </div>
     </Modal>
   )
 }

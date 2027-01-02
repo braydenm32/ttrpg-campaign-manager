@@ -1,9 +1,9 @@
 import type { Pin } from '../db'
-import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmWeight, safeColour, smooth } from '../mapLineKinds'
+import { haloOf, isRealm, lineDash, lineLook, linePath, lineWeight, realmNameSpot, realmPath, realmWeight, safeColour } from '../mapLineKinds'
 
 /** A road, river, border or realm to draw on a map's picture, with the name written on a realm. */
 export interface DrawnLine {
-  pin: Pick<Pin, 'kind' | 'points' | 'line' | 'color' | 'width'>
+  pin: Pick<Pin, 'kind' | 'points' | 'line' | 'color' | 'width' | 'straight'>
   name: string
 }
 
@@ -29,7 +29,7 @@ export function drawLines(art: HTMLCanvasElement, lines: DrawnLine[], width: num
   const realms = lines.filter((l) => isRealm(l.pin) && (l.pin.points?.length ?? 0) >= 3)
   for (const { pin } of realms) {
     const c = safeColour(pin.color, '#e0b354')
-    trace(smooth(pin.points!, true), true)
+    trace(realmPath(pin), true)
     g.globalAlpha = 0.12
     g.fillStyle = c
     g.fill()
@@ -62,7 +62,7 @@ export function drawLines(art: HTMLCanvasElement, lines: DrawnLine[], width: num
   const size = Math.round(17 * unit)
   g.font = `600 ${size}px Cinzel, Georgia, serif`
   for (const { pin, name } of realms) {
-    const at = name.trim() && realmNameSpot(pin.points!, name, [], 1)
+    const at = name.trim() && realmNameSpot(pin.points!, name, [], 1, pin.straight)
     if (!at) continue
     const c = safeColour(pin.color, '#e0b354')
     // spaced capitals, as on the map (set out letter by letter: not every browser spaces canvas text)

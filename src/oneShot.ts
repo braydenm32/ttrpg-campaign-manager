@@ -4,10 +4,12 @@ import type { Table } from 'dexie'
 import { blankEntity, blankPrep, db, keepVersion, newId, type Asset, type BinItem, type Entity, type OneShot, type Session, type StartingPoint, type World } from './db'
 import { stableStringify, syncNow, tellPlayers } from './cloud/sync'
 import { supabase } from './cloud/client'
+import { askAfresh } from './cloud/oneAnswer'
 import { setLiveSession } from './cloud/table'
 import { listPlayers, removePlayer, UNNAMED, type Claim, type Member } from './cloud/players'
 import { freshRows, withFresh } from './keptFiles'
 import { notesFromPlay } from './sessions'
+import { presentIds } from './attendance'
 import { BACKUP_ZIP, openZip, ZipError } from './zipSafe'
 import { cleanEntity, cleanMap, cleanWorld } from './incoming'
 
@@ -280,7 +282,8 @@ function whoPlayed(entities: Entity[], sessions: Session[], players?: { members:
     const who = new Map(players.members.map((m) => [m.userId, m.name || UNNAMED]))
     return players.claims.filter((c) => c.approved && name.has(c.entityId)).map((c) => `${name.get(c.entityId)} (${who.get(c.userId) ?? UNNAMED})`)
   }
-  return [...new Set(sessions.flatMap((s) => s.present ?? []))].flatMap((id) => (name.has(id) ? [name.get(id)!] : []))
+  // Nobody unticked is the whole party there (SESSION-34), as “At the table tonight” says it.
+  return [...new Set(sessions.flatMap((s) => presentIds(s, entities)))].flatMap((id) => (name.has(id) ? [name.get(id)!] : []))
 }
 
 /** This run's entry for the "Past runs" page: the date, who played, and each session played (recap, notes from play, highlights). */
@@ -433,6 +436,7 @@ export async function resetToStart(worldId: string, choices: ResetChoices): Prom
       if (claims.error) server('The characters couldn’t be freed up')(claims.error)
       const questions = await supabase.from('player_questions').delete().eq('world_id', worldId)
       if (questions.error) server('The players’ questions couldn’t be cleared')(questions.error)
+      askAfresh(worldId)
     }
     if (choices.clearNotes) {
       const { error } = await supabase.rpc('clear_group_notes', { wid: worldId })

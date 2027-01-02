@@ -18,7 +18,7 @@ import {
   GROUNDS,
   hasSecrets,
   isPackGround,
-  LAYERS,
+  layerOf,
   LINE_STYLES,
   pathFor,
   simplify,
@@ -42,9 +42,13 @@ import {
   type Terrain,
 } from '../mapDrawing'
 import { ASSET_GROUPS, Atlas, assetNamesIn, BATTLE_GROUPS, CITY_GROUPS } from '../mapArt/atlas'
+import { changedParts, eachOnce, onlyNewer, shareOf } from '../mapArt/parts'
+import { HitLayer } from '../mapArt/hits'
+import { newMarks, Waiting } from '../mapArt/waiting'
 import { ensurePackArt, isPackAsset } from '../packs/art'
 import { underlayPicture } from '../mapArt/underlay'
 import { drawsOverItself } from '../drawOnPicture'
+import { keepForPlayers, withShownPictures } from '../pictureLayers'
 import { ConditionPicker, PackPicker } from '../packs/PackPicker'
 import { groundName, KitPicker, loadKit, useKits } from '../packs/Kits'
 import { laidGround, markFits, tileKey, tileMark, tileSet, tileValue, type TileMark } from '../packs/tiles'
@@ -52,10 +56,12 @@ import { kitOf } from '../packs/art'
 import { BUILTIN_PACK, loadBuiltinPack, packFetch } from '../packs/builtin'
 import { PackTrouble } from '../packs/PackTrouble'
 import { worldPacks } from '../packs/store'
-import { canTurn, classicBlob, classicHitSvg, drawPiece, drawPiecesAlone, floorTest, FONTS, labelBox, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassic, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf } from '../mapArt/classic'
+import { canTurn, classicBlob, drawPiece, drawPiecesAlone, floorTest, FONTS, labelBox, landTest, loadMapFonts, LOOKS, pieceOutline, playersCopy, renderClassicSoon, renderParts, riverWidth, roomTest, secretFloorTest, streetWidth, styleFor, tintOf, townWallHalf, type Part } from '../mapArt/classic'
 import { asGroup, copiesOf, GROUPS_MOST, groupOnto, groupsOf, isOn, saveGroups, shiftThings, turnThings, type PieceGroup } from '../mapPicks'
-import { LabelInk, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
+import { LabelInk, layersFor, OwnColours, PickedPanel, SelectOptions } from '../mapBuilderExtras'
 import { BuilderMenuButton } from '../builderWide'
+import { BendBar, BendDots, LinesList, useBending, useFirstDot } from '../bendLine'
+import { DrawBar } from '../drawBar'
 import { groundColour } from '../mapArt/ground'
 import { useViewMode } from '../viewMode'
 import { worldPath } from '../paths'
@@ -65,7 +71,7 @@ import { PagePicker } from '../PagePicker'
 import { forDevice, onTouch } from '../onPhone'
 import { useWords } from '../building'
 import { Ico } from '../icons'
-import { CaretDown, CaretUp, CastleTurret, ClockCounterClockwise, Cursor, DiceFive, DotsThreeOutline, StackSimple, Eraser, Hand, House, Mountains, PaintBrush, PaintBrushBroad, PencilLine, TextT, Tree, Wall, Waves, type Icon as PhosphorIcon } from '@phosphor-icons/react'
+import { CaretDown, CaretUp, CastleTurret, ClockCounterClockwise, Cursor, DiceFive, DotsThreeOutline, StackSimple, Eraser, Hand, House, Mountains, PaintBrush, PaintBrushBroad, PencilLine, Polygon as PolygonIcon, TextT, Tree, Wall, Waves, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { askFirst } from '../review'
 
 type Tool = 'select' | 'hand' | 'land' | 'coast' | 'room' | 'line' | 'tiles' | 'stamp' | 'label' | 'erase'
@@ -82,7 +88,7 @@ const TOOL_KEYS: Record<Tool, string> = { select: 'V', hand: 'H', land: 'B', coa
 const WORLD_TOOLS: ToolDef[] = [
   { id: 'select', icon: Cursor, label: 'Select', hint: 'Click a piece, line, label or painted stroke to edit it, drag to move it' },
   { id: 'hand', icon: Hand, label: 'Pan', hint: 'Drag to move around. Scroll, pinch or use + and − to zoom' },
-  { id: 'land', icon: PaintBrushBroad, label: 'Land', hint: 'Drag to paint land; switch to Water to carve out seas, bays and lakes. The coast draws itself' },
+  { id: 'land', icon: PaintBrushBroad, label: 'Land', hint: 'Drag to paint land, or draw round a shape to fill it; switch to Water to carve out seas, bays and lakes. The coast draws itself' },
   { id: 'line', icon: PencilLine, label: 'Line', hint: 'Drag to draw rivers, roads, trails and borders' },
   { id: 'stamp', icon: Mountains, label: 'Place', hint: 'Click to place a piece. Click and hold, then drag, to scatter lots of them' },
   { id: 'label', icon: TextT, label: 'Label', hint: 'Click to place text, or drag to write it along a curve' },
@@ -105,7 +111,7 @@ const CITY_TOOLS: ToolDef[] = [
   { id: 'select', icon: Cursor, label: 'Select', hint: 'Click a piece, line, label or painted stroke to edit it, drag to move it' },
   { id: 'hand', icon: Hand, label: 'Pan', hint: 'Drag to move around. Scroll, pinch or use + and − to zoom' },
   { id: 'land', icon: PaintBrush, label: 'Ground', hint: 'Drag to paint grass, dirt, sand, paving stones, mud, snow or water: squares, gardens, ponds and canals' },
-  { id: 'coast', icon: Waves, label: 'Coast', hint: 'Drag to paint land; switch to Sea to carve out the sea, a harbour or a lake. The coast draws itself' },
+  { id: 'coast', icon: Waves, label: 'Coast', hint: 'Drag to paint land, or draw round a shape to fill it; switch to Sea to carve out the sea, a harbour or a lake. The coast draws itself' },
   { id: 'line', icon: PencilLine, label: 'Line', hint: 'Drag to draw streets, town walls, stone walls, fences, hedges and rivers' },
   { id: 'stamp', icon: House, label: 'Place', hint: 'Click to place a piece. Click and hold, then drag, to scatter lots of them' },
   { id: 'label', icon: TextT, label: 'Label', hint: 'Click to place text, or drag to write it along a curve' },
@@ -130,6 +136,8 @@ const wayOf = (style: LineStyle, d: Pick<Drawing, 'scene'>): Way | undefined => 
 type GroundBrush = { ground: GroundId; size: number; inside: boolean }
 /** The Ground brush's sizes go up in 5 ft squares on battle maps, and in 25 ft on town maps (where a square is tiny). */
 const groundStep = (d: Drawing) => (d.gridSize || 70) * (d.scene === 'city' ? 5 : 1)
+/** The Land and Coast brush: land or water, painted along a stroke as wide as `size`, or (`shape`) everything inside an outline. */
+type LandBrush = { mode: 'land' | 'water'; size: number; shape?: boolean }
 /** New lines: how wide a street is, in feet, and which tower stands at a town wall's corners (-1 for none). */
 type LineOpts = { ft: Record<Way, number>; towers: number }
 /** Laid floors stop at the walls unless you say otherwise; natural ground goes everywhere. */
@@ -183,6 +191,7 @@ const CITY_SIZE: Record<string, number> = {
 const PIECE_SIZE: Record<string, number> = {
   mountain: 36, 'mountain-soft': 30, 'mountain-small': 18, hill: 14, downs: 14, volcano: 60,
   tree: 13, pine: 15, 'tree-tiny': 9, 'forest-clump': 46, 'wood-stipple': 46, grass: 9, marsh: 16, palm: 18, scrub: 12, 'dead-tree': 15,
+  bridge: 26, cave: 26, lake: 34, inn: 24, mine: 26,
   'city-dot': 9, 'compass-rose': 120, cartouche: 320, 'scale-bar': 160, ship: 50, 'sea-serpent': 56, cloud: 100, waves: 22, whirlpool: 30,
 }
 const pieceSize = (asset: string, W: number, H: number, gridSize = 70) => {
@@ -227,6 +236,7 @@ const isDoor = (asset: string) => Atlas.assets[asset]?.category === 'dg-doors' |
 
 /** Other words people search the piece library with. */
 const KEYWORDS: Record<string, string> = {
+  bridge: 'crossing river ford viaduct arch rope', cave: 'cavern grotto lair den tunnel entrance', lake: 'pond pool mere tarn water loch', inn: 'tavern pub alehouse hostelry rest', mine: 'pit quarry shaft dig ore tunnel',
   'bm-pine': 'tree conifer fir', 'bm-bush': 'shrub', 'bm-dead-tree': 'dead', 'bm-log': 'tree', 'bm-rock': 'stone', 'bm-rocks': 'stones boulders',
   'bm-lilypads': 'pond lake', 'bm-reeds': 'pond marsh swamp', 'bm-campfire': 'fire', 'bm-bedroll': 'bed sleeping', 'bm-woodpile': 'logs firewood',
   'bm-cart': 'wagon', 'bm-sacks': 'bags grain', 'bm-chest': 'treasure loot', 'bm-table': 'tavern chairs', 'bm-rowboat': 'boat ship',
@@ -354,6 +364,20 @@ const isBehind = (mapId: string) => {
     return false
   }
 }
+/** Does this with the next frame, or soon in a tab that isn't in front (which gets none). Gives back a timer for clearTimeout, which only calls off the second. */
+const nextFrame = (fn: () => void) => {
+  let done = false
+  const go = () => {
+    if (done) return
+    done = true
+    window.clearTimeout(timer)
+    cancelAnimationFrame(frame)
+    fn()
+  }
+  const frame = requestAnimationFrame(go)
+  const timer = window.setTimeout(go, 150)
+  return timer
+}
 /** Whether the picture a drawing is drawn on (if it is) is loaded, so the map can be drawn whole. */
 const wholeArt = (d: Drawing) => !d.underlay || !!underlayPicture(d.underlay.imageId)
 function markBehind(mapId: string, on: boolean) {
@@ -440,7 +464,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   })
   const [lineStyle, setLineStyle] = useState<LineStyle>(battle ? 'fence' : city ? 'street' : 'river')
   const [lineOpts, setLineOpts] = useState<LineOpts>({ ft: { street: 20, river: 50 }, towers: 0 })
-  const [brush, setBrush] = useState<{ mode: 'land' | 'water'; size: number }>(() => ({ mode: 'land', size: Math.round(Math.max(W, H) / 16) }))
+  const [brush, setBrush] = useState<LandBrush>(() => ({ mode: 'land', size: Math.round(Math.max(W, H) / 16) }))
   const [piece, setPieceState] = useState<PieceChoice>(() => choose(firstPiece(drawing), W, H, drawing))
   const [recent, setRecent] = useState<string[]>(() => [piece.asset])
   // the pieces picked lately, for the "Recently used" row
@@ -469,6 +493,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   }, [])
   const [view, setView] = useState({ x: 0, y: 0, w: W, h: H })
   const [draft, setDraft] = useState<Point[]>([])
+  // a shape of land or water being put down corner by corner
+  const [corners, setCorners] = useState<Point[]>([])
   const [saved, setSaved] = useState(true)
   const [canvas, setCanvas] = useState({ w: W, h: H })
   const svgRef = useRef<SVGSVGElement>(null)
@@ -555,7 +581,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     commit({
       ...drawing,
       shapes: drawing.shapes.map((s) => (s.id === id && s.kind === 'asset' ? { ...s, asset: 'dg-door', variant: 0, gm: undefined } : s)),
-      rooms: drawing.rooms?.map((r) => (ids.has(r.id) ? { ...r, gm: undefined } : r)),
+      // (they keep their wall, with the door in it, instead of joining the room they were hidden from)
+      rooms: drawing.rooms?.map((r) => (ids.has(r.id) ? { ...r, gm: undefined, found: id } : r)),
     })
   }
   const removeShape = useCallback(
@@ -581,6 +608,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     commit({ ...drawing, shapes: [...drawing.shapes, ...copies] })
     pick(copies.map((s) => s.id))
   }, [commit, drawing, picked, selectedId, pick, W, H])
+  const locked = (layer: LayerId) => !!drawing.locked?.includes(layer) || !!drawing.hidden?.includes(layer)
   /** Changes a room, or a brush stroke of ground or land (Select, then its panel). */
   const updateStroke = (id: string, patch: Partial<Stroke>) =>
     commit({
@@ -596,13 +624,30 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
 
   // Classic maps are painted on a canvas under the editor. It's redrawn shortly after each change,
   // and at a steady pace while changes keep coming (the scatter brush), always with the latest drawing.
-  const lastArt = useRef<{ drawing: Drawing; canvas: HTMLCanvasElement; players: boolean; whole: boolean }>(undefined)
+  // Where only pieces, labels or lines changed, only those parts of it are drawn (src/mapArt/parts.ts);
+  // anything else draws the whole map, a little at a time beside the shown one, so the screen never stands still.
+  /** What the shown canvas holds; `whole`: exactly this drawing, with everything it needs (the save only uses a picture that is), but for the parts in `rough`, where new pieces were only put on top (`loose`: those pieces). */
+  const lastArt = useRef<{ drawing: Drawing; canvas: HTMLCanvasElement; players: boolean; whole: boolean; loose?: Set<Shape>; rough?: Part[] }>(undefined)
+  /** Goes up each time anything is drawn on the shown canvas. */
+  const artTurn = useRef(0)
+  /** Where parts of the map are drawn before they're copied onto the shown canvas. */
+  const besideRef = useRef<HTMLCanvasElement>(undefined)
+  /** The whole map being drawn just now. */
+  const wholeArtJob = useRef<{ drawing: Drawing; players: boolean; stop: boolean; done: Promise<void> }>(undefined)
+  /** The drawing whose strokes, rooms and lines are on the canvas: newer ones are shown lightly over it. */
+  const [drawnTo, setDrawnTo] = useState(drawing)
+  const waiting = useMemo(() => newMarks(drawnTo, drawing), [drawnTo, drawing])
+  const drawnRef = useRef(drawing)
+  const isWaiting = useRef(false)
+  useEffect(() => {
+    isWaiting.current = !!waiting
+  }, [waiting])
   // the picture under a map drawn on an upload can reach this device after the map does: drawn again once it's here
   const underId = drawing.underlay?.imageId
   const underHere = useLiveQuery(async () => (underId ? !!(await db.assets.get(underId)) : true), [underId])
   /** Puts the map's saved picture on the canvas, if it is the map's own size; false if it can't. */
   const showSaved = useCallback(
-    async (el: HTMLCanvasElement, still: () => boolean) => {
+    async (el: HTMLCanvasElement, d: Drawing, still: () => boolean) => {
       const blob = (await db.assets.get(map.imageId))?.blob
       const pic = blob ? await createImageBitmap(blob).catch(() => undefined) : undefined
       if (!pic || pic.width !== W || pic.height !== H) return false
@@ -612,6 +657,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       el.height = H
       el.getContext('2d')!.drawImage(pic, 0, 0)
       pic.close()
+      artTurn.current++
+      lastArt.current = { drawing: d, canvas: el, players: false, whole: false }
       return true
     },
     [map.imageId, W, H],
@@ -643,7 +690,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         if (s.kind === 'asset' || s.kind === 'stamp') return [{ at: s.at, r: s.size * 1.6 }]
         if (s.kind !== 'label') return []
         // (a curved label's lettering can run on past the ends of its curve)
-        const [x, y, w, h] = labelBox(ctx, s)
+        const [x, y, w, h] = labelBox(ctx, s, [W, H])
         const [, , long] = labelBox(ctx, { ...s, curve: undefined })
         const r = s.size + (s.curve ? long / 2 : 0)
         return [{ at: [x, y] as Point, r }, { at: [x + w, y + h] as Point, r }]
@@ -667,40 +714,165 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     dragNow.current = undefined
     if (dragRef.current) dragRef.current.width = dragRef.current.height = 0
   }
-  useEffect(() => {
-    nextArt.current = drawing
-    if (artTimer.current !== undefined) return
-    artTimer.current = window.setTimeout(async () => {
-      await loadMapFonts()
-      // the GM's own pack pieces need their pictures before they can be drawn
-      const missing = await ensurePackArt(nextArt.current)
-      artTimer.current = undefined
-      const d = nextArt.current
-      const el = artRef.current
-      if (!d || !el) return
-      const t0 = performance.now()
-      const players = playersView.current
-      if (d === savedPicture.current && !players && (await showSaved(el, () => nextArt.current === d && artTimer.current === undefined))) return
-      savedPicture.current = undefined
+  /** The canvas holds this drawing now. */
+  const artShown = useCallback((art: NonNullable<typeof lastArt.current>) => {
+    lastArt.current = art
+    // the pieces dragged alone are drawn in the map now (unless they are in hand again)
+    const over = dragRef.current
+    if (over && gesture.current?.kind !== 'move') over.width = over.height = 0
+    const was = drawnRef.current
+    if (isWaiting.current || was.land !== art.drawing.land || was.ground !== art.drawing.ground || was.rooms !== art.drawing.rooms) setDrawnTo((drawnRef.current = art.drawing))
+  }, [])
+  /** The whole map, drawn beside the shown one a little at a time and put in its place when it's done. */
+  const drawWhole = useCallback(
+    (d: Drawing, players: boolean, ready: boolean) => {
+      const job = { drawing: d, players, stop: false, done: Promise.resolve() }
+      job.done = (async () => {
+        const t0 = performance.now()
+        const art = await renderClassicSoon(players ? playersCopy(d, W, H) : d, W, H, () => job.stop, () => !!gesture.current).finally(() => {
+          if (wholeArtJob.current === job) wholeArtJob.current = undefined
+        })
+        if (!art || job.stop) return
+        if (import.meta.env.DEV) console.debug(`map drawn in ${Math.round(performance.now() - t0)} ms`)
+        const el = artRef.current ?? lastArt.current?.canvas ?? art
+        if (el !== art) {
+          if (el.width !== W || el.height !== H) {
+            el.width = W
+            el.height = H
+          }
+          const ctx = el.getContext('2d')!
+          artTurn.current++
+          ctx.clearRect(0, 0, W, H)
+          ctx.drawImage(art, 0, 0)
+          // (let go of at once: a phone holds only so much canvas)
+          art.width = art.height = 0
+        }
+        artShown({ drawing: d, canvas: el, players, whole: ready && wholeArt(d) })
+      })()
+      wholeArtJob.current = job
+      return job
+    },
+    [W, H, artShown],
+  )
+  /** New and moved pieces are drawn on top of the map as it is, until it has been drawn with them. */
+  const drawLoose = useCallback(
+    (d: Drawing, el: HTMLCanvasElement, rough?: Part[]) => {
+      const at = lastArt.current
+      if (!at || at.players || at.canvas !== el || el.width !== W || el.height !== H) return
+      const had = new Set(at.drawing.shapes)
+      const fresh = d.shapes.filter((s) => s.kind !== 'line' && s.kind !== 'area' && !had.has(s) && !at.loose?.has(s))
+      if (!fresh.length || fresh.length > 200) return
+      at.loose = new Set([...(at.loose ?? []), ...fresh])
+      if (rough) at.rough = eachOnce([...(at.rough ?? []), ...rough])
+      else at.whole = false
+      artTurn.current++
+      drawPiecesAlone(el.getContext('2d')!, d, fresh, W, H)
       const over = dragRef.current
-      // the pieces dragged alone are drawn in the map now
-      if (over) over.width = over.height = 0
-      const art = renderClassic(players ? playersCopy(d, W, H) : d, W, H)
-      if (import.meta.env.DEV) console.debug(`map drawn in ${Math.round(performance.now() - t0)} ms`)
-      // drawn with everything it needs (the save only reuses a picture that was)
-      lastArt.current = { drawing: d, canvas: art, players, whole: !missing.length && wholeArt(d) }
-      el.width = art.width
-      el.height = art.height
-      el.getContext('2d')!.drawImage(art, 0, 0)
-    }, 40)
-  }, [drawing, W, H, seePlayers, underHere, showSaved])
+      if (over && gesture.current?.kind !== 'move') over.width = over.height = 0
+    },
+    [W, H],
+  )
+  const drawNext = useCallback(async () => {
+    await loadMapFonts()
+    // the GM's own pack pieces need their pictures before they can be drawn
+    const missing = await ensurePackArt(nextArt.current)
+    artTimer.current = undefined
+    const d = nextArt.current
+    const el = artRef.current
+    if (!d || !el) return
+    const players = playersView.current
+    if (d === savedPicture.current && !players && (await showSaved(el, d, () => nextArt.current === d && artTimer.current === undefined))) return
+    savedPicture.current = undefined
+    const at = lastArt.current
+    const ready = !missing.length && wholeArt(d)
+    // pieces, labels or lines alone: drawn where they are, on the map as it is
+    const changed = ready && !players && at?.whole && !at.players && at.canvas === el ? changedParts(at.drawing, d, W, H) : undefined
+    const parts = changed && at?.rough ? eachOnce([...changed, ...at.rough]) : changed
+    if (parts && shareOf(parts, W, H) < 0.4) {
+      if (wholeArtJob.current) wholeArtJob.current.stop = true
+      // Pieces put down one after another: each only goes on top, which is quick even on a phone, and what
+      // stands round them is drawn properly once there is a moment's pause.
+      const [last, before] = changes.current
+      if (last - before < 400 && performance.now() - last < 200 && onlyNewer(at!.drawing, d)) {
+        drawLoose(d, el, changed)
+        artTimer.current = window.setTimeout(() => void drawNext(), 250)
+        return
+      }
+      artTurn.current++
+      renderParts(d, W, H, el, parts, (besideRef.current ??= document.createElement('canvas')))
+      artShown({ drawing: d, canvas: el, players, whole: true })
+      return
+    }
+    const now = wholeArtJob.current
+    // (one that only draws what the canvas shows already, begun as a tool was picked up, makes way)
+    if (now && now.players === players && ready && now.drawing !== lastArt.current?.drawing) {
+      // one is on its way: what is new in this one is put on top meanwhile, and its turn comes after
+      if (!players) drawLoose(d, el)
+      await now.done
+      if (nextArt.current && !wholeArtJob.current && artTimer.current === undefined && lastArt.current?.drawing !== nextArt.current) artTimer.current = window.setTimeout(() => void drawNext(), 0)
+      return
+    }
+    if (now) now.stop = true
+    if (!players) drawLoose(d, el)
+    const job = drawWhole(d, players, ready)
+    await job.done
+    if (!job.stop && nextArt.current !== d && artTimer.current === undefined) artTimer.current = window.setTimeout(() => void drawNext(), 0)
+  }, [W, H, showSaved, artShown, drawWhole, drawLoose])
+  /** When the drawing last changed, and the time before that. */
+  const changes = useRef<[number, number]>([0, -1000])
+  useEffect(() => {
+    if (nextArt.current !== drawing) changes.current = [performance.now(), changes.current[0]]
+    nextArt.current = drawing
+    // (waiting for a pause in the presses: this one goes on top first)
+    if (artTimer.current !== undefined && lastArt.current?.rough) {
+      window.clearTimeout(artTimer.current)
+      artTimer.current = undefined
+    }
+    if (artTimer.current !== undefined) return
+    // (with the next frame when only a part of it may need drawing, so presses that come faster than that are drawn together)
+    artTimer.current = lastArt.current?.whole ? nextFrame(() => void drawNext()) : window.setTimeout(() => void drawNext(), 40)
+  }, [drawing, W, H, seePlayers, underHere, drawNext])
   useEffect(
     () => () => {
       window.clearTimeout(artTimer.current)
       artTimer.current = undefined
+      // (one a save is waiting for is drawn to its end)
+      if (wholeArtJob.current && !unsaved.current && !inFlight.current) wholeArtJob.current.stop = true
     },
     [],
   )
+  /** The picture of this drawing for saving: the shown one if it is this drawing exactly, else drawn now, a little at a time. */
+  const savedArt = useCallback(
+    async (d: Drawing) => {
+      const job = wholeArtJob.current
+      if (job?.drawing === d && !job.players) await job.done
+      const shown = lastArt.current
+      if (shown?.drawing === d && !shown.players && shown.whole && !shown.rough) {
+        // The canvas is copied as this is asked, so what is drawn on it from now on isn't in it. Only a browser
+        // that can't make WebP asks twice: if anything was drawn in between (something GM only, perhaps, on a
+        // map whose picture players get), it is drawn again from this drawing instead.
+        const turn = artTurn.current
+        const blob = await classicBlob(shown.canvas)
+        if (blob.type === 'image/webp' || turn === artTurn.current) return blob
+      }
+      return classicBlob((await renderClassicSoon(d, W, H))!)
+    },
+    [W, H],
+  )
+  // Picking up a tool, or a piece: the map is drawn from its drawing once, behind the saved picture that is
+  // shown, so the first mark can be drawn on it at once.
+  const toolAtFirst = useRef(tool)
+  useEffect(() => {
+    if (tool === toolAtFirst.current && !selectedId) return
+    toolAtFirst.current = 'hand'
+    if ((tool === 'select' || tool === 'hand') && !selectedId) return
+    const t = window.setTimeout(() => {
+      if (lastArt.current?.whole || wholeArtJob.current || artTimer.current !== undefined || playersView.current) return
+      savedPicture.current = undefined
+      void drawNext()
+    }, 250)
+    return () => window.clearTimeout(t)
+  }, [tool, selectedId, drawNext])
 
   // Pieces linked to a page are pins on the map (so players see them by the usual rules). Their
   // outlines follow the pieces; a removed piece takes its pin with it, and Undo brings both back.
@@ -795,11 +967,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         setBehind(true)
         return
       }
-      const art = lastArt.current?.drawing === d && !lastArt.current.players && lastArt.current.whole ? lastArt.current.canvas : renderClassic(d, W, H)
+      const blob = await savedArt(d)
       const whole = wholeArt(d)
-      const blob = await classicBlob(art)
       // with secrets on it, the players get a picture of their own without them
-      const forThem = hasSecrets(d) ? await classicBlob(renderClassic(playersCopy(d, W, H), W, H)) : undefined
+      const forThem = hasSecrets(d) ? await classicBlob((await renderClassicSoon(playersCopy(d, W, H), W, H))!) : undefined
       // the picture under the drawing was let go of meanwhile: drawn without it, so not saved (it waits, as for a missing pack piece)
       if (!whole || !wholeArt(d)) {
         ours.current = [...ours.current.slice(-30), fingerprint(d)]
@@ -810,42 +981,28 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
         setBehind(true)
         return
       }
-      const now = Date.now()
+      // The pictures the GM lays over this map and shows are on the players' copy too (src/pictureLayers.ts).
+      const over = await withShownPictures({ id: map.id, worldId, imageId: map.imageId }, blob, forThem)
+      // (never older than the last, also on a clock that was put back: a device waits for a picture newer than its own)
+      const now = Math.max(Date.now(), ((await db.assets.get(map.imageId))?.updatedAt ?? 0) + 1)
       // The drawing as it was before this spell of drawing is kept as a version (Versions › Restore).
       await keepBeforeChange({ id: map.id, worldId }, lastSaved.current)
-      await db.transaction('rw', [db.maps, db.assets], async () => {
-        let playerImageId = (await db.maps.get(map.id))?.playerImageId
-        if (forThem && playerImageId && (await db.assets.get(playerImageId))) {
-          await db.assets.update(playerImageId, { blob: forThem, size: forThem.size, mime: forThem.type, updatedAt: now })
-        } else if (forThem) {
-          playerImageId = newId()
-          await db.assets.add({
-            id: playerImageId,
-            worldId,
-            name: `${map.name} (players’ copy).${forThem.type === 'image/webp' ? 'webp' : 'jpg'}`,
-            mime: forThem.type,
-            size: forThem.size,
-            blob: forThem,
-            tags: ['map', 'drawn', 'players'],
-            // Only reaches players through the map; never listed for them on its own.
-            visibility: 'gm',
-            createdAt: now,
-            updatedAt: now,
-          })
-        } else if (playerImageId) {
-          await db.assets.delete(playerImageId)
-          playerImageId = undefined
-        }
+      await db.transaction('rw', [db.worlds, db.maps, db.assets], async () => {
+        // (a shown layer's picture isn't on this device: the copy players have stays, never one with that layer missing; with
+        // something GM only on the map it is a plain dark one instead, so a secret never waits for a roof)
+        const m = await db.maps.get(map.id)
+        if (!over.leave && m) await keepForPlayers(m, over.blob, over.mark(now, blob.size))
         ours.current = [...ours.current.slice(-30), fingerprint(d)]
-        await db.maps.update(map.id, { drawing: d, playerImageId })
+        await db.maps.update(map.id, { drawing: d })
         await db.assets.update(map.imageId, { blob, size: blob.size, mime: blob.type, updatedAt: now })
       })
+      await over.after().catch(() => {})
       lastSaved.current = d
       await syncPiecePins(d)
       markBehind(map.id, false)
       setBehind(false)
     },
-    [map.id, map.imageId, map.name, worldId, W, H, syncPiecePins],
+    [map.id, map.imageId, map.name, worldId, W, H, syncPiecePins, savedArt],
   )
   // Saves run one after another, so an older one finishing late can't say "Saved" over newer strokes.
   const latest = useRef(drawing)
@@ -945,11 +1102,69 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [saved])
 
+  const toMap = (e: { clientX: number; clientY: number }): Point => {
+    const svg = svgRef.current!
+    const pt = svg.createSVGPoint()
+    pt.x = e.clientX
+    pt.y = e.clientY
+    const p = pt.matrixTransform(svg.getScreenCTM()!.inverse())
+    return [p.x, p.y]
+  }
+  // The view always matches the canvas's shape, so one screen pixel is the same distance both ways.
+  const upp = view.w / canvas.w
+  const unitsPerPixel = () => upp
+  // The line picked with Select, whose bends get dots (not while its layer is locked or hidden).
+  const bendable = tool === 'select' ? drawing.shapes.find((s): s is Extract<Shape, { kind: 'line' }> => s.id === selectedId && s.kind === 'line' && !locked(layerOf(s))) : undefined
+  const bending = useBending({
+    line: bendable,
+    upp,
+    toMap,
+    change: (id, points, key) => {
+      const next = { ...drawing, shapes: drawing.shapes.map((s) => (s.id === id && s.kind === 'line' ? { ...s, points } : s)) }
+      if (key) tweak(key, next)
+      else commit(next)
+    },
+  })
+  const firstDot = useFirstDot(bending)
+
+  /** Land and Coast with Shape picked: an outline is drawn and everything inside it is land (or water). */
+  const outlining = brush.shape && (tool === 'coast' || (tool === 'land' && !fromAbove(drawing)))
+  useEffect(() => {
+    if (!outlining) setCorners([])
+  }, [outlining])
+  const fillShape = (outline: Point[]) => {
+    setCorners([])
+    const [xs, ys] = [outline.map((q) => q[0]), outline.map((q) => q[1])]
+    const small = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < 3 * upp
+    if (outline.length < 3 || small) return
+    // (the brush's size is kept with it: an older copy of the app, which knows no shapes, draws the outline)
+    commit({ ...drawing, land: [...(drawing.land ?? []), { id: newId(), mode: brush.mode, size: brush.size, points: outline, fill: true }] })
+  }
+  const cornerReach = (onTouch() ? 24 : 12) * upp
+
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const typing = isTyping(e.target)
       if (e.code === 'Space' && !typing) spaceDown.current = true
       if (typing) return
+      if (outlining && corners.length && !e.altKey) {
+        // a shape under way: Enter fills it, Backspace or Ctrl+Z takes back its last corner, Esc drops it
+        const back = e.key === 'Backspace' || e.key === 'Delete' || ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z')
+        const enter = e.key === 'Enter' && !(e.target as HTMLElement | null)?.closest?.('button, a, summary, [role="button"]')
+        if (back || enter || e.key === 'Escape') {
+          e.preventDefault()
+          if (enter) fillShape(corners)
+          else setCorners(back ? corners.slice(0, -1) : [])
+          return
+        }
+      }
+      if (bending.i !== undefined && (e.key === 'Delete' || e.key === 'Backspace' || e.key === 'Escape')) {
+        // a bend in hand goes before the line it is on
+        e.preventDefault()
+        if (e.key === 'Escape') bending.hold(undefined)
+        else bending.drop(bending.i)
+        return
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         if (e.shiftKey) redo()
@@ -1000,19 +1215,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
     }
-  }, [undo, redo, removeShape, removePicked, duplicatePicked, pick, picked, selectedId, drawing, commit, TOOLS]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [undo, redo, removeShape, removePicked, duplicatePicked, pick, picked, selectedId, drawing, commit, TOOLS, corners, outlining, bending]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toMap = (e: { clientX: number; clientY: number }): Point => {
-    const svg = svgRef.current!
-    const pt = svg.createSVGPoint()
-    pt.x = e.clientX
-    pt.y = e.clientY
-    const p = pt.matrixTransform(svg.getScreenCTM()!.inverse())
-    return [p.x, p.y]
-  }
-  // The view always matches the canvas's shape, so one screen pixel is the same distance both ways.
-  const upp = view.w / canvas.w
-  const unitsPerPixel = () => upp
   const fitView = useCallback(
     (cw: number, ch: number) => {
       const k = Math.max(W / cw, H / ch)
@@ -1036,7 +1240,19 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     return () => ro.disconnect()
   }, [fitView])
   const shapeAt = (target: EventTarget) => (target as Element).closest?.('[data-id]')?.getAttribute('data-id') ?? undefined
-  const locked = (layer: LayerId) => !!drawing.locked?.includes(layer) || !!drawing.hidden?.includes(layer)
+  /** Whether nothing new can go on a layer. Said when someone draws there, with a button that opens it (MAPSBUILD-19): the tool looked broken. */
+  const shut = (layer: LayerId) => {
+    const hid = !!drawing.hidden?.includes(layer)
+    const lock = !!drawing.locked?.includes(layer)
+    if (!hid && !lock) return false
+    const name = layersFor(drawing.scene).find((l) => l.id === layer)?.label ?? 'That'
+    const open = () => {
+      const now = latest.current
+      commit({ ...now, hidden: now.hidden?.filter((l) => l !== layer), locked: now.locked?.filter((l) => l !== layer) }, now)
+    }
+    toast(`The layer “${name}” is ${hid && lock ? 'hidden and locked' : hid ? 'hidden' : 'locked'}, so nothing new goes on it.`, open, hid && lock ? 'Show and unlock it' : hid ? 'Show it' : 'Unlock it')
+    return true
+  }
 
   /** The streets, rivers and town walls, as straight runs: what town buildings line up with and keep clear of. */
   const ways = useMemo(
@@ -1367,6 +1583,8 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     // the first finger (or any mouse press) starts afresh, so a lost "finger up" can't get stuck
     if (e.isPrimary) pointers.current.clear()
+    // (a second finger while a bend is dragged does nothing)
+    if (bending.start.current) return
     e.currentTarget.setPointerCapture(e.pointerId)
     pointers.current.set(e.pointerId, { at: [e.clientX, e.clientY], touch: e.pointerType === 'touch' })
     if (pointers.current.size > 1) {
@@ -1384,13 +1602,13 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
     if (tool === 'hand' || e.button === 1 || spaceDown.current) {
       gesture.current = { kind: 'pan', client: [e.clientX, e.clientY], view }
     } else if (tool === 'line' || tool === 'land' || tool === 'coast' || tool === 'label') {
-      if ((tool === 'land' || tool === 'coast') && locked('land')) return
-      if (tool === 'line' && locked(lineStyle === 'river' ? 'rivers' : 'paths')) return
-      if (tool === 'label' && locked('labels')) return
+      if ((tool === 'land' || tool === 'coast') && shut('land')) return
+      if (tool === 'line' && shut(lineStyle === 'river' ? 'rivers' : 'paths')) return
+      if (tool === 'label' && shut('labels')) return
       gesture.current = { kind: 'draw', points: [p] }
       setDraft([p])
     } else if (tool === 'tiles') {
-      if (locked('paths') || !onMap(p)) return
+      if (!onMap(p) || shut('paths')) return
       const tiles = drawing.tiles ?? {}
       const c = Math.floor(p[0] / gs)
       const r = Math.floor(p[1] / gs)
@@ -1408,11 +1626,11 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       gesture.current = g
       paintTiles(g, [[c, r]])
     } else if (tool === 'room') {
-      if (locked('paths')) return
+      if (shut('paths')) return
       gesture.current = { kind: 'room', points: [p] }
       setRoomDraft(roomOf([p, p]))
     } else if (tool === 'stamp') {
-      if (locked('objects') || !Atlas.assets[piece.asset]) return
+      if (!Atlas.assets[piece.asset] || shut('objects')) return
       // a door, gatehouse or wall tower goes in one at a time, into its wall
       const snap = snapPlace(p)
       if (snap) {
@@ -1571,6 +1789,21 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
       return
     }
     if (g.kind === 'draw') {
+      if (outlining) {
+        // a press puts down a corner (on the first one, it closes the shape); a drag draws the outline by hand
+        setDraft([])
+        const by = g.points.length > 1 ? simplify(g.points, 1.5 * unitsPerPixel()) : [g.points[0]]
+        const [first] = corners
+        const back = (q: Point) => corners.length > 2 && Math.hypot(q[0] - first[0], q[1] - first[1]) < cornerReach
+        if (!corners.length && by.length > 2) fillShape(by)
+        else if (back(by[by.length - 1])) fillShape([...corners, ...by.slice(0, -1)])
+        else {
+          // (the second press of a double click is not another corner)
+          const last = corners[corners.length - 1]
+          setCorners([...corners, ...by.filter((q, n) => n || !last || Math.hypot(q[0] - last[0], q[1] - last[1]) > 4 * unitsPerPixel())])
+        }
+        return
+      }
       // walls are straight runs between corners, so a wobbly hand is evened out more
       const straight = tool === 'line' && STRAIGHT.includes(lineStyle)
       const pts = simplify(g.points, (straight ? 6 : 1.5) * unitsPerPixel())
@@ -1652,12 +1885,12 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
   const zoomBy = (k: number) => zoomAt(view.x + view.w / 2, view.y + view.h / 2, k)
 
   const fit = () => fitView(canvas.w, canvas.h)
-  const html = useMemo(() => classicHitSvg(drawing), [drawing])
   const selected = drawing.shapes.find((s) => s.id === selectedId)
   const selectedStroke: Stroke | undefined = selectedId
     ? (drawing.rooms?.find((r) => r.id === selectedId) ?? drawing.ground?.find((g) => g.id === selectedId) ?? drawing.land?.find((l) => l.id === selectedId))
     : undefined
-  const draftPath = draft.length > 1 ? pathFor(draft, false, tool !== 'line' || !STRAIGHT.includes(lineStyle)) : ''
+  const outline = outlining ? [...corners, ...draft] : []
+  const draftPath = !outlining && draft.length > 1 ? pathFor(draft, false, tool !== 'line' || !STRAIGHT.includes(lineStyle)) : ''
   const sc = canvas.w / view.w
   const toggleLayer = (key: 'hidden' | 'locked', id: LayerId) => {
     const list = drawing[key] ?? []
@@ -1804,7 +2037,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             }}
             onWheel={onWheel}
           >
-            <g dangerouslySetInnerHTML={{ __html: html }} />
+            <HitLayer drawing={drawing} W={W} H={H} />
             {selectionStyle && <style>{selectionStyle}</style>}
             {box && (
               <rect className="pick-box" x={Math.min(box.a[0], box.b[0])} y={Math.min(box.a[1], box.b[1])} width={Math.abs(box.b[0] - box.a[0])} height={Math.abs(box.b[1] - box.a[1])} fill="color-mix(in srgb, var(--pick) 10%, transparent)" stroke="var(--pick)" strokeWidth={1.5 * upp} strokeDasharray={`${5 * upp} ${4 * upp}`} pointerEvents="none" />
@@ -1816,7 +2049,10 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             {tool === 'stamp' && (
               <path ref={ghostRef} className="snap-ghost" fill="color-mix(in srgb, var(--gm-mark) 30%, transparent)" stroke="var(--gm-mark)" strokeWidth={1.5 * upp} strokeDasharray={`${4 * upp} ${3 * upp}`} pointerEvents="none" style={{ display: 'none' }} />
             )}
+            {waiting && !seePlayers && <Waiting marks={waiting} drawing={drawing} upp={upp} room={(r) => <RoomPreview room={r} upp={upp} />} />}
             {roomDraft && <RoomPreview room={roomDraft} upp={upp} />}
+            {outline.length > 0 && <OutlinePreview points={outline} corners={corners} mode={brush.mode} upp={upp} />}
+            <BendDots b={bending} />
             {draftPath &&
               (tool === 'coast' ? (
                 <path
@@ -1852,6 +2088,29 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 />
               ))}
           </svg>
+          {outlining && corners.length > 0 && (
+            <DrawBar label="The shape you are drawing" words={corners.length < 3 ? `${corners.length === 1 ? '1 corner' : '2 corners'}. ${forDevice('Click the next one.')}` : `${corners.length} corners`}>
+              <button type="button" className="primary" disabled={corners.length < 3} onClick={() => fillShape(corners)}>
+                Fill it
+              </button>
+              <button type="button" onClick={() => setCorners(corners.slice(0, -1))}>
+                Take back a corner
+              </button>
+              <button type="button" onClick={() => setCorners([])}>
+                Cancel
+              </button>
+            </DrawBar>
+          )}
+          <BendBar b={bending} />
+          {seePlayers && hasSecrets(drawing) && (
+            // (a secret room dug now would vanish at once, with nothing to say why: MAPSBUILD-31)
+            <p className="builder-copy">
+              {words.building ? 'The public copy: what is private isn’t drawn.' : 'The players’ copy: what is GM only isn’t drawn.'}{' '}
+              <button type="button" className="small" onClick={() => setSeePlayers(false)}>
+                Back to mine
+              </button>
+            </p>
+          )}
         </div>
         {askedPiece && (
           <PlacePrompt
@@ -1906,6 +2165,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
           ) : selected ? (
             <ShapeProps
               shape={selected}
+              bends={!!bendable}
               drawing={drawing}
               pin={piecePins.find((p) => p.pieceId === selected.id)}
               onLink={(entity) => {
@@ -1943,7 +2203,17 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
             />
           )}
           {tool === 'select' && !selected && !selectedStroke && pickedHere.length < 2 && (
-            <SelectOptions worldId={worldId} groups={allGroups.filter((g) => g.scene === scene)} others={allGroups.filter((g) => g.scene !== scene).length} several={several} setSeveral={setSeveral} onPlace={(g) => void placeGroup(g)} />
+            <SelectOptions worldId={worldId} groups={allGroups.filter((g) => g.scene === scene)} others={allGroups.filter((g) => g.scene !== scene).length} several={several} setSeveral={setSeveral} onPlace={(g) => void placeGroup(g)}>
+              <LinesList
+                drawing={drawing}
+                help={<Help topic="bendLines" keep />}
+                onPick={(id) => {
+                  pick([id])
+                  setSheet(false)
+                  firstDot(id)
+                }}
+              />
+            </SelectOptions>
           )}
           <section className="map-layers">
             <h3>
@@ -1958,12 +2228,7 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                 </tr>
               </thead>
               <tbody>
-                {(battle
-                  ? LAYERS.filter((l) => l.id !== 'rivers').map((l) => ({ ...l, label: l.id === 'land' ? 'Ground & water' : l.id === 'paths' ? 'Rooms, walls & fences' : l.label }))
-                  : city
-                    ? LAYERS.map((l) => ({ ...l, label: l.id === 'land' ? 'Ground, coast & water' : l.id === 'paths' ? 'Streets, walls & fences' : l.label }))
-                    : LAYERS
-                ).map((l) => (
+                {layersFor(drawing.scene).map((l) => (
                   <tr key={l.id}>
                     <td>{l.label}</td>
                     <td>
@@ -2004,9 +2269,13 @@ function Builder({ map }: { map: WorldMap & { drawing: Drawing } }) {
                       scene === 'world' && drawing.ground?.length ? 'painted ground' : '',
                       scene !== 'battle' && drawing.rooms?.length ? 'rooms and passages' : '',
                     ].filter(Boolean)
+                    // a town's walls, towers and gates are drawn by the kind of map: on another kind they come out at another size (MAPSBUILD-30)
+                    const walls = scene !== drawing.scene && drawing.shapes.some((s) => (s.kind === 'line' && s.style === 'townwall') || (s.kind === 'asset' && WALL_PIECES.includes(s.asset)))
                     const kind = scene === 'battle' ? 'battle map' : scene === 'city' ? 'town map' : 'world map'
                     // No question: the builder's Undo, or switching back, brings them back.
-                    if (lost.length) toast(`Your ${lost.join(' and ')} won’t show on a ${kind}. They stay in the drawing, so switching back (or the builder’s Undo) brings them back.`)
+                    const resized = walls ? `The town walls and towers are drawn at another size on a ${kind}.` : ''
+                    if (lost.length) toast(`Your ${lost.join(' and ')} won’t show on a ${kind}. They stay in the drawing, so switching back (or the builder’s Undo) brings them back. ${resized}`.trim())
+                    else if (walls) toast(`${resized} Switching back, or the builder’s Undo, puts them right.`)
                     // on an uploaded picture the squares are the picture's own (Map settings › Squares), and there's no border
                     const own = map.grid?.size && map.grid.size > 0 ? map.grid.size : 70
                     commit(
@@ -2158,8 +2427,8 @@ function ToolOptions(p: {
   setLabelText: (s: string) => void
   labelSize: number
   setLabelSize: (n: number) => void
-  brush: { mode: 'land' | 'water'; size: number }
-  setBrush: (b: { mode: 'land' | 'water'; size: number }) => void
+  brush: LandBrush
+  setBrush: (b: LandBrush) => void
   piece: PieceChoice
   setPiece: (b: PieceChoice) => void
   recent: string[]
@@ -2294,18 +2563,29 @@ function ToolOptions(p: {
       )}
       {(p.tool === 'coast' || (p.tool === 'land' && !top)) && (
         <>
-          <div className="row">
-            <button className={p.brush.mode === 'land' ? 'primary' : ''} onClick={() => p.setBrush({ ...p.brush, mode: 'land' })}>
+          <div className="row" role="group" aria-label="Paint with">
+            {[false, true].map((shape) => (
+              <button key={String(shape)} type="button" className={!!p.brush.shape === shape ? 'primary' : ''} aria-pressed={!!p.brush.shape === shape} onClick={() => p.setBrush({ ...p.brush, shape })}>
+                <Ico as={shape ? PolygonIcon : PaintBrushBroad} /> {shape ? 'Shape' : 'Brush'}
+              </button>
+            ))}
+          </div>
+          <div className="row" role="group" aria-label="Paint">
+            <button aria-pressed={p.brush.mode === 'land'} className={p.brush.mode === 'land' ? 'primary' : ''} onClick={() => p.setBrush({ ...p.brush, mode: 'land' })}>
               Land
             </button>
-            <button className={p.brush.mode === 'water' ? 'primary' : ''} onClick={() => p.setBrush({ ...p.brush, mode: 'water' })}>
+            <button aria-pressed={p.brush.mode === 'water'} className={p.brush.mode === 'water' ? 'primary' : ''} onClick={() => p.setBrush({ ...p.brush, mode: 'water' })}>
               {city ? 'Sea' : 'Water'}
             </button>
           </div>
-          <label>
-            Brush size: {p.brush.size}px
-            <input type="range" min={Math.round(big / 200)} max={Math.round(big / 4)} value={p.brush.size} onChange={(e) => p.setBrush({ ...p.brush, size: Number(e.target.value) })} />
-          </label>
+          {p.brush.shape ? (
+            <p className="muted small">{forDevice(`Draw round the outline in one go and let go: all of it becomes ${p.brush.mode === 'land' ? 'land' : city ? 'sea' : 'water'}. Or click its corners one by one, then the first one again.`)}</p>
+          ) : (
+            <label>
+              Brush size: {p.brush.size}px
+              <input type="range" min={Math.round(big / 200)} max={Math.round(big / 4)} value={p.brush.size} onChange={(e) => p.setBrush({ ...p.brush, size: Number(e.target.value) })} />
+            </label>
+          )}
         </>
       )}
       {p.tool === 'line' && (
@@ -2655,7 +2935,7 @@ function PieceThumb({ asset, look, biome, colours, variant = 0, seed = 7, px = 4
   return <canvas ref={ref} style={{ width: px, height: px, borderRadius: 4 }} aria-hidden />
 }
 
-function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete, onClose }: {
+function ShapeProps({ shape, bends, drawing, pin, onLink, onChange, onReveal, onDelete, onClose }: {
   shape: Shape
   drawing: Drawing
   /** The pin a linked piece works as, if it's linked to a page. */
@@ -2666,6 +2946,8 @@ function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete,
   onReveal?: () => void
   onDelete: () => void
   onClose: () => void
+  /** Whether the line in hand shows its dots (not with another tool picked, or on a locked layer). */
+  bends: boolean
 }) {
   const words = useWords()
   const title =
@@ -2722,6 +3004,9 @@ function ShapeProps({ shape, drawing, pin, onLink, onChange, onReveal, onDelete,
       )}
       {shape.kind === 'line' && (
         <>
+          {bends && <p className="muted small">
+            {onTouch() ? 'Drag a dot to bend it, or tap a dot and use the arrows at the top. A small dot adds a bend.' : 'Drag a dot to bend it, or use the arrow keys on it. A small dot adds a bend.'} Zoom in for more dots. <Help topic="bendLines" />
+          </p>}
           <label>
             Style
             <select value={shape.style} onChange={(e) => onChange({ style: e.target.value as LineStyle, smooth: !STRAIGHT.includes(e.target.value as LineStyle) })}>
@@ -2859,7 +3144,7 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
   const room = 'shape' in stroke ? stroke : undefined
   const ground = 'ground' in stroke ? stroke : undefined
   const land = !room && !ground ? (stroke as LandStroke) : undefined
-  const title = room ? (ROOM_SHAPES.find((r) => r.id === room.shape)?.label ?? 'Room') : ground ? `${groundName(ground.ground)} (painted)` : land?.mode === 'water' ? (city ? 'Sea (painted)' : 'Water (painted)') : 'Land (painted)'
+  const title = room ? (ROOM_SHAPES.find((r) => r.id === room.shape)?.label ?? 'Room') : ground ? `${groundName(ground.ground)} (painted)` : `${land?.mode === 'water' ? (city ? 'Sea' : 'Water') : 'Land'} (${land?.fill ? 'a shape' : 'painted'})`
   return (
     <div className="form">
       <header>
@@ -2874,13 +3159,18 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
             <button className={room.mode === 'dig' ? 'primary' : ''} onClick={() => onChange({ mode: 'dig' })}>
               Dig out
             </button>
-            <button className={room.mode === 'fill' ? 'primary' : ''} onClick={() => onChange({ mode: 'fill', gm: undefined })}>
+            <button className={room.mode === 'fill' ? 'primary' : ''} onClick={() => onChange({ mode: 'fill', gm: undefined, found: undefined })}>
               Fill in
             </button>
           </div>
           {room.mode === 'dig' && (
             <label className="check">
-              <input type="checkbox" checked={!!room.gm} onChange={(e) => onChange({ gm: e.target.checked || undefined })} /> {words.building ? 'Private: a secret room readers don’t see' : 'GM only: a secret room players don’t see'} <Help topic="secretRooms" />
+              <input type="checkbox" checked={!!room.gm} onChange={(e) => onChange(e.target.checked ? { gm: true } : { gm: undefined, found: room.found ?? room.id })} /> {words.building ? 'Private: a secret room readers don’t see' : 'GM only: a secret room players don’t see'} <Help topic="secretRooms" />
+            </label>
+          )}
+          {room.mode === 'dig' && !room.gm && (
+            <label className="check">
+              <input type="checkbox" checked={!!room.found} onChange={(e) => onChange({ found: e.target.checked ? room.id : undefined })} /> Its own wall, even where it touches another room
             </label>
           )}
         </>
@@ -2908,7 +3198,7 @@ function StrokeProps({ stroke, drawing, onChange, onDelete, onClose }: {
         </div>
       )}
       <p className="muted small">
-        {room ? `Drag its edge to move it.${room.shape === 'rect' || room.shape === 'round' ? forDevice(' Click inside a room to pick what stands in it.') : ''}` : 'Drag along it to move it.'} {onTouch() ? 'Press Delete below to remove it.' : 'Press Delete to remove it.'}
+        {room ? `Drag its edge to move it.${room.shape === 'rect' || room.shape === 'round' ? forDevice(' Click inside a room to pick what stands in it.') : ''}` : land?.fill ? 'Drag its edge to move it.' : 'Drag along it to move it.'} {onTouch() ? 'Press Delete below to remove it.' : 'Press Delete to remove it.'}
       </p>
       <button className="danger" onClick={onDelete}>
         Delete
@@ -3008,18 +3298,38 @@ function PieceLink({ shape, pin, onLink }: { shape: Extract<Shape, { kind: 'asse
   )
 }
 
-/** The outline of a room while it's being dragged out: gold to dig, red to fill in. */
+/** A shape of land or water being drawn: what will be filled, its outline, and the corners put down so far (the first one closes it). */
+function OutlinePreview({ points, corners, mode, upp }: { points: Point[]; corners: Point[]; mode: 'land' | 'water'; upp: number }) {
+  const line = pathFor(points, points.length > 2, false)
+  return (
+    <g pointerEvents="none">
+      {line && <path d={line} fill={mode === 'water' ? 'rgba(80,140,190,.45)' : 'color-mix(in srgb, var(--gm-mark) 45%, transparent)'} stroke="var(--pin-edge)" strokeWidth={2 * upp} strokeDasharray={`${6 * upp} ${4 * upp}`} strokeLinejoin="round" />}
+      {corners.map(([x, y], i) => (
+        <circle key={i} className={`shape-corner${i ? '' : ' first'}`} cx={x} cy={y} r={(i ? 4 : 7) * upp} strokeWidth={2 * upp} />
+      ))}
+    </g>
+  )
+}
+
+/** The outline of a room while it's being dragged out: gold to dig; red and crossed out to fill in, so colour isn't all that tells them apart. */
 function RoomPreview({ room, upp }: { room: RoomStroke; upp: number }) {
   const colour = room.mode === 'dig' ? 'var(--gm-mark)' : 'var(--cut-mark)'
   const fill = room.mode === 'dig' ? 'color-mix(in srgb, var(--gm-mark) 25%, transparent)' : 'color-mix(in srgb, var(--cut-mark) 25%, transparent)'
   const dash = `${6 * upp} ${4 * upp}`
   const [[ax, ay], [bx, by]] = [room.points[0], room.points[room.points.length - 1]]
+  const line = { fill: 'none', stroke: colour, strokeWidth: 2 * upp, pointerEvents: 'none' as const }
+  const crossed = room.mode !== 'dig'
+  const cross = (k: number) => {
+    const [mx, my, dx, dy] = [(ax + bx) / 2, (ay + by) / 2, (Math.abs(bx - ax) / 2) * k, (Math.abs(by - ay) / 2) * k]
+    return crossed && <path className="room-cross" d={`M${mx - dx} ${my - dy} L${mx + dx} ${my + dy} M${mx - dx} ${my + dy} L${mx + dx} ${my - dy}`} {...line} />
+  }
   if (room.shape === 'rect')
-    return <rect x={Math.min(ax, bx)} y={Math.min(ay, by)} width={Math.abs(bx - ax)} height={Math.abs(by - ay)} fill={fill} stroke={colour} strokeWidth={2 * upp} strokeDasharray={dash} pointerEvents="none" />
+    return <g><rect x={Math.min(ax, bx)} y={Math.min(ay, by)} width={Math.abs(bx - ax)} height={Math.abs(by - ay)} fill={fill} stroke={colour} strokeWidth={2 * upp} strokeDasharray={dash} pointerEvents="none" />{cross(1)}</g>
   if (room.shape === 'round')
-    return <ellipse cx={(ax + bx) / 2} cy={(ay + by) / 2} rx={Math.abs(bx - ax) / 2} ry={Math.abs(by - ay) / 2} fill={fill} stroke={colour} strokeWidth={2 * upp} strokeDasharray={dash} pointerEvents="none" />
+    return <g><ellipse cx={(ax + bx) / 2} cy={(ay + by) / 2} rx={Math.abs(bx - ax) / 2} ry={Math.abs(by - ay) / 2} fill={fill} stroke={colour} strokeWidth={2 * upp} strokeDasharray={dash} pointerEvents="none" />{cross(Math.SQRT1_2)}</g>
   const d = room.points.length > 1 ? `M${room.points.map(([x, y]) => `${x} ${y}`).join(' L')}` : `M${ax} ${ay} l0.01 0`
   return (
+    <>
     <path
       d={d}
       fill="none"
@@ -3030,5 +3340,7 @@ function RoomPreview({ room, upp }: { room: RoomStroke; upp: number }) {
       strokeLinejoin={room.shape === 'corridor' ? 'miter' : 'round'}
       pointerEvents="none"
     />
+    {crossed && <path className="room-cross" d={d} {...line} strokeDasharray={dash} />}
+    </>
   )
 }

@@ -23,8 +23,8 @@ import { toast } from './undo'
 /** The kinds of thing in the rules that can join a fight. */
 export const FIGHTER_KINDS = /^(monster|creature|adversary|hazard)$/i
 
-/** The game's sources that hold monsters: the rules that come with the app, and Open5e. */
-export const monsterSources = (system: string | undefined) => sourcesFor(system ?? '').filter((s) => s.kind === 'bundled' || s.kind === 'open5e')
+/** The game's sources that hold monsters: the rules that come with the app (but for those with no foes in them, Blades in the Dark's), and Open5e. */
+export const monsterSources = (system: string | undefined) => sourcesFor(system ?? '').filter((s) => (s.kind === 'bundled' && s.foes !== false) || s.kind === 'open5e')
 
 /** A fighter's defence where the page has no AC: Daggerheart adversaries have a Difficulty. */
 const defenceOf = (e: Entity) => fieldOf(e, /^(difficulty|dc)$/i)
@@ -51,8 +51,11 @@ async function pageFor(worldId: string, hit: Hit): Promise<{ page: Entity; made:
   return { page, made: true }
 }
 
-/** "Add from the rules": search the game's monsters and put them into the fight. */
-export function AddFromRules({ worldId, system, edit }: { worldId: string; system: string | undefined; edit: (fn: (l: LecternState) => void) => unknown }) {
+/**
+ * "Add from the rules": search the game's monsters and put them into the fight. At the Lectern `edit`
+ * puts them in the running fight; on Prepare `onAdd` puts them in the planned one.
+ */
+export function AddFromRules({ worldId, system, edit, onAdd }: { worldId: string; system: string | undefined; edit?: (fn: (l: LecternState) => void) => unknown; onAdd?: (page: Entity, count: number, ac?: string) => unknown }) {
   const sources = monsterSources(system)
   const [open, setOpen] = useState(false)
   const [words, setWords] = useState('')
@@ -96,7 +99,8 @@ export function AddFromRules({ worldId, system, edit }: { worldId: string; syste
     try {
       const { page, made } = await pageFor(worldId, hit)
       const c = fighterFrom(page)
-      await edit((l) =>
+      await onAdd?.(page, count, c.ac)
+      await edit?.((l) =>
         addCombatants(
           l,
           Array.from({ length: count }, () => ({ ...c, conditions: [] })),
@@ -148,7 +152,7 @@ export function AddFromRules({ worldId, system, edit }: { worldId: string; syste
           {hits.map((h) => (
             <li key={`${h.source.id}:${h.title}`} className="row">
               <span className="grow">
-                <strong>{h.title}</strong> <span className="muted small">{h.kind}{h.bundled?.f.find((f) => /^level$/i.test(f.key)) ? ` ${h.bundled.f.find((f) => /^level$/i.test(f.key))!.value}` : ''}</span>
+                <strong>{h.title}</strong> <span className="muted small">{h.kind}{hitLevel(h)}</span>
                 {hitNumbers(h) && <span className="muted small"> · {hitNumbers(h)}</span>}
               </span>
               <button className="small" disabled={!!busy} onClick={() => void add(h)} aria-label={`Add ${h.title} to the fight`}>
@@ -162,7 +166,13 @@ export function AddFromRules({ worldId, system, edit }: { worldId: string; syste
   )
 }
 
-/** "AC 16 · HP 6" for a result, where the rules say. */
+/** " 3" or " CR 3" after a result's kind: the first editions rate a foe by its CR. */
+function hitLevel(h: Hit) {
+  const f = h.bundled?.f.find((x) => /^(level|cr)$/i.test(x.key))
+  return f ? ` ${/^cr$/i.test(f.key) ? 'CR ' : ''}${f.value}` : ''
+}
+
+/** "AC 16 · HP 6" for a result, where the rules say (Starfinder 1e has two: "EAC 13, KAC 15 · HP 20"). */
 function hitNumbers(h: Hit) {
   const f = h.bundled?.f
   if (!f) return ''
@@ -170,7 +180,9 @@ function hitNumbers(h: Hit) {
   const ac = get(/^ac$/i)
   const difficulty = get(/^difficulty$/i)
   const hp = get(/^hp$/i)
-  return [ac ? `AC ${ac}` : difficulty && `Difficulty ${difficulty}`, hp && numberFrom(hp) !== null && `HP ${hp}`].filter(Boolean).join(' · ')
+  const eac = get(/^eac$/i)
+  const kac = get(/^kac$/i)
+  return [ac ? `AC ${ac}` : eac && kac ? `EAC ${eac}, KAC ${kac}` : difficulty && `Difficulty ${difficulty}`, hp && numberFrom(hp) !== null && `HP ${hp}`].filter(Boolean).join(' · ')
 }
 
 /** A fighter's whole stat block from their page, a tap away. Not for player characters (their page is their own). */

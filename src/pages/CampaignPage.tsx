@@ -1,20 +1,21 @@
+import { BOX } from '../wrapBox'
 import { useState } from 'react'
 import { DeleteCampaignButton } from '../deleteAsk'
 import { NothingHere } from '../NothingHere'
-import { gamesInOrder } from '../firstRun'
+import { GamePicker } from '../gamePicker'
 import { setCampaignStatus, STATUS_WORDS } from '../campaignStatus'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help } from '../help'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { DraftText, Empty, Skeleton, VisibilityBadge, VisibilityToggle } from '../components'
-import { db, GAME_SYSTEMS, type Campaign, type Session } from '../db'
+import { db, type Campaign, type Session } from '../db'
 import { useLiveRecording } from '../recordingStore'
 import { PartyGlance } from '../partyGlance'
 import { AddPartyBox } from '../addParty'
 import { StorySoFar } from '../highlights'
 import { KeepsakePanel } from '../keepsakePanel'
 import { questProgress } from '../quests'
-import { isActiveQuest, isOpenQuest } from '../counts'
+import { isActiveQuest, openQuests } from '../counts'
 import { createNextSession, partyOf, sessionFirstTab, sessionStage, type SessionStage } from '../sessions'
 import { StartPlayingButton } from '../startPlaying'
 import { useFromAddress, useVisibleEntities, useWorld } from '../hooks'
@@ -28,9 +29,12 @@ import { StageChip, usePlayingNow } from '../stage'
 import { glide, useKeepScroll } from '../jump'
 import { SavedMark, toast } from '../undo'
 import { prepCounts } from '../counts'
-import { capital, showDay } from '../text'
+import { capital, showDay, titleOf } from '../text'
 import { sureToShowCampaign } from '../secondCampaign'
 import { formatDate } from '../calendar'
+
+/** How many open quests the page lists before “All quests” (SESSION-25). */
+const QUESTS_SHOWN = 10
 
 export default function CampaignPage() {
   const { worldId, world } = useWorld()
@@ -47,7 +51,7 @@ export default function CampaignPage() {
   const entities = useVisibleEntities(worldId)
   const pcs = partyOf(entities, campaignId)
   // Quests belong to the world, not to one campaign: the same list as Home's "Open quests".
-  const quests = entities.filter(isOpenQuest)
+  const quests = openQuests(entities)
   const playing = usePlayingNow(worldId)
   useKeepScroll(campaign !== undefined)
 
@@ -64,6 +68,60 @@ export default function CampaignPage() {
     const s = await createNextSession(worldId, campaignId, date)
     navigate(`${w}/s/${s.id}?tab=prep`)
   }
+
+  const allSessions = (
+    <section>
+      <h2>
+        All sessions <Help topic="allSessions" />
+      </h2>
+      {sessions.length === 0 ? (
+        <Empty>
+          {isGM ? 'No sessions yet.' : 'No sessions to read yet. Your GM’s recaps will land here.'}
+          {playOn && (
+            <>
+              {' '}
+              <button className="primary" onClick={() => newSession()}>
+                <Ico as={ListChecks} /> Plan session #1
+              </button>
+            </>
+          )}
+        </Empty>
+      ) : (
+        <ul className="session-rows">
+          {[...sessions].reverse().map((s) => {
+            const stage = sessionStage(s, playing.includes(s.id))
+            return (
+              <li key={s.id} className={s.id === next?.id ? 'is-next' : ''}>
+                <Link to={`${w}/s/${s.id}${isGM ? `?tab=${sessionFirstTab(s)}` : ''}`}>
+                  <span className="session-num">#{s.number}</span>
+                  <span className="session-name">{titleOf(s)}</span>
+                  <span className="muted small session-date">
+                    {s.date ? showDay(s.date) : isGM ? 'no play date' : ''}
+                    {/* The other date a session has: when it happens in the world. */}
+                    {isGM && s.worldDate && world?.calendar && ` · in the world ${formatDate(world.calendar, s.worldDate, false)}`}
+                  </span>
+                </Link>
+                {isGM && <StageChip stage={stage} />}
+                {isGM && s.visibility === 'gm' && <VisibilityBadge value={s.visibility} />}
+                {s.recordings.length > 0 && <span title="Has recordings"> <Ico as={Microphone} /></span>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+  const dates = world && (!isGM || playOn) && (
+    <SessionScheduler
+      world={world}
+      campaign={campaign}
+      isGM={isGM}
+      heading={isGM ? 'Find a date with your players' : undefined}
+      onBook={(s) => navigate(`${w}/s/${s.id}?tab=prep`)}
+      // (A session made for the date goes with it, so back to where the dates are.)
+      onUnbook={(made) => made && navigate(`${w}/c/${campaignId}`)}
+    />
+  )
 
   return (
     <div className="page">
@@ -140,121 +198,79 @@ export default function CampaignPage() {
       </header>
       {!isGM && campaign.description && <p className="lead campaign-pitch">{campaign.description}</p>}
 
+      {/* What a GM opens this page for between games comes first: the next session, the date to play it, then every session (SESSION-25). */}
+      {playOn && sessions.length > 0 && <NextUp worldId={worldId} next={next} stage={next && sessionStage(next, playing.includes(next.id))} onNew={() => newSession()} />}
+      {/* With no session yet, planning the first one comes before finding a day for it. */}
+      {sessions.length === 0 && allSessions}
+      {dates}
+      {sessions.length > 0 && allSessions}
+
       <section>
-        <h2>
-          All sessions <Help topic="allSessions" />
-        </h2>
-        {sessions.length === 0 ? (
-          <Empty>
-            {isGM ? 'No sessions yet.' : 'No sessions to read yet. Your GM’s recaps will land here.'}
-            {playOn && (
-              <>
-                {' '}
-                <button className="primary" onClick={() => newSession()}>
-                  <Ico as={ListChecks} /> Plan session #1
+        <h2>The party <Help topic="partyCampaign" /></h2>
+        {pcs.length === 0 && isGM ? (
+          <AddPartyBox worldId={worldId} campaignId={campaign.id} />
+        ) : pcs.length === 0 ? (
+          <Empty>Nobody’s in the party yet. Once your GM adds your characters, they show here.</Empty>
+        ) : isGM && world ? (
+          <>
+            <PartyGlance
+              world={world}
+              party={pcs}
+              footer={
+                <button className="small" aria-expanded={addingParty} onClick={() => setAddingParty(!addingParty)}>
+                  + Add characters
                 </button>
-              </>
-            )}
-          </Empty>
+              }
+            />
+            {addingParty && <AddPartyBox worldId={worldId} campaignId={campaign.id} onDone={() => setAddingParty(false)} />}
+          </>
         ) : (
-          <ul className="session-rows">
-            {[...sessions].reverse().map((s) => {
-              const stage = sessionStage(s, playing.includes(s.id))
-              return (
-                <li key={s.id} className={s.id === next?.id ? 'is-next' : ''}>
-                  <Link to={`${w}/s/${s.id}${isGM ? `?tab=${sessionFirstTab(s)}` : ''}`}>
-                    <span className="session-num">#{s.number}</span>
-                    <span className="session-name">{s.title}</span>
-                    <span className="muted small session-date">
-                      {s.date ? showDay(s.date) : isGM ? 'no play date' : ''}
-                      {/* The other date a session has: when it happens in the world. */}
-                      {isGM && s.worldDate && world?.calendar && ` · in the world ${formatDate(world.calendar, s.worldDate, false)}`}
-                    </span>
-                  </Link>
-                  {isGM && <StageChip stage={stage} />}
-                  {isGM && s.visibility === 'gm' && <VisibilityBadge value={s.visibility} />}
-                  {s.recordings.length > 0 && <span title="Has recordings"> <Ico as={Microphone} /></span>}
-                </li>
-              )
-            })}
+          <ul className="entity-list">
+            {pcs.map((e) => (
+              <li key={e.id}>
+                <Link to={`${pagePath(worldId, e.id)}`}><Ico as={Shield} /> {e.name}</Link>
+                {e.summary && <span className="muted"> · {e.summary}</span>}
+              </li>
+            ))}
           </ul>
         )}
       </section>
-
-      {playOn && sessions.length > 0 && <NextUp worldId={worldId} next={next} stage={next && sessionStage(next, playing.includes(next.id))} onNew={() => newSession()} />}
-
-      <div className="two-col">
-        <section>
-          <h2>The party <Help topic="partyCampaign" /></h2>
-          {pcs.length === 0 && isGM ? (
-            <AddPartyBox worldId={worldId} campaignId={campaign.id} />
-          ) : pcs.length === 0 ? (
-            <Empty>Nobody’s in the party yet. Once your GM adds your characters, they show here.</Empty>
-          ) : isGM && world ? (
-            <>
-              <PartyGlance
-                world={world}
-                party={pcs}
-                footer={
-                  <button className="small" aria-expanded={addingParty} onClick={() => setAddingParty(!addingParty)}>
-                    + Add characters
-                  </button>
-                }
-              />
-              {addingParty && <AddPartyBox worldId={worldId} campaignId={campaign.id} onDone={() => setAddingParty(false)} />}
-            </>
-          ) : (
-            <ul className="entity-list">
-              {pcs.map((e) => (
-                <li key={e.id}>
-                  <Link to={`${pagePath(worldId, e.id)}`}><Ico as={Shield} /> {e.name}</Link>
-                  {e.summary && <span className="muted"> · {e.summary}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-          <h2>{isGM ? 'Open quests in this world' : 'Open leads in this world'} <Help topic="openQuests" /></h2>
-          {quests.length === 0 ? (
-            <Empty>{isGM ? <>None open. <Link to={typePath(worldId, 'quest')}>Add a quest or a hook</Link></> : 'None open just now.'}</Empty>
-          ) : (
-            <ul className="entity-list">
-              {quests.map((e) => (
+      <section>
+        <h2>
+          {isGM ? 'Open quests in this world' : 'Open leads in this world'} <Help topic="openQuests" />
+        </h2>
+        {quests.length === 0 ? (
+          <Empty>{isGM ? <>None open. <Link to={typePath(worldId, 'quest')}>Add a quest or a hook</Link></> : 'None open just now.'}</Empty>
+        ) : (
+          <>
+            <ul className="entity-list campaign-quests">
+              {quests.slice(0, QUESTS_SHOWN).map((e) => (
                 <li key={e.id}>
                   <Link to={`${pagePath(worldId, e.id)}`}><Ico as={Compass} /> {e.name}</Link>
                   {isActiveQuest(e) && <span className="muted"> · in play</span>}
-                  {questProgress(e) && <span className="muted"> · {questProgress(e)}</span>}
+                  {questProgress(e, isGM) && <span className="muted"> · {questProgress(e, isGM)}</span>}
                 </li>
               ))}
             </ul>
-          )}
-        </section>
-      </div>
+            {quests.length > QUESTS_SHOWN && (
+              <p>
+                <Link className="button small" to={isGM ? typePath(worldId, 'quest') : `${w}/threads`}>
+                  {isGM ? 'All quests' : 'All leads'} ({quests.length})
+                </Link>
+              </p>
+            )}
+          </>
+        )}
+      </section>
       {world && <KeepsakePanel world={world} campaign={campaign} party={pcs} isGM={isGM} />}
       {world && <StorySoFar world={world} campaign={campaign} sessions={sessions} entities={entities} isGM={isGM} />}
-
-      {world && (!isGM || playOn) && (
-        <SessionScheduler
-          world={world}
-          campaign={campaign}
-          isGM={isGM}
-          heading={isGM ? 'Find a date with your players' : undefined}
-          onBook={(s) => navigate(`${w}/s/${s.id}?tab=prep`)}
-          // (A session made for the date goes with it, so back to where the dates are.)
-          onUnbook={(made) => made && navigate(`${w}/c/${campaignId}`)}
-        />
-      )}
 
       {isGM && (
         <details className="card campaign-settings">
           <summary>Campaign settings</summary>
           <div className="row wrap campaign-facts">
             <span className="row">
-              <select aria-label="Game system" value={campaign.system} onChange={(e) => update({ system: e.target.value })}>
-                {!GAME_SYSTEMS.includes(campaign.system) && <option>{campaign.system}</option>}
-                {gamesInOrder(GAME_SYSTEMS).map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
+              <GamePicker label="Game system" value={campaign.system} onChange={(system) => update({ system })} whenLeft />
               <Help topic="gameSystem" keep />
             </span>
             <span className="row">
@@ -311,7 +327,7 @@ function NextUp({ worldId, next, stage, onNew }: { worldId: string; next: Sessio
         <h2>
           Next session <Help topic="nextSession" />
         </h2>
-        <p className="muted">{next ? `#${next.number} ${next.title} is played.` : 'No sessions yet.'}</p>
+        <p className="muted">{next ? `#${next.number} ${titleOf(next)} is played.` : 'No sessions yet.'}</p>
         <button className="primary" onClick={onNew}>
           <Ico as={ListChecks} /> Plan session #{(next?.number ?? 0) + 1}
         </button>
@@ -321,12 +337,12 @@ function NextUp({ worldId, next, stage, onNew }: { worldId: string; next: Sessio
   return (
     <section className="card next-up">
       <h2>
-        Next session <Help topic="nextSession" />
+        {stage === 'playing' ? 'Playing now' : 'Next session'} <Help topic="nextSession" />
       </h2>
       <div className="row wrap">
         <StageChip stage={stage} />
         <Link className="next-title" to={`${w}/s/${next.id}?tab=${stage === 'playing' ? 'notes' : 'prep'}`}>
-          #{next.number} {next.title}
+          #{next.number} {titleOf(next)}
         </Link>
       </div>
       <p className="muted small">
@@ -338,7 +354,7 @@ function NextUp({ worldId, next, stage, onNew }: { worldId: string; next: Sessio
             <Link className="button primary" to={`${w}/s/${next.id}/lectern`}>
               <Ico as={Play} weight="fill" /> Continue
             </Link>
-            <Link className="button" to={`${w}/s/${next.id}?tab=notes`}>
+            <Link className="button" to={`${w}/s/${next.id}?tab=notes&${BOX}`}>
               <Ico as={FlagCheckered} /> Wrap up
             </Link>
           </>

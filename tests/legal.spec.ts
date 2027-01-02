@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 import { PORT } from './lib/server'
 
 /**
- * The legal pages (public/privacy.html, terms.html, data-deletion.html): plain pages, not screens of
+ * The legal pages (public/privacy.html, terms.html, data-deletion.html) and accessibility.html: plain pages, not screens of
  * the app. They fit a laptop and a phone in the light and the dark look, every link inside them lands,
  * they say who runs the Warded Atlas and where to write, and the privacy policy names every outside
  * service the security policy lets the app contact, so a new service can't go in without the policy
@@ -12,11 +12,13 @@ import { PORT } from './lib/server'
  */
 
 const PAGES = ['privacy', 'terms', 'data-deletion']
+/** The accessibility page (question 25, A11Y-20) is a plain page like them, held to the same reading. */
+const PLAIN = [...PAGES, 'accessibility']
 /** Other plain pages of the site these link to (tests/site.spec.ts and licences.spec.ts have their own checks). */
-const BESIDE = /^(support|licences)\.html$/
+const BESIDE = /^(support|licences|accessibility)\.html$/
 const text = (file: string) => readFileSync(new URL(`../public/${file}.html`, import.meta.url), 'utf8')
 
-for (const name of PAGES)
+for (const name of PLAIN)
   for (const colorScheme of ['light', 'dark'] as const)
     test(`${name}.html reads well in the ${colorScheme} look`, async ({ page }) => {
       const wrong: string[] = []
@@ -25,7 +27,7 @@ for (const name of PAGES)
       await page.emulateMedia({ colorScheme })
       await page.goto(`/${name}.html`)
       await expect(page.locator('h1')).toBeVisible()
-      await expect(page.getByText('The Warded Atlas is run by Brayden Moran, Australia.')).toBeVisible()
+      if (PAGES.includes(name)) await expect(page.getByText('The Warded Atlas is run by Brayden Moran, Australia.')).toBeVisible()
       await expect(page.locator('a[href^="mailto:support@wardedatlas.com"]').first()).toBeVisible()
       const found = await page.evaluate(() => {
         // Light of a colour, 0 to 1, for the contrast sum below.
@@ -53,7 +55,7 @@ for (const name of PAGES)
     })
 
 test('every link inside the legal pages lands', async () => {
-  for (const name of PAGES)
+  for (const name of PLAIN)
     for (const [, href] of text(name).matchAll(/href="([^"]+)"/g)) {
       const m = /^(?:(privacy|terms|data-deletion)\.html)?(?:#(.+))?$/.exec(href)
       if (BESIDE.test(href)) continue
@@ -64,6 +66,18 @@ test('every link inside the legal pages lands', async () => {
       }
       if (m[2]) expect(text(m[1] ?? name), `${name} → ${href}`).toContain(`id="${m[2]}"`)
     }
+})
+
+test('the accessibility page names the switches as the app does, and Support and About lead to it', () => {
+  const page = text('accessibility')
+  const app = ['easierToUse.tsx', 'looks.ts', 'mapMove.tsx'].map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')).join('\n')
+  for (const name of ['Text size', 'Keep notes until I close them', 'Single-letter keys at the Lectern', 'High contrast', 'Move']) {
+    expect(page).toContain(`<strong>${name}</strong>`)
+    expect(app, name).toContain(name)
+  }
+  expect(page).toContain('What doesn’t work well yet')
+  expect(text('support')).toContain('href="accessibility.html"')
+  expect(readFileSync(new URL('../src/settingsAccount.tsx', import.meta.url), 'utf8')).toContain('accessibility.html')
 })
 
 test('the privacy policy names every outside service the app may contact', async () => {
@@ -124,7 +138,7 @@ test('nobody’s own mail address is in the code, the docs or the published file
 })
 
 test('the published copy of the legal pages is the one in the code', async ({ request }) => {
-  for (const name of PAGES) {
+  for (const name of PLAIN) {
     const page = await request.get(`http://localhost:${PORT}/${name}.html`)
     expect(page.status()).toBe(200)
     expect(await page.text()).toBe(text(name))

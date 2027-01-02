@@ -290,7 +290,7 @@ test('the menu maker rolls, follows what ale costs and a fish day, and keeps a t
     expect(await menu.locator('.menu-card li').count()).toBeGreaterThanOrEqual(20)
     const roast = (await menu.locator('.menu-course', { has: page.getByRole('heading', { name: 'Off the spit' }) }).locator('strong').first().textContent())!
     await menu.getByRole('checkbox', { name: `Keep ${roast}` }).check()
-    await menu.getByRole('button', { name: 'Roll again' }).click()
+    await menu.getByRole('button', { name: 'Reroll' }).click()
     await expect(menu.getByRole('checkbox', { name: `Keep ${roast}` })).toBeChecked()
     await menu.getByRole('checkbox', { name: `Keep ${roast}` }).uncheck()
     await menu.getByRole('checkbox', { name: 'A fish day (no meat)' }).check()
@@ -339,7 +339,7 @@ test('a menu goes onto a tavern’s page and into its stock, each with Undo; a s
     expect(first.every((e) => readPrices(e.fields[0].value)?.length === 1)).toBe(true)
 
     // Another menu: the first one's items go, and Undo brings them back.
-    await menu.getByRole('button', { name: 'Roll again' }).click()
+    await menu.getByRole('button', { name: 'Reroll' }).click()
     await menu.getByRole('button', { name: 'Make it a shop' }).click()
     await expect(page.locator('.undo-toast')).toContainText(`in place of the ${first.length} from its last menu`)
     const second = await mine()

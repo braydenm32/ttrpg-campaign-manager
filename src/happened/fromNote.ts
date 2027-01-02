@@ -5,7 +5,8 @@
  * pages (a WeakMap on the list, as `nameIndex` keeps its answer), so a key press costs only the note.
  */
 import type { Entity } from '../db'
-import { kindsFor, type HappenedKind } from './sums'
+import { kindsFor, otherNameAt, type HappenedKind } from './sums'
+import { TITLES } from '../firstName'
 
 /** Words that say what happened, first match wins (so “killed and burned” reads as died). */
 const VERBS: [RegExp, HappenedKind][] = [
@@ -17,12 +18,11 @@ const VERBS: [RegExp, HappenedKind][] = [
   [/\b(moved to|moves to|fled to|left for|went to|settled in)\b/i, 'moved'],
 ]
 
-const TITLES = new Set(['sir', 'dame', 'lord', 'lady', 'king', 'queen', 'prince', 'princess', 'duke', 'duchess', 'count', 'countess', 'baron', 'baroness', 'father', 'mother', 'brother', 'sister', 'captain', 'reeve', 'master', 'mistress', 'old', 'young', 'the', 'saint', 'doctor', 'professor'])
 
 interface Index {
   length: number
-  /** Whole names and other names, lower case, longest first. */
-  names: { n: string; e: Entity }[]
+  /** Whole names and other names, lower case, longest first. `word`: a one-word other name, which may be an everyday word, so it counts only written as a name (`otherNameAt`). */
+  names: { n: string; e: Entity; word?: string }[]
   /** A person's first name past titles, or their last, when only one page answers to it (with a capital in the note). */
   first: Map<string, Entity>
 }
@@ -31,11 +31,12 @@ const indexes = new WeakMap<Entity[], Index>()
 function indexOf(pages: Entity[]): Index {
   const kept = indexes.get(pages)
   if (kept && kept.length === pages.length) return kept
-  const names: { n: string; e: Entity }[] = []
+  const names: Index['names'] = []
   const first = new Map<string, Entity | null>()
   for (const e of pages) {
     if (e.template || !kindsFor(e).length) continue
-    for (const n of [e.name, ...(e.aliases ?? [])]) if (n.trim().length >= 4) names.push({ n: n.trim().toLowerCase(), e })
+    const itself = e.name.trim().toLowerCase()
+    for (const n of [e.name, ...(e.aliases ?? [])].map((x) => x.trim())) if (n.length >= 4) names.push({ n: n.toLowerCase(), e, ...(n.toLowerCase() !== itself && !/\s/.test(n) ? { word: n } : {}) })
     if (e.type === 'npc' || e.type === 'pc') {
       const w = e.name.trim().split(/\s+/).find((x) => !TITLES.has(x.toLowerCase()))
       const whole = e.name.trim().toLowerCase()
@@ -51,6 +52,10 @@ function indexOf(pages: Entity[]): Index {
   indexes.set(pages, out)
   return out
 }
+
+/** A one-word other name that opens the note counts when what it did comes right after it (“Rook was killed”, never “Still, the guard died”). */
+const DID = /^\s+(?:was|is|has|got|gets|died|dies|fled|moved|moves|went|settled|burned|burnt|sank|collapsed|fell)\b/i
+const opens = (said: string, word: string) => said.startsWith(word) && DID.test(said.slice(word.length))
 
 const letter = /[\p{L}\p{N}]/u
 const wordAt = (lower: string, at: number, len: number) => !letter.test(lower[at - 1] ?? '') && !letter.test(lower[at + len] ?? '')
@@ -75,9 +80,9 @@ export function readHappening(text: string, pages: Entity[]): Happening | undefi
   const lower = said.toLowerCase()
   const ix = indexOf(pages)
   let page: Entity | undefined
-  for (const { n, e } of ix.names) {
+  for (const { n, e, word } of ix.names) {
     const at = lower.indexOf(n)
-    if (at >= 0 && wordAt(lower, at, n.length)) {
+    if (at >= 0 && (word ? otherNameAt(said, word) || opens(said, word) : wordAt(lower, at, n.length))) {
       page = e
       break
     }

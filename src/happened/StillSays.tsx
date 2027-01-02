@@ -7,9 +7,12 @@
  */
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Eye, Lightning, Lock, MapPin, Notebook } from '@phosphor-icons/react'
+import { ArrowRight, CaretDown, CaretRight, Eye, Lightning, Lock, MapPin, Notebook } from '@phosphor-icons/react'
 import { LIFE_STATUS, type Entity, type HappenedNote, type World } from '../db'
-import { Ico } from '../icons'
+import { Ico, LIFE_ICONS } from '../icons'
+import { plainWords } from '../historyDiff'
+import { keepFocus } from '../keepFocus'
+import { StatusBadge } from '../status'
 import { pagePath, worldPath } from '../paths'
 import { linkWordsOnly, secretNamesInPlain } from '../links'
 import { TextArea } from '../stretch'
@@ -21,14 +24,20 @@ import { useBuilding, wordsFor } from '../building'
 import { Help } from '../help'
 import { KIND_LABEL, pageOpen, tagFor } from './sums'
 import { changeLine, eventWords, leaveLine, leaveRest, notesOf, pendingWords, secretsForReaders, tellNow, tellPlan } from './keep'
-import { countWords, sortElsewhere, sortLines, useWorldRows, type CardLine } from './useLines'
+import { countWords, dateWordsOf, sortElsewhere, sortLines, useWorldRows, type CardLine } from './useLines'
 
 const them = (e: Entity) => (e.type === 'npc' || e.type === 'pc' ? 'them' : 'it')
 
+/** A card with more lines than this is folded to one line, so the page under it can be read (JOURNEYS-21). */
+const LONG = 3
+
+/** A line as a reader reads it: links as their words, and none of Markdown's marks (PAGES-12). */
+const read = (text: string) => plainWords(text.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')).trim()
+
 /** Old words, and the new words with what changed marked. */
 function Changed({ from, to }: { from: string; to: string }) {
-  const a = linkWordsOnly(from)
-  const b = linkWordsOnly(to)
+  const a = read(from)
+  const b = read(to)
   let s = 0
   while (s < a.length && s < b.length && a[s] === b[s]) s++
   let e = 0
@@ -99,7 +108,7 @@ function LineRow({ l, worldId, pageId, building, canTell }: { l: CardLine; world
           <Ico as={l.readers === 'gm' ? Lock : Eye} /> {shown}
         </span>
       </div>
-      <p className="hap-old">“{linkWordsOnly(l.piece)}”</p>
+      <p className="hap-old">“{read(l.piece)}”</p>
       {l.proposal && own === undefined && l.mode !== 'waits' && (
         <p className="hap-new">
           <Ico as={ArrowRight} />
@@ -213,36 +222,21 @@ function Cards({ page, world, notes }: { page: Entity; world: World; notes: Reco
   )
 }
 
-function Card({ subject, note, here, world, rows, byId }: { subject: Entity; note: HappenedNote; here: Entity; world: World; rows: ReturnType<typeof useWorldRows>; byId: Map<string, Entity> }) {
+/** Tell players now, as the card and the page's own chip offer it: whether there is anything to tell, what the button says, and the review that asks first. */
+function useTell(subject: Entity, note: HappenedNote, world: World, pages: Entity[], byId: Map<string, Entity>, date: string, on: boolean) {
   const building = useBuilding(world)
   const words = wordsFor(building)
   const { ask, dialog } = useReview()
-  const isSubject = here.id === subject.id
-  const sorted = useMemo(() => sortLines(subject, note, rows.pages, world), [subject, note, rows.pages, world])
-  const elsewhere = useMemo(() => (isSubject ? sortElsewhere(subject, note, rows.pages, rows) : undefined), [isSubject, subject, note, rows])
-  const mine = (list: CardLine[]) => (isSubject ? list : list.filter((l) => l.rowId === here.id))
-  const named = mine(sorted.named)
-  const other = mine(sorted.other)
-  const plan = isSubject ? tellPlan(subject, note, rows.pages) : undefined
+  const plan = on ? tellPlan(subject, note, pages) : undefined
   // Whoever reads the page is told: every player, or the players it was shown to by name.
   const open = pageOpen(subject)
-  const players = useWorldPlayers(isSubject && subject.visibility !== 'players' && subject.revealedTo?.length ? world : undefined, rows.pages)
+  const players = useWorldPlayers(on && subject.visibility !== 'players' && subject.revealedTo?.length ? world : undefined, pages)
   const shownTo = subject.visibility === 'players' ? '' : whoByName(subject, players.filter((p) => subject.revealedTo?.includes(p.userId)).map((p) => p.name))
-  const canTell = isSubject && open && !!plan && (plan.asides.length > 0 || plan.status || plan.waits || plan.events.length > 0 || plan.details.length > 0)
-  const date = sorted.wording.date
-  const what = tagFor(note.kind, date, sorted.wording.toName)
-  const pins = elsewhere?.pins ?? []
-  const planned = elsewhere?.planned ?? []
-  const played = elsewhere?.played ?? 0
-  // A change still waiting on a page nobody but the GM reads now: the card stays to say so (Leave the rest can make it).
-  const stillWaiting = isSubject && !open ? pendingWords(note.pending, byId) : []
-  if (!named.length && !other.length && !canTell && !pins.length && !planned.length && !stillWaiting.length) return null
-  if (!isSubject && note.closed?.includes(here.id)) return null
+  const canTell = open && !!plan && (plan.asides.length > 0 || plan.status || plan.waits || plan.events.length > 0 || plan.details.length > 0)
   const tellWord = building ? 'Make it public' : shownTo ? 'Tell the players it was shown to' : 'Tell players now'
-  const mapName = (id: string) => rows.maps.find((m) => m.id === id)?.name ?? 'a map'
 
   const tell = async () => {
-    if (!plan) return
+    if (!plan) return false
     const see: ReactNode[] = []
     const w = plan.pending
     const status = w?.status ?? (plan.status ? subject.status : undefined)
@@ -257,9 +251,9 @@ function Card({ subject, note, here, world, rows, byId }: { subject: Entity; not
     for (const a of plan.asides) see.push(`On ${a.page.name}: “${around(linkWordsOnly(a.line), linkWordsOnly(a.newLine))}”`)
     // Every word that goes out, checked for GM-only names: the events (their own names no secret), the details, and each new wording (names already in its line are no news).
     const names = new Set([
-      ...plan.events.flatMap((ev) => secretsForReaders(eventWords(ev), subject, rows.pages, ev.id)),
-      ...secretsForReaders([w?.name ?? '', ...details.map((f) => f.value)].join('\n'), subject, rows.pages),
-      ...plan.asides.flatMap((a) => secretNamesInPlain(a.newLine, rows.pages, a.line)),
+      ...plan.events.flatMap((ev) => secretsForReaders(eventWords(ev), subject, pages, ev.id)),
+      ...secretsForReaders([w?.name ?? '', ...details.map((f) => f.value)].join('\n'), subject, pages),
+      ...plan.asides.flatMap((a) => secretNamesInPlain(a.newLine, pages, a.line)),
     ])
     const answer = await ask({
       title: `${building ? 'Make public' : shownTo ? `Tell ${shownTo}` : 'Tell players'}: ${plan.events[plan.events.length - 1]?.name ?? `${subject.name}, ${KIND_LABEL[note.kind].toLowerCase()}`}?`,
@@ -270,11 +264,80 @@ function Card({ subject, note, here, world, rows, byId }: { subject: Entity; not
       confirm: building ? 'Make it public' : shownTo ? `Tell ${shownTo}` : 'Tell players',
       others: [{ label: building ? 'Keep it private' : 'Keep it GM only', value: 'gm' }],
     })
-    if (answer !== 'ok') return
+    if (answer !== 'ok') return false
     const r = await tellNow(world.id, subject.id)
-    if ('why' in r) return toast(r.why)
+    if ('why' in r) {
+      toast(r.why)
+      return false
+    }
     toast([building ? 'Made public.' : shownTo ? `${shownTo} told.` : 'Players told.', r.note].filter(Boolean).join(' '), r.undo)
+    return true
   }
+
+  return { plan, canTell, tellWord, tell, dialog }
+}
+
+/**
+ * On the page itself, beside what players see of it: “Dead · players not told” and a Tell players
+ * button, while something that happened waits for them (PAGES-20: the page went on saying Alive, so
+ * it looked as if nothing had been recorded). In the GM's view only; players' view keeps the status they know.
+ */
+export function NotToldChip({ page, world }: { page: Entity; world: World }) {
+  const note = notesOf(world)[page.id]
+  return note && !note.told ? <Untold page={page} world={world} note={note} /> : <StatusBadge entity={page} showAlive />
+}
+
+function Untold({ page, world, note }: { page: Entity; world: World; note: HappenedNote }) {
+  const building = useBuilding(world)
+  const { pages } = useWorldRows(world.id)
+  const byId = useMemo(() => new Map(pages.map((e) => [e.id, e])), [pages])
+  const date = dateWordsOf(world, note.event ? byId.get(note.event) : undefined)
+  const { plan, canTell, tell, dialog } = useTell(page, note, world, pages, byId, date, pages.length > 0)
+  if (!canTell) return <StatusBadge entity={page} showAlive />
+  // The status that waits takes the place of the one players still read; anything else stands beside it.
+  const status = plan?.pending?.status ?? (plan?.status ? page.status : undefined)
+  return (
+    <>
+      {!status && <StatusBadge entity={page} showAlive />}
+      <span className={`tag status-life hap-untold ${status ? `status-${status}` : ''}`}>
+        <Ico as={status ? LIFE_ICONS[status] : Lightning} /> {status ? LIFE_STATUS[status].label : KIND_LABEL[note.kind]} · {building ? 'readers' : 'players'} not told
+      </span>
+      <button
+        type="button"
+        className="small hap-tell-here"
+        onClick={async () => {
+          if (await tell()) keepFocus(() => document.querySelector<HTMLElement>('.page-actions button'))
+        }}
+      >
+        {building ? 'Make it public' : 'Tell players'}
+      </button>
+      {dialog}
+    </>
+  )
+}
+
+function Card({ subject, note, here, world, rows, byId }: { subject: Entity; note: HappenedNote; here: Entity; world: World; rows: ReturnType<typeof useWorldRows>; byId: Map<string, Entity> }) {
+  const building = useBuilding(world)
+  const { ask, dialog } = useReview()
+  const [unfolded, setUnfolded] = useState(false)
+  const isSubject = here.id === subject.id
+  const sorted = useMemo(() => sortLines(subject, note, rows.pages, world), [subject, note, rows.pages, world])
+  const elsewhere = useMemo(() => (isSubject ? sortElsewhere(subject, note, rows.pages, rows) : undefined), [isSubject, subject, note, rows])
+  const mine = (list: CardLine[]) => (isSubject ? list : list.filter((l) => l.rowId === here.id))
+  const named = mine(sorted.named)
+  const other = mine(sorted.other)
+  const open = pageOpen(subject)
+  const date = sorted.wording.date
+  const { plan, canTell, tellWord, tell, dialog: tellDialog } = useTell(subject, note, world, rows.pages, byId, date, isSubject)
+  const what = tagFor(note.kind, date, sorted.wording.toName)
+  const pins = elsewhere?.pins ?? []
+  const planned = elsewhere?.planned ?? []
+  const played = elsewhere?.played ?? 0
+  // A change still waiting on a page nobody but the GM reads now: the card stays to say so (Leave the rest can make it).
+  const stillWaiting = isSubject && !open ? pendingWords(note.pending, byId) : []
+  if (!named.length && !other.length && !canTell && !pins.length && !planned.length && !stillWaiting.length) return null
+  if (!isSubject && note.closed?.includes(here.id)) return null
+  const mapName = (id: string) => rows.maps.find((m) => m.id === id)?.name ?? 'a map'
 
   const leaveTheRest = async () => {
     const waiting = isSubject ? pendingWords(note.pending, byId) : []
@@ -300,85 +363,103 @@ function Card({ subject, note, here, world, rows, byId }: { subject: Entity; not
     toast(isSubject ? (apply ? 'Made, and the rest are left as they are.' : 'The rest are left as they are.') : 'This page is left as it is.', r)
   }
 
+  // A long card is one line until it is wanted: the page under it is what one came to read.
+  const long = named.length > LONG && !stillWaiting.length
+  const folded = long && !unfolded
+  const counted = `${countWords(named)} still ${named.length === 1 ? 'reads' : 'read'} as before`
   return (
-    <section className="card still-says" aria-label="Still says">
+    <section className={`card still-says ${folded ? 'folded' : ''}`} aria-label="Still says">
       <header>
         <h2>
           <Ico as={Lightning} /> Still says… <Help topic="stillSays" />
         </h2>
         <p className="small muted">
           {isSubject ? (
-            <>
-              {subject.name}: {what}. {named.length ? `${countWords(named)} still read as before` : `Nothing names ${them(subject)} by name now`}
-              {other.length ? `, and ${other.length} more use another name` : ''}.
-            </>
+            folded ? (
+              `${counted}.`
+            ) : (
+              <>
+                {subject.name}: {what}. {named.length ? counted : `Nothing names ${them(subject)} by name now`}
+                {other.length ? `, and ${other.length} more use another name` : ''}.
+              </>
+            )
           ) : (
             <>
-              <Link to={pagePath(world.id, subject.id)}>{subject.name}</Link>: {what}. This page still reads as before.
+              <Link to={pagePath(world.id, subject.id)}>{subject.name}</Link>: {what}. {long ? `${named.length} lines here still read as before.` : 'This page still reads as before.'}
             </>
           )}
         </p>
-      </header>
-      {stillWaiting.length > 0 && <p className="small hap-warn">{stillWaiting.join('. ')}. Nobody but you reads this page now: Leave the rest can make it for you alone.</p>}
-      {canTell && (
-        <div className="hap-tellnow">
-          <p className="small">
-            {building ? 'Readers' : 'Players'} don’t know yet{plan?.asides.length ? `: ${plan.asides.length} new ${plan.asides.length === 1 ? 'wording waits' : 'wordings wait'} beside lines they read` : ''}.
-          </p>
-          <button type="button" className="small" onClick={() => void tell()}>
-            {tellWord}
+        {long && (
+          <button type="button" className="small hap-unfold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
+            <Ico as={unfolded ? CaretDown : CaretRight} /> {unfolded ? 'Fold them away' : 'Go through them'}
           </button>
-        </div>
-      )}
-      {named.length > 0 && <Groups lines={named} worldId={world.id} pageId={subject.id} heads={isSubject} byId={byId} building={building} canTell={open} />}
-      {other.length > 0 && (
-        <Fold label={`${other.length} ${other.length === 1 ? 'line' : 'lines'} that use another name`} note={` ${[...new Set(other.map((l) => `“${l.byOther}”`))].join(', ')}: some may mean someone else.`}>
-          <Groups lines={other} worldId={world.id} pageId={subject.id} heads={isSubject} byId={byId} building={building} canTell={open} />
-        </Fold>
-      )}
-      {(pins.length > 0 || planned.length > 0 || played > 0) && (
-        <div className="hap-elsewhere small">
-          {pins.length > 0 && (
-            <p>
-              <Ico as={MapPin} /> On maps:{' '}
-              {pins.map((p, i) => (
-                <span key={p.id}>
-                  {i > 0 && ', '}
-                  <Link to={`${worldPath(world.id)}/maps/${p.mapId}?pin=${p.id}`}>
-                    “{p.label}” on {mapName(p.mapId)}
-                  </Link>
-                </span>
-              ))}
-            </p>
+        )}
+      </header>
+      {!folded && (
+        <>
+          {stillWaiting.length > 0 && <p className="small hap-warn">{stillWaiting.join('. ')}. Nobody but you reads this page now: Leave the rest can make it for you alone.</p>}
+          {canTell && (
+            <div className="hap-tellnow">
+              <p className="small">
+                {building ? 'Readers' : 'Players'} don’t know yet{plan?.asides.length ? `: ${plan.asides.length} new ${plan.asides.length === 1 ? 'wording waits' : 'wordings wait'} beside lines they read` : ''}.
+              </p>
+              <button type="button" className="small" onClick={() => void tell()}>
+                {tellWord}
+              </button>
+            </div>
           )}
-          {planned.length > 0 && (
-            <p>
-              <Ico as={Notebook} /> Planned:{' '}
-              {planned.map((s, i) => (
-                <span key={s.id}>
-                  {i > 0 && ', '}
-                  <Link to={`${worldPath(world.id)}/s/${s.id}?tab=prep`}>
-                    #{s.number} {s.title}
-                  </Link>
-                </span>
-              ))}
-            </p>
+          {named.length > 0 && <Groups lines={named} worldId={world.id} pageId={subject.id} heads={isSubject} byId={byId} building={building} canTell={open} />}
+          {other.length > 0 && (
+            <Fold label={`${other.length} ${other.length === 1 ? 'line' : 'lines'} that use another name`} note={` ${[...new Set(other.map((l) => `“${l.byOther}”`))].join(', ')}: some may mean someone else.`}>
+              <Groups lines={other} worldId={world.id} pageId={subject.id} heads={isSubject} byId={byId} building={building} canTell={open} />
+            </Fold>
           )}
-          {played > 0 && (
-            <p className="muted">
-              {played} past {played === 1 ? 'session names' : 'sessions name'} {them(subject)}: what happened then stays as it was.
-            </p>
+          {(pins.length > 0 || planned.length > 0 || played > 0) && (
+            <div className="hap-elsewhere small">
+              {pins.length > 0 && (
+                <p>
+                  <Ico as={MapPin} /> On maps:{' '}
+                  {pins.map((p, i) => (
+                    <span key={p.id}>
+                      {i > 0 && ', '}
+                      <Link to={`${worldPath(world.id)}/maps/${p.mapId}?pin=${p.id}`}>
+                        “{p.label}” on {mapName(p.mapId)}
+                      </Link>
+                    </span>
+                  ))}
+                </p>
+              )}
+              {planned.length > 0 && (
+                <p>
+                  <Ico as={Notebook} /> Planned:{' '}
+                  {planned.map((s, i) => (
+                    <span key={s.id}>
+                      {i > 0 && ', '}
+                      <Link to={`${worldPath(world.id)}/s/${s.id}?tab=prep`}>
+                        #{s.number} {s.title}
+                      </Link>
+                    </span>
+                  ))}
+                </p>
+              )}
+              {played > 0 && (
+                <p className="muted">
+                  {played} past {played === 1 ? 'session names' : 'sessions name'} {them(subject)}: what happened then stays as it was.
+                </p>
+              )}
+            </div>
           )}
-        </div>
+          <button
+            type="button"
+            className="ghost small hap-rest"
+            onClick={() => void leaveTheRest()}
+          >
+            Leave the rest
+          </button>
+        </>
       )}
-      <button
-        type="button"
-        className="ghost small hap-rest"
-        onClick={() => void leaveTheRest()}
-      >
-        Leave the rest
-      </button>
       {dialog}
+      {tellDialog}
     </section>
   )
 }

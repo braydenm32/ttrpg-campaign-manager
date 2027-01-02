@@ -57,7 +57,6 @@ test('Merge, Something happened and Coat of arms end with Cancel, then the main 
   }
   await page.locator('.page-more-toggle').click()
   await page.locator('.page-more').getByRole('button', { name: /Coat of arms/ }).click()
-  await page.getByRole('button', { name: 'Make a coat of arms' }).click()
   await page.locator('.arms-foot').waitFor()
   expect(await lastTwo(page, '.arms-foot')).toEqual(['Cancel', 'Use these arms'])
 })

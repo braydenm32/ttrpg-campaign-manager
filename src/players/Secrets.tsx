@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useBuilding } from '../building'
 import { Help } from '../help'
 import { useAuthSession } from '../cloud/auth'
 import { listPlayers } from '../cloud/players'
@@ -119,9 +120,13 @@ export function PreviewAsPicker({ world }: { world: World }) {
   const pcs = useLiveQuery(() => db.entities.where({ worldId: world.id }).filter((e) => e.type === 'pc').toArray(), [world.id]) ?? []
   const { players, waiting } = useWorldPlayersNow(world, pcs)
   const joined = !!world.cloud?.enabled && players.length > 0
+  // A worldbuilding world is looked at as “A reader” until one of the people who joined it is picked by hand.
+  const building = useBuilding(world)
   const choices = joined
     ? players.map((p) => ({ id: p.userId, label: playerLabel(p), as: { userId: p.userId, name: p.name, characterNames: p.plays, characterIds: p.playsIds } }))
-    : pcs
+    : building
+      ? []
+      : pcs
         .filter((e) => e.visibility === 'players' && !e.template)
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((e) => ({ id: `character:${e.id}`, label: e.name, as: { userId: `character:${e.id}`, name: e.name, characterNames: [e.name], characterIds: [e.id] } }))
@@ -137,7 +142,7 @@ export function PreviewAsPicker({ world }: { world: World }) {
     const again = previewAs && choices.find((c) => c.id === previewAs.userId)
     if (again && again.as.characterIds?.join(',') !== previewAs?.characterIds?.join(',')) return setPreviewAs(again.as)
     // Picked before, and still one of the choices (a character picked while there was no list of players isn't).
-    if (again || !choices.length) return
+    if (again || !choices.length || building) return
     let stored: string | null = null
     try {
       stored = localStorage.getItem(key)
@@ -148,7 +153,7 @@ export function PreviewAsPicker({ world }: { world: World }) {
     setPreviewAs((choices.find((c) => c.id === stored) ?? choices[0]).as)
     // Picked again only when the choices themselves change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids, key, waiting])
+  }, [ids, key, waiting, building])
   if (!choices.length || waiting) return null
   return (
     <label className="preview-as small">
@@ -166,7 +171,7 @@ export function PreviewAsPicker({ world }: { world: World }) {
           setPreviewAs(choices.find((x) => x.id === e.target.value)?.as)
         }}
       >
-        <option value="">Every player</option>
+        <option value="">{building ? 'A reader' : 'Every player'}</option>
         {choices.map((c) => (
           <option key={c.id} value={c.id}>
             {c.label}

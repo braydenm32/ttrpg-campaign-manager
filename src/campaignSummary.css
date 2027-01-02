@@ -21,7 +21,7 @@
 .summary-sessions li { padding: .45em 0; border-bottom: 1px solid var(--border); }
 .summary-sessions li:last-child { border-bottom: none; }
 .summary-sessions p { margin: .15em 0 0; }
-.summary-sessions .session-num { opacity: .7; }
+.summary-sessions .session-num { opacity: max(.7, var(--least-seen)); }
 .summary-written .story-draft { margin-top: .8em; }
 .shape-choice button { padding: .25em .7em; }
 @media print {

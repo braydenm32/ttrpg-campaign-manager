@@ -10,11 +10,13 @@ import { useAssetUrl } from './hooks'
 import { Ico } from './icons'
 import type { TokenPlay } from './liveMapView'
 import { isTurnOf } from './mapTokens.tsx'
-import { feetOf, feetThisTurn, HEALTH_WORDS, healthIn, initials, NO_TALLY, ringOf, sideOf, tallyMove, turnKey, untallyMove, viaOf, type TokenGround, type TurnTally } from './mapTokens.ts'
+import { feetOf, feetThisTurn, HEALTH_WORDS, healthIn, initials, NO_TALLY, ringOf, sideOf, sizeOf, tallyMove, turnKey, untallyMove, viaOf, type TokenGround, type TurnTally } from './mapTokens.ts'
 import { HP_KEY } from './players/sheetGlance'
 import { sameSpot, STOP_WORDS, WHY_WORDS, type LiveRules, type StopWhy } from './tokenMoves'
 import { ShareRulerSwitch, useLineCounts, useRulerDrag, useStrokeDrag, type CatchDrag, type DrawPlace } from './mapDrawings'
+import { CarryBar, CarryKeys, focusOn, MoveButton, tokenKeys, useCarry, type Movable } from './mapMove'
 import { insidePicture, lookOf, rulerShared, type DrawWay, type MarkBy, type MarkToken, type Pen } from './tableMarks'
+import { firstName } from './firstName'
 
 /**
  * A player moving their own tokens on the map their GM is showing (src/tokenMoves.ts has how a try
@@ -37,7 +39,7 @@ import { insidePicture, lookOf, rulerShared, type DrawWay, type MarkBy, type Mar
  * (press and drag: everyone sees it and how far, unless "Everyone sees it" is off here), Draw (a pointer
  * whose line fades, or a marker that stays; free, a straight line or an arrow; Undo takes off their last
  * marker line, "Wipe mine" all of theirs) and Ping (tap a spot). With Ruler or Draw on a drag measures or
- * draws, and neither pans nor moves a token; two fingers still pinch and move the map. The GM's "Can draw"
+ * draws, and neither pans nor moves a token; two fingers still pinch and move the map. The GM's "Players can draw"
  * switched off (the live map's rules) turns Draw off with a line saying so, and their ruler is theirs alone.
  * Spell shapes aren't here: their placing lives inside the map's own screen (MapView).
  */
@@ -93,6 +95,8 @@ const WAYS: { way: DrawWay; label: string }[] = [
 export interface PlayTools {
   catcher?: { on: boolean; drag: CatchDrag; colour?: string }
   onTapMap?: (at: Point) => void
+  /** Inside the map: the keys that move their token (CarryKeys). */
+  extra?: ReactNode
 }
 
 export function PlayableMap({
@@ -304,6 +308,41 @@ export function PlayableMap({
     }
   }, [memberOf, me, mineIds, waiting, heldFor, ask, say, pins, thisTurn, itsTurn, tally, tool])
 
+  // Moving one of theirs without a drag (src/mapMove.tsx): the very same try goes to the GM's app when it is put down.
+  const carry = useCarry({ ground, size: ground?.size ?? draw?.size ?? [0, 0], put: (thing, at, via) => play?.onMove(thing.id, at, via) })
+  const movable = (id: string | undefined): Movable | undefined => {
+    const p = id && play && tool === 'move' && mineIds.has(id) && !waiting.some((w) => w.pin === id) && !heldFor(id) ? pins.find((x) => x.id === id) : undefined
+    return p?.position && { id: p.id, name: p.label || 'your token', at: p.position, token: { size: sizeOf(p.token?.size), speed: p.token?.speed, before: play?.turnFeet(p.id), whose: 'your' } }
+  }
+  const move = (id: string) => {
+    const thing = movable(id)
+    if (thing) return carry.begin(thing)
+    // (not now: why, as a drag of it would say)
+    const why = heldFor(id)
+    if (why) say(why)
+  }
+  // Another of the map's tools taken up, no longer their turn, or the token gone from the map: it stays where it was.
+  const carriedId = carry.carried?.id
+  const carryOver = !!carriedId && (tool !== 'move' || !mineIds.has(carriedId) || !!heldFor(carriedId))
+  const letGoOf = carry.cancel
+  useEffect(() => {
+    if (carryOver) letGoOf()
+  }, [carryOver, letGoOf])
+  const moving: TokenPlay | undefined = play && {
+    ...play,
+    carried: carry.carried,
+    canMove: (id) => !carriedId && play.canMove(id),
+    onTap: (id) => {
+      if (!carriedId) return play.onTap(id)
+      carry.drop(id === carriedId ? undefined : pins.find((p) => p.id === id)?.position)
+    },
+    keys: (t) => tokenKeys(t.id, t.name, () => (mineIds.has(t.id) ? move(t.id) : play.onTap(t.id))),
+  }
+  if (moving) {
+    tools.extra = <CarryKeys carry={carry} picked={(focus) => focusOn(focus, mineIds.size === 1 ? movable([...mineIds][0]) : undefined, movable)} />
+    if (carriedId) tools.onTapMap = (at) => carry.drop(at)
+  }
+
   const undo = () => {
     if (!last || waiting.length) return
     const now = pins.find((p) => p.id === last.pin)?.position
@@ -319,15 +358,15 @@ export function PlayableMap({
   const mine = pins.filter((p) => mineIds.has(p.id))
   // The token they tapped, while it is on the map with a health word.
   const tapped = looked ? pins.find((p) => p.id === looked && !mineIds.has(p.id) && healthIn(p.token?.health)) : undefined
-  const firstName = (name: string) => name.trim().split(/\s+/)[0] || name
   const turnName = turn ? (characters.find((c) => gmIdOf(c.id) === turn.entityId)?.name ?? turn.name) : ''
   return (
     <div className="live-map-play">
       <div className="live-map-play-map">
         {/* (the map is only handed what to call when a token is dropped: nothing kept aside is read while drawing) */}
         {/* eslint-disable-next-line react-hooks/refs */}
-        {children(play, tools)}
-        {turn && (
+        {children(moving, tools)}
+        <CarryBar carry={carry} ground={ground} />
+        {turn && !carriedId && (
           <div className={`turn-chip ${myTurn ? 'yours' : ''}`} role="status">
             {myTurn ? `Your turn, ${firstName(turnName)}` : `${turnName}’s turn`}
           </div>
@@ -372,6 +411,7 @@ export function PlayableMap({
                       </span>
                     )
                   )}
+                  <MoveButton onClick={() => move(p.id)} disabled={!!carriedId} />
                 </li>
               )
             })}
@@ -402,7 +442,7 @@ export function PlayableMap({
         </div>
       )}
       {canMark && tool === 'draw' && (
-        <div className="play-tool-row" role="group" aria-label="Drawing">
+        <div className="play-tool-row drawing" role="group" aria-label="Drawing">
           <strong className="play-tool-name">
             Draw <Help topic="mapDrawing" />
           </strong>

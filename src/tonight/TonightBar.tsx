@@ -11,7 +11,7 @@ import { Ico } from '../icons'
 import { Help } from '../help'
 import { onPhone } from '../onPhone'
 import { worldPath } from '../paths'
-import { asksArchivist, pagesFor, panelsFor, type TonightPanel } from './panels'
+import { asksArchivist, pagesAnswering, panelsFor, type TonightPanel } from './panels'
 
 /** One line the arrows and Enter can reach: an answer of the engine, a panel to open, or the Archivist. */
 type Line = { key: string; answer: Answer } | { key: string; panel: TonightPanel } | { key: string; ask: string }
@@ -25,13 +25,13 @@ const shorten = (text: string, n: number) => (text.length > n ? `${text.slice(0,
  * Tonight's one bar, “Find, roll or ask…” (the owner's 3c): the answers of the engine search uses
  * (src/answers: a roll, the date, the purse, how far, a table, a beast, a rule as typed; give, show and
  * +1 day only after “>”, and Enter on a roll rolls again into What happened), the Lectern's panels by
- * name (“loot” opens Loot in the drawer), the world's pages found by the app's one matcher and shown in
- * place (`found`, the Lectern's own FoundPages), and a question taken to the Archivist's box (only for
+ * name (“loot” opens Party loot in the drawer), the world's pages found by the app's one matcher, by name or by
+ * what they are (“headman”), and shown in place (`found`, the Lectern's own FoundPages), and a question taken to the Archivist's box (only for
  * words ending in “?” or words that found nothing, never with AI tools hidden). Nothing here keeps
  * anything new: the acts are the engine's, each with its Undo. While the bar sits idle (no focus, no
  * words) it reads nothing: the maps and pins are read once each time it wakes, never watched.
  */
-export function TonightBar({ world, session, entities, cloud, open, found }: { world: World; session: Pick<Session, 'id' | 'number' | 'campaignId'>; entities: Entity[]; cloud: boolean; open: (id: string) => void; found: (pages: Entity[]) => ReactNode }) {
+export function TonightBar({ world, session, entities, cloud, open, found }: { world: World; session: Pick<Session, 'id' | 'number' | 'campaignId'>; entities: Entity[]; cloud: boolean; open: (id: string) => void; found: (pages: Entity[], said: Map<string, string>) => ReactNode }) {
   const [text, setText] = useState('')
   // The line the arrows picked; none picked, the first (never the Archivist while pages show).
   const [picked, setPicked] = useState<number | null>(null)
@@ -74,17 +74,17 @@ export function TonightBar({ world, session, entities, cloud, open, found }: { w
   const noAi = aiHidden(world)
   // What is drawn follows the box a moment later, so a key is never lost to a slow redraw in a big world.
   const typed = useDeferredValue(text)
-  const pages = useMemo(() => pagesFor(typed, entities), [typed, entities])
+  const pages = useMemo(() => pagesAnswering(typed, entities), [typed, entities])
   const linesFor = (t: string): Line[] => {
     const q = t.trim()
     if (!q) return []
     const list: Line[] = answers.list(t).map((a) => ({ key: `a:${a.key}`, answer: a }))
     for (const p of panelsFor(t, cloud)) list.push({ key: `p:${p.id}`, panel: p })
-    if (answers.gm && !noAi && asksArchivist(t, list.length > 0 || pagesFor(t, entities).length > 0)) list.push({ key: 'ask', ask: q })
+    if (answers.gm && !noAi && asksArchivist(t, list.length > 0 || pagesAnswering(t, entities).length > 0)) list.push({ key: 'ask', ask: q })
     return list
   }
   /** The line Enter takes with none picked: the first, unless that is the Archivist while pages show. */
-  const firstLit = (list: Line[], t: string) => (list.length && !('ask' in list[0] && pagesFor(t, entities).length) ? 0 : -1)
+  const firstLit = (list: Line[], t: string) => (list.length && !('ask' in list[0] && pagesAnswering(t, entities).length) ? 0 : -1)
   const lines = linesFor(typed)
   const active = picked ?? firstLit(lines, typed)
   const query = text.trim()
@@ -168,7 +168,7 @@ export function TonightBar({ world, session, entities, cloud, open, found }: { w
             // Handled here (an Escape that only cleared the bar doesn't close the drawer too); with the bar empty it does.
             e.preventDefault()
           }}
-          placeholder={onPhone() ? 'Find, roll or ask…' : 'Find, roll or ask… a name, 2d6+3, “loot”, or a question'}
+          placeholder={onPhone() ? 'Find, roll or ask…' : 'Find, roll or ask… a name, “headman”, 2d6+3, “loot”, or a question'}
           aria-label="Find, roll or ask"
           aria-controls={query && shown ? 'tonight-answers' : undefined}
           aria-autocomplete="list"
@@ -205,9 +205,9 @@ export function TonightBar({ world, session, entities, cloud, open, found }: { w
               ))}
             </ul>
           )}
-          {pages.length > 0 && found(pages)}
+          {pages.length > 0 && found(pages.map((x) => x.p), new Map(pages.flatMap((x) => (x.said ? [[x.p.id, x.said]] : []))))}
           {!lines.length && !pages.length && (
-            <p className="muted small tonight-none">{query.startsWith('>') ? 'Nothing to do for that. Try >2d6, >+1 day, >give …, >show …' : 'Nothing found. Keep typing: a name, some dice, a panel, or a question.'}</p>
+            <p className="muted small tonight-none">{query.startsWith('>') ? 'Nothing to do for that. Try >2d6, >+1 day, >give …, >show …' : 'Nothing found. Keep typing: a name, what somebody is, some dice, a panel, or a question.'}</p>
           )}
         </div>
       )}

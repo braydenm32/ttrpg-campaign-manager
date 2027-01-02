@@ -1,8 +1,10 @@
 import { memo, useEffect, useState } from 'react'
+import { useReading } from '../building'
+import { takeCoin } from '../takeCoin'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DraftText, Empty, VisibilityBadge } from '../components'
-import { changeEntity, db, type Entity, type World } from '../db'
+import { db, type Entity, type World } from '../db'
 import { Help } from '../help'
 import { useVisibleEntities, useWorld } from '../hooks'
 import { useViewMode } from '../viewMode'
@@ -14,8 +16,10 @@ import { changeCoin, editPurse, readAmount, tidyPurse } from '../purse'
 import { removeWithUndo } from '../undo'
 import { useKeepScroll } from '../jump'
 import { LootGive } from '../lootGive'
+import { Carrier, HowMany, UsedUp } from '../lootMove'
 import { useCampaignFilter } from '../campaignPages'
 import { onPhone } from '../onPhone'
+import { titleOf } from '../text'
 
 /**
  * Party loot: the party's coin, the party stash and what each player character carries. The GM also
@@ -33,11 +37,12 @@ export default function PartyLoot() {
   const fromSession = useLiveQuery(async () => (from ? ((await db.sessions.get(from)) ?? null) : null), [from])
   useKeepScroll(!!world)
   const [elseOpen, setElseOpen] = useState(false)
+  const reading = useReading(world)
   if (!world) return null
   // The party's purse and who carries what are the table's business, not a public wiki link's.
-  if (world.shared?.token) return <Empty>Party loot is for the players at the table.</Empty>
+  if (reading) return <Empty>Party loot is for the players at the table.</Empty>
 
-  const loot = partyLoot(entities, world)
+  const loot = partyLoot(entities, world, !isGM)
   // Player characters always get a section, even with empty pockets.
   const groups: { id: string; name: string; icon: PhosphorIcon; link?: string; items: Entity[] }[] = [
     { id: 'party', name: 'Party stash', icon: Backpack, items: loot.stash },
@@ -54,7 +59,7 @@ export default function PartyLoot() {
       <header className="page-header">
         {isGM && fromSession && fromSession.worldId === worldId && (
           <Link className="button back-to" to={`${worldPath(worldId)}/s/${fromSession.id}/lectern`}>
-            <Ico as={ArrowLeft} /> Back to the Lectern (#{fromSession.number} {fromSession.title})
+            <Ico as={ArrowLeft} /> Back to the Lectern (#{fromSession.number} {titleOf(fromSession)})
           </Link>
         )}
         <h1>
@@ -111,7 +116,7 @@ export default function PartyLoot() {
         </details>
       )}
       {isGM && loot.elsewhere.length + loot.loose.length === 0 && (
-        <Empty>Every item is with someone. New treasure? Give it under the party stash above.</Empty>
+        <Empty>{loot.items.length ? 'Every item is with someone. New treasure?' : 'There are no items yet. Treasure found?'} Give it under the party stash above.</Empty>
       )}
     </div>
   )
@@ -166,14 +171,7 @@ const ItemRow = memo(function ItemRow({ i, worldId, holders, isGM }: { i: Entity
     <li className="row spread">
       <span>
         {isGM ? (
-          <input
-            className="qty"
-            type="number"
-            min={0}
-            aria-label={`How many ${i.name}`}
-            value={i.quantity ?? 1}
-            onChange={(e) => db.entities.update(i.id, { quantity: Math.max(0, Number(e.target.value) || 0), updatedAt: Date.now() })}
-          />
+          <HowMany item={i} />
         ) : (
           quantityLabel(i) && <span className="qty">{quantityLabel(i)}</span>
         )}{' '}
@@ -181,27 +179,16 @@ const ItemRow = memo(function ItemRow({ i, worldId, holders, isGM }: { i: Entity
         {i.summary && <span className="muted small"> · {i.summary}</span>}
       </span>
       {isGM && (
-        <select
-          aria-label={`Who carries ${i.name}`}
-          value={i.heldBy ?? ''}
-          onChange={(e) => {
-            const heldBy = e.target.value || undefined
-            void changeEntity(i.id, (now) => ({ ...now, heldBy }))
-          }}
-        >
-          <option value="">Nobody</option>
-          {holders.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.name}
-            </option>
-          ))}
-        </select>
+        <span className="loot-carrier">
+          <UsedUp item={i} />
+          <Carrier item={i} holders={holders} />
+        </span>
       )}
     </li>
   )
 })
 
-const DEFAULT_COIN = ['pp', 'gp', 'sp', 'cp']
+const DEFAULT_COIN = ['gold', 'silver', 'copper']
 const STEPS = [1, 5, 10, 100]
 
 /**
@@ -235,7 +222,7 @@ function CoinPurse({ world, coin, editable }: { world: World; coin: { name: stri
           <span className="muted small">No coin tracked yet.</span>
           {editable && (
             <button className="small" onClick={() => save(() => DEFAULT_COIN.map((name) => ({ name, amount: 0 })))}>
-              Start with pp, gp, sp, cp
+              Start with gold, silver and copper
             </button>
           )}
         </div>
@@ -246,7 +233,7 @@ function CoinPurse({ world, coin, editable }: { world: World; coin: { name: stri
               <span className="coin-name">{c.name}</span>
               {editable ? (
                 <>
-                  <button className="coin-step" aria-label={`Take ${step} ${c.name} out`} onClick={() => changeCoin(world.id, c.name, -step)}>
+                  <button className="coin-step" aria-label={`Take ${step} ${c.name} out`} onClick={() => void takeCoin(world.id, c.name, step)}>
                     <Ico as={Minus} />
                   </button>
                   <DraftText

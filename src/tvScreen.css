@@ -15,7 +15,7 @@
 
 /* The title card: the world's cover and name, the campaign and the session. */
 .title-card { gap: .5em; }
-.title-card .title-cover { width: min(60cqw, 900px); max-height: 52cqh; height: auto; object-fit: cover; border-radius: var(--radius); opacity: 1; box-shadow: 0 10px 40px color-mix(in srgb, var(--cast) 50%, transparent); animation: none; }
+.title-card .title-cover { width: min(60cqw, 900px); max-height: 52cqh; height: auto; aspect-ratio: auto; object-fit: cover; border-radius: var(--radius); opacity: 1; box-shadow: 0 10px 40px color-mix(in srgb, var(--cast) 50%, transparent); animation: none; }
 .title-card .title-campaign { font-size: 1.25em; color: var(--accent-text); letter-spacing: .04em; }
 .title-card .title-session { font-size: 1.1em; }
 .title-card.small { font-size: max(.8rem, .8em); }
@@ -87,8 +87,9 @@
 .tv-label { display: inline-flex; align-items: center; gap: .35em; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 /* The curtain gets a row of its own; Peek and Arrange share the next, at equal widths (Brayden, December 2026: they crowded and wrapped unevenly). */
 .tv-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; }
-.tv-buttons > button { justify-content: center; min-width: 0; white-space: normal; }
+.tv-buttons > button { justify-content: center; min-width: 0; padding-inline: .5em; white-space: normal; }
 .tv-buttons > .tv-curtain-button { grid-column: 1 / -1; }
+.tv-buttons > button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); }
 .tv-curtain-note { margin: 0; padding: .4em .7em; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .tv-layouts { gap: .35em; align-items: center; }
 .tv-layout { gap: 0; align-items: center; }
@@ -104,7 +105,7 @@
 .tv-fill { align-items: flex-start; gap: .5em; margin-top: .6em; }
 
 /* The live copy: the real screen at 1280 by 720, scaled down to fit. */
-.tv-copy { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: var(--bg); box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--cast) 35%, transparent); }
+.tv-copy { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: var(--line-w) solid var(--border); background: var(--bg); box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--cast) 35%, transparent); }
 .tv-copy-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; user-select: none; container-type: size; overflow: hidden; background: var(--bg); }
 .tv-copy-inner > .players-screen { height: 100cqh; min-height: 0; box-sizing: border-box; overflow: hidden; }
 

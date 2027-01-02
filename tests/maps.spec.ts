@@ -218,6 +218,21 @@ test('rooms can be picked, changed and erased, Ctrl+Z works after a slider, and 
     await dragMap(page, [700, 140], [1050, 490])
     await expect.poll(async () => (await mapNamed(page, name))?.drawing.rooms?.length).toBe(2)
 
+    // While it is dragged out, a room that fills rock back in is crossed out; one that digs isn't.
+    for (const [way, crosses] of [['Fill in', 1], ['Dig', 0]] as const) {
+      await tool(page, 'Rooms').click()
+      await panel(page).getByRole('button', { name: way }).click()
+      const [a, b] = [await onScreen(page, [210, 560]), await onScreen(page, [490, 700])]
+      await page.mouse.move(a.x, a.y)
+      await page.mouse.down()
+      await page.mouse.move(b.x, b.y, { steps: 5 })
+      await expect(page.locator('.room-cross')).toHaveCount(crosses)
+      if (crosses) await shot(page, 'maps-room-filling')
+      await page.mouse.up()
+      await page.keyboard.press('Control+z')
+      await expect.poll(async () => (await mapNamed(page, name))?.drawing.rooms?.length).toBe(2)
+    }
+
     // Each tool has a key, and Esc goes back to Select.
     await page.keyboard.press('e')
     await expect(page.locator('.builder-tools button.on')).toContainText('Erase')
@@ -287,8 +302,18 @@ test('leaving the builder ten times, the map fills the view as it did each time 
   const picture = page.locator('.leaflet-image-layer').first()
   const wide = async () => Math.round((await picture.boundingBox())?.width ?? 0)
   await expect(picture).toBeVisible()
-  await expect.poll(wide).toBeGreaterThan(600)
-  const first = await wide()
+  // Once it has come to rest: the map is fitted as its pins are read and again a moment later, when the tools' second
+  // row is in above it (a sixth of a second at 1009 px, then 849). Measured in that moment, “first” was the passing size,
+  // and every later look either caught the same moment or failed.
+  let first = -1
+  await expect
+    .poll(async () => {
+      const now = await wide()
+      const rests = now === first
+      first = now
+      return rests && now > 600
+    }, { intervals: [400] })
+    .toBe(true)
   for (let i = 0; i < 10; i++) {
     await page.getByRole('link', { name: 'Edit map' }).click()
     await expect(page.locator('svg.builder-canvas')).toBeVisible()

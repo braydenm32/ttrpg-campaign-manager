@@ -83,6 +83,10 @@ test.describe('the sums', () => {
     // An answer typed after “>” still shows.
     expect(keys(answersFor('>2d6+3', facts(), rolls()))).toContain('answer:roll')
     expect(one('not a roll d', 'answer:roll')).toBeUndefined()
+    // Blades in the Dark's own dice, with what they came to.
+    const pool = one('risky 2 great', 'answer:roll', facts({ game: 'Blades in the Dark' }))!
+    expect(Number(pool.title.match(/\d+/)![0])).toBeLessThanOrEqual(6)
+    expect(`${pool.title} ${pool.sub ?? ''}`).toMatch(/success|Bad outcome/)
 
     const today = one('today', 'answer:date')!
     expect(today.title).toContain('15')
@@ -332,6 +336,9 @@ test('“>give …” hands over the item there is or makes a new one, and a GM-
 test('“>show …” puts up a page players read at once with Undo, and asks first for a GM-only one', async ({ page, world, device }) => {
   const whitepost = world.page('Whitepost')
   const barrow = world.page('The Glass Barrow')
+  // A press that can't be made says which one, and what is in its way, instead of waiting out the whole minute
+  // (on GitHub's machine this test has stopped so, and the tidy-up below then hid where: 1 January 2027).
+  page.setDefaultTimeout(20_000)
   await open(page, `/w/${world.slug}`)
   const before = (await getRecord(page, 'worlds', world.id)) as Row
   const showing = () => getRecord(page, 'worlds', world.id).then((w) => (w?.showing as { entityId?: string } | null | undefined)?.entityId ?? null)
@@ -341,7 +348,8 @@ test('“>show …” puts up a page players read at once with Undo, and asks fi
     await expect(row(page, 'Show Whitepost to players')).toContainText('Reaches players')
     await enter(page, device, 'Show Whitepost to players')
     await expect.poll(showing).toBe(whitepost.id)
-    await toast(page, 'on the players’ screens').getByRole('button', { name: 'Undo' }).click()
+    // (nobody has a screen of it open, so it waits: src/screenSeen.ts)
+    await toast(page, 'is ready to show').getByRole('button', { name: 'Undo' }).click()
     await expect.poll(showing).toBe((before.showing as { entityId?: string } | null)?.entityId ?? null)
 
     box = await openSearch(page, device)
@@ -350,6 +358,12 @@ test('“>show …” puts up a page players read at once with Undo, and asks fi
     await enter(page, device, 'Show The Glass Barrow to players')
     const ask = page.getByRole('dialog').filter({ hasText: 'Reveal “The Glass Barrow” to players and show it?' })
     await expect(ask).toBeVisible()
+    // The page's own words come into the question a moment after it opens (they wait for the list of pages). They are
+    // drawn as a page is, links and all, and the question stands outside every screen: it once stood outside the part
+    // that knows addresses too, and the whole app fell to “Something went wrong” as the words came. A quick Cancel missed it.
+    await expect(ask.locator('.goes-words p').last()).toBeVisible()
+    await page.waitForTimeout(300)
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
     await ask.getByRole('button', { name: 'Cancel' }).click()
     expect((await getRecord(page, 'entities', barrow.id))?.visibility).toBe('gm')
     expect(await showing()).toBe((before.showing as { entityId?: string } | null)?.entityId ?? null)

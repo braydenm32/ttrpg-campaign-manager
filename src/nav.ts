@@ -58,6 +58,7 @@ import {
   IdentificationCard,
   Image,
   ImageSquare,
+  Keyboard,
   Lamp,
   Lightning,
   LineSegments,
@@ -110,7 +111,9 @@ import {
   Wrench,
 } from '@phosphor-icons/react'
 import type { EntityType } from './db'
-import { canPrint, PRINT_ELSEWHERE, tableScreenOpens } from './appKind'
+import { canPrint, importsNamed, PRINT_ELSEWHERE, readsBeyond, tableScreenOpens } from './appKind'
+import { onPhone } from './onPhone'
+import { inApp } from './saveFile'
 import { masterPath, screenPath, sectionType, worldPath } from './paths'
 
 /**
@@ -227,6 +230,8 @@ export interface NavTab {
   blurb?: string
   /** Opens in a new tab, or the desktop app's second window (the table screen for a TV). */
   external?: boolean
+  /** Opens the list of keyboard shortcuts over the screen you're on, in place of going anywhere (search only: src/shortcuts.ts). */
+  shortcuts?: boolean
   /**
    * Left off the More page (true, or while this holds) but still a "Go to" place in search: things
    * that live inside another screen (Import is in Data and backups) or a note rather than a place.
@@ -273,11 +278,13 @@ const worldTabs: NavTab[] = [
     icon: Hourglass,
     to: (f) => w(f, 'timeline'),
     paths: ['timeline', 'c/:campaignId', 's/:sessionId', 'date', 'summary'],
+    // (an event's page sits under the Timeline, so the way back to it is in plain sight: HISTORY-29)
+    types: ['event'],
     who: readers,
     when: (f) => f.has?.timeline !== false,
     keywords: 'history events sessions recaps campaigns',
   },
-  { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), paths: ['everything', 'other/:kind'], types: ['item', 'event', 'custom', 'table'], who: readers, keywords: 'all types codex items events' },
+  { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), paths: ['everything', 'other/:kind'], types: ['item', 'custom', 'table'], who: readers, keywords: 'all types codex items events' },
   {
     id: 'stories',
     label: 'Stories',
@@ -288,8 +295,8 @@ const worldTabs: NavTab[] = [
     when: (f) => !!f.stories,
     keywords: 'story book chapters novel read fiction tales',
   },
-  // Only while it has a tile (18h, PLAYERS-9): a reader's Handouts or Reputation. A player's tiles moved where they look.
-  { id: 'more', label: 'More', icon: DotsThreeOutline, to: (f) => w(f, 'more'), paths: ['more', 'handouts'], who: readers, when: (f) => moreFor(f).length > 0, keywords: 'campaigns' },
+  // A reader's Handouts or Reputation, and only while there is one (18h, PLAYERS-9). A player has no More: its tiles moved where they look.
+  { id: 'more', label: 'More', icon: DotsThreeOutline, to: (f) => w(f, 'more'), paths: ['more', 'handouts'], who: ['wiki'], when: (f) => moreFor(f).length > 0, keywords: 'campaigns' },
 ]
 
 export const AREAS: NavArea[] = [
@@ -355,7 +362,7 @@ export const AREAS: NavArea[] = [
         label: 'Wrap up',
         searchTitle: 'Wrap up the session',
         icon: FlagCheckered,
-        to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes`) : undefined),
+        to: (f) => (f.sessionId ? w(f, `s/${f.sessionId}?tab=notes&box=1`) : undefined),
         paths: ['s/:sessionId?tab=notes', 's/:sessionId?tab=recap', 's/:sessionId?end=1'],
         who: own,
         keywords: 'gm notes recap end of session recording transcript chronicle what changed journal session notes session log',
@@ -395,7 +402,7 @@ export const AREAS: NavArea[] = [
         icon: SquaresFour,
         to: (f) => w(f, 'everything'),
         paths: ['everything', 'other/:kind'],
-        types: ['item', 'event', 'custom'],
+        types: ['item', 'custom'],
         who: own,
         keywords: 'all types codex items events other pages',
       },
@@ -445,7 +452,7 @@ export const AREAS: NavArea[] = [
     who: own,
     keywords: 'story lore past history',
     tabs: [
-      { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), paths: ['timeline'], who: own, keywords: 'history events calendar' },
+      { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), paths: ['timeline'], types: ['event'], who: own, keywords: 'history events calendar' },
       // The whole campaign in one place (src/campaignSummary.ts): a game tool, so a worldbuilding world has none.
       {
         id: 'summary',
@@ -502,7 +509,8 @@ export const AREAS: NavArea[] = [
     who: own,
     keywords: 'more tools',
     // The Toolbox itself; each item on it lights its own name in the top bar (see moreTabs).
-    tabs: [{ id: 'more', label: 'Toolbox', icon: Toolbox, to: (f) => w(f, 'more'), paths: ['more'], who: own, keywords: 'more tools settings workshop worldbuilding kit every tool all tools' }],
+    // On a phone the bar's button says More, so the tab under it says what it is instead (WORDS-17).
+    tabs: [{ id: 'more', get label() { return onPhone() ? 'All tools' : 'Toolbox' }, icon: Toolbox, to: (f) => w(f, 'more'), paths: ['more'], who: own, keywords: 'more tools settings workshop worldbuilding kit every tool all tools' }],
   },
 
   // ——— Players (and the GM previewing as one) ———
@@ -563,6 +571,21 @@ export interface MoreGroup {
 /** A More group's line as this world says it. */
 export const blurbFor = (g: Pick<MoreGroup, 'blurb' | 'buildBlurb'>, f: NavFacts) => (f.building && g.buildBlurb) || g.blurb
 
+/** The list of keyboard shortcuts, for everyone (FRAME-34). */
+const keyboardList: NavTab = {
+  id: 'shortcuts',
+  label: 'Keyboard shortcuts',
+  icon: Keyboard,
+  to: (f) => w(f),
+  who: ['gm', 'player', 'wiki'],
+  shortcuts: true,
+  searchOnly: true,
+  searchNames: ['Shortcuts', 'Hotkeys', 'Keys'],
+  searchNote: 'Every key the app answers to, in one list. Press ? to open it.',
+  searchNotePhone: 'Every key the app answers to, for a keyboard plugged into this device.',
+  keywords: 'keyboard shortcuts keys hotkeys ctrl command key bindings',
+}
+
 /** The GM's More page: everything used now and then, by theme. Each item lights its own name when open. */
 export const MORE_GROUPS: MoreGroup[] = [
   {
@@ -573,7 +596,7 @@ export const MORE_GROUPS: MoreGroup[] = [
       // The GM's Show players screen (the owner's 23b): the Lectern's panel laid out wide, with Handouts, the list of
       // what you've shown, under it (players' own Handouts is the same address, in their Journal). Its id and address stay.
       { id: 'handouts', label: 'Show players', icon: Television, to: (f) => w(f, 'handouts'), paths: ['handouts'], who: own, game: true, blurb: 'Put pictures, pages and notes on players’ screens, and Handouts: everything you’ve shown them.', keywords: 'handouts shown show players table screen tv' },
-      { id: 'sounds', label: 'Soundboard', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, game: true, blurb: 'Music and ambience for the table.', keywords: 'music ambience sounds sound effects' },
+      { id: 'sounds', label: 'Music', icon: MusicNotes, to: (f) => w(f, 'sounds'), paths: ['sounds'], who: own, game: true, blurb: 'Music and ambience for the table.', keywords: 'soundboard music ambience sounds sound effects' },
       { id: 'safety', label: 'Table rules', icon: HandPalm, to: (f) => w(f, 'safety'), paths: ['safety'], who: own, game: true, blurb: 'Safety tools: lines, veils and the X-card.', keywords: 'safety tools lines veils x-card' },
       {
         // One table screen (13c): "Usable with a touchscreen", ticked beside the Table screen button at Show
@@ -641,7 +664,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         to: (f) => w(f, 'lookup'),
         paths: ['lookup'],
         who: own,
-        blurb: 'Search the rules and wikis for a game (D&D and Daggerheart SRDs, Forgotten Realms, PathfinderWiki…) or the real world (Wikipedia, bestiaries, dress, heraldry, cookery), and keep what you find as a page.',
+        blurb: 'Search the rules and wikis for a game (D&D, Daggerheart and Blades in the Dark SRDs, Pathfinder, Starfinder, Forgotten Realms, PathfinderWiki…) or the real world (Wikipedia, bestiaries, dress, heraldry, cookery), and keep what you find as a page.',
         keywords: 'lookup wiki srd rules compendium spell monster creature item search open5e d&d beyond forgotten realms pathfinder archives of nethys lore wikipedia references',
       },
       { id: 'assets', label: 'Files', icon: Folder, to: (f) => w(f, 'assets'), paths: ['assets'], who: own, blurb: 'Pictures, maps and sounds you’ve uploaded.', keywords: 'assets images uploads pictures' },
@@ -683,7 +706,7 @@ export const MORE_GROUPS: MoreGroup[] = [
       },
       { id: 'one-file', label: 'Save the world as one web page', icon: DownloadSimple, to: (f) => w(f, 'settings?tab=data&at=one-file'), who: own, searchOnly: true, searchNames: ['Export'], blurb: 'One file anyone can open in a browser: a wiki of the world, public or whole.', keywords: 'export html wiki static site share file web page publish offline one file single public copy' },
       { id: 'make-kit', game: true, label: 'Save as a starter world', icon: DownloadSimple, to: (f) => w(f, 'settings?tab=data&at=make-kit'), who: own, searchOnly: true, searchNames: ['Starter world', 'Starter world file', 'Starter kit'], blurb: 'Save this world as a starter world: a file a new world can start from, with its names to make your own.', keywords: 'starter world starter kit kit file make a kit share adventure template start from a kit make it yours' },
-      { id: 'import', label: 'Import pages and character sheets', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=import'), who: own, searchOnly: true, blurb: 'Bring in pages, or a character from D&D Beyond, Foundry and others.', keywords: 'import character sheet dndbeyond d&d beyond foundry pathbuilder obsidian kanka markdown world anvil' },
+      { id: 'import', label: 'Import pages and character sheets', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=import'), who: own, searchOnly: true, blurb: importsNamed('Bring in pages, or a character from D&D Beyond, Foundry and others.'), keywords: `import character sheet ${readsBeyond() ? 'dndbeyond d&d beyond ' : ''}foundry pathbuilder obsidian kanka markdown world anvil` },
       { id: 'update-notes', label: 'Update from Obsidian', icon: FileArrowUp, to: (f) => w(f, 'settings?tab=data&at=update-notes'), who: own, searchOnly: true, blurb: 'Pick your vault again: changed notes update their pages.', keywords: 'obsidian vault update refresh sync notes markdown re-import reimport' },
       {
         id: 'oneshot',
@@ -733,6 +756,7 @@ export const MORE_GROUPS: MoreGroup[] = [
         searchNotePhone: 'Bookmark a page from its More menu and it is kept in the Lectern’s Bookmarks.',
         keywords: 'bookmark bookmarks kept pages sidebar',
       },
+      keyboardList,
       // The party, from search (the owner's 16e): the list of player characters, before the NPCs.
       {
         id: 'characters',
@@ -760,12 +784,12 @@ export const MORE_GROUPS: MoreGroup[] = [
   },
 ]
 
-/** The players' More page (a tab of The World): what isn't on a tab of its own. */
+/** What players and readers have beside their tabs: found by search, and for a reader what is on More (a tab of The World). */
 export const PLAYER_MORE_GROUPS: MoreGroup[] = [
   {
     id: 'table',
     label: 'At the table',
-    blurb: 'For game night. Loot is on Party; leads, notes, handouts and questions are in the Journal.',
+    blurb: 'What was shown at the table.',
     items: [
       // 34a/b/c (Brayden, December 2026): Table rules is in the sidebar and at the foot of Now, the table
       // screen on Now, Look it up on Me, and Everything and Timeline are World tabs, so on More they would
@@ -780,6 +804,8 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
         icon: ProjectorScreen,
         to: (f) => screenPath(f.worldId),
         who: players,
+        // Not on a phone (the owner's question 29): it is for a TV or a laptop.
+        when: () => !onPhone(),
         external: true,
         searchOnly: true,
         blurb: `Opens ${tableScreenOpens()}: what your GM shows the table, full size, for a laptop or TV of your own.`,
@@ -804,6 +830,20 @@ export const PLAYER_MORE_GROUPS: MoreGroup[] = [
     blurb: 'What the party knows.',
     items: [
       { id: 'everything', label: 'Everything', icon: SquaresFour, to: (f) => w(f, 'everything'), who: readers, searchOnly: true, blurb: 'Every kind of page, with how many there are.' },
+      keyboardList,
+      {
+        id: 'install',
+        label: 'Keep the app on this phone',
+        icon: DeviceMobile,
+        to: (f) => w(f),
+        who: players,
+        when: () => !inApp(),
+        searchOnly: true,
+        searchNames: ['Install', 'Install the app', 'Add to home screen', 'Get the app'],
+        // (the steps themselves: the card in the Common Room may have been put away)
+        searchNote: 'On an iPhone or iPad, open this site in Safari, tap Share, then Add to Home Screen. On Android, open it in Chrome, tap the ⋮ menu, then Add to home screen.',
+        keywords: 'install app download home screen phone icon',
+      },
       // On the People list (“Also: Relationships”); here for search.
       { id: 'web', label: 'Relationships', icon: Graph, to: (f) => w(f, 'web'), who: readers, when: (f) => !!f.links, searchOnly: true, blurb: 'Who knows whom.', keywords: 'web family tree who knows' },
       { id: 'timeline', label: 'Timeline', icon: Hourglass, to: (f) => w(f, 'timeline'), who: readers, when: (f) => f.has?.timeline !== false, searchOnly: true, blurb: 'Dates, history and past sessions.' },
@@ -867,7 +907,7 @@ export const CONTEXTUAL: { path: string; from: string }[] = [
   { path: '/', from: 'the world’s name in the top bar (your worlds)' },
   { path: '/join/:token', from: 'an invite link' },
   { path: '/shared/:token', from: 'a public wiki link' },
-  { path: '/screen/:worldId', from: 'More › Table screen (GM and players), “Table screen” while showing something, and on players’ Now while the GM is live' },
+  { path: '/screen/:worldId', from: 'More › Table screen (GM and players), “Table screen” while showing something, and on players’ Now on a computer while the GM is live' },
   { path: '/master/:worldId', from: 'the table screen with touch on: “Table screen” with “Usable with a touchscreen” ticked (Show players, while showing something, the Toolbox), the GM corner’s line in the Toolbox, and old bookmarks' },
   { path: '/w/:worldId/print/:kind/:id', from: 'Print on a page or a session' },
   { path: '/w/:worldId/p/:entityId', from: 'every link to a page; it lights the tab for its type (?edit=1 and ?new=1 from Edit and New)' },
@@ -1123,7 +1163,7 @@ export const TOOLS: NavTool[] = [
   { id: 'fog', label: 'Fog of war', icon: CloudFog, to: (f) => w(f, 'maps?for=fog'), who: own, game: true, ...onMap('What players see'), keywords: 'fog fog of war hide reveal uncover cover region regions room' },
   { id: 'gmcorner', label: 'GM corner (table screen with touch on)', icon: LockKey, to: (f) => masterPath(f.worldId), who: own, game: true, external: true, where: 'the table screen usable with a touchscreen (its GM button, with your PIN)', keywords: 'gm corner master screen pin lock uncover cover reveal hidden hold still next turn touchscreen usable with a touchscreen table screen' },
   { id: 'showmap', label: 'Show a map to players', icon: Television, to: (f) => w(f, 'maps?for=showmap'), who: own, game: true, ...onMap('Show this map (live)', 'open a map', 'Play'), keywords: 'show map players live map battle map tv screen fog vtt virtual tabletop' },
-  { id: 'printmap', label: 'Print a map', icon: Printer, to: (f) => w(f, 'maps?for=printmap'), who: own, when: canPrint, ...onMap('Print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
+  { id: 'printmap', label: 'Print a map', icon: Printer, to: (f) => w(f, 'maps?for=printmap'), who: own, when: canPrint, ...onMap('Export or print', 'open a map', 'Build'), keywords: 'print map pdf paper handout players copy' },
   { id: 'ruler', label: 'Ruler', icon: Ruler, to: (f) => w(f, 'maps?for=ruler'), who: own, ...onMap('Ruler', 'open a map', 'Play'), keywords: 'ruler measure distance scale shared ruler everyone sees it' },
   { id: 'hideai', label: 'AI tools on or off', icon: Robot, to: (f) => w(f, 'settings?at=ai'), who: own, where: 'World settings › Features', keywords: 'ai artificial intelligence claude chatgpt archivist transcription recap hide turn off no ai' },
   { id: 'calendar', label: 'Calendar', buildLabel: 'Edit the calendar', icon: CalendarDots, to: (f) => w(f, 'date?calendar=edit'), who: own, where: 'Date and time (Edit calendar)', keywords: 'calendar date dates months weeks seasons weather climate' },
@@ -1147,15 +1187,16 @@ export const TOOLS: NavTool[] = [
   { id: 'dungeon', label: 'Dungeon and village generator', icon: CastleTurret, to: (f) => w(f, 'generators?at=sites'), who: own, where: 'Generators', keywords: 'dungeon village town generator random map rooms make a dungeon site' },
   { id: 'hexcrawl', label: 'Hexcrawl', icon: Hexagon, to: (f) => w(f, 'maps?for=hexcrawl'), who: own, game: true, ...onMap('Map settings › Hexes', 'open a map', 'Build'), keywords: 'hexcrawl hex hexes hex map explore travel encounter ground terrain' },
   { id: 'layers', label: 'Map layers', icon: Stack, to: (f) => w(f, 'maps?for=layers'), who: own, where: 'Maps (open a map › Build › Layers)', wherePhone: 'Maps (open a map › Layers)', keywords: 'layers layer show hide map categories' },
+  { id: 'picturelayers', label: 'Pictures over an uploaded map', icon: ImageSquare, to: (f) => w(f, 'maps?for=picturelayers'), who: own, where: 'Maps (open an uploaded map › Build › Layers)', wherePhone: 'Maps (open an uploaded map › Layers)', keywords: 'picture layers layer overlay over uploaded map roof floor above upstairs storey secret doors key snow season weather players version' },
   { id: 'roads', label: 'Roads, rivers and realms', icon: LineSegments, to: (f) => w(f, 'maps?for=roads'), who: own, ...onMap('Line', 'open a map', 'Build'), keywords: 'road roads river rivers border borders realm realms kingdom line lines' },
   { id: 'roomnumbers', label: 'Number the rooms', icon: ListNumbers, to: (f) => w(f, 'maps?for=roomnumbers'), who: own, ...onMap('Pin › Number rooms', 'open a map', 'Build'), keywords: 'number rooms room numbers dungeon key numbered key map key 1 2 3 adventure keyed locations' },
   { id: 'maptime', label: 'Maps through time', icon: FilmStrip, to: (f) => w(f, 'maps?for=maptime'), who: own, ...onMap('Time', 'open a map', 'Build'), keywords: 'maps through time history time bar then and now date pins since until' },
-  { id: 'light', label: 'Light and dark on maps', icon: Lamp, to: (f) => w(f, 'maps?for=light'), who: own, game: true, ...onMap('What players see › Light'), keywords: 'light dark dim torch torches lighting vision darkness daylight carries carried lantern candle token carries a light' },
+  { id: 'light', label: 'Light and dark on maps', icon: Lamp, to: (f) => w(f, 'maps?for=light'), who: own, game: true, ...onMap('What players see › Light'), keywords: 'light dark dim torch torches lighting vision darkness daylight carries carried lantern candle token carries a light coloured colored light colour color flicker flickering flame fire warm moonlight arcane blue forge red green' },
   { id: 'tokens', label: 'Tokens on a map', icon: UserCircle, to: (f) => w(f, 'maps?for=tokens'), who: own, game: true, ...onMap('Tokens', 'open a map', 'Play'), keywords: 'tokens token party combatants fight battle map move initiative turn ring portrait foes enemies vtt virtual tabletop roll20 foundry' },
   { id: 'tokenfight', label: 'Start a fight with the tokens on a map', icon: Sword, to: (f) => w(f, 'maps?for=tokenfight'), who: own, game: true, ...onMap('Tokens › Start a fight with the tokens here', 'open a map', 'Play'), keywords: 'start a fight tokens combatants initiative battle map add to the fight encounter from the map' },
   { id: 'asplayers', label: 'See a map as players see it', icon: Eye, to: (f) => w(f, 'maps?for=asplayers'), who: own, game: true, ...onMap('What players see › As players see it'), keywords: 'as players see it players eyes what the table sees preview player view check fog dark tokens hidden' },
   { id: 'doors', label: 'Open and shut doors on a map', icon: DoorOpen, to: (f) => w(f, 'maps?for=doors'), who: own, game: true, where: 'Maps (open a map, press a door’s badge)', keywords: 'door doors open shut close secret door portal dd2vtt dungeondraft light tokens walls' },
-  { id: 'partyview', label: 'Party’s view: the map uncovers itself', icon: Binoculars, to: (f) => w(f, 'maps?for=partyview'), who: own, game: true, ...onMap('What players see › How it lifts'), keywords: 'party view party’s view uncover as they move line of sight vision sight darkvision sees in the dark fog of war dynamic fog walls auto reveal explore foes out of sight each their own own view split party separate rooms what my character saw per player fog they see how far sight range distance no walls open field lent token borrowed eyes' },
+  { id: 'partyview', label: 'Party’s view: the map uncovers itself', icon: Binoculars, to: (f) => w(f, 'maps?for=partyview'), who: own, game: true, ...onMap('What players see › How it lifts'), keywords: 'party view party’s view uncover as they move line of sight vision sight darkvision dark vision sees in the dark low light infravision fog of war dynamic fog walls auto reveal explore foes out of sight each their own own view split party separate rooms what my character saw per player fog they see how far sight range distance no walls open field lent token borrowed eyes' },
   { id: 'drawing', label: 'Drawing on a shown map', icon: PencilLine, to: (f) => w(f, 'maps?for=drawing'), who: own, game: true, ...onMap('Draw', 'open the map you’re showing players', 'Play'), keywords: 'draw drawing pen pointer marker arrow line annotate scribble wipe drawings can draw players draw on the map table' },
   { id: 'partymarker', label: 'Party marker', icon: FlagPennant, to: (f) => w(f, 'maps?for=partymarker'), who: own, game: true, ...onMap('Party', 'open a map', 'Build'), keywords: 'party marker token where is the party move party' },
   { id: 'drawon', label: 'Draw on an uploaded map', icon: PencilSimple, to: (f) => w(f, 'maps?for=drawon'), who: own, ...onMap('Draw on it', 'open an uploaded map', 'Build'), keywords: 'draw on it uploaded map picture edit annotate' },
@@ -1164,19 +1205,19 @@ export const TOOLS: NavTool[] = [
   { id: 'realobject', label: 'Find a real object', icon: Bank, to: (f) => w(f, 'lookup?in=refs&from=objects'), who: own, where: 'Look it up (Worldbuilding references › Real objects), and under Image when you edit a page', keywords: 'real object museum met metropolitan smithsonian 3d picture prop sword crown cup chalice key skull bone artefact artifact relic treasure public domain cc0 image source' },
   { id: 'fashionsearch', label: 'Search what people wore', icon: Dress, to: (f) => w(f, 'lookup?in=refs&from=fashion'), who: own, where: 'Look it up (Worldbuilding references › Fashion History Timeline)', keywords: 'fashion history timeline dress clothes clothing garment costume doublet gown hat what people wore decade fit' },
   { id: 'beastkind', label: 'Beasts as a kind of page', icon: PawPrint, to: (f) => w(f, 'lookup?in=refs&from=beasts'), who: own, where: 'Look it up (Beast lore), New › More kinds of page…, or World settings › Sheets and pages (Kinds of page)', wherePhone: 'Look it up (Beast lore), or World settings › Sheets and pages (Kinds of page)', keywords: 'beast beasts kind of page creature bestiary sheet template trait tables strange habit weakness stands for good for' },
-  { id: 'dress', label: 'Dress that links to its period', icon: CoatHanger, to: (f) => w(f, 'npcs'), who: own, where: 'a person, faction or place page (Edit › + Dress)', kit: true, keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
-  { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions'), who: own, where: 'the page of a faction, person, place or family (More › Coat of arms…, or tap its shield › Change the coat of arms)', kit: true, keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
+  { id: 'dress', label: 'Dress that links to its period', icon: CoatHanger, to: (f) => w(f, 'npcs?for=dress'), who: own, where: 'a person, faction or place page (Edit › + Dress)', kit: true, keywords: 'dress clothing clothes fashion costume attire garb period wear wore appearance fashion history' },
+  { id: 'arms', label: 'Coat-of-arms maker', icon: ShieldChevron, to: (f) => w(f, 'factions?for=arms'), who: own, where: 'the page of a faction, person, place or family (More › Coat of arms…, or tap its shield › Change the coat of arms)', kit: true, keywords: 'coat of arms heraldry shield crest banner blazon charges lion eagle surprise house family noble person place members livery inherit' },
   { id: 'familykind', label: 'Families as a kind of page', icon: TreeStructure, to: (f) => w(f, 'settings?tab=sheets&at=kinds'), who: own, where: 'New › More kinds of page…, or World settings › Sheets and pages (Kinds of page)', wherePhone: 'World settings › Sheets and pages (Kinds of page)', kit: true, keywords: 'family families house houses noble clan dynasty kind of page sheet template seat words motto coat of arms' },
   { id: 'pagetable', label: 'Table of pages', icon: GridNine, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Cards | Table)', keywords: 'table spreadsheet columns filter sort group rows tick pages bulk' },
-  { id: 'tags', label: 'Tags', icon: Tag, to: (f) => w(f, 'everything'), who: own, where: 'any list (Manage tags)', keywords: 'tags tag manager rename merge labels' },
-  { id: 'copyworld', label: 'Copy pages to another world', icon: Copy, to: (f) => w(f, 'npcs?view=table'), who: own, where: 'any list (Table, tick pages, Copy to another world…)', keywords: 'copy pages another world move transfer duplicate' },
-  { id: 'pagehistory', label: 'Page history', icon: ClockCounterClockwise, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › History)', keywords: 'history versions undo earlier version changes restore' },
-  { id: 'mergepages', label: 'Merge two pages', icon: ArrowsMerge, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › Merge into another page…)', keywords: 'merge combine join fold duplicate pages same person twice' },
-  { id: 'happened', label: 'Something happened…', icon: Lightning, to: (f) => w(f, 'npcs'), who: own, where: 'any page (More › Something happened…)', searchNames: ['Died', 'Record a death', 'Still says'], keywords: 'something happened died dead death killed captured destroyed renamed moved changed hands sold stolen timeline event still says lines update' },
-  { id: 'printpage', label: 'Print a page', icon: Printer, to: (f) => w(f, 'everything'), who: own, when: canPrint, where: 'any page or session (More › Print)', keywords: 'print pdf paper player copy gm copy players’ copy your copy' },
-  { id: 'pinpage', label: 'Put a page on a map', icon: MapPin, to: (f) => w(f, 'everything'), who: own, where: 'any page (More › Pin on a map)', keywords: 'pin on a map put on map place marker' },
-  { id: 'wants', label: 'Wants and hooks', icon: Target, to: (f) => w(f, 'npcs'), who: own, game: true, where: 'a player character’s page', keywords: 'wants hooks goals desires motivations player character backstory' },
-  { id: 'margin', label: 'Margin comments', icon: ChatText, to: (f) => w(f, 'stories'), who: own, where: 'Stories (open a chapter)', keywords: 'margin comments notes on a chapter writing feedback' },
+  { id: 'tags', label: 'Tags', icon: Tag, to: (f) => w(f, 'everything?for=tags'), who: own, where: 'any list (Manage tags)', keywords: 'tags tag manager rename merge labels' },
+  { id: 'copyworld', label: 'Copy pages to another world', icon: Copy, to: (f) => w(f, 'npcs?view=table&for=copyworld'), who: own, where: 'any list (Table, tick pages, Copy to another world…)', keywords: 'copy pages another world move transfer duplicate' },
+  { id: 'pagehistory', label: 'Page history', icon: ClockCounterClockwise, to: (f) => w(f, 'everything?for=pagehistory'), who: own, where: 'any page (More › History)', keywords: 'history versions undo earlier version changes restore' },
+  { id: 'mergepages', label: 'Merge two pages', icon: ArrowsMerge, to: (f) => w(f, 'everything?for=mergepages'), who: own, where: 'any page (More › Merge into another page…)', keywords: 'merge combine join fold duplicate pages same person twice' },
+  { id: 'happened', label: 'Something happened…', icon: Lightning, to: (f) => w(f, 'npcs?for=happened'), who: own, where: 'any page (More › Something happened…)', searchNames: ['Died', 'Record a death', 'Still says'], keywords: 'something happened died dead death killed captured destroyed renamed moved changed hands sold stolen timeline event still says lines update' },
+  { id: 'printpage', label: 'Print a page', icon: Printer, to: (f) => w(f, 'everything?for=printpage'), who: own, when: canPrint, where: 'any page or session (More › Print)', keywords: 'print pdf paper player copy gm copy players’ copy your copy' },
+  { id: 'pinpage', label: 'Put a page on a map', icon: MapPin, to: (f) => w(f, 'everything?for=pinpage'), who: own, where: 'any page (More › Pin on a map)', keywords: 'pin on a map put on map place marker' },
+  { id: 'wants', label: 'Wants and hooks', icon: Target, to: (f) => w(f, 'characters?for=wants'), who: own, game: true, where: 'a player character’s page', keywords: 'wants hooks goals desires motivations player character backstory' },
+  { id: 'margin', label: 'Margin comments', icon: ChatText, to: (f) => w(f, 'stories?for=margin'), who: own, where: 'Stories (open a chapter)', keywords: 'margin comments notes on a chapter writing feedback' },
   // ——— Players, on their Now tab (the GM's turn order shows there while they run the game live) ———
   { id: 'dice', label: 'Dice', icon: DiceFive, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'dice roll roller d20' },
   { id: 'turns', label: 'Turn order', icon: Sword, to: (f) => w(f), who: players, where: 'the Now tab', keywords: 'turn order initiative whose turn combat fight' },
@@ -1197,6 +1238,7 @@ export interface NavPlace {
   /** A tool that needs a session, in a world with none yet: it goes to where one is planned. */
   planFirst?: boolean
   external?: boolean
+  shortcuts?: boolean
   /** What search says under it, in place of “Open” (`searchNote`), and on a phone. */
   note?: string
   notePhone?: string
@@ -1224,7 +1266,7 @@ export function navPlaces(f: NavFacts): NavPlace[] {
     if (area.tabs.some((t) => showsTab(t, f))) add(labelOf(area, f), areaHome(area, f), area.keywords)
   }
   for (const g of f.viewer === 'gm' ? MORE_GROUPS : PLAYER_MORE_GROUPS)
-    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f), ...(t.searchNames ?? [])], external: t.external, note: t.searchNote, notePhone: t.searchNotePhone })
+    for (const t of g.items) if (allowed(t, f)) add(t.searchTitle ?? labelOf(t, f), t.to(f), t.keywords, { names: [labelOf(t, f), ...(t.searchNames ?? [])], external: t.external, shortcuts: t.shortcuts, note: t.searchNote, notePhone: t.searchNotePhone })
   // Campaigns by their own name (a name, like a page's, so never folded into another row). The one the
   // campaign tab goes to is that tab's row already, under the same name.
   for (const c of f.campaigns ?? []) if (!out.some((p) => p.to === w(f, `c/${c.id}`))) out.push({ title: c.name, to: w(f, `c/${c.id}`), words: '' })

@@ -19,7 +19,7 @@ import type { LiveDoor } from './cloud/livePins'
 import { PlayersDoors } from './mapDoorsLayer'
 import { OwnCover } from './ownCover'
 import { WholeMapButton } from './wholeMap'
-import { frameFor, useSeenGround, type Box } from './seenGround'
+import { ALL_DARK, frameFor, useAllDark, useSeenGround, type Box } from './seenGround'
 import { glide } from './jump'
 import type { Cover } from './ownView'
 
@@ -42,6 +42,9 @@ export interface TokenPlay {
   turnFeet: (id: string) => number | undefined
   /** Every token players see may be dragged on this screen (the master screen in the middle of the table, src/masterScreen.tsx), not only one's own. */
   anyToken?: boolean
+  /** One of their tokens being moved by Move or the arrow keys (src/mapMove.tsx), and each token's way into the keyboard. */
+  carried?: { id: string; at: [number, number]; path: [number, number][] }
+  keys?: (t: TokenView) => L.LeafletEventHandlerFnMap
 }
 
 export default function LiveMapView({
@@ -119,6 +122,7 @@ export default function LiveMapView({
   const nextFrame = fillSeen ? frameFor(seen, pins.flatMap((p): [number, number][] => (p.position ? [[p.position[1] / w, 1 - p.position[0] / h]] : [])), w / h, frame) : undefined
   if (JSON.stringify(nextFrame) !== JSON.stringify(frame)) setFrame(nextFrame)
   const view = useMemo(() => (frame ? L.latLngBounds([(1 - frame[3]) * h, frame[0] * w], [(1 - frame[1]) * h, frame[2] * w]) : bounds), [frame, bounds, h, w])
+  const allDark = useAllDark(!pins.length && !doors.length, url, patches, size)
   // Tokens are drawn as tokens, never as pins too: the name under each is what players see.
   const tokens: TokenView[] = useMemo(
     () =>
@@ -147,11 +151,13 @@ export default function LiveMapView({
     [pins, memberOf, combat, play],
   )
   const marks = useMemo(() => pins.filter((p) => !p.token), [pins])
+  // A name the picture writes is not written again (MAPSBUILD-4), unless ground is covered on this screen alone: the name may be under it.
+  const twice = (p: LivePin) => !!p.written && !cover
   // a realm's name is written clear of the pins inside it
   const spots = useMemo(() => {
     const others = marks.flatMap((p) => (p.position ? [{ at: p.position, name: p.label || 'Pin' }] : []))
     const unit = fitUnit(w, h)
-    return new Map(marks.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit)] as const] : [])))
+    return new Map(marks.flatMap((p) => (p.kind === 'region' && p.line === 'border' && p.points && !p.piece ? [[p.id, realmNameSpot(p.points, p.label || 'Pin', others, unit, p.straight)] as const] : [])))
   }, [marks, w, h])
   return (
     <MapContainer
@@ -216,6 +222,7 @@ export default function LiveMapView({
       {extra}
       <Pings pings={pings} />
       {doors.length > 0 && <PlayersDoors doors={doors} />}
+      {allDark && <p className="map-all-dark">{ALL_DARK}</p>}
       {marks.map((p) => {
         const label = p.label || 'Pin'
         if (p.kind === 'line' && p.points)
@@ -230,7 +237,7 @@ export default function LiveMapView({
               <PinRealm pin={p} interactive={false}>
                 {null}
               </PinRealm>
-              {spots.get(p.id) && <RealmNameAt pin={p} label={label} at={spots.get(p.id)!} />}
+              {spots.get(p.id) && !twice(p) && <RealmNameAt pin={p} label={label} at={spots.get(p.id)!} />}
             </Fragment>
           )
         if (p.points && (p.kind === 'region' || p.piece))
@@ -241,9 +248,11 @@ export default function LiveMapView({
               interactive={false}
               pathOptions={p.piece ? { color: 'var(--pick)', weight: 1.5, opacity: 0.5, fillOpacity: 0 } : { color: colourOf(p.color), weight: 1.5, fillOpacity: 0.15 }}
             >
-              <Tooltip permanent direction="center" className={p.number ? 'pin-number' : 'pin-name'} interactive={false}>
-                {p.number ? Math.round(p.number) : label}
-              </Tooltip>
+              {(!twice(p) || !!p.number) && (
+                <Tooltip permanent direction="center" className={p.number ? 'pin-number' : 'pin-name'} interactive={false}>
+                  {p.number ? Math.round(p.number) : label}
+                </Tooltip>
+              )}
             </Polygon>
           )
         if (!p.position) return null
@@ -257,16 +266,18 @@ export default function LiveMapView({
           )
         return (
           <Marker key={p.id} position={p.position} icon={pinIcon(p)} title={label} alt={label} keyboard={false} interactive={false}>
-            <Tooltip direction="top" offset={[0, -34]} permanent className="pin-name">
-              {label}
-            </Tooltip>
+            {!twice(p) && (
+              <Tooltip direction="top" offset={[0, -34]} permanent className="pin-name">
+                {label}
+              </Tooltip>
+            )}
           </Marker>
         )
       })}
       {tokens.length > 0 &&
         (play ? (
           // A player's own tokens drag (when they may); the rest are only looked at (a foe tapped says how hurt it is).
-          <TokensLayer tokens={tokens} ground={ground} onMove={play.onMove} canMove={play.canMove} onPick={play.onTap} />
+          <TokensLayer tokens={tokens} ground={ground} onMove={play.onMove} canMove={play.canMove} onPick={play.onTap} carried={play.carried} keys={play.keys} />
         ) : (
           <TokensLayer tokens={tokens} ground={ground} />
         ))}

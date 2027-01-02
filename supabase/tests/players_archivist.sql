@@ -150,9 +150,15 @@ select t.is('the owner reads every question asked in Test Realm',
   t.ask('select count(*) from public.archivist_spend', t.who('gm'))::text, (select count(*)::text from public.archivist_spend));
 select t.is('a player reads none, not even their own', t.ask('select count(*) from public.archivist_spend', t.who('alice'))::text, '0');
 select t.is('nor does a co-GM', t.ask('select count(*) from public.archivist_spend', t.who('cogm'))::text, '0');
+-- Alice's first question was moved to a day and an hour ago (above). On the first day of a month, and the first hour
+-- of the second, that is last month, so it is not in this month's count or sum: the test says which it expects.
 select t.is('this month, for the owner', (t.ask($q$public.archivist_month('10000000-0000-4000-8000-000000000001')$q$, t.who('gm')) - 'spent')::text,
-  '{"cap": 50.00, "open": true, "questions": 5}');
-select t.is('...what was spent this month', t.ask($q$public.archivist_month('10000000-0000-4000-8000-000000000001')$q$, t.who('gm'))->>'spent', '0.115000');
+  case when now() - interval '1 day 1 hour' >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'
+    then '{"cap": 50.00, "open": true, "questions": 5}' else '{"cap": 50.00, "open": true, "questions": 4}' end);
+select t.is('...what was spent this month', t.ask($q$public.archivist_month('10000000-0000-4000-8000-000000000001')$q$, t.who('gm'))->>'spent',
+  (select sum(cost)::text from public.archivist_spend where world_id = '10000000-0000-4000-8000-000000000001'
+    and at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'));
+select t.is('...and every question in Test Realm adds up to what was asked', (select sum(cost)::text from public.archivist_spend where world_id = '10000000-0000-4000-8000-000000000001'), '0.115000');
 select t.check('a player is told nothing', t.ask($q$public.archivist_month('10000000-0000-4000-8000-000000000001')$q$, t.who('alice')) is null);
 select t.check('signed out, not at all', t.ask($q$public.archivist_month('10000000-0000-4000-8000-000000000001')$q$, null) ? 'error');
 select t.is('a world never switched on', (t.ask($q$public.archivist_month('30000000-0000-4000-8000-000000000003')$q$, t.who('gm2')))::text,

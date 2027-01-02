@@ -1,166 +1,18 @@
 {
-  "phone gm *": {
-    "problems": [],
-    "smallTargets": 5
-  },
-  "phone gm /": {
-    "problems": [],
-    "smallTargets": 5
-  },
-  "phone gm /w/:worldId": {
-    "problems": [],
-    "smallTargets": 5
-  },
-  "phone gm /w/:worldId/:section (loose threads (list))": {
-    "problems": [],
-    "smallTargets": 270
-  },
-  "phone gm /w/:worldId/boards/:boardId": {
-    "problems": [],
-    "smallTargets": 2
-  },
   "phone gm /w/:worldId/c/:campaignId": {
     "problems": [],
-    "smallTargets": 46
-  },
-  "phone gm /w/:worldId/clocks": {
-    "problems": [],
-    "smallTargets": 8
+    "smallTargets": 1
   },
   "phone gm /w/:worldId/date": {
     "problems": [],
     "smallTargets": 8
   },
-  "phone gm /w/:worldId/e/:entityId": {
-    "problems": [],
-    "smallTargets": 3
-  },
-  "phone gm /w/:worldId/loot": {
-    "problems": [],
-    "smallTargets": 7
-  },
-  "phone gm /w/:worldId/maps": {
-    "problems": [],
-    "smallTargets": 1
-  },
-  "phone gm /w/:worldId/p/:entityId (custom page)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/p/:entityId (deity)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/p/:entityId (editor)": {
-    "problems": [],
-    "smallTargets": 23
-  },
-  "phone gm /w/:worldId/p/:entityId (event)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/p/:entityId (faction with clocks)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/p/:entityId (GM-only page)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/p/:entityId (item)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/p/:entityId (location)": {
-    "problems": [],
-    "smallTargets": 3
-  },
-  "phone gm /w/:worldId/p/:entityId (loose thread (GM only))": {
-    "problems": [],
-    "smallTargets": 5
-  },
-  "phone gm /w/:worldId/p/:entityId (lore)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/p/:entityId (NPC)": {
-    "problems": [],
-    "smallTargets": 3
-  },
-  "phone gm /w/:worldId/p/:entityId (player character)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/p/:entityId (quest)": {
-    "problems": [],
-    "smallTargets": 6
-  },
-  "phone gm /w/:worldId/p/:entityId (random table)": {
-    "problems": [],
-    "smallTargets": 3
-  },
-  "phone gm /w/:worldId/p/:entityId (shop)": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone gm /w/:worldId/s/:sessionId": {
-    "problems": [],
-    "smallTargets": 28
-  },
-  "phone gm /w/:worldId/s/:sessionId (end of session checklist)": {
-    "problems": [],
-    "smallTargets": 35
-  },
-  "phone gm /w/:worldId/s/:sessionId (GM notes tab)": {
-    "problems": [],
-    "smallTargets": 35
-  },
-  "phone gm /w/:worldId/s/:sessionId (prep tab)": {
-    "problems": [],
-    "smallTargets": 28
-  },
-  "phone gm /w/:worldId/s/:sessionId (recap tab)": {
-    "problems": [],
-    "smallTargets": 35
-  },
   "phone gm /w/:worldId/s/:sessionId/lectern": {
     "problems": [],
-    "smallTargets": 4
-  },
-  "phone gm /w/:worldId/session": {
-    "problems": [],
-    "smallTargets": 28
-  },
-  "phone gm /w/:worldId/threads": {
-    "problems": [],
-    "smallTargets": 270
-  },
-  "phone gm /w/:worldId/timeline": {
-    "problems": [],
-    "smallTargets": 45
+    "smallTargets": 2
   },
   "phone player /w/:worldId (Common Room: the scene)": {
     "problems": [],
     "smallTargets": 16
-  },
-  "phone player /w/:worldId/:section (random tables)": {
-    "problems": [],
-    "smallTargets": 3
-  },
-  "phone player /w/:worldId/c/:campaignId": {
-    "problems": [],
-    "smallTargets": 12
-  },
-  "phone player /w/:worldId/clocks": {
-    "problems": [],
-    "smallTargets": 2
-  },
-  "phone player /w/:worldId/p/:entityId (random table)": {
-    "problems": [],
-    "smallTargets": 1
-  },
-  "phone player /w/:worldId/timeline": {
-    "problems": [],
-    "smallTargets": 1
   }
 }

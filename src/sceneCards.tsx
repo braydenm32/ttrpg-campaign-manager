@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
-import { pagePath } from './paths'
+import { pagePath, worldPath } from './paths'
 import { campaignUnderWay, stampStart } from './sessions'
 import { blankLectern, db, saveEntity, type Entity, type PrepScene, type Session, type World } from './db'
 import { DraftText } from './components'
@@ -134,8 +134,8 @@ export async function startScene(world: World, session: Session, scene: PrepScen
   const ok = await askToReveal(ask, toReveal, {
     title: toReveal.length === 1 ? `Starting this scene reveals “${toReveal[0].name}” to players` : `Starting this scene reveals ${toReveal.length} pages to players`,
     note: behindCurtain
-      ? 'The curtain is down, so they’re revealed when it opens. Every player can read them from then on.'
-      : 'Every player can read them from now on. Undo straight after hides them again.',
+      ? `The curtain is down, so ${toReveal.length === 1 ? 'it is' : 'they are'} revealed when it opens. Every player can read ${toReveal.length === 1 ? 'it' : 'them'} from then on.`
+      : `Every player can read ${toReveal.length === 1 ? 'it' : 'them'} from now on. Undo straight after hides ${toReveal.length === 1 ? 'it' : 'them'} again.`,
     confirm: 'Start the scene',
   })
   if (!ok) return false
@@ -322,7 +322,7 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
     useLiveQuery(async () => {
       const maps = await db.maps.where({ worldId: session.worldId }).toArray().then(byName)
       // (a token isn't a place a scene happens: src/mapTokens.ts)
-      const pins = (await db.pins.where({ worldId: session.worldId }).toArray()).filter((p) => !p.token)
+      const pins = (await db.pins.where({ worldId: session.worldId }).toArray()).filter((p) => !p.token && !p.picture)
       return maps.map((m) => ({ map: m, pins: pins.filter((p) => p.mapId === m.id).sort((a, b) => (a.number ?? 0) - (b.number ?? 0) || a.label.localeCompare(b.label)) })).filter((g) => g.pins.length)
     }, [session.worldId]) ?? []
   // What players see the picture called if the GM leaves it blank: as at Start, after this scene's reveals.
@@ -394,7 +394,17 @@ export function SceneCardEditor({ scene, session, entities, onChange }: { scene:
           )}</span>
         <PagePicker entities={people.filter((e) => !scene.presentIds?.includes(e.id))} placeholder="+ Someone in this scene" onPick={(id) => id && onChange((s) => void (s.presentIds = [...(s.presentIds ?? []), id]))} />
       </div>
-      {(music.length > 0 || scene.moodId) && (
+      {music.length === 0 && !scene.moodId ? (
+        // Said before there is any music, or a GM never learns that a scene can start its own (SESSION-33).
+        <div>
+          <span className="small muted">
+            Music <Help topic="sceneMusic" />
+          </span>
+          <p className="small">
+            This scene can start its own music. <Link to={`${worldPath(session.worldId)}/sounds`}>Add a looping sound first</Link>
+          </p>
+        </div>
+      ) : (
         <label>
           <span>
             Music <Help topic="sceneMusic" />

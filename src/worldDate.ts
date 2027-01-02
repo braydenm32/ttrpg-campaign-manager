@@ -1,6 +1,7 @@
 import { db, type CalDate, type Clock, type ClockFill, type Entity, type GmScreen, type Weather, type World, type WorldCalendar } from './db'
 import { addDays, cleanCalendar, formatDate, fromDays, holidaysOn, toDays } from './calendar'
 import { seeded, weatherFor } from './weather'
+import { noteInPlay } from './inPlay'
 import { toast, warnUntilClosed } from './undo'
 import { namesRevealed } from './SecretNamesWarning'
 
@@ -269,7 +270,8 @@ export async function finishStep(
   opts: { quiet?: boolean; tell?: boolean; lead?: string; undo?: boolean; also?: () => unknown } = {},
 ): Promise<{ pages: Awaited<ReturnType<typeof carryOut>>['before']; undo?: () => Promise<unknown>; text?: string }> {
   const pages = await carryOut(step)
-  const back = was ? async () => (await takeBack(worldId, was, pages.before), await opts.also?.()) : undefined
+  let unline: (() => Promise<unknown>) | undefined
+  const back = was ? async () => (await takeBack(worldId, was, pages.before), await unline?.(), await opts.also?.()) : undefined
   if (opts.quiet) return { pages: pages.before, undo: back }
   const w = await db.worlds.get(worldId)
   const c = cleanCalendar(w?.calendar)
@@ -277,6 +279,8 @@ export async function finishStep(
   const came = await cameUp(worldId, c, step)
   const text = sayStep(c, step, { ...pages, came }, opts.lead)
   if (pages.revealed.length) await warnOfNames(step.reveals)
+  // A new day while a game runs is a line in What happened (JOURNEYS-20); days one after the other are one line.
+  if (toDays(c, step.to) > toDays(c, step.from)) unline = await noteInPlay(worldId, `It’s now ${formatDate(c, step.to)}.`, /^- .{0,14}It’s now .*\.$/)
   if (opts.tell) return { pages: pages.before, undo: back, text }
   const undo = opts.undo !== false ? back : undefined
   toast(text, undo)
@@ -350,6 +354,18 @@ export function shiftGmDates(g: GmScreen | undefined, up: (d: CalDate) => CalDat
         const d = up({ year, month, day })
         return d ? [[dayKey(d), v]] : []
       }),
+    )
+  // A map's earlier pictures: the last day of one that fell in a month that is gone keeps its year.
+  if (g.mapAges)
+    out.mapAges = Object.fromEntries(
+      Object.entries(g.mapAges).map(([k, list]) => [
+        k,
+        (list ?? []).map((a) => {
+          if (a?.until?.month === undefined) return a
+          const d = up({ year: a.until.year, month: a.until.month, day: a.until.day ?? 1 })
+          return { ...a, until: !d ? { year: a.until.year } : a.until.day === undefined ? { year: d.year, month: d.month } : d }
+        }),
+      ]),
     )
   return out
 }

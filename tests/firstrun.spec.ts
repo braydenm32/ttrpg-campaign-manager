@@ -256,7 +256,7 @@ test('a paused campaign is off the Desk and the Session area, and Carry on bring
   await open(page, w)
   const before = await getRecord(page, 'campaigns', campaign.id)
   try {
-    await expect(page.locator('.desk-strip .primary')).toHaveAttribute('data-next', /play|prep|wrap/)
+    await expect(page.locator('.desk-strip .primary')).toHaveAttribute('data-next', /play|prep|continue/)
     await open(page, `${w}/c/${campaign.id}`)
     await page.locator('.campaign-settings summary').click()
     await page.getByRole('combobox', { name: 'Status' }).selectOption('paused')
@@ -269,7 +269,7 @@ test('a paused campaign is off the Desk and the Session area, and Carry on bring
     await open(page, w)
     await page.locator('.paused-campaigns').getByRole('button', { name: 'Carry on' }).click()
     await expect(toast(page)).toContainText('back on the Desk')
-    await expect(page.locator('.desk-strip .primary')).toHaveAttribute('data-next', /play|prep|wrap/)
+    await expect(page.locator('.desk-strip .primary')).toHaveAttribute('data-next', /play|prep|continue/)
     await expect(page.locator('.paused-campaigns')).toHaveCount(0)
   } finally {
     await putBack(page, 'campaigns', [[campaign.id, before]])
@@ -289,7 +289,7 @@ test('a session being played keeps a paused campaign on the Desk, and starting o
     await patchRecord(page, 'campaigns', campaign.id, { status: 'paused' })
     await patchRecord(page, 'sessions', s1.id, { startedAt: Date.now() })
     await open(page, w)
-    await expect(page.locator(`.desk-strip[data-session="${s1.id}"] .primary`)).toHaveAttribute('data-next', 'wrap')
+    await expect(page.locator(`.desk-strip[data-session="${s1.id}"] .primary`)).toHaveAttribute('data-next', 'continue')
     // Paused with nothing being played, then "Start playing" from the session itself: the campaign is Active again.
     await putBack(page, 'sessions', [[s1.id, beforeS1]])
     await open(page, `${w}/s/${s1.id}?tab=prep`)
@@ -378,14 +378,14 @@ test('the date in the top bar opens Date and time; a player sees no GM-only even
   // "This month" follows the date: moved on a month, the grid shows the new month (Undo puts both back).
   const beforeWorld = await getRecord(page, 'worlds', world.id)
   try {
-    const month = page.locator('.date-month .month-grid-wrap strong').first()
-    const was = (await month.innerText()).trim()
+    const month = page.locator('.date-month .month-pick').getByRole('combobox', { name: 'Month' })
+    const was = await month.inputValue()
     await expect(page.locator('.date-month .month-day.today')).toHaveCount(1)
     await page.getByRole('button', { name: '+1 month' }).click()
-    await expect(month).not.toHaveText(was)
+    await expect(month).not.toHaveValue(was)
     await expect(page.locator('.date-month .month-day.today')).toHaveCount(1)
     await toast(page).getByRole('button', { name: 'Undo' }).click()
-    await expect(month).toHaveText(was)
+    await expect(month).toHaveValue(was)
   } finally {
     await putBack(page, 'worlds', [[world.id, beforeWorld]])
   }

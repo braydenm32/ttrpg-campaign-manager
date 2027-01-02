@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookBookmark } from '@phosphor-icons/react'
-import type { Campaign, Entity, World } from './db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { BookBookmark, Eye } from '@phosphor-icons/react'
+import { db, type Campaign, type Entity, type World } from './db'
+import { ShowToPlayers } from './EndSession'
+import { isPlayed } from './sessions'
 import { Help } from './help'
 import { Ico } from './icons'
 import { worldPath } from './paths'
@@ -66,6 +69,7 @@ export function KeepsakePanel({ world, campaign, party, isGM }: { world: World; 
         onSave={(v) => saveKeepsakeDraft(world.id, campaign.id, (w) => ({ ...w, closing: v }))}
       />
       <SecretNamesWarning worldId={world.id} texts={[...Object.values(draft?.epilogues ?? {}), draft?.closing]} />
+      {campaign.visibility !== 'gm' && <LeftOut world={world} campaign={campaign} />}
       <div className="row wrap">
         <Link className="button" to={book}>
           <Ico as={BookBookmark} /> Open the keepsake
@@ -96,6 +100,39 @@ export function KeepsakePanel({ world, campaign, party, isGM }: { world: World; 
         </p>
       )}
     </section>
+  )
+}
+
+/**
+ * Played sessions still GM only: the book leaves them out, so it says so here, with the same reveal as on
+ * the session's own page (CAMPAIGN-17). Names in the recap that players don't have are named first.
+ */
+function LeftOut({ world, campaign }: { world: World; campaign: Campaign }) {
+  const [openId, setOpenId] = useState('')
+  const sessions = useLiveQuery(() => db.sessions.where({ campaignId: campaign.id }).toArray(), [campaign.id])
+  const entities = useLiveQuery(() => db.entities.where({ worldId: world.id }).toArray(), [world.id])
+  const out = (sessions ?? []).filter((s) => s.visibility !== 'players' && isPlayed(s)).sort((a, b) => a.number - b.number)
+  if (!out.length || !entities) return null
+  return (
+    <ul className="keepsake-left-out">
+      {out.map((s) => (
+        <li key={s.id}>
+          <span>
+            <Link to={`${worldPath(world.id)}/s/${s.id}`}>Session {s.number}</Link> is still GM only, so it isn’t in the book.
+          </span>
+          {openId === s.id ? (
+            <>
+              <SecretNamesWarning worldId={world.id} texts={[s.title, s.recap, ...(s.highlights ?? []).flatMap((h) => [h.text, h.who])]} />
+              <ShowToPlayers session={s} campaign={campaign} entities={entities} startOpen onNotYet={() => setOpenId('')} />
+            </>
+          ) : (
+            <button type="button" className="small" onClick={() => setOpenId(s.id)}>
+              <Ico as={Eye} /> Reveal it…
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 

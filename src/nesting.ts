@@ -81,6 +81,25 @@ export function afterKindChange(page: Entity, entities: Entity[]) {
   return moves
 }
 
+/**
+ * The same for many pages given a new kind at once (src/kindChange.ts): `changed` are the pages as they
+ * will be. Every page whose home can no longer hold it moves up to the nearest page above that can, or
+ * the top of its list. Always up the tree as it stands, so nothing ends inside itself.
+ */
+export function afterKindChanges(changed: Entity[], entities: Entity[]) {
+  const byId = new Map(entities.map((x) => [x.id, x]))
+  for (const c of changed) byId.set(c.id, c)
+  const now = new Set(changed.map((c) => c.id))
+  const moves: { id: string; from?: string; to?: string }[] = []
+  for (const x of byId.values()) {
+    const home = x.parentId ? byId.get(x.parentId) : undefined
+    // (only what this change touches: an odd home from before is left alone)
+    if (!home || !(now.has(x.id) || now.has(home.id)) || canHold(home, x)) continue
+    moves.push({ id: x.id, from: home.id, to: newHome(x, home.parentId, byId, home.id) })
+  }
+  return moves
+}
+
 /** Whether a list of one kind has any page sitting under another in the same list. */
 export const hasNesting = (entities: Pick<Entity, 'id' | 'parentId'>[]) => {
   const ids = new Set(entities.map((e) => e.id))

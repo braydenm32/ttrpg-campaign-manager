@@ -21,7 +21,7 @@ const isPerson = (e: Pick<Entity, 'type' | 'template'>) => (e.type === 'npc' || 
  * The members of a Family page (the owner's 15d, WORLDBUILDING-5), worked out each time from the pages
  * the reader has, never stored, as `armsBearers` works out whose arms a person shows: a person with a
  * link detail to the family (unless its name says they stand apart), a relationship of belonging
- * written on either page, or filed inside it; then, again and again, the children and brothers and
+ * written on either page, or filed inside it; then, again and again, the children, descendants and brothers and
  * sisters of a member (by the family words, `familyTie`), unless they stand apart from it. With
  * `forPlayers` (the GM's view as a player) a detail or relationship kept from players counts for nothing.
  */
@@ -49,15 +49,17 @@ export function familyMembers(family: Entity, pages: Entity[], forPlayers: boole
     if (APART.test(r.kind)) apart.add(p.id)
     else if (HOLDS.test(r.kind)) found.set(p.id, { page: p, how: r.kind })
   }
-  // Children and siblings of members, written on either page.
-  const kinOf = new Map<string, { id: string; tie: 'child' | 'sibling' }[]>()
-  const addKin = (of: string, id: string, tie: 'child' | 'sibling') => kinOf.set(of, [...(kinOf.get(of) ?? []), { id, tie }])
+  // Children, later descendants and siblings of members, written on either page.
+  const kinOf = new Map<string, { id: string; tie: 'child' | 'sibling' | 'descendant' }[]>()
+  const addKin = (of: string, id: string, tie: 'child' | 'sibling' | 'descendant') => kinOf.set(of, [...(kinOf.get(of) ?? []), { id, tie }])
   for (const e of pages)
     for (const r of e.relations ?? []) {
       if (!known(r) || !byId.has(r.to)) continue
       const tie = familyTie(r.kind)
       if (tie === 'parent') addKin(e.id, r.to, 'child')
       else if (tie === 'child') addKin(r.to, e.id, 'child')
+      else if (tie === 'ancestor') addKin(e.id, r.to, 'descendant')
+      else if (tie === 'descendant') addKin(r.to, e.id, 'descendant')
       else if (tie === 'sibling') {
         addKin(e.id, r.to, 'sibling')
         addKin(r.to, e.id, 'sibling')
@@ -70,7 +72,7 @@ export function familyMembers(family: Entity, pages: Entity[], forPlayers: boole
     for (const k of kinOf.get(id) ?? []) {
       const p = byId.get(k.id)
       if (!p || !isPerson(p) || found.has(p.id) || apart.has(p.id) || p.id === family.id) continue
-      found.set(p.id, { page: p, how: `${k.tie === 'child' ? 'child' : 'sibling'} of ${of.name}` })
+      found.set(p.id, { page: p, how: `${k.tie} of ${of.name}` })
       queue.push(p.id)
     }
   }

@@ -8,7 +8,7 @@ import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import { PORT } from './lib/server'
 import { readDatabase, TEST_STORY, type World } from './lib/world'
 import type { Entity, Session } from '../src/db'
-import { bookTitle, chaptersOf, checkPrompt, countWords, dropText, inBook, moveChapter, pagesNamedIn, paragraphsOf, partTitle, pieceLine, pieceStory, placesOf, readersText, sessionBits, storyNote, usedIn, withComment, withStoryNote } from '../src/story'
+import { bookTitle, chaptersOf, checkPrompt, countWords, dropText, inBook, moveChapter, pagesNamedIn, placeChapter, paragraphsOf, partTitle, pieceLine, pieceStory, placesOf, readersText, sessionBits, storyNote, usedIn, withComment, withStoryNote } from '../src/story'
 import { blocksOf, bookOf, fileName, fitCover, hasChapters, toDocx, toEpub } from '../src/storyExport'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { parseMarkdown } from '../src/editor/markdownDoc'
@@ -260,7 +260,7 @@ test('the GM starts a story, writes a chapter, drops in a moment from a session 
 
     // The session's wrap-up is beside the page: Add drops a line in as its own paragraph and marks it Used.
     const panel = page.getByRole('complementary', { name: 'To draw on' })
-    await panel.getByRole('combobox', { name: 'Session' }).selectOption({ label: `#1 ${session.title}` })
+    await panel.getByRole('combobox', { name: 'Session' }).selectOption({ label: `#1 ${session.title} (4 to draw on)` })
     await expect(panel).toContainText('0 of 4 used')
     await panel.getByRole('button', { name: /^Add to the chapter: Ilse held the ford/ }).click()
     await panel.getByRole('button', { name: /^Add to the chapter: Which lantern/ }).click()
@@ -489,6 +489,23 @@ test('the writer: a comment in the margin, a part of the book, and how the book 
   }
 })
 
+test('on a tablet the list of chapters, which stays in sight, never slides over the panel under the chapter', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'sets its own size')
+  await page.setViewportSize({ width: 820, height: 900 })
+  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}`)
+  await expect(page.locator('.story-panel')).toBeVisible()
+  const over = () =>
+    page.evaluate(() => {
+      const [a, b] = ['.story-chapters', '.story-panel'].map((s) => document.querySelector(s)!.getBoundingClientRect())
+      return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+    })
+  for (const share of [0, 0.35, 0.7, 1]) {
+    await page.evaluate((s) => window.scrollTo(0, document.documentElement.scrollHeight * s), share)
+    await page.waitForTimeout(150)
+    expect(await over(), `${share * 100}% down`).toBe(false)
+  }
+})
+
 test('reading: the GM reads every chapter of the book, players only what is marked for them', async ({ page, world }) => {
   test.skip(test.info().project.name !== 'laptop', 'the same on a phone (the screens test opens the reader on a phone)')
   const [one, two, three] = TEST_STORY.chapters
@@ -599,6 +616,98 @@ test('turning to the next chapter starts it at its top (HISTORY-5)', async ({ pa
     await expect(title).toBeInViewport()
   } finally {
     await putBack(page, 'entities', ids.slice(0, 2).map((id, i): [string, Row | undefined] => [id, before[i]]))
+  }
+})
+
+test('a chapter dropped before another is numbered there, and only what moved is written (HISTORY-32)', () => {
+  const book = ['a', 'b', 'c', 'd'].map((id, i) => chapter(id, { storyOrder: i + 1 }))
+  expect(placeChapter(book, 'd', 'b')).toEqual({ d: 2, b: 3, c: 4 })
+  expect(placeChapter(book, 'a', undefined)).toEqual({ b: 1, c: 2, d: 3, a: 4 })
+  expect(placeChapter(book, 'b', 'c')).toEqual({})
+  expect(placeChapter(book, 'b', 'gone')).toEqual({})
+})
+
+test('chapters: dragged into order with an Undo, moved without a drag from ⋯, turned with the arrow keys; the shelf has the cover (HISTORY-5, -20, -32)', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'a finger drags by the grip; the sum is the same')
+  test.setTimeout(120_000)
+  const url = `/w/${world.slug}/stories/${TEST_STORY.id}`
+  await open(page, url)
+  const ids = TEST_STORY.chapters.map((c) => c.id)
+  const rows = [TEST_STORY.id, ...ids]
+  const before: [string, Row | undefined][] = []
+  for (const id of rows) before.push([id, await getRecord(page, 'entities', id)])
+  const cover = world.dump.entities.find((e) => e.imageId)!.imageId
+  try {
+    await patchRecord(page, 'entities', ids[2], { storyAside: undefined, storyOrder: 3 })
+    await patchRecord(page, 'entities', TEST_STORY.id, { imageId: cover })
+    await open(page, url)
+    const list = page.locator('.chapter-list').first().locator('> li')
+    const names = async () => (await list.locator('.chapter-name').allInnerTexts()).map((t) => t.replace(/^\d+\. | · .*$/g, ''))
+    const [one, two, three] = TEST_STORY.chapters.map((c) => c.name)
+    await expect.poll(names).toEqual([one, two, three])
+    const drag = async (drop: boolean) => {
+      const from = (await list.nth(2).boundingBox())!
+      const to = (await list.nth(0).boundingBox())!
+      await page.mouse.move(from.x + 60, from.y + from.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(from.x + 60, from.y - 10, { steps: 4 })
+      await page.mouse.move(to.x + 60, to.y + 3, { steps: 4 })
+      await expect(page.locator('.chapter-list .drop-before')).toHaveCount(1)
+      if (!drop) await page.keyboard.press('Escape')
+      await page.mouse.up()
+    }
+    // Escape lets it go where it was
+    await drag(false)
+    await expect(page.locator('.chapter-list .drop-before')).toHaveCount(0)
+    expect(await names()).toEqual([one, two, three])
+    await drag(true)
+    await expect.poll(names).toEqual([three, one, two])
+    await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(names).toEqual([one, two, three])
+    // the way without a drag
+    await list.nth(1).getByRole('button').first().click()
+    await page.getByRole('button', { name: 'More for this chapter' }).click()
+    await page.getByText('Move earlier').click()
+    await expect.poll(names).toEqual([two, one, three])
+    // reading, the arrows turn the chapters
+    await open(page, `${url}?read=1`)
+    const title = page.locator('.story-chapter > h2')
+    await expect(title).toContainText(two)
+    await page.keyboard.press('ArrowRight')
+    await expect(title).toContainText(one)
+    await page.keyboard.press('ArrowLeft')
+    await expect(title).toContainText(two)
+    // the shelf, the GM's and a player's
+    for (const view of ['gm', 'player'] as const) {
+      await setView(page, world, view)
+      await open(page, `/w/${world.slug}/stories`)
+      await expect(page.locator('.story-card', { hasText: TEST_STORY.name }).locator('.shelf-book img')).toBeVisible()
+    }
+  } finally {
+    await putBack(page, 'entities', before)
+  }
+})
+
+test('on a phone the story’s buttons fold into ⋯, so the writing starts higher; and GM-only passage with nothing picked says so (HISTORY-19, -26)', async ({ page, world }) => {
+  test.skip(test.info().project.name !== 'laptop', 'sets its own size')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, `/w/${world.slug}/stories/${TEST_STORY.id}`)
+  const text = page.locator('.story-desk .ProseMirror')
+  await expect(text).toBeVisible()
+  expect((await text.boundingBox())!.y).toBeLessThan(660)
+  const about = page.getByRole('button', { name: 'About', exact: true })
+  await expect(about).toBeHidden()
+  await page.getByRole('button', { name: 'More for this story' }).click()
+  await expect(about).toBeVisible()
+  await page.setViewportSize({ width: 1366, height: 860 })
+  const before = await getRecord(page, 'entities', TEST_STORY.chapters[0].id)
+  try {
+    await text.getByText('Nobody on the hill said the word out loud.').click()
+    await page.getByRole('button', { name: 'GM-only passage' }).click()
+    await expect(page.getByText('An empty GM-only passage is there to write in. The line you were on is not hidden', { exact: false })).toBeVisible()
+  } finally {
+    await page.waitForTimeout(1500)
+    await putBack(page, 'entities', [[TEST_STORY.chapters[0].id, before]])
   }
 })
 

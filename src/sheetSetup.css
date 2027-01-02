@@ -13,7 +13,7 @@
 }
 
 .sheet-fields > .sheet-field {
-  border: 1px solid var(--border);
+  border: var(--line-w) solid var(--border);
   border-radius: 8px;
   padding: 0.5rem 0.6rem;
   display: flex;
@@ -93,7 +93,7 @@
 
 .tick-boxes.tappable .tick-box:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: max(0.6, var(--least-seen));
 }
 
 /* The sheet on a page's editor: grouped details to fill in. */
@@ -274,6 +274,7 @@
 
 .sheet-slot .check-slot {
   display: flex;
+  flex-direction: row;
   gap: 0.5rem;
   align-items: center;
   min-height: 2.4rem;
@@ -282,6 +283,10 @@
 .sheet-slot .check-slot input {
   width: auto;
   flex: none;
+}
+
+@media (pointer: coarse) {
+  .sheet-slot .check-slot input { width: 22px; height: 22px; }
 }
 
 .sheet-setup-link {

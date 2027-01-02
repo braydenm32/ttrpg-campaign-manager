@@ -2,6 +2,7 @@ import type { WorldMap } from './db'
 import { hexAt, hexDistance, readHexes } from './hexGrid'
 import { ringOf, sideOf } from './mapTokens.ts'
 import { distanceText, pathPixels, scaleOf, squaresText, toDistance } from './travel'
+import { firstName } from './firstName'
 
 /**
  * Drawing on the map being shown, and the ruler everyone sees (round 3 of "shared maps players can
@@ -281,7 +282,7 @@ export function strokeOpacity(s: Pick<Stroke, 'pen' | 'done' | 'doneAt' | 'time'
 }
 
 /**
- * The marks drawn on a map: its own lines and rulers, and while the GM has "Can draw" off (`noDraw`)
+ * The marks drawn on a map: its own lines and rulers, and while the GM has "Players can draw" off (`noDraw`)
  * none of players' or the master screen's (their marker lines are kept, and come back when it is on
  * again). The GM's own marks are never hidden.
  */
@@ -352,7 +353,6 @@ export interface MarkToken {
 
 /** A page's GM id, from its id on this device (as gmIdOf in src/cloud/table.ts). */
 const gmId = (id: string) => id.replace(/@m[0-9a-f]{8}$/, '')
-export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? ''
 
 /**
  * A mark's colour and the name by a ruler, worked out by the device that draws it, never taken from the
@@ -382,7 +382,7 @@ type Measured = Pick<WorldMap, 'grid' | 'scale' | 'drawing' | 'hexes' | 'height'
 export function rulerWords(map: Measured, points: readonly Point[]): string | undefined {
   if (points.length < 2) return undefined
   const s = scaleOf(map)
-  // on squares, counted as a token's drag counts them, with the straight distance after it
+  // on squares, counted as a token's drag counts them, with the straight distance after it when the way bends
   const sq = squaresText(map, [...points])
   if (sq) return sq
   if (s) return distanceText(toDistance(pathPixels([...points]), s), s.unit)

@@ -11,6 +11,7 @@ import { hasSecrets } from './mapDrawing'
 import { PIN_COLOURS } from './mapLineKinds'
 import { menuCoinsOf } from './menu/menuSave'
 import { worldPath } from './paths'
+import { TALE_CREATURES, type Telling } from './generatorWords'
 import { gameOf } from './sheetSetup'
 import { generateDungeon, generateVillage, type Foe, type Site, type SiteSize } from './siteGenerators'
 import { toast } from './undo'
@@ -34,18 +35,26 @@ export async function foesFor(system: string | undefined): Promise<Foe[]> {
         .filter((e) => keep(Object.fromEntries(e.f.map((f) => [f.key.toLowerCase(), f.value])), e.s ?? '', e.b))
         .map((e) => {
           const f = Object.fromEntries(e.f.map((x) => [x.key.toLowerCase(), x.value]))
-          return { name: e.t, ac: f.ac, difficulty: f.difficulty, hp: f.hp, from: e.s ?? `the ${rules.name}` }
+          return { name: e.t, ac: f.ac || (f.eac && f.kac ? `EAC ${f.eac}, KAC ${f.kac}` : undefined), difficulty: f.difficulty, hp: f.hp, from: e.s ?? `the ${rules.name}` }
         })
     } catch {
       return []
     }
   }
   const low = (f: Record<string, string>) => Number(f.level) >= -1 && Number(f.level) <= 2
+  // The first editions rate a foe by its CR, which starts in fractions ("1/3").
+  const lowCr = (f: Record<string, string>) => !!f.hp && (/^1\/\d$/.test(f.cr ?? '') || Number(f.cr) === 1 || Number(f.cr) === 2)
   if (/starfinder\s*2|sf2/.test(s)) {
     const got = await fromRules('sf2e', (f, book) => low(f) && /Alien Core/.test(book))
     if (got.length) return got
   } else if (game === 'pf2') {
     const got = await fromRules('pf2e', (f, book) => low(f) && /Monster Core/.test(book))
+    if (got.length) return got
+  } else if (game === 'pf1') {
+    const got = await fromRules('pf1e', (f) => lowCr(f))
+    if (got.length) return got
+  } else if (game === 'sf1') {
+    const got = await fromRules('sf1e', (f) => lowCr(f))
     if (got.length) return got
   } else if (game === 'daggerheart') {
     const got = await fromRules('daggerheart', (_f, _b, body) => /Tier 1/.test(body))
@@ -86,14 +95,17 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
   const home = blankEntity(worldId, 'location', site.name)
   home.summary = site.summary
   home.body = site.body
-  home.tags = ['generated', as]
+  home.tags = [as]
+  // (“generated” is for the GM: players would read how the page was made, FIRSTRUN-26)
+  home.gmTags = ['generated']
   if (inside) home.parentId = inside.id
   const made = new Map<string, Entity>()
   const pages = site.pages.map((p) => {
     const e = blankEntity(worldId, p.type, p.name)
     e.summary = p.summary
     e.body = p.body
-    e.tags = ['generated']
+    e.gmTags = ['generated']
+    if (p.tags?.length) e.tags = [...p.tags]
     if (p.fields) e.fields = p.fields
     if (p.price) e.fields = [{ key: 'Price', value: p.price }]
     made.set(p.key, e)
@@ -135,7 +147,7 @@ export async function saveSite(world: World, site: Site, as: 'dungeon' | 'villag
 }
 
 /** The two buttons and their choices. */
-export function SiteGenerators({ world, system }: { world: World; system: string }) {
+export function SiteGenerators({ world, system, telling }: { world: World; system: string; telling: Telling }) {
   const navigate = useNavigate()
   const words = useWords()
   const [size, setSize] = useState<SiteSize>('medium')
@@ -150,7 +162,7 @@ export function SiteGenerators({ world, system }: { world: World; system: string
     // let the button say it's working before the drawing ties the page up
     await new Promise((r) => setTimeout(r, 30))
     try {
-      const site = as === 'dungeon' ? generateDungeon(size, await foesFor(system), undefined, name) : generateVillage(size, undefined, name, menuCoinsOf(world, system))
+      const site = as === 'dungeon' ? generateDungeon(size, telling.building ? TALE_CREATURES : await foesFor(system), undefined, name, telling) : generateVillage(size, undefined, name, menuCoinsOf(world, system), telling)
       const inside = places.find((p) => p.id === insideId)
       const { mapId, pages, undo, outer } = await saveSite(world, site, as, inside)
       setName('')

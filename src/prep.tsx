@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { copyFight, wasFought } from './sessions'
 import { Link, useNavigate } from 'react-router-dom'
@@ -7,6 +7,8 @@ import { PagePicker } from './PagePicker'
 import { blankLectern, blankPrep, db, newId, type CheckItem, type Encounter, type Entity, type Session, type SessionPrep, type World } from './db'
 import { addCombatants, encounterCombatants, encounterLoaded, fighterLineWords, foeCount, foeFromEntity, numberFrom, parseFighters } from './encounters'
 import { Help } from './help'
+import { plannedFoesExample } from './gameWords'
+import { systemOf } from './gameSystem'
 import { cardSummary, hasCard, SceneCardEditor } from './sceneCards'
 import { LecternPanel } from './lecternPanel'
 import { StatusBadge } from './status'
@@ -16,6 +18,9 @@ import { removeWithUndo, saving, toast } from './undo'
 import { pagePath, worldPath } from './paths'
 import { prepCounts } from './counts'
 import { forDevice } from './onPhone'
+
+// Fetched when a fight is open: it brings the rules' own search with it, which isn't for the first page.
+const AddFromRules = lazy(() => import('./statBlocks').then((m) => ({ default: m.AddFromRules })))
 
 /** Changes a session's prep sheet atomically, starting from what's saved. */
 export const editPrep = (sessionId: string, fn: (p: SessionPrep) => void) =>
@@ -172,7 +177,7 @@ function PlanList<T extends CheckItem>({
                   <span>{x.done ? '✓' : kind === 'scene' ? i + 1 : ''}</span>
                 </button>
                 <div className="plan-body">
-                  <DraftText multiline grow className="plan-text" aria-label={`${word} ${i + 1}`} value={x.text} onCommit={(v) => change(x.id, (y) => void (y.text = v))} />
+                  <DraftText multiline grow className="plan-text" aria-label={`${word} ${i + 1}`} placeholder={kind === 'scene' ? 'Untitled scene' : 'What the players could learn'} value={x.text} onCommit={(v) => change(x.id, (y) => void (y.text = v))} />
                   {summary && <div className="muted small plan-summary">{summary}</div>}
                 </div>
                 <div className="plan-actions">
@@ -236,6 +241,11 @@ export const foeLine = (enc: Encounter) =>
 function Encounters({ session, prep, entities, worldId }: { session: Session; prep: SessionPrep; entities: Entity[]; worldId: string }) {
   const [name, setName] = useState('')
   const [open, setOpen] = useState<string>()
+  // The game of this session, for the examples only.
+  const system = useLiveQuery(async () => {
+    const [world, campaign] = await Promise.all([db.worlds.get(worldId), db.campaigns.get(session.campaignId)])
+    return world && systemOf(world, campaign)
+  }, [worldId, session.campaignId])
   const navigate = useNavigate()
   const edit = (fn: (p: SessionPrep) => void) => editPrep(session.id, fn)
   // A fight carried on from the last session (marked played with it still going), or one set up ahead.
@@ -258,7 +268,7 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
         return (
           <div key={enc.id} className={`encounter ${editing ? 'open' : ''}`}>
             <div className="encounter-head">
-              <DraftText className="encounter-name" value={enc.name} aria-label="Fight name" onCommit={(v) => change(enc.id, (x) => void (x.name = v))} />
+              <DraftText className="encounter-name" value={enc.name} aria-label="Fight name" placeholder="Untitled fight" onCommit={(v) => change(enc.id, (x) => void (x.name = v))} />
               <span className="muted small">
                 {foeCount(enc)} in the fight
               </span>
@@ -306,7 +316,7 @@ function Encounters({ session, prep, entities, worldId }: { session: Session; pr
             </div>
             {editing && (
               <>
-                <FoeTable enc={enc} entities={entities} worldId={worldId} onChange={(fn) => change(enc.id, fn)} />
+                <FoeTable system={system} enc={enc} entities={entities} worldId={worldId} onChange={(fn) => change(enc.id, fn)} />
                 <DraftText
                   multiline
                   grow
@@ -384,7 +394,7 @@ function CopyFight({ session, onCopy }: { session: Session; onCopy: (enc: Encoun
   )
 }
 
-function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entities: Entity[]; worldId: string; onChange: (fn: (e: Encounter) => void) => void }) {
+function FoeTable({ system, enc, entities, worldId, onChange }: { system?: string; enc: Encounter; entities: Entity[]; worldId: string; onChange: (fn: (e: Encounter) => void) => void }) {
   const [line, setLine] = useState('')
   const parsed = parseFighters(line)
   const foe = (id: string, fn: (f: Encounter['foes'][number]) => void) =>
@@ -490,7 +500,7 @@ function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entiti
           setLine('')
         }}
       >
-        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder="Add combatants, e.g. 4 bandits hp 11 ac 12" aria-label="Add combatants: a name, and how many, hp and ac if you like" />
+        <input value={line} onChange={(e) => setLine(e.target.value)} placeholder={`Add combatants, e.g. ${plannedFoesExample(system)}`} aria-label="Add combatants: a name, and how many, hp and ac if you like" />
         <button disabled={!parsed}>Add</button>
         <Help topic="smartAdd" keep />
       </form>
@@ -503,6 +513,20 @@ function FoeTable({ enc, entities, worldId, onChange }: { enc: Encounter; entiti
           if (page) onChange((x) => void x.foes.push(foeFromEntity(page)))
         }}
       />
+      {/* As at the Lectern (SESSION-44): the game's own monsters, with their numbers. */}
+      <Suspense>
+        <AddFromRules
+          worldId={worldId}
+          system={system}
+          onAdd={(page, count, ac) =>
+            onChange((x) => {
+              const have = x.foes.find((f) => f.entityId === page.id && f.side === 'foe')
+              if (have) have.count = Math.min(30, have.count + count)
+              else x.foes.push({ ...foeFromEntity(page), ac, count, side: 'foe' })
+            })
+          }
+        />
+      </Suspense>
     </div>
   )
 }

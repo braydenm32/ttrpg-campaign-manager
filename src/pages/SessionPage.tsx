@@ -3,11 +3,14 @@ import { NothingHere } from '../NothingHere'
 import { DeleteSessionButton } from '../deleteAsk'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Help, useTips } from '../help'
+import { HeldPicturesBar } from '../heldPicturesBar'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { PrepHelper } from '../ai/PrepHelper'
 import { RecapPanel } from '../ai/RecapPanel'
 import { Highlights } from '../highlights'
+import { WrapBoxHere } from '../wrapBox'
+import { NewStartingPoint } from '../oneShotPanel'
 import { SpotlightPanel } from '../ai/Spotlight'
 import { TranscriptPanel } from '../ai/TranscriptPanel'
 import { DraftText, Empty, Skeleton } from '../components'
@@ -41,7 +44,7 @@ import { prepCounts } from '../counts'
 import { StageChip, useSessionStage } from '../stage'
 import { glide, JumpRow, jumpTo, useKeepScroll } from '../jump'
 import { removeWithUndo, SavedMark, saving, toast } from '../undo'
-import { showDay } from '../text'
+import { showDay, titleOf } from '../text'
 import { PresentLine } from '../attendance'
 import { MySessionNote } from '../players/SessionNote'
 import { liveSessionOf, setLiveSession } from '../cloud/table'
@@ -84,7 +87,7 @@ export default function SessionPage() {
       <div className="page">
         {campaign && <Link to={`${worldPath(worldId)}/c/${campaign.id}`}>← {campaign.name}</Link>}
         <h1>
-          #{session.number} {session.title}
+          #{session.number} {titleOf(session)}
         </h1>
         <div className="row spread wrap">
           <div className="muted">
@@ -122,6 +125,7 @@ export default function SessionPage() {
   return (
     <div className={`page session-page ${view}`}>
       <SessionStrip {...props} view={view} />
+      <WrapBoxHere key={`box-${session.id}`} session={session} world={world} entities={entities} playing={stage === 'playing'} />
       {view === 'prep' ? <PrepareView {...props} /> : <WrapUpView key={session.id} {...props} focus={params.get('end') === '1' ? 'finish' : tab === 'recap' ? 'recap' : undefined} review={tab === 'recap' && params.get('show') === '1'} />}
     </div>
   )
@@ -191,7 +195,7 @@ function SessionStrip({ session, campaign, stage, world, view }: ViewProps & { v
             #
           </span>
           <DraftText className="session-num" inputMode="numeric" aria-label="Session number" title={HELP.sessionTitle} saveOn="leave" value={String(session.number)} onCommit={(v) => update({ number: Number(v) || 0 })} />
-          <DraftText className="session-name" aria-label="Session title" title={HELP.sessionTitle} value={session.title} onCommit={(title) => update({ title })} />
+          <DraftText className="session-name" aria-label="Session title" placeholder="Untitled session" title={HELP.sessionTitle} value={session.title} onCommit={(title) => update({ title })} />
         </h1>
         <Help topic="session" keep />
         <SavedMark />
@@ -239,7 +243,9 @@ function PrepareView({ session, campaign, world, entities }: ViewProps) {
       />
       {/* What this session brought from the last one, to keep or take off (the owner's 14a). */}
       <BroughtCard key={session.id} session={session} world={world} />
+      <HeldPicturesBar world={world} session={session} />
       <LastTime session={session} entities={entities} worldId={world.id} />
+      <NewStartingPoint world={world} session={session} />
       <PrepSheet session={session} entities={entities} worldId={world.id} />
       <NotesCard session={session} entities={entities} worldId={world.id} id="gm-notes" box="plan" />
       <FeaturedSection session={session} entities={entities} worldId={world.id} />
@@ -285,6 +291,7 @@ function WrapUpView({ session, campaign, world, entities, stage, focus, review }
         After the game, top to bottom: your notes, the recording, the write-up{stage === 'played' ? ' and the players’ recap' : ', the players’ recap, then mark it played'}. <Help topic="wrapUp" />
       </p>
       {stage !== 'preparing' && stage !== 'planned' && <WrapProgress world={world} session={session} campaign={campaign} entities={entities} />}
+      <HeldPicturesBar world={world} session={session} />
       <NotesCard session={session} entities={entities} worldId={worldId} id="notes" box="happened" />
       {(hadPlan || !!session.notes.trim()) && <NotesCard session={session} entities={entities} worldId={worldId} id="plan-notes" box="plan" />}
       <div id="recording">

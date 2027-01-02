@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { isOver, stageOf, type CalDate, type Campaign, type CampaignSummaryWords, type Entity, type LifeStatus, type Session, type World, type WorldCalendar } from './db'
 import { formatDate, toDays } from './calendar'
 import { stripForTable } from './Markdown'
-import { notesFromPlay, partyOf, sessionStage } from './sessions'
+import { notesFromPlay, pagesPlayersRead, partyOf, sessionStage } from './sessions'
 import { plainLinks, showDay } from './text'
 
 /**
@@ -166,9 +166,10 @@ export function summaryFacts({ campaign, sessions, entities, calendar, gm }: { c
   const byId = new Map(entities.map((e) => [e.id, e]))
   const party = partyOf(entities, campaign.id)
 
-  // Who and where came up, by how many sessions.
+  // Who and where came up, by how many sessions: what happened in play, not everything the plan linked
+  // (CAMPAIGN-16), by the same sum players' copies come with (src/sessions.ts), so the two versions agree.
   const met = new Map<string, number>()
-  for (const s of played) for (const id of new Set(s.entityIds ?? [])) met.set(id, (met.get(id) ?? 0) + 1)
+  for (const s of played) for (const id of new Set(gm ? pagesPlayersRead(s) : (s.entityIds ?? []))) met.set(id, (met.get(id) ?? 0) + 1)
   const metPages = [...met.keys()].map((id) => byId.get(id)).filter((e): e is Entity => !!e && !e.template)
   const people = metPages.filter((e) => e.type === 'npc')
   const quests = entities.filter((e) => e.type === 'quest' && !e.template && ofCampaign(e, campaign.id))

@@ -14,8 +14,8 @@ import { Graph, TreeStructure } from '@phosphor-icons/react'
 import { pagePath } from '../paths'
 import { textWidth } from '../textWidth'
 import { useCharacterOwners } from '../players/owners'
-import { useNoCampaign } from '../building'
-import { forDevice } from '../onPhone'
+import { useNoCampaign, useWordsHere } from '../building'
+import { forDevice, onPhone } from '../onPhone'
 
 interface Edge {
   id: string
@@ -76,9 +76,17 @@ export default function RelationWeb() {
   const most = (pick: (e: Entity) => boolean) => [...linked.entries()].filter(([id]) => byId.get(id) && pick(byId.get(id)!)).sort((a, b) => b[1] - a[1])[0]?.[0]
   const focus = asked === 'all' ? '' : asked && byId.has(asked) ? asked : (mine?.id ?? (linked.size > 12 ? (most((e) => e.type === 'pc') ?? most(() => true) ?? '') : ''))
 
+  // Everyone, in a big world, is a tangle that takes a while to set out: the web draws the best-connected
+  // first, with a button for all (the owner's question 29). A family tree is read whole, so it always is.
+  const everyone = params.get('everyone') === '1'
+  const many = mode === 'web' && !focus && linked.size > FIRST_FEW
   const [shownEdges, reach] = useMemo((): [Edge[], number] => {
     const list = mode === 'family' ? edges.filter((x) => familyOf(x.kind)) : edges
-    if (!focus) return [list, 0]
+    if (!focus) {
+      if (!many || everyone) return [list, 0]
+      const few = new Set([...linked].sort((a, b) => b[1] - a[1]).slice(0, FIRST_FEW).map(([id]) => id))
+      return [list.filter((x) => few.has(x.from) && few.has(x.to)), 0]
+    }
     // Around one person: everyone within two steps (the whole family, for the tree). When two steps
     // is most of the world, one step: a web you can read beats one with everybody in it.
     const around = (steps: number) => {
@@ -99,7 +107,7 @@ export default function RelationWeb() {
       return [list.filter((x) => x.from === focus || x.to === focus), steps]
     }
     return [list.filter((x) => near.has(x.from) && near.has(x.to)), steps]
-  }, [edges, focus, mode])
+  }, [edges, focus, mode, linked, many, everyone])
   const nodeIds = useMemo(() => [...new Set(shownEdges.flatMap((x) => [x.from, x.to]))], [shownEdges])
 
   const focused = focus ? byId.get(focus) : undefined
@@ -139,14 +147,26 @@ export default function RelationWeb() {
       ) : nodeIds.length === 0 ? (
         <Empty>
           {mode === 'family'
-            ? 'No family links yet. On a character’s page, use Relationships to add “mother of”, “son of”, “married to”, “sister of” or the like.'
+            ? 'No family links yet. On a character’s page, use Relationships to add “mother of”, “son of”, “married to”, “sister of”, “ancestor of” or the like.'
             : isGM
               ? 'No links yet. Open any page and use the Relationships box to say who knows, serves, loves or hates whom.'
               : noGame
                 ? 'No relationships are public yet.'
                 : 'Your GM hasn’t shared any relationships yet.'}
+          {isGM && entities.length > 0 && <FirstTie entities={entities} onAdded={(id) => setParam('focus', id)} />}
         </Empty>
       ) : (
+        <>
+        {many && (
+          <p className="row wrap web-few">
+            <span className="muted">
+              {everyone ? `All ${linked.size.toLocaleString()} are drawn.` : `The ${nodeIds.length} with the most links are drawn, of ${linked.size.toLocaleString()}.`}
+            </span>
+            <button className="small" onClick={() => setParam('everyone', everyone ? '' : '1')}>
+              {everyone ? 'Show the best-connected' : `Show all ${linked.size.toLocaleString()}`}
+            </button>
+          </p>
+        )}
         <div className="web-layout">
           {mode === 'web' ? (
             <WebGraph key={nodeIds.join(',')} nodeIds={nodeIds} edges={shownEdges} byId={byId} focus={focus} onPick={(id) => setParam('focus', id)} />
@@ -161,6 +181,7 @@ export default function RelationWeb() {
                 </Link>
               </h2>
               {focused.summary && <p className="muted">{focused.summary}</p>}
+              {isGM && <WebAdd key={focused.id} focused={focused} entities={entities} />}
               <ul className="entity-list relation-list">
                 {linksOf(focused, entities).map(({ rel, other, label, back }) => {
                   const to = (
@@ -183,7 +204,6 @@ export default function RelationWeb() {
                   )
                 })}
               </ul>
-              {isGM && <WebAdd key={focused.id} focused={focused} entities={entities} />}
               <button className="small" onClick={() => setParam('focus', 'all')}>
                 Show everyone
               </button>
@@ -196,6 +216,7 @@ export default function RelationWeb() {
             </aside>
           )}
         </div>
+        </>
       )}
     </div>
   )
@@ -221,10 +242,34 @@ function WebAdd({ focused, entities }: { focused: Entity; entities: Entity[] }) 
   )
 }
 
+/** “+ Relationship” where nobody has a tie yet: who it starts from, then the same form (HISTORY-31). */
+function FirstTie({ entities, onAdded }: { entities: Entity[]; onAdded: (id: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState('')
+  const who = entities.find((e) => e.id === from)
+  if (!open)
+    return (
+      <p>
+        <button className="primary" onClick={() => setOpen(true)}>
+          + Relationship
+        </button>
+      </p>
+    )
+  return (
+    <div className="first-tie">
+      <PagePicker entities={entities.filter((e) => e.type !== 'table')} value={from} onPick={setFrom} placeholder="Who is it about?" label="Who is it about?" />
+      {who && <AddRelation key={who.id} entity={who} entities={entities} focusFirst onDone={() => onAdded(who.id)} />}
+    </div>
+  )
+}
+
 const SHOW: Record<string, { label: string; types?: Entity['type'][] }> = {
   people: { label: 'People and factions', types: ['npc', 'pc', 'faction', 'deity'] },
   all: { label: 'Every kind of page' },
 }
+
+/** How many the web of everyone draws before “Show all” is pressed. */
+const FIRST_FEW = 150
 
 const NODE_W = 150
 const NODE_H = 34
@@ -476,6 +521,8 @@ function viewBoxOf(pos: Pos): Box {
 
 /** A family tree's name is 13 units tall: drawn no smaller than this it is never under 12 px. */
 const TREE_LEAST = 12 / 13
+/** The largest a family tree is drawn. */
+const MOST_ZOOM = 2.5
 
 const boxText = (b: Box) => `${b.x} ${b.y} ${b.w} ${b.h}`
 
@@ -483,8 +530,11 @@ function NodeBox({ e, x, y, focus, ui = 1, onPointerDown, onClick }: { e: Entity
   const name = shortName(e)
   const w = nodeWidth(e)
   const mid = (w + NODE_ICON_ROOM) / 2
+  const words = useWordsHere()
+  // (GM only: a dashed edge, as on a map)
+  const hidden = e.visibility === 'gm'
   return (
-    <g className={`web-node ${focus ? 'focus' : ''}`} transform={`translate(${x} ${y}) scale(${ui}) translate(${-w / 2} ${-NODE_H / 2})`} onPointerDown={onPointerDown} onClick={onClick}>
+    <g className={`web-node ${focus ? 'focus' : ''} ${hidden ? 'gm' : ''}`} transform={`translate(${x} ${y}) scale(${ui}) translate(${-w / 2} ${-NODE_H / 2})`} onPointerDown={onPointerDown} onClick={onClick}>
       <rect width={w} height={NODE_H} rx={8} />
       <svg className="web-node-icon" x={mid - textWidth(name, '500 13px') / 2 - NODE_ICON_ROOM} y={(NODE_H - NODE_ICON) / 2} width={NODE_ICON} height={NODE_ICON} aria-hidden="true">
         <TypeIcon type={e.type} size={NODE_ICON} />
@@ -492,7 +542,7 @@ function NodeBox({ e, x, y, focus, ui = 1, onPointerDown, onClick }: { e: Entity
       <text x={mid} y={NODE_H / 2 + 5} textAnchor="middle">
         {name}
       </text>
-      <title>{e.name}</title>
+      <title>{hidden ? `${e.name} (${words.hidden})` : e.name}</title>
     </g>
   )
 }
@@ -675,10 +725,12 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  const { pos, parentLinks, partnerLinks, siblingLinks } = useMemo(() => {
+  const { pos, parentLinks, partnerLinks, siblingLinks, farLinks } = useMemo(() => {
     const parentsOf = new Map<string, Set<string>>()
     const partners: [string, string][] = []
     const siblings: [string, string][] = []
+    // [ancestor, descendant], some number of generations apart (HISTORY-31).
+    const far: [string, string][] = []
     const same = new Map<string, string[]>()
     const addSame = (a: string, b: string) => {
       same.set(a, [...(same.get(a) ?? []), b])
@@ -695,6 +747,8 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
       } else if (fam === 'sibling') {
         siblings.push([e.from, e.to])
         addSame(e.from, e.to)
+      } else if (fam === 'ancestor') {
+        far.push(familyTie(e.kind) === 'descendant' ? [e.to, e.from] : [e.from, e.to])
       }
     }
     const childrenOf = new Map<string, string[]>()
@@ -709,7 +763,18 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
         if (gen.has(root)) continue
         gen.set(root, 0)
         const queue = [root]
-        while (queue.length) {
+        // Everyone near first; only then across a gap in the line, to a row past all of those already
+        // placed, so an ancestor never lands beside the children of the one they are far above.
+        for (;;) {
+          if (!queue.length) {
+            const gap = far.find(([a, b]) => gen.has(a) !== gen.has(b))
+            if (!gap) break
+            const [above, below] = gap
+            const rows = [...gen.values()]
+            const next = gen.has(above) ? below : above
+            gen.set(next, next === below ? Math.max(...rows) + 1 : Math.min(...rows) - 1)
+            queue.push(next)
+          }
           const id = queue.shift()!
           const g = gen.get(id)!
           const visit = (other: string, at: number) => {
@@ -835,7 +900,11 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
       row.forEach((l, i) => (l.mid = (lanes[i] - (ends.length - 1) / 2) * step))
     }
     const lineOf = (parents: string[]) => runs.get([...parents].sort().join(':'))?.mid ?? 0
-    return { pos, parentLinks: parentLinks.map((l) => ({ ...l, shift: lineOf(l.parents) })), partnerLinks, siblingLinks }
+    // Someone the line is drawn to already, parent by parent, needs no second line.
+    const comesFrom = (id: string, from: string, met = new Set<string>()): boolean =>
+      [...(parentsOf.get(id) ?? [])].some((p) => p === from || (!met.has(p) && (met.add(p), comesFrom(p, from, met))))
+    const farLinks = far.filter(([above, below]) => pos[above] && pos[below] && !comesFrom(below, above))
+    return { pos, parentLinks: parentLinks.map((l) => ({ ...l, shift: lineOf(l.parents) })), partnerLinks, siblingLinks, farLinks }
   }, [nodeIds, edges, frameW])
 
   const box = useMemo((): Box => {
@@ -845,20 +914,54 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
     const y = Math.min(...at.map((p) => p.y)) - NODE_H / 2 - 30
     return { x, y, w: Math.max(...at.map((p) => p.right)) + 16 - x, h: Math.max(...at.map((p) => p.y)) + NODE_H / 2 + 30 - y }
   }, [pos, byId])
-  const scale = Math.min(1, Math.max(TREE_LEAST, frameW / box.w))
+  // It opens at a size that can be read; the buttons draw it larger, or smaller to see the whole family at once (HISTORY-31).
+  // (it opens on a phone with names as large as drawn, 13 px: it slides sideways sooner instead, PAGES-22)
+  const readable = Math.min(1, Math.max(onPhone() ? 1 : TREE_LEAST, frameW / box.w))
+  const whole = Math.min(readable, frameW / box.w)
+  const [zoom, setZoom] = useState(1)
+  const sized = (k: number) => Math.min(MOST_ZOOM, Math.max(whole, k))
+  const scale = sized(readable * zoom)
   const wide = frameW > 0 && Math.ceil(box.w * scale) > frameW
+  // It opens on whoever is in the middle; after that, zooming keeps what is in the middle of the frame there.
+  const was = useRef<{ box?: Box; focus?: string; scale: number }>({ scale: 1 })
   useLayoutEffect(() => {
     const el = wrap.current
+    const before = was.current
+    was.current = { box, focus, scale }
+    if (!el || !wide) return
+    const half = el.clientWidth / 2
     const p = pos[focus]
-    if (el && wide) el.scrollLeft = p ? (p.x - box.x) * scale - el.clientWidth / 2 : 0
+    if (before.box === box && before.focus === focus && before.scale !== scale) el.scrollLeft = ((el.scrollLeft + half) / before.scale) * scale - half
+    else el.scrollLeft = p ? (p.x - box.x) * scale - half : 0
   }, [wide, focus, pos, box, scale])
 
   return (
-    <div className="web-wrap family-wrap" ref={wrap} tabIndex={wide ? 0 : undefined} role={wide ? 'group' : undefined} aria-label={wide ? 'The family tree' : undefined}>
+    <div className="web-wrap">
+      <div className="web-zoom">
+        <button className="small" aria-label="Zoom in" disabled={scale >= MOST_ZOOM} onClick={() => setZoom(sized(scale * 1.3) / readable)}>
+          +
+        </button>
+        <button className="small" aria-label="Zoom out" disabled={scale <= whole} onClick={() => setZoom(sized(scale / 1.3) / readable)}>
+          −
+        </button>
+        <button className="small" title="See the whole family at once" onClick={() => setZoom(whole / readable)}>
+          Fit
+        </button>
+      </div>
+      <div className="family-wrap" ref={wrap} tabIndex={wide ? 0 : undefined} role={wide ? 'group' : undefined} aria-label={wide ? 'The family tree' : undefined}>
       <svg className="web-graph family" viewBox={boxText(box)} style={{ width: wide ? Math.ceil(box.w * scale) : '100%', height: Math.ceil(box.h * scale) }}>
         {siblingLinks.map(([a, b]) => {
           const top = pos[a].y - NODE_H / 2
           return <path key={`s-${a}-${b}`} className="family-sibling" d={`M${pos[a].x},${top} V${top - 14} H${pos[b].x} V${top}`} />
+        })}
+        {farLinks.map(([above, below]) => {
+          const [a, c] = [pos[above], pos[below]]
+          const [from, to] = [a.y + NODE_H / 2, c.y - NODE_H / 2]
+          return (
+            <path key={`f-${above}-${below}`} className="family-line family-far" d={to > from ? `M${a.x},${from} V${to - 16} H${c.x} V${to}` : `M${a.x},${a.y} L${c.x},${c.y}`}>
+              <title>{`${byId.get(above)?.name}, ancestor of ${byId.get(below)?.name}`}</title>
+            </path>
+          )
         })}
         {partnerLinks.map(([a, b]) => (
           <line key={`${a}-${b}`} className="family-partner" x1={pos[a].x} y1={pos[a].y} x2={pos[b].x} y2={pos[b].y} />
@@ -882,6 +985,7 @@ function FamilyTree({ nodeIds, edges, byId, focus, onPick }: { nodeIds: string[]
           return <NodeBox key={id} e={e} x={p.x} y={p.y} focus={id === focus} onClick={() => onPick(id)} />
         })}
       </svg>
+      </div>
     </div>
   )
 }

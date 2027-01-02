@@ -19,7 +19,11 @@
 .world-cover.compact .world-cover-side { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 
 /* The session in hand: stage, title, facts, and the one main button. */
-.desk-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .5em 1em; padding: .8em 1em; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.desk-strip { display: flex; align-items: center; flex-wrap: wrap; gap: .5em 1em; padding: .8em 1em; background: var(--panel); border: var(--line-w) solid var(--border); border-radius: var(--radius); }
+.for-next-time { display: flex; align-items: center; flex-wrap: wrap; gap: .5em; margin: 0; padding: 0 1em; }
+.for-next-time input { flex: 1 1 12em; min-width: 0; }
+.for-next-time > svg { flex: none; color: var(--muted); }
+@media (max-width: 800px) { .for-next-time { padding: 0; } .for-next-time a { display: inline-flex; align-items: center; min-height: 44px; } }
 .desk-strip .strip-title { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .desk-strip-name { font: 600 calc(1.15rem * var(--heading-scale))/1.2 var(--font-display); color: var(--heading); text-decoration: none; min-width: 0; overflow-wrap: anywhere; }
 .desk-strip-facts { min-width: 0; overflow-wrap: anywhere; }
@@ -29,6 +33,10 @@
 .desk-cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1em; align-items: start; }
 .desk-cols:empty { display: none; }
 .desk-cols > :only-child { grid-column: 1 / -1; }
+.desk-stack { display: flex; flex-direction: column; gap: 1em; min-width: 0; }
+.desk-stack > * { margin: 0; }
+.desk-stack:empty { display: none; }
+.desk-stacks:has(> .desk-stack:empty) { grid-template-columns: minmax(0, 1fr); }
 
 /* Needs you: one line per thing, chip · what · its one action. */
 .needs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -83,7 +91,7 @@
 .desk-statline b { color: var(--text); }
 
 .getting-started ol { gap: .5em; }
-.getting-started li.done { opacity: .75; }
+.getting-started li.done { opacity: max(.75, var(--least-seen)); }
 .getting-started .step-tick { color: var(--good, var(--accent)); }
 .getting-started li { display: flex; align-items: center; justify-content: space-between; gap: .4em 1em; flex-wrap: wrap; }
 
@@ -94,10 +102,15 @@
   .world-cover.compact p { display: none; }
   .world-cover.compact .world-cover-side { width: auto; flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; align-items: center; }
   .desk-cols { grid-template-columns: minmax(0, 1fr); }
+  .desk-stack { display: contents; }
+  .desk-stacks { gap: .8em; }
+  .desk-stacks .desk-clocks { order: 1; }
+  .desk-stacks :is(.keep-safe, .getting-started) { order: 2; }
+  .desk-stacks .desk-party { order: 3; }
+  .desk-stacks .coming-up { order: 4; }
   /* The session first, with its main button full width under the thumb. */
   .desk-strip { flex-direction: column; align-items: stretch; gap: .4em; }
   .desk-strip .grow { display: none; }
-  .desk-strip-actions { flex-direction: row-reverse; }
   .desk-strip-actions > * { flex: 1; justify-content: center; min-height: 48px; }
   .need { gap: .5em; }
   .need-chip { min-width: 0; padding: .25em .45em; }
@@ -147,18 +160,20 @@
 .shelf-head .grow { flex: 1; }
 .home .shelf + .shelf-head { margin-top: .6em; }
 .home .shelf.examples { align-items: stretch; }
-.home .shelf.examples .book { width: 132px; }
+.home .shelf.examples .book { --book-w: 132px; }
 .home .shelf-note { margin: .3em 0 0; }
+.home .waiting-worlds { margin-top: 1.4em; }
+.home .waiting-worlds h2 { font-size: 1.2rem; }
 @media (max-width: 800px) {
   .shelf-head :is(button, .button) { min-height: 44px; }
-  .home .shelf.examples .book { width: calc(50% - .7em); }
+  .home .shelf.examples .book { --book-w: calc(50vw - 40px); }
 }
 
 /* ——— Pictures and maps still arriving: a chip in the top bar ——— */
 .loading-chip { position: relative; flex: none; }
 .loading-chip > button { display: inline-flex; align-items: center; gap: .4em; padding: .25em .6em; min-height: 30px; border-radius: 999px; border: 1px solid var(--chrome-line); background: transparent; color: var(--chrome-muted); font: 500 .8rem/1 var(--font-body); white-space: nowrap; }
 .loading-ring { --done: 0; width: 14px; height: 14px; border-radius: 50%; flex: none; background: conic-gradient(var(--accent) calc(var(--done) * 1turn), color-mix(in srgb, var(--accent) 22%, transparent) 0); }
-.loading-chip-note { position: absolute; top: calc(100% + 6px); right: 0; z-index: 950; width: min(22em, 80vw); padding: .7em .9em; border-radius: 10px; background: var(--panel); color: var(--text); border: 1px solid var(--border); box-shadow: 0 6px 24px color-mix(in srgb, var(--cast) 30%, transparent); font-size: .88rem; white-space: normal; }
+.loading-chip-note { position: absolute; top: calc(100% + 6px); right: 0; z-index: 950; width: min(22em, 80vw); padding: .7em .9em; border-radius: 10px; background: var(--panel); color: var(--text); border: var(--line-w) solid var(--border); box-shadow: 0 6px 24px color-mix(in srgb, var(--cast) 30%, transparent); font-size: .88rem; white-space: normal; }
 @media (max-width: 800px) {
   .loading-chip > button { min-height: 44px; min-width: 44px; justify-content: center; border: 0; padding: 0 .4em; }
   .loading-chip .loading-label { display: none; }
@@ -171,7 +186,9 @@
 
 /* Recently opened pages (this device), one short row under the session strip. */
 .recently-opened { display: flex; flex-wrap: wrap; align-items: center; gap: .2em 1em; margin: -.2em 0 1em; }
-.recently-opened a { display: inline-flex; align-items: center; gap: .3em; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recently-opened a { display: inline-flex; align-items: center; gap: .3em; max-width: 16em; white-space: nowrap; }
+.recently-opened a > .icon { flex: none; }
+.recently-opened a > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 700px) {
   .recently-opened a { min-height: 44px; }
 }
@@ -192,7 +209,7 @@
 .welcome-picture { width: 100%; height: auto; display: block; border-radius: 10px; }
 /* The big button: Vael Ardith at its tour, with a line under its name (and how far the load has got while it opens). */
 .welcome-actions .welcome-example { flex-direction: column; align-items: flex-start; gap: .15em; text-align: left; padding-block: .5em; white-space: normal; max-width: 100%; }
-.welcome-example small { font-weight: 400; font-size: .8rem; opacity: .85; }
+.welcome-example small { font-weight: 400; font-size: .8rem; }
 .welcome-text p.welcome-sample { margin: .9em 0 0; }
 .welcome-sample button.link { min-height: 0; text-decoration: underline; white-space: normal; text-align: left; display: inline; }
 @media (max-width: 760px) {
@@ -219,6 +236,7 @@
 /* The Desk of a worldbuilding world (src/pages/Dashboard.tsx, BuildingDesk). */
 .world-so-far .statline a { display: inline-flex; gap: .3em; }
 .world-question-text { font-family: var(--font-book); font-size: 1.25rem; color: var(--heading); margin: 0 0 .7em; }
+.world-question > .row { flex-wrap: wrap; }
 /* A world whose campaign box was cancelled asks for one near the top (BuildingDesk). */
 .start-campaign { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6em 1em; margin: 1em 0; }
 .start-campaign p { margin: 0; }

@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from 'react'
 import type { Entity } from './db'
-import { TypeIcon } from './icons'
+import { Lock } from '@phosphor-icons/react'
+import { useWords } from './building'
+import { Ico, TypeIcon } from './icons'
 import { fold } from './text'
 import { MakeInPicker, type MakeKind } from './pickerMake'
 
@@ -21,6 +23,7 @@ export function PagePicker({
   className,
   label,
   make,
+  locks,
 }: {
   entities: Entity[]
   value?: string
@@ -38,7 +41,10 @@ export function PagePicker({
    * as the kinds the list holds; give the kinds to offer, or false for a box that only finds pages.
    */
   make?: false | MakeKind[]
+  /** A lock on each page players can't see yet: where what is picked may end up in front of them (MAPSPLAY-16). */
+  locks?: boolean
 }) {
+  const words = useWords()
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   // The line the arrow keys are on; undefined until they move: the first page found, or none when nothing is.
@@ -133,6 +139,13 @@ export function PagePicker({
             <li key={e.id} id={optionId(clears + i)} role="option" aria-selected={clears + i === active} className={clears + i === active ? 'active' : ''}>
               <button type="button" tabIndex={-1} onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setMoved(clears + i)} onClick={() => choose(e.id)}>
                 <TypeIcon type={e.type} /> {e.name}
+                {locks && e.visibility === 'gm' && (
+                  <span className="page-picker-lock" title={words.hidden}>
+                    {' '}
+                    <Ico as={Lock} />
+                    <span className="sr-only"> ({words.hidden})</span>
+                  </span>
+                )}
                 {suggested.includes(e.id) && !needle && <small className="muted"> · here</small>}
                 {e.summary && recent && <small className="muted page-picker-summary"> · {e.summary.length > 60 ? `${e.summary.slice(0, 58).trim()}…` : e.summary}</small>}
               </button>

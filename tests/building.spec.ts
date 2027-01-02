@@ -3,6 +3,7 @@ import { expect, here, open, test, type Device, type Page } from './fixtures'
 import { PORT } from './lib/server'
 import { leaveFirstGame } from './lib/firstGame'
 import { fakeCloud, putRows, type CloudState } from './lib/cloud'
+import { putBack, type Row } from './lib/records'
 
 /**
  * Worldbuilding worlds, on a laptop and a phone: a world with no campaign shows no game tools
@@ -291,7 +292,7 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
     await expect(page.getByRole('button', { name: /the party dead/ })).toHaveCount(0)
 
     if (device !== 'phone') {
-      // New › More kinds of page…: opening it adds nothing; Beast adds the kind, with Undo; Make your own goes to Kinds of page.
+      // New › More kinds of page…: opening it adds nothing; Beast adds the kind and opens a page of it, with Undo; Make your own goes to Kinds of page.
       const newButton = page.locator('.sidebar-new > button')
       await newButton.click()
       const more = page.getByRole('menuitem', { name: /More kinds of page/ })
@@ -309,7 +310,10 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
       await page.getByRole('menuitem', { name: /Beast/ }).click()
       await expect.poll(kinds).toEqual(['Beast'])
       const toast = page.locator('.undo-toast').filter({ hasText: 'Added Beasts' }).first()
-      await expect(toast).toBeVisible()
+      await expect(toast).toContainText('This is your first one')
+      // In one step a new Beast is open to write in, with its sheet (WORLDBUILDING-20). It isn't kept until it is saved.
+      await expect(page.locator('.entity-editor, form').filter({ hasText: 'Stands for' }).first()).toBeVisible()
+      const pageAt = new URL(page.url()).pathname
       // Now it's one of New's kinds, and More kinds of page… offers only Family.
       await newButton.click()
       await expect(page.getByRole('menuitem', { name: /Beast/ })).toHaveCount(1)
@@ -319,22 +323,23 @@ test('a world with no game, swept (the owner’s 6a, 7b, 8a): no clock, empty ga
       await page.keyboard.press('Escape')
       await toast.getByRole('button', { name: 'Undo' }).click()
       await expect.poll(kinds).toEqual([])
+      // Undo takes the unsaved page away too, back to where New was pressed.
+      await expect.poll(() => new URL(page.url()).pathname).not.toBe(pageAt)
       await newButton.click()
       await page.getByRole('menuitem', { name: /More kinds of page/ }).click()
       await page.getByRole('menuitem', { name: /Make your own/ }).click()
       await expect.poll(() => new URL(page.url()).search).toContain('tab=sheets')
     }
 
-    // Viewing as You | A reader: the reader keeps the Common Room, without the cards that are always empty with no game.
+    // Viewing as You | A reader: the plain wiki its readers get from the public link, no Common Room and no dice (question 23).
     await open(page, device === 'phone' ? `${w}/more` : w)
     const foot = page.locator('.mode-switch')
     await expect(foot.getByRole('button', { name: 'You', exact: true })).toBeVisible()
     await foot.getByRole('button', { name: 'A reader', exact: true }).click()
     await open(page, w)
-    await expect(page.locator('.room-head h1')).toContainText('Now')
-    await expect(page.locator('.room-head h1')).not.toContainText('Before next session')
-    // Dice work without a campaign, so they stay.
-    await expect(page.locator('.room-dice-foot')).toBeVisible()
+    await expect(page.locator('.wiki-home')).toBeVisible()
+    await expect(page.locator('.common-room')).toHaveCount(0)
+    await expect(page.locator('.room-dice-foot')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Back to your view' })).toBeVisible()
     await page.getByRole('button', { name: 'Back to your view' }).click()
     await expect(page.locator('.world-so-far')).toBeVisible()

@@ -102,6 +102,9 @@ export const realmWeight = (pin: Pick<Pin, 'width'>) => Math.round(2.5 * widthOf
 /** A line's path as it's drawn: flowing, unless its kind is drawn straight (a wall). */
 export const linePath = (pin: Pick<Pin, 'points' | 'line'>) => (lineLook(pin.line).straight ? (pin.points ?? []) : smooth(pin.points ?? []))
 
+/** A realm's outline as it's drawn: a flowing curve, or straight from corner to corner when it's asked to be (`Pin.straight`). */
+export const realmPath = (pin: Pick<Pin, 'points' | 'straight'>, steps?: number) => (pin.straight === true ? (pin.points ?? []) : smooth(pin.points ?? [], true, steps))
+
 /** Whether a region is drawn as a realm. */
 export const isRealm = (pin: Pick<Pin, 'kind' | 'line'>) => pin.kind === 'region' && pin.line === 'border'
 
@@ -147,9 +150,10 @@ function middleOf(outline: [number, number][]): [number, number] {
  * when it moves to the clear spot inside the realm nearest the middle. `others` are the pins on the
  * map ([y up, x] and the name each shows); `unit` is how many map units a screen pixel covers when
  * the whole map is in view (names are written at a fixed size on screen, so that is when they crowd).
+ * `straight` when its outline is (`Pin.straight`).
  */
-export function realmNameSpot(points: [number, number][], label: string, others: { at: [number, number]; name: string; box?: { x0: number; x1: number; y0: number; y1: number } }[], unit: number): [number, number] | undefined {
-  const outline = smooth(points, true, 4)
+export function realmNameSpot(points: [number, number][], label: string, others: { at: [number, number]; name: string; box?: { x0: number; x1: number; y0: number; y1: number } }[], unit: number, straight?: boolean): [number, number] | undefined {
+  const outline = realmPath({ points, straight }, 4)
   if (outline.length < 3) return undefined
   const mid = middleOf(outline)
   if (!others.length || !(unit > 0)) return mid

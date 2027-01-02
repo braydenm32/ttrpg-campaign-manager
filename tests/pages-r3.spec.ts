@@ -1,5 +1,5 @@
 import { expect, open, test, type Page } from './fixtures'
-import { getRecord, putBack, type Row } from './lib/records'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
 import type { Entity } from '../src/db'
 import { whatChanged, plainWords } from '../src/historyDiff'
 import { kindsToMake } from '../src/pickerMake'
@@ -254,6 +254,8 @@ laptop.describe('on a laptop', () => {
       await box.locator('.page-picker-list button', { hasText: 'ZZ Maren Keep' }).click()
       await box.getByRole('button', { name: 'Merge', exact: true }).click()
       await expect.poll(written).toBe('We met [[ZZ Maren Keep]].')
+      // (The merge notes how it left things only after the names are followed: its note is the sign that it has, and no GM writes before it.)
+      await expect(page.locator('.undo-toast')).toContainText('is merged into')
     }
     const undo = async () => {
       await page.locator('.undo-toast').getByRole('button', { name: 'Undo' }).click()
@@ -294,6 +296,16 @@ laptop.describe('on a laptop', () => {
       await box.getByRole('button', { name: 'Look' }).click()
       await expect(box.locator('.history-look h3, .history-look h1, .history-look h2').filter({ hasText: 'Habits' })).toHaveCount(1)
       await expect(box.locator('.history-look')).not.toContainText('###')
+      // Put back, it says so, and Undo takes that back too; a page hidden in between stays hidden (PAGES-38).
+      await box.getByRole('button', { name: 'Restore', exact: true }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Put this version back' }).click()
+      const note = page.locator('.undo-toast')
+      await expect(note).toContainText('“ZZ History Page” is back as it was on')
+      await expect(page.locator('main')).toContainText('She drinks ale.')
+      await patchRecord(page, 'entities', p.id, { visibility: 'gm' })
+      await note.getByRole('button', { name: 'Undo' }).click()
+      await expect(page.locator('main')).toContainText('She drinks tea.')
+      expect((await getRecord(page, 'entities', p.id))!.visibility).toBe('gm')
     } finally {
       await forget(page, [p.id])
     }

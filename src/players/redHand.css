@@ -4,6 +4,8 @@
 /* (these bars stay dark in Parchment, where the page's own red is too dark to see on them) */
 :is(.topbar, .live-map-layer-bar) .red-hand { color: var(--chrome-danger); }
 .red-hand-box { position: absolute; top: calc(100% + .4em); right: 0; z-index: 2450; width: min(20rem, calc(100vw - 2em)); margin: 0; padding: .9em 1em; display: flex; flex-direction: column; gap: .6em; box-shadow: var(--shadow); font-size: 1rem; text-align: left; }
+/* The box is inside the top bar, so the bar comes up with it: “Your turn” (.table-prompts, 2400) lay over the X-card. */
+.topbar:has(.red-hand-box) { z-index: 2450; }
 .red-hand-box p { margin: 0; }
 .red-hand-box .xcard { margin: 0; }
 .red-hand-box .xcard-button { min-height: 48px; flex: 1; justify-content: center; }

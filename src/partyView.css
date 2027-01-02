@@ -1,5 +1,16 @@
-/* Party's view (src/partyView.tsx): "Sees in the dark" on a token's card. (The choice and "They see" are in What players see: src/mapToolbar.css.) */
+/* Party's view (src/partyView.tsx): "Sees in the dark" on a token's card and in What players see. (The choice and "They see" are in What players see: src/mapToolbar.css.) */
 .token-card .token-dark { display: flex; flex-wrap: wrap; align-items: center; gap: .35em; }
 .token-card .token-dark b { font-weight: 600; }
 .token-card .token-dark input { width: 5.5em; }
+.token-card .token-dark-note { flex: 1 0 100%; }
+.dark-feet { display: inline-flex; align-items: center; gap: .3em; white-space: nowrap; }
+/* Who sees in the dark, folded, under Light in What players see. */
+.players-see .dark-sight { flex: 1 0 100%; }
+.players-see .dark-sight > summary { cursor: pointer; margin: 0; overflow-wrap: anywhere; }
+.players-see .dark-sight ul { list-style: none; margin: .4em 0 0; padding: 0; display: flex; flex-direction: column; gap: .35em; }
+.players-see .dark-sight li { display: flex; align-items: center; justify-content: space-between; gap: .6em; }
+.players-see .dark-sight li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.players-see .dark-sight p { margin: .4em 0 0; }
+.players-see .dark-sight input { width: 5.5em; }
+@media (pointer: coarse) { .players-see .dark-sight > summary { min-height: 44px; padding: .75em 0; } }
 .token-card .token-out-of-sight { font-style: italic; }

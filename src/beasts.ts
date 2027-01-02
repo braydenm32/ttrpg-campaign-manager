@@ -64,12 +64,13 @@ export const addBeastKind = (world: Pick<World, 'id'>) =>
 
 /**
  * A beast from Beast lore as a page's text: what the lore says (without its opening line, which is
- * the page's summary), then the two headings that are the
- * GM's to fill (what people in this world believe, and, in the private notes, the truth of it).
+ * the page's summary) and, at the foot, where it came from. No headings with nothing under them
+ * (WORLDBUILDING-20): what people here believe and the truth of it are asked by the Beast template,
+ * for a beast written from nothing.
  */
-export function beastPage(found: Pick<Found, 'body' | 'credit' | 'summary'>): { body: string; gmNotes: string } {
+export function beastPage(found: Pick<Found, 'body' | 'credit' | 'summary'>): { body: string } {
   // The lore opens with the line that is the page's summary: on the page it is said once, at the top.
   const [first, ...rest] = found.body.split('\n\n')
   const lore = found.summary && first.trim() === found.summary.trim() && rest.length ? rest.join('\n\n') : found.body
-  return { body: `${lore}\n\n### What people here believe\n\n\n---\n\n${found.credit}`, gmNotes: `### ${BEAST_SECRET}\n` }
+  return { body: `${lore}\n\n---\n\n${found.credit}` }
 }

@@ -49,7 +49,7 @@ import { GM } from './lib/cloud'
  * that isn't one of the words, too many points, points off the map, things that aren't numbers, ids too
  * long); a long freehand line thinned evenly to 200 points; at most 40 lines of a pen a person on a map;
  * a pointer's line fading; who may wipe what; a mark's colour and name worked out on the device (never
- * from the message, never from a token only lent); the rules with "Can draw" off; what a ruler says,
+ * from the message, never from a token only lent); the rules with "Players can draw" off; what a ruler says,
  * from its points alone; nobody pushing out anyone else's lines (a sender's own oldest go, a full device
  * refuses); two GMs each keeping their own; points rounded to a tenth and a ruler's 60 points; and the
  * catch-up split into parts.
@@ -57,7 +57,7 @@ import { GM } from './lib/cloud'
  * In the app, with two browsers (the GM's, with a pretend cloud, and a joined player's copy on a phone-sized
  * screen) and pretend live rooms passing what each says to the other: the phone's tools along the bottom;
  * a marker arrow drawn on the phone shows on the GM's map and on the phone again after Back; Undo and
- * "Wipe mine"; the GM's own drawing and "Wipe drawings"; "Can draw" off hides players' lines everywhere
+ * "Wipe mine"; the GM's own drawing and "Wipe drawings"; "Players can draw" off hides players' lines everywhere
  * and turns the phone's Draw off, and on again brings them back; a pointer's line fades; an app that
  * opens late gets the marker lines; stopping the showing clears them. Over the wire: lines on made-up
  * maps, from a stranger or with a GM's id in the members' room show nowhere and cost nobody a line; a
@@ -174,7 +174,7 @@ test('one ruler a person, gone when they let go or after ten quiet seconds', () 
   expect(rulersUp(r, 100 + QUIET_FOR)).toHaveLength(1)
 })
 
-test('a mark’s colour and name are worked out on the device, never taken from the message; “Can draw” off hides players’ marks', () => {
+test('a mark’s colour and name are worked out on the device, never taken from the message; “Players can draw” off hides players’ marks', () => {
   const people: MarkPeople = { names: new Map([['u-sam', 'Wren & Bram'], ['u-ash', 'Ash']]), plays: new Map([['u-sam', ['wren@mfeedc0de']], ['u-ash', []]]) }
   const tokens = [
     { side: 'pc', color: '#81C784', label: 'Wren Ashdown', entityId: 'wren' },
@@ -196,7 +196,7 @@ test('a mark’s colour and name are worked out on the device, never taken from 
   expect(marksOn(marks, 'm', false).map((s) => s.id)).toEqual(['s1', 'g1'])
   expect(marksOn(marks, 'm', true).map((s) => s.id)).toEqual(['g1'])
   expect(marksOn(marks, undefined, false)).toEqual([])
-  // "Can draw" is on to start with; off, it goes with the rules on the live map.
+  // "Players can draw" is on to start with; off, it goes with the rules on the live map.
   expect(rulesOut(undefined)).toEqual({ turns: true })
   expect(rulesOut({ noDraw: true })).toEqual({ turns: true, noDraw: true })
   expect(readRules({ noDraw: true, turns: true })).toEqual({ turns: true, noDraw: true })
@@ -208,9 +208,11 @@ test('what a ruler says is worked out from its points: squares, a scale, hexes, 
   // on squares a ruler counts them as a token's drag does (dragWords): every step to a next square once
   expect(rulerWords(squares, [[0, 0], [0, 420]])).toBe('30 ft · 6 squares')
   expect(rulerChip('Bram', rulerWords(squares, [[0, 0], [0, 420]]))).toBe('Bram · 30 ft · 6 squares')
-  expect(rulerWords({ ...squares, grid: { ...squares.grid, feet: 10 } }, [[0, 0], [0, 140], [140, 140]])).toBe('40 ft · 4 squares')
-  // three squares on the slant are three steps, as a drag counts them, with the straight distance after
-  expect(rulerWords(squares, [[665, 35], [455, 245]])).toBe('15 ft · 3 squares · 21.2 ft straight')
+  expect(rulerWords({ ...squares, grid: { ...squares.grid, feet: 10 } }, [[0, 0], [0, 140], [140, 140]])).toBe('40 ft · 4 squares · 28.3 ft straight')
+  // three squares on the slant are three steps, as a drag counts them; the straight line is longer than that, so it isn't said (MAPSPLAY-26)
+  expect(rulerWords(squares, [[665, 35], [455, 245]])).toBe('15 ft · 3 squares')
+  // round a corner the straight way is the shorter, and is said
+  expect(rulerWords(squares, [[0, 0], [0, 210], [280, 210]])).toBe('35 ft · 7 squares · 25 ft straight')
   expect(dragWords({ kind: 'squares', feet: 5 }, [[665, 35], [595, 105], [525, 175], [455, 245]], [455, 245], undefined, 'its')?.text).toBe('15 ft · 3 squares')
   // a battle map drawn here, with no squares set: 5 ft a square, the same way
   expect(rulerWords({ drawing: { scene: 'battle', gridSize: 70 } as never, height: 700 }, [[665, 35], [665, 385]])).toBe('25 ft · 5 squares')
@@ -547,7 +549,7 @@ const said = (id: string, mapId: string, uid: string, points: Point[] = [[100, 1
 const tenths = (sent: { event: string; payload: Record<string, unknown> }[]) =>
   sent.filter((x) => x.event === 'draw' || (x.event === 'ruler' && Array.isArray(x.payload.points))).every((x) => (x.payload.points as Point[]).flat().every((n) => Math.abs(n * 10 - Math.round(n * 10)) < 1e-6))
 
-test('a player draws on the shown map from their phone: the GM’s map and theirs show it, Undo, Wipe mine, the GM’s own lines, Can draw, a pointer that fades, a late app, and stopping the showing', async ({ browser, page, world }) => {
+test('a player draws on the shown map from their phone: the GM’s map and theirs show it, Undo, Wipe mine, the GM’s own lines, Players can draw, a pointer that fades, a late app, and stopping the showing', async ({ browser, page, world }) => {
   test.setTimeout(300_000)
   await page.setViewportSize({ width: 390, height: 844 })
   let t: Awaited<ReturnType<typeof table>> | undefined
@@ -581,6 +583,10 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     for (const box of [row, tools]) expect(await box.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true)
     expect((await tools.getByRole('button', { name: 'Ping' }).boundingBox())!.x + (await tools.getByRole('button', { name: 'Ping' }).boundingBox())!.width).toBeLessThanOrEqual(360)
     await page.setViewportSize({ width: 390, height: 844 })
+    // Two rows of buttons, not three, with Wipe mine beside Undo (MAPSPLAY-26).
+    expect((await row.boundingBox())!.height).toBeLessThan(120)
+    const [undoAt, wipeAt] = [(await row.getByRole('button', { name: 'Undo' }).boundingBox())!, (await row.getByRole('button', { name: 'Wipe mine' }).boundingBox())!]
+    expect(Math.abs(undoAt.y - wipeAt.y)).toBeLessThan(4)
 
     // A marker arrow, starting on Wren's own token: it draws (the token stays where it is).
     await row.getByRole('button', { name: /Marker/ }).click()
@@ -653,12 +659,12 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     await expect(lines(host, '.map-body')).toHaveCount(0)
     await expect(lines(page, '.live-map-layer')).toHaveCount(0)
 
-    // "Can draw" off: players' lines are hidden everywhere (the GM's still show), and the phone's Draw says so and draws nothing.
+    // "Players can draw" off: players' lines are hidden everywhere (the GM's still show), and the phone's Draw says so and draws nothing.
     await drag(page, PHONE_MAP, [455, 105], [455, 385])
     await drag(host, GM_MAP, [525, 175], [525, 455])
     await expect(lines(host, '.map-body')).toHaveCount(2)
     await expect(lines(page, '.live-map-layer')).toHaveCount(2)
-    const canDraw = bar.getByRole('switch', { name: 'Can draw' })
+    const canDraw = bar.getByRole('switch', { name: 'Players can draw' })
     await expect(canDraw).toHaveAttribute('aria-checked', 'true')
     await canDraw.click()
     await expect(canDraw).toHaveAttribute('aria-checked', 'false')
@@ -683,8 +689,8 @@ test('a player draws on the shown map from their phone: the GM’s map and their
     await (await mapTool(host, 'Tokens')).click()
     const more = host.locator('.tokens-panel .tokens-more')
     if ((await more.getAttribute('open')) === null) await more.locator('summary').click()
-    await expect(more.getByRole('switch', { name: 'Can draw' })).toHaveAttribute('aria-checked', 'false')
-    await more.getByRole('switch', { name: 'Can draw' }).click()
+    await expect(more.getByRole('switch', { name: 'Players can draw' })).toHaveAttribute('aria-checked', 'false')
+    await more.getByRole('switch', { name: 'Players can draw' }).click()
     // On again: their marker line is back on both.
     await expect(lines(host, '.map-body')).toHaveCount(2)
     await expect(lines(page, '.live-map-layer')).toHaveCount(2)

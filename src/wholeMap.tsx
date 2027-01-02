@@ -9,7 +9,7 @@ import { Ico } from './icons'
  * “Whole map” (the owner's 7.1a, JOURNEYS-23, MAPSPLAY-15): the third button of a map's + and −, on every
  * map screen (the GM's, a player's phone, the touch table screen's card), which brings all of the map back
  * into view. A map told so is as good as just opened: it is fitted again when its box changes size, until
- * it is dragged or zoomed again (the 'wholemap' event, heard by ResizeWatcher in src/pages/MapView.tsx and
+ * it is dragged or zoomed again (the 'wholemap' event, heard by MapOpens in src/mapOpening.tsx and
  * Fit in src/liveMapView.tsx).
  */
 export const WHOLE_MAP = 'Whole map'

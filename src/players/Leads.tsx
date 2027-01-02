@@ -26,7 +26,7 @@ export function LeadChips({ e }: { e: Entity }) {
 
 /** One lead on a line: its name with its marks after it, and (with `full`) its summary and progress. */
 export function LeadRow({ e, worldId, full }: { e: Entity; worldId: string; full?: boolean }) {
-  const progress = questProgress(e)
+  const progress = questProgress(e, false)
   return (
     <li className="lead-row">
       {/* The marks after the name, so every lead's name starts at the same edge, marked or not. */}

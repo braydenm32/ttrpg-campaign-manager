@@ -33,7 +33,7 @@ async function shot(page: Page, name: string) {
 }
 
 /** The GM tools, by their names on the More page (a tile, or a card that is the screen). */
-const GM_TOOLS = ['Soundboard', 'Old corkboards', 'Files', 'World settings']
+const GM_TOOLS = ['Music', 'Old corkboards', 'Files', 'World settings']
 /** The screens on the Worldbuilding kit's card as links (24a). */
 const KIT_SCREENS = ['generators', 'lookup', 'archivist']
 /** Moved off the More page into World settings (search still finds them: search.spec.ts). World settings is the one way into settings there. */
@@ -165,9 +165,9 @@ test.describe('the More page (the GM’s Toolbox)', () => {
   test('a player’s lists no GM tool, and is no tab of The World while it has nothing (18h)', async ({ page, world, device }) => {
     await setView(page, world, 'player')
     await open(page, `/w/${world.slug}/more`)
-    // Relationships went under People and Date and time under Timeline: nothing is left, so no tab, and an old address says where they went.
+    // Relationships went under People and Date and time under Timeline: nothing is left, so no page and no tab, and an old address opens the first screen (question 29).
+    await expect.poll(() => here(page)).toBe(`/w/${world.slug}`)
     await expect(page.locator('.more-item')).toHaveCount(0)
-    await expect(page.getByText('Relationships is under People')).toBeVisible()
     await open(page, `/w/${world.slug}/timeline`)
     await expect(page.locator('main').getByRole('link', { name: 'Date and time' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'The World', exact: true }).getByRole('link', { name: 'Timeline', exact: true })).toBeVisible()
@@ -177,7 +177,6 @@ test.describe('the More page (the GM’s Toolbox)', () => {
     await expect(page.getByRole('heading', { name: 'At the table' })).toHaveCount(0)
     for (const t of GM_TOOLS) await expect(page.locator('.more-item', { has: page.locator('b', { hasText: new RegExp(`^${t}$`) }) })).toHaveCount(0)
     await expect(page.locator('.more-count:not(.more-item[data-id="handouts"] .more-count)')).toHaveCount(0)
-    await shot(page, `more-player-${device}`)
   })
 })
 
@@ -410,8 +409,6 @@ test.describe('Undo on the More area’s quick removes', () => {
       // A removed month, and Undo: the calendar and every date it moved are back.
       await page.locator('summary', { hasText: 'Months and festivals' }).click()
       await page.getByRole('button', { name: 'Remove month 1', exact: true }).click()
-      await expect(dialog).toContainText(`Remove the month “${months[0].name}”?`)
-      await dialog.getByRole('button', { name: 'Remove the month' }).click()
       await expect(toast(page)).toContainText(`Month “${months[0].name}” removed.`)
       await expect.poll(calendarNow).not.toBe(was)
       await undo(page).click()
@@ -669,7 +666,7 @@ test.describe('before players see something', () => {
       await review.getByRole('button', { name: 'Reveal and show' }).click()
       await expect.poll(async () => ((await getRecord(page, 'worlds', world.id))!.spread as { items: unknown[] } | null)?.items.length).toBe(3)
       expect((await getRecord(page, 'entities', hidden.id))!.visibility).toBe('players')
-      await expect(board.getByRole('status')).toContainText('on the players’ screens now')
+      await expect(board.getByRole('status')).toContainText('ready to show')
       await expect(board.getByRole('button', { name: 'Update the table screen' })).toBeDisabled()
 
       // The players' screen lays them out as arranged, with none of the page's GM notes.
@@ -1125,23 +1122,44 @@ test('“Show players” names only the panel (23b): the GM’s Handouts screen 
 })
 
 test('“New” in the Toolbox marks only a tool that came after this device first opened it, for two weeks (WORDS-8)', async ({ page, world }) => {
-  const w = `/w/${world.slug}`
-  // A device opening the Toolbox for the first time: everything is new to it, so nothing says New.
-  await open(page, `${w}/more`)
-  await expect(page.locator('.tool-new')).toHaveCount(0)
-  // A device that began before the tools of December came: they are New on it, for two weeks.
-  await page.evaluate(() => localStorage.setItem('atlas.toolbox.new', JSON.stringify({ since: Date.parse('2026-11-01'), first: {} })))
-  await page.reload()
-  await expect(page.locator('.tool-new').first()).toBeVisible()
-  const first = await page.evaluate(() => JSON.parse(localStorage.getItem('atlas.toolbox.new')!).first as Record<string, number>)
-  expect(Object.keys(first).length).toBeGreaterThan(0)
-  // Two weeks after this device first listed them, they are just tools.
-  const long = Date.now() - 15 * 24 * 60 * 60 * 1000
-  await page.evaluate((long) => {
-    const v = JSON.parse(localStorage.getItem('atlas.toolbox.new')!)
-    for (const k of Object.keys(v.first)) v.first[k] = long
-    localStorage.setItem('atlas.toolbox.new', JSON.stringify(v))
-  }, long)
-  await page.reload()
-  await expect(page.locator('.tool-new')).toHaveCount(0)
+  // (The clock is the whole browser profile's, not this tab's: left fixed, every test after this one in the same browser reads the same moment for ever, and one that compares two times fails.)
+  try {
+    const w = `/w/${world.slug}`
+    // A device opening the Toolbox for the first time: everything is new to it, so nothing says New.
+    await open(page, `${w}/more`)
+    await expect(page.locator('.tool-new')).toHaveCount(0)
+    // …and neither later that day, the day after, nor to one whose clock says a tool comes only next week.
+    await page.reload()
+    await expect(page.locator('.toolbox-card').first()).toBeVisible()
+    await expect(page.locator('.tool-new')).toHaveCount(0)
+    for (const day of ['2026-12-03T09:00:00', '2026-12-31T00:30:00Z', '2027-01-01T09:00:00']) {
+      await page.clock.setFixedTime(new Date(day))
+      await page.evaluate(() => localStorage.removeItem('atlas.toolbox.new'))
+      await page.reload()
+      await expect(page.locator('.toolbox-card').first()).toBeVisible()
+      await expect(page.locator('.tool-new'), day).toHaveCount(0)
+    }
+    // One that began on the day a tool came had it from the start too, whenever that day it was noted.
+    await page.evaluate(() => localStorage.setItem('atlas.toolbox.new', JSON.stringify({ since: Date.parse('2026-12-31T10:00:00Z'), first: {} })))
+    await page.reload()
+    await expect(page.locator('.toolbox-card').first()).toBeVisible()
+    await expect(page.locator('.tool-new')).toHaveCount(0)
+    // A device that began before the tools of December came: they are New on it, for two weeks.
+    await page.evaluate(() => localStorage.setItem('atlas.toolbox.new', JSON.stringify({ since: Date.parse('2026-11-01'), first: {} })))
+    await page.reload()
+    await expect(page.locator('.tool-new').first()).toBeVisible()
+    const first = await page.evaluate(() => JSON.parse(localStorage.getItem('atlas.toolbox.new')!).first as Record<string, number>)
+    expect(Object.keys(first).length).toBeGreaterThan(0)
+    // Two weeks after this device first listed them, they are just tools.
+    const long = Date.parse('2027-01-01') - 15 * 24 * 60 * 60 * 1000
+    await page.evaluate((long) => {
+      const v = JSON.parse(localStorage.getItem('atlas.toolbox.new')!)
+      for (const k of Object.keys(v.first)) v.first[k] = long
+      localStorage.setItem('atlas.toolbox.new', JSON.stringify(v))
+    }, long)
+    await page.reload()
+    await expect(page.locator('.tool-new')).toHaveCount(0)
+  } finally {
+    await page.clock.setSystemTime(new Date())
+  }
 })

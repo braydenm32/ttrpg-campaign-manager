@@ -49,7 +49,7 @@ test('a session moves Prepare → Play → Wrap up, then the next one is up on t
     await expect(page.locator('.lectern-strip [data-stage]')).toHaveAttribute('data-stage', 'playing')
     // On a phone “Wrap up” sits at the foot of the page, away from a thumb.
     await page.getByRole('button', { name: 'Wrap up' }).click()
-
+    await page.getByRole('dialog', { name: 'Wrap up the night' }).getByRole('button', { name: 'The whole checklist' }).click()
     await expect.poll(() => here(page)).toBe(`${w}/s/${s1.id}?end=1`)
     await expect(page.locator('.session-strip [data-stage]')).toHaveAttribute('data-stage', 'playing')
     await page.getByRole('button', { name: 'Mark as played' }).first().click()
@@ -405,7 +405,7 @@ test('a fight runs from one-line fighters: quick HP, Defeated folds into Down, c
     await first.getByLabel(/Condition for/).fill('Burning 1')
     await first.getByRole('button', { name: 'Add', exact: true }).click()
     await expect(first.locator('.tag', { hasText: 'Burning · 1 round' })).toBeVisible()
-    await panel.getByRole('button', { name: 'Start combat ▶' }).click()
+    await panel.getByRole('button', { name: 'Start the fight ▶' }).click()
     await panel.getByRole('button', { name: 'Next turn ▶' }).click()
     await expect(toast(page)).toContainText('Burning')
     await expect(panel.locator('.tag', { hasText: 'Burning' })).toHaveCount(0)
@@ -535,7 +535,7 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     await panel.getByRole('searchbox', { name: 'Find a picture' }).fill(person.name)
     await panel.locator('.show-pics .show-thumb', { hasText: person.name }).first().click()
     // A slip of the finger: the note's Undo takes it off screens and out of Handouts again.
-    await expect(toast(page)).toContainText('is on the players’ screens')
+    await expect(toast(page)).toContainText('is ready to show')
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.showing ?? null).toBeNull()
     expect(((await getRecord(page, 'worlds', world.id))!.handouts as unknown[] | undefined)?.length ?? 0).toBe((before!.handouts as unknown[] | undefined)?.length ?? 0)
@@ -543,7 +543,7 @@ test('Show players at the Lectern: tabs, a picture search, what’s up with Stop
     // What's up sits at the top with Stop.
     const now = panel.locator('.now-showing')
     await expect(now).toContainText(person.name)
-    await expect(panel.locator('.show-live')).toHaveText('On screen')
+    await expect(panel.locator('.show-live')).toHaveText('Ready to show')
     await now.getByRole('button', { name: 'Stop' }).click()
     await expect(now).toHaveCount(0)
     await expect.poll(async () => (await getRecord(page, 'worlds', world.id))!.showing ?? null).toBeNull()
@@ -613,10 +613,11 @@ test('one Table screen (13c): “Usable with a touchscreen” beside it at Show 
     await open(page, `${w}/more`)
     const banner = page.locator('.showing-banner')
     await expect(banner).toContainText('A note')
-    await expect(banner.getByRole('link', { name: /table screen/i })).toHaveAttribute('href', `/screen/${world.slug}`)
+    // (on a phone the bar is one line, and the table screen is in Show players: SESSION-24)
+    if (device === 'phone') await expect(banner.getByRole('link')).toHaveCount(0)
+    else await expect(banner.getByRole('link', { name: /table screen/i })).toHaveAttribute('href', `/screen/${world.slug}`)
     await expect(page.getByText('Usable with a touchscreen')).toHaveCount(0)
     await expect(page.locator('[data-id="screen"], .toolbox-card[data-screen="screen"]')).toHaveCount(0)
-    void device
   } finally {
     await page.evaluate(() => localStorage.removeItem('atlas.tableTouch'))
     await putBack(page, 'worlds', [[world.id, before]])
@@ -1031,6 +1032,9 @@ test('a new session brings nothing from one never played; from a played one a ca
     expect(all).toBeGreaterThan(1)
     expect(came.scenes.every((x) => x.text.endsWith(`(from #${last.number})`))).toBe(true)
     expect(await brought(fresh.id)).toBeTruthy()
+    // A long list shows its first ten, then all of them (question 9).
+    await expect(card.getByRole('checkbox')).toHaveCount(10)
+    await card.getByRole('button', { name: `Show all ${all}` }).click()
     await expect(card.getByRole('checkbox')).toHaveCount(all)
     // Untick the first; Keep these takes it off, Undo puts it back with the card.
     await card.getByRole('checkbox').first().uncheck()
@@ -1050,6 +1054,8 @@ test('a new session brings nothing from one never played; from a played one a ca
     await toast(page).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => idsOf((await getRecord(page, 'sessions', fresh.id))!.prep as Prep)).toEqual(idsOf(came))
     await expect(card).toBeVisible()
+    await expect(card.getByRole('checkbox')).toHaveCount(10)
+    await card.getByRole('button', { name: `Show all ${all}` }).click()
     await expect(card.getByRole('checkbox')).toHaveCount(all)
   } finally {
     await tidy()

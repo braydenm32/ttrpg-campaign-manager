@@ -74,6 +74,8 @@ interface TerrainApi {
   river(ctx: CanvasRenderingContext2D, line: Point[], r: Rng, st: InkStyle, opts?: Opts): void
   road(ctx: CanvasRenderingContext2D, line: Point[], r: Rng, st: InkStyle, opts?: Opts): void
   border(ctx: CanvasRenderingContext2D, line: Point[], r: Rng, st: InkStyle): void
+  /** The point at a fraction of a line (straight on past its ends), which way it goes there, and how long the line is. */
+  along(line: Point[], t: number): { x: number; y: number; ang: number; total: number }
   curvedText(ctx: CanvasRenderingContext2D, text: string, line: Point[], opts: Opts): void
   text(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, opts: Opts): void
 }

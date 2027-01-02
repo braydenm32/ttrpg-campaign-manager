@@ -1,3 +1,5 @@
+import { BOX } from '../wrapBox'
+import { ForNextTime } from '../forNextTime'
 import { Help, useTips } from '../help'
 import { useFirstGame } from '../firstGame/useFirstGame'
 import { CampaignFilter, useCampaignFilter } from '../campaignPages'
@@ -9,7 +11,7 @@ import { Modal, useMenu } from '../components'
 import { blankEntity, BUILDING_TYPES, db, GAME_SYSTEMS, newId, PICKER_TYPES, typeLabel, type Campaign, type Entity, type Session, type World } from '../db'
 import { useCreatePage } from '../NewPage'
 import { formatBytes, stillReading, useAssetUrl, useTemplates, useVisibleEntities, useWorld } from '../hooks'
-import { initials, showDay } from '../text'
+import { initials, showDay, titleOf } from '../text'
 import { useFinish } from '../EndSession'
 import { campaignsOnDesk, isRunning, nextSessions, useCampaigns, useWorldSessions } from '../threads'
 import { WantedPages, wantedPages } from '../wanted'
@@ -63,10 +65,11 @@ import { RecentlyOpenedRow } from '../RecentlyOpened'
 import { ExampleStartHere } from '../firstSteps'
 import { GettingStarted } from '../gettingStarted'
 import { KitCard } from '../kit/KitCard'
-import { gamesInOrder, notListed, suggestedCampaignName } from '../firstRun'
+import { suggestedCampaignName } from '../firstRun'
+import { asListed, GamePicker } from '../gamePicker'
 import { KeepItSafe } from '../keepSafe'
 import { RestoredNote } from '../restoreOver'
-import { useBuilding } from '../building'
+import { useBuilding, useReading } from '../building'
 import { openNewPage } from '../pendingPages'
 import { typePath } from '../paths'
 import { gameSystemOf } from '../gameSystem'
@@ -75,6 +78,7 @@ import { OneShotDesk } from '../oneShotPanel'
 import { exampleOf } from '../example/load'
 import { hasHappened, StillSaysLines, type StillSaysLine } from '../happenedLater'
 import '../desk.css'
+import { firstName } from '../firstName'
 
 /**
  * The GM's Desk, Today tab (`/w/<world>`): what's next and what needs you, laptop first. One strip
@@ -90,11 +94,13 @@ export default function Dashboard() {
   const { world } = useWorld()
   const { isGM } = useViewMode()
   const building = useBuilding(world)
+  const reading = useReading(world)
   // Your first game (src/firstGame/): the walk or its one page, in place of the Desk while it is on.
   const firstGame = useFirstGame(isGM ? world : null)
   if (!world) return null
   // Opened from a public wiki link: a tidy front page for readers instead of the GM's overview.
-  if (world.shared?.token) return <WikiHome world={world} />
+  // So does the owner of a worldbuilding world looking as “A reader”: exactly what the link gives.
+  if (reading) return <WikiHome world={world} />
   // Players (and the GM previewing as one) get the Common Room.
   if (!isGM) return <CommonRoom world={world} />
   // Waiting as one page, it is drawn on the Desk, under the Desk's own top, so nothing waiting on the GM is hidden (F8).
@@ -187,22 +193,27 @@ function Today({ world }: { world: World }) {
       <KitCard world={world} />
       <CampaignFilter worldId={worldId} />
       <SessionStrip world={world} inHand={inHand} stage={stage} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
+      {inHand && (stage === 'planned' || stage === 'preparing') && sessions.some((s) => s.campaignId === inHand.campaign.id && !!s.playedAt) && <ForNextTime key={inHand.session.id} session={inHand.session} />}
       {/* With nothing on the Desk, the finished ones are offered too, so there's always a way back. */}
       <PausedCampaigns world={world} campaigns={campaigns} finishedToo={!inHand && !campaigns.some(isRunning)} />
       <OneShotDesk world={world} />
       <RecentlyOpenedRow world={world} entities={entities} />
-      <div className="desk-cols">
-        {/* What waits for you (claims, questions…) is about every campaign. */}
-        <NeedsYou world={world} entities={every} sessions={sessions} inHand={inHand} stage={stage} />
-        <DeskClocks world={world} entities={entities} />
-      </div>
-      {/* Kept only here, with no backup yet: said from the first day (SAFETY-3). */}
-      <KeepItSafe world={world} />
-      {/* After what's waiting: a new world can already have players writing in. */}
-      <GettingStarted world={world} entities={entities} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
-      <div className="desk-cols">
-        <DeskParty world={world} entities={entities} campaignId={inHand?.campaign.id ?? campaigns[0]?.id} />
-        <ComingUp world={world} campaigns={campaigns} sessions={sessions} playing={playing} inHand={inHand} onNewCampaign={() => setNewCampaign(true)} />
+      {/* Each column stacks on its own, so a long list on one side leaves no hole on the other (FRAME-41). A
+          phone reads them as one column, in the order src/desk.css gives. */}
+      <div className="desk-cols desk-stacks">
+        <div className="desk-stack">
+          {/* What waits for you (claims, questions…) is about every campaign. */}
+          <NeedsYou world={world} entities={every} sessions={sessions} inHand={inHand} stage={stage} />
+          {/* Kept only here, with no backup yet: said from the first day (SAFETY-3). */}
+          <KeepItSafe world={world} />
+          {/* After what's waiting: a new world can already have players writing in. */}
+          <GettingStarted world={world} entities={entities} campaigns={campaigns} onNewCampaign={() => setNewCampaign(true)} />
+          <DeskParty world={world} entities={entities} campaignId={inHand?.campaign.id ?? campaigns[0]?.id} />
+        </div>
+        <div className="desk-stack">
+          <DeskClocks world={world} entities={entities} />
+          <ComingUp world={world} campaigns={campaigns} sessions={sessions} playing={playing} inHand={inHand} onNewCampaign={() => setNewCampaign(true)} />
+        </div>
       </div>
       <RecentlyChanged world={world} entities={entities} />
       <StatLine world={world} entities={entities} sessions={sessions} />
@@ -439,7 +450,7 @@ function whenOf(campaign: Campaign, session: Session) {
 const NEXT: Record<SessionStage, { id: string; label: string }> = {
   planned: { id: 'prep', label: 'Start prep' },
   preparing: { id: 'play', label: 'Start playing' },
-  playing: { id: 'wrap', label: 'Wrap up' },
+  playing: { id: 'continue', label: 'Continue' },
   played: { id: 'plan', label: 'Plan the next session' },
 }
 
@@ -494,7 +505,7 @@ function SessionStrip({
           </button>
         ) : (
           <button className="primary" data-next="campaign" onClick={onNewCampaign}>
-            <Ico as={Plus} /> Make a campaign
+            <Ico as={Plus} /> Start a campaign
           </button>
         )}
       </section>
@@ -514,10 +525,10 @@ function SessionStrip({
     ),
     // One "Start playing" everywhere: a small box with "Go live to players" and "Record" (src/startPlaying.tsx).
     preparing: <StartPlayingButton session={s} dataNext={next.id} />,
+    // In the middle of a game the likely press is back to the game, here as on the campaign's page (SESSION-43).
     playing: (
-      // Only opens the Wrap up checklist, like every "Wrap up": ending the live session is its first step.
-      <Link className="button primary" data-next={next.id} to={`${w}/s/${s.id}?end=1`} title="Opens the Wrap up checklist and changes nothing by itself. Its first step ends the live session for players.">
-        <Ico as={FlagCheckered} /> {next.label}
+      <Link className="button primary" data-next={next.id} to={`${w}/s/${s.id}/lectern`} title={HELP.continuePlaying}>
+        <Ico as={Play} weight="fill" /> {next.label}
       </Link>
     ),
     played: (
@@ -542,8 +553,9 @@ function SessionStrip({
       </Link>
     ),
     playing: (
-      <Link className="button" to={`${w}/s/${s.id}/lectern`} title={HELP.continuePlaying}>
-        <Ico as={Play} /> Continue
+      // The two-minute box, like every "Wrap up" while a game runs, over the whole checklist (JOURNEYS-8). Nothing ends until Finish.
+      <Link className="button" data-next="wrap" to={`${w}/s/${s.id}?end=1&${BOX}`} title="The two-minute box: a line, the awards, what’s next, and Finish the night. Nothing changes until you finish.">
+        <Ico as={FlagCheckered} /> Wrap up
       </Link>
     ),
     played: (
@@ -553,11 +565,11 @@ function SessionStrip({
     ),
   }
   return (
-    <section className="desk-strip next-sessions" aria-label="Next session" data-session={s.id}>
+    <section className="desk-strip next-sessions" aria-label={stage === 'playing' ? 'Playing now' : 'Next session'} data-session={s.id}>
       <div className="strip-title">
         <StageChip stage={stage} />
         <Link className="desk-strip-name" to={`${w}/s/${s.id}`}>
-          #{s.number} {s.title}
+          #{s.number} {titleOf(s)}
         </Link>
         <Help topic="nextSession" />
       </div>
@@ -720,13 +732,13 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
       tone: 'warn',
       text: (
         <>
-          #{s.number} {s.title} was due on {showDay(s.date)}. Did you play it?
+          #{s.number} {titleOf(s)} was due on {showDay(s.date)}. Did you play it?
         </>
       ),
       action: <Overdue session={s} />,
     })
   if (s && upcomingStage && !s.date && inHand && !upcoming(inHand.campaign))
-    needs.push({ key: 'date', chip: 'No play date', icon: CalendarBlank, tone: 'warn', text: <>#{s.number} {s.title} has no play date yet</>, action: <SetDate session={s} /> })
+    needs.push({ key: 'date', chip: 'No play date', icon: CalendarBlank, tone: 'warn', text: <>#{s.number} {titleOf(s)} has no play date yet</>, action: <SetDate session={s} /> })
   if (s && stage === 'planned')
     needs.push({
       key: 'prep',
@@ -836,7 +848,7 @@ function NeedsYou({ world, entities, sessions, inHand, stage, onlyWhenAny }: { w
         key: 'unclaimed',
         chip: 'Players',
         icon: UsersThree,
-        text: <>Nobody plays {nobody.map((e) => e.name.split(' ')[0]).join(', ')} yet</>,
+        text: <>Nobody plays {nobody.map((e) => firstName(e.name)).join(', ')} yet</>,
         action: (
           <Link className="button small" to={players}>
             Invite
@@ -1108,12 +1120,6 @@ function DeskParty({ world, entities, campaignId }: { world: World; entities: En
   )
 }
 
-/** The first word of a character's name, past a leading “The” (“The Lantern” is Lantern). */
-const calledBy = (name: string) => {
-  const words = name.trim().split(/\s+/)
-  return words.length > 1 && /^the$/i.test(words[0]) ? words[1] : words[0]
-}
-
 function PartyMember({ world, pc }: { world: World; pc: Entity }) {
   const image = useAssetUrl(pc.imageId)
   const ac = detailOf(pc, 'AC')
@@ -1123,7 +1129,7 @@ function PartyMember({ world, pc }: { world: World; pc: Entity }) {
       <Link className="desk-pc" to={pagePath(world.id, pc.id)}>
         <span className="desk-pc-picture">{image ? <img src={image} alt="" /> : <span aria-hidden="true">{initials(pc.name)}</span>}</span>
         <span className="desk-pc-text">
-          <b>{calledBy(pc.name)}</b>
+          <b>{firstName(pc.name)}</b>
           <small className="muted">{[ac && `AC ${ac}`, hp && `HP ${hp}`].filter(Boolean).join(' · ') || typeLabel(pc, world).one}</small>
         </span>
       </Link>
@@ -1189,7 +1195,7 @@ function ComingUp({
           <li key={s.id}>
             <Link to={`${w}/s/${s.id}`}>
               <span className="coming-name">
-                #{s.number} {s.title}
+                #{s.number} {titleOf(s)}
               </span>
               {running.length > 1 && <small className="muted">{running.find((c) => c.id === s.campaignId)?.name}</small>}
             </Link>
@@ -1307,12 +1313,13 @@ export function NewCampaign({
           e.preventDefault()
           if (!name.trim()) return
           const id = newId()
+          const game = system ? asListed(system) : GAME_SYSTEMS[0]
           const othersSee = (await db.campaigns.where({ worldId }).toArray()).some((c) => c.visibility !== 'gm')
           await db.campaigns.add({
             id,
             worldId,
             name: name.trim(),
-            system: system || GAME_SYSTEMS[0],
+            system: game,
             description: '',
             status: 'planning',
             // A world's first campaign players can see starts visible (the owner's answer 12b): its sessions
@@ -1323,7 +1330,7 @@ export function NewCampaign({
             createdAt: Date.now(),
           })
           // The game system is asked here, once: the world's first campaign sets the world's too (New world doesn't ask).
-          if ((await db.campaigns.where({ worldId }).count()) === 1) await db.worlds.update(worldId, { system: system || GAME_SYSTEMS[0], updatedAt: Date.now() })
+          if ((await db.campaigns.where({ worldId }).count()) === 1) await db.worlds.update(worldId, { system: game, updatedAt: Date.now() })
           onCreated(id)
         }}
       >
@@ -1333,19 +1340,8 @@ export function NewCampaign({
           Name
           <input autoFocus key={count === undefined ? 'wait' : 'ready'} value={name} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} placeholder="e.g. The Lantern Gutters" />
         </label>
-        <label>
-          Which game?
-          <select value={system} onChange={(e) => setSystem(e.target.value)}>
-            {!system && <option value="">Not picked yet (no rules in particular)</option>}
-            {/* The world's own words for its game, when they aren’t on the list: what is shown is what is made (WORLDBUILDING-2, CAMPAIGN-22). */}
-            {notListed(GAME_SYSTEMS, defaultSystem).map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-            {gamesInOrder(GAME_SYSTEMS).map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
+        {/* The world's own words for its game keep a line, when they aren’t on the list: what is shown is what is made (WORLDBUILDING-2, CAMPAIGN-22). */}
+        <GamePicker title="Which game?" value={system} onChange={setSystem} own={[defaultSystem]} unpicked="Not picked yet (no rules in particular)" />
         {/* A second campaign is GM only, name and all: the line above says so (LIVE-10, CAMPAIGN-22). */}
         <p className="muted small">{seen ? 'Its sessions and pages start GM only too.' : 'Players can see the campaign’s name straight away. Its sessions and pages start GM only, so nothing more reaches them until you reveal it.'}</p>
         <div className="row end">

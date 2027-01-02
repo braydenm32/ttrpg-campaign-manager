@@ -9,7 +9,7 @@ import { worldPath } from './paths'
 import { noteNotFound, useFrameContext } from './Sidebar'
 import { QuickSearch } from './search'
 import { useViewMode } from './viewMode'
-import { useNoCampaign } from './building'
+import { useNoCampaign, useReading } from './building'
 
 /** What wasn't found, for the card's heading: an address that goes nowhere, or a thing that isn't there. */
 export type Missing = 'address' | 'page' | 'map' | 'session' | 'campaign' | 'story' | 'world'
@@ -35,7 +35,8 @@ const HEADS: Record<Missing, string> = {
 export function NothingHere({ what = 'address' }: { what?: Missing }) {
   const { worldId, world } = useWorld()
   const { isGM } = useViewMode()
-  const viewer = useFrameContext()?.facts.viewer ?? (world?.shared?.token ? 'wiki' : isGM ? 'gm' : 'player')
+  const reading = useReading(world)
+  const viewer = useFrameContext()?.facts.viewer ?? (reading ? 'wiki' : isGM ? 'gm' : 'player')
   const home = viewer === 'gm' ? 'the Desk' : viewer === 'wiki' ? 'the front page' : 'the Common Room'
   // A world with no game (no campaign, or its game tools hidden) has no GM to share anything (JOURNEYS-32, the owner's 3.2b);
   // someone who joined with an invite has one. Until the campaigns are counted, a wiki's reader is told of no GM.

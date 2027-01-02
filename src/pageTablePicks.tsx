@@ -1,33 +1,55 @@
-import { useState } from 'react'
-import { ArrowBendDownRight, Copy, DownloadSimple, Eye, Lock, Tag, Trash, X } from '@phosphor-icons/react'
-import { useWords } from './building'
+import { useRef, useState } from 'react'
+import { ArrowBendDownRight, Copy, DownloadSimple, Eye, Lock, Shapes, Tag, Trash, X } from '@phosphor-icons/react'
+import { kindsFor, useWords } from './building'
 import { CopyPagesDialog } from './copyPagesDialog'
-import { db, deleteEntity, restoreDeletedPage, saveEntity, type Entity, type PageVersion } from './db'
+import { db, deleteEntity, isStoryPage, lowerKind, PICKER_TYPES, readerLabel, restoreDeletedPage, saveEntity, typeLabel, type Entity, type PageVersion } from './db'
 import { dropRevealDays } from './revealDates'
 import { Help } from './help'
+import { useWorld } from './hooks'
 import { Ico } from './icons'
 import { exportMarkdown } from './importers'
+import { changeKind, kindOfValue, kindValue, planKindChange, setAside } from './kindChange'
 import { canHold, withBelow } from './nesting'
+import { onePress } from './onePress'
 import { PagePicker } from './PagePicker'
 import { askToReveal, useReview } from './reveal'
 import { stopShowing } from './showing'
-import { cleanTag, tagChanges, tagCounts, withoutTag, withTag } from './tags'
+import { cleanTag, cutTag, tagChanges, tagCounts, withoutTag, withTag } from './tags'
 import { toast } from './undo'
 
 const count = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`
+/** “Ada, Bren and 4 more”. */
+const namesOf = (list: Pick<Entity, 'name'>[], most = 4) => {
+  const shown = list.slice(0, list.length > most + 1 ? most : most + 1).map((e) => `“${e.name}”`)
+  const rest = list.length - shown.length
+  return rest ? `${shown.join(', ')} and ${rest} more` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0]
+}
+
+/** Puts the keyboard back on `place` while the list redraws itself: the pages may leave it, and the bar with them. */
+function landOn(place: () => HTMLElement | null | undefined) {
+  const until = Date.now() + 1200
+  const look = () => {
+    if (!document.activeElement || document.activeElement === document.body) place()?.focus()
+    if (Date.now() < until) requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}
 
 /**
  * What can be done with the pages ticked in a table (src/pageTable.tsx), together: reveal or hide
- * them, give them a tag or take one off, put them under another page, copy them to another world,
+ * them, give them another kind (src/kindChange.ts), a tag or take one off, put them under another page, copy them to another world,
  * save them as a file to pass on, or delete them. Each asks first where it matters (revealing shows
  * what players will get, as on a page) and leaves an Undo. Only ever the owner's, in their own world.
  */
 export function PickedPages({ worldId, picked, all, clear }: { worldId: string; picked: Entity[]; all: Entity[]; clear: () => void }) {
   const words = useWords()
+  const { world } = useWorld()
   const { ask, dialog } = useReview()
-  const [doing, setDoing] = useState<'tag' | 'move' | 'copy'>()
+  const [doing, setDoing] = useState<'tag' | 'move' | 'copy' | 'kind'>()
+  const [kind, setKind] = useState('')
   const [tag, setTag] = useState('')
   const [busy, setBusy] = useState(false)
+  const bar = useRef<HTMLDivElement>(null)
   const n = picked.length
   const hidden = picked.filter((e) => e.visibility !== 'players')
   const shown = picked.filter((e) => e.visibility === 'players')
@@ -96,7 +118,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
       const changes = tagChanges(await fresh(), 'tags', (t) => withTag(t, tag))
       if (!changes.length) return void toast(`${n === 1 ? 'It already has' : 'They all already have'} that tag.`)
       const undo = await change(changes.map((c) => c.page), (now) => ({ tags: withTag(now.tags, tag) }))
-      toast(`Tagged ${count(changes.length)} “${changes[0].after.at(-1)}”.`, undo(['tags']))
+      toast(`Tagged ${count(changes.length)} “${changes[0].after.at(-1)}”.${cutTag(tag)}`, undo(['tags']))
       setTag('')
     })
   const removeTag = (t: string) =>
@@ -105,6 +127,61 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
       if (!changes.length) return
       const undo = await change(changes.map((c) => c.page), (now) => ({ tags: withoutTag(now.tags, t) }))
       toast(`“${t}” taken off ${count(changes.length)}.`, undo(['tags']))
+    })
+  // Another kind for all of them. What would stop showing, and who sees the new kind, is said first.
+  const newKind = () =>
+    run(async () => {
+      if (!kind) return
+      const to = kindOfValue(kind)
+      const one = typeLabel(to, world).one
+      const pageOf = `${/^([aeiou]|NPC)/i.test(one) ? 'an' : 'a'} ${lowerKind(one)}`
+      const plan = await planKindChange(worldId, picked.map((e) => e.id), to)
+      if (!plan.change.length && !plan.left.length) return void toast(`${n === 1 ? 'It already is' : 'They already are'} ${n === 1 ? pageOf : lowerKind(typeLabel(to, world).many)}.`)
+      const aside = plan.change.map((e) => ({ e, what: setAside(e, to) })).filter((x) => x.what.length)
+      const seen = plan.change.filter((e) => e.visibility === 'players')
+      const pcs = plan.change.filter((e) => e.type === 'pc')
+      const left = plan.left.length ? `${namesOf(plan.left)} ${plan.left.length === 1 ? 'stays as it is' : 'stay as they are'}: ${plan.left.length === 1 ? 'it belongs' : 'they belong'} to a campaign some players don’t get, and every player can see a player character.` : ''
+      if (!plan.change.length) return void toast(left)
+      if (aside.length || seen.length || pcs.length || left) {
+        const answer = await ask({
+          title: `Turn ${plan.change.length === 1 ? `“${plan.change[0].name}” into ${pageOf}` : `${count(plan.change.length)} into ${lowerKind(typeLabel(to, world).many)}`}?`,
+          note: 'Their words, details, tags, links and who can read them stay as they are.',
+          more: (
+            <ul className="small kind-change">
+              {aside.length > 0 && (
+                <li>
+                  {one} pages have no place for some of what these have. It is kept, not shown, and is there again if you change the page back:
+                  <ul>
+                    {aside.slice(0, 8).map(({ e, what }) => (
+                      <li key={e.id}>
+                        <strong>{e.name}</strong>: {what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what.at(-1)}` : what[0]}
+                      </li>
+                    ))}
+                    {aside.length > 8 && <li>and {aside.length - 8} more pages</li>}
+                  </ul>
+                </li>
+              )}
+              {pcs.length > 0 && <li>{namesOf(pcs)}: whoever plays {pcs.length === 1 ? 'this character' : 'these characters'} won’t find {pcs.length === 1 ? 'it' : 'them'} among their own until {pcs.length === 1 ? 'it is a player character' : 'they are player characters'} again.</li>}
+              {seen.length > 0 && (
+                <li>
+                  {words.building ? 'Readers' : 'Players'} can read {seen.length === plan.change.length ? (seen.length === 1 ? 'this page' : 'these pages') : `${seen.length} of them`}, and will find {seen.length === 1 ? 'it' : 'them'} under the new kind, {readerLabel(to, world, false).many}.
+                </li>
+              )}
+              {left && <li>{left}</li>}
+            </ul>
+          ),
+          confirm: plan.change.length === 1 ? 'Change its kind' : `Change ${count(plan.change.length)}`,
+        })
+        if (answer !== 'ok') return
+      }
+      const done = await onePress(`kind/${worldId}/${kind}`, () => changeKind(worldId, plan.change.map((e) => e.id), to))
+      setDoing(undefined)
+      setKind('')
+      toast(
+        `${done.changed === 1 ? `“${plan.change[0].name}” is ${pageOf} now.` : `${count(done.changed)} are ${lowerKind(typeLabel(to, world).many)} now.`}${done.movedUp ? ` ${count(done.movedUp)} moved up a level, to fit.` : ''}`,
+        done.undo,
+      )
+      landOn(() => bar.current?.querySelector<HTMLElement>('button.small[aria-expanded]') ?? document.querySelector<HTMLElement>('.page-table thead input'))
     })
   // A page that can hold every ticked page, and isn't one of them or under one of them.
   const below = new Set(picked.flatMap((e) => [...withBelow(e.id, all)]))
@@ -140,7 +217,7 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
     })
 
   return (
-    <div className="picked-pages help-keep" role="group" aria-label="The ticked pages">
+    <div ref={bar} className="picked-pages help-keep" role="group" aria-label="The ticked pages">
       <div className="row wrap">
         <strong>{count(n)} ticked</strong>
         <Help topic="pickPages" keep />
@@ -158,6 +235,9 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
         )}
         <button type="button" className={`small ${doing === 'tag' ? 'on' : ''}`} aria-expanded={doing === 'tag'} onClick={() => setDoing(doing === 'tag' ? undefined : 'tag')}>
           <Ico as={Tag} /> Tags
+        </button>
+        <button type="button" className={`small ${doing === 'kind' ? 'on' : ''}`} aria-expanded={doing === 'kind'} onClick={() => setDoing(doing === 'kind' ? undefined : 'kind')}>
+          <Ico as={Shapes} /> Kind
         </button>
         <button type="button" className={`small ${doing === 'move' ? 'on' : ''}`} aria-expanded={doing === 'move'} onClick={() => setDoing(doing === 'move' ? undefined : 'move')}>
           <Ico as={ArrowBendDownRight} /> Move
@@ -198,6 +278,35 @@ export function PickedPages({ worldId, picked, all, clear }: { worldId: string; 
               {t.tag} ×
             </button>
           ))}
+        </form>
+      )}
+      {doing === 'kind' && (
+        <form
+          className="row wrap picked-more"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void newKind()
+          }}
+        >
+          <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="The new kind for the ticked pages">
+            <option value="">Make them…</option>
+            {kindsFor(PICKER_TYPES, words.building).map((t) => (
+              <option key={t} value={t}>
+                {typeLabel({ type: t }, world).one}
+              </option>
+            ))}
+            {world?.customTypes
+              ?.filter((c) => !isStoryPage({ type: 'custom', customType: c.id }))
+              .map((c) => (
+                <option key={c.id} value={kindValue({ type: 'custom', customType: c.id })}>
+                  {c.icon} {c.one}
+                </option>
+              ))}
+          </select>
+          <button className="small primary" disabled={busy || !kind}>
+            Change kind
+          </button>
+          <span className="muted small">Who can read them stays the same.</span>
         </form>
       )}
       {doing === 'move' && (

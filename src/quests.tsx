@@ -1,8 +1,12 @@
 import { useState } from 'react'
+import { useWordsHere } from './building'
+import { GmMark } from './gmMark'
 import { Link } from 'react-router-dom'
-import { CheckSquare, Eye, EyeSlash, Gift, X } from '@phosphor-icons/react'
+import { CaretDown, CaretUp, CheckSquare, Eye, EyeSlash, Gift, PencilSimple, X } from '@phosphor-icons/react'
 import { db, newId, type Entity, type QuestObjective, type QuestReward } from './db'
+import { isOpenQuest } from './counts'
 import { Help } from './help'
+import { QuestStageRow } from './questMoves'
 import { Ico } from './icons'
 import { stripSecrets } from './Markdown'
 import { PagePicker } from './PagePicker'
@@ -53,10 +57,13 @@ async function removeOne(quest: Entity, key: 'objectives' | 'rewards', id: strin
   )
 }
 
-/** "2 of 4 done", from the steps this viewer has. */
-export function questProgress(q: Entity) {
+/**
+ * "2 of 4 done", from the steps this viewer has. Players are given only the steps they know, so with all of
+ * those ticked it says nothing: “1 of 1 done” would read as a finished quest (PLAYERS-17).
+ */
+export function questProgress(q: Entity, isGM: boolean) {
   const list = q.objectives ?? []
-  if (!list.length) return ''
+  if (!list.length || (!isGM && isOpenQuest(q) && list.every((o) => o.done))) return ''
   return `${list.filter((o) => o.done).length} of ${list.length} done`
 }
 
@@ -66,6 +73,7 @@ export function QuestBox({ quest, entities, isGM, worldId }: { quest: Entity; en
   if (!isGM && !objectives.length && !rewards.length) return null
   return (
     <section className="quest-box">
+      {isGM && <QuestStageRow quest={quest} />}
       <Objectives quest={quest} list={objectives} isGM={isGM} />
       <Rewards quest={quest} list={rewards} isGM={isGM} entities={entities} worldId={worldId} />
     </section>
@@ -73,11 +81,12 @@ export function QuestBox({ quest, entities, isGM, worldId }: { quest: Entity; en
 }
 
 function KnownToggle({ known, onChange }: { known?: boolean; onChange: (v: boolean) => void }) {
+  const words = useWordsHere()
   return (
     <button
       className={`ghost small known-toggle ${known ? 'on' : ''}`}
-      title={forDevice(known ? 'Players know this. Click to make it GM only' : 'GM only. Click to reveal it to the players')}
-      aria-label={known ? 'Players know' : 'GM only'}
+      title={forDevice(known ? `Players know this. Click to make it ${words.hidden}` : `${words.hidden}. Click to reveal it to the players`)}
+      aria-label={known ? 'Players know' : words.hidden}
       onClick={() => onChange(!known)}
     >
       <Ico as={known ? Eye : EyeSlash} />
@@ -85,9 +94,83 @@ function KnownToggle({ known, onChange }: { known?: boolean; onChange: (v: boole
   )
 }
 
+/** The words of a step or a reward, changed in place: Enter keeps them, Escape leaves them as they were. */
+function Reword({ what, text, onKeep, onClose, onMove, empty }: { what: string; text: string; onKeep: (text: string) => Promise<boolean>; onClose: () => void; onMove?: { up?: () => void; down?: () => void }; empty?: boolean }) {
+  const [now, setNow] = useState(text)
+  return (
+    <form
+      className="row wrap quest-reword"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        const next = now.trim()
+        if (!next && !empty) return
+        if (next === text || (await onKeep(next))) onClose()
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        onClose()
+      }}
+    >
+      <input autoFocus value={now} onChange={(e) => setNow(e.target.value)} aria-label={`Words of this ${what}`} />
+      <button className="small primary" disabled={!now.trim() && !empty}>
+        Save
+      </button>
+      <button type="button" className="small" onClick={onClose}>
+        Cancel
+      </button>
+      {onMove && (
+        <>
+          <button type="button" className="ghost small" disabled={!onMove.up} onClick={onMove.up} aria-label={`Move this ${what} up`} title="Move up">
+            <Ico as={CaretUp} />
+          </button>
+          <button type="button" className="ghost small" disabled={!onMove.down} onClick={onMove.down} aria-label={`Move this ${what} down`} title="Move down">
+            <Ico as={CaretDown} />
+          </button>
+        </>
+      )}
+    </form>
+  )
+}
+
+/** One step or reward to a new place, counted from its neighbour as saved now. */
+const moveOne = (questId: string, key: 'objectives' | 'rewards', id: string, by: 1 | -1) =>
+  changeQuest(questId, (q) => {
+    const list = [...(q[key] ?? [])] as { id: string }[]
+    const at = list.findIndex((x) => x.id === id)
+    if (at < 0 || !list[at + by]) return
+    ;[list[at], list[at + by]] = [list[at + by], list[at]]
+    q[key] = list as never
+  })
+
+/** Keeps new words on a step or reward, with Undo. Players who know it are asked about first when a hidden name is in it. */
+async function reword(quest: Entity, key: 'objectives' | 'rewards', id: string, known: boolean | undefined, text: string) {
+  if (known && !(await sureOnPage(quest, text))) return false
+  let was: string | undefined
+  const put = (words: string) =>
+    changeQuest(quest.id, (q) => {
+      const one = (q[key] as { id: string; text: string }[] | undefined)?.find((x) => x.id === id)
+      if (!one) return
+      was ??= one.text
+      one.text = words
+    })
+  await put(text)
+  toast(key === 'objectives' ? 'Objective changed.' : 'Reward changed.', () => put(was ?? text))
+  return true
+}
+
+function EditWords({ what, onClick }: { what: string; onClick: () => void }) {
+  return (
+    <button type="button" className="ghost small" aria-label={`Change this ${what}`} title="Change the words, or move it" onClick={onClick}>
+      <Ico as={PencilSimple} />
+    </button>
+  )
+}
+
 function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective[]; isGM: boolean }) {
   const [text, setText] = useState('')
   const [hidden, setHidden] = useState(false)
+  const [editing, setEditing] = useState('')
   const change = (id: string, fn: (o: QuestObjective) => void) =>
     changeQuest(quest.id, (q) => {
       const o = q.objectives?.find((x) => x.id === id)
@@ -97,10 +180,20 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
   return (
     <div className="quest-objectives">
       <h2>
-        <Ico as={CheckSquare} /> Objectives {list.length > 0 && <span className="muted small">{questProgress(quest)}</span>} <Help topic="objectives" />
+        <Ico as={CheckSquare} /> Objectives {list.length > 0 && <span className="muted small">{questProgress(quest, isGM)}</span>} <Help topic="objectives" />
       </h2>
       <ul className="objective-list">
-        {list.map((o) => (
+        {list.map((o, i) => editing === o.id && isGM ? (
+          <li key={o.id} className={o.known ? '' : 'gm-only'}>
+            <Reword
+              what="step"
+              text={o.text}
+              onClose={() => setEditing('')}
+              onKeep={(words) => reword(quest, 'objectives', o.id, o.known, words)}
+              onMove={{ up: i > 0 ? () => void moveOne(quest.id, 'objectives', o.id, -1) : undefined, down: i < list.length - 1 ? () => void moveOne(quest.id, 'objectives', o.id, 1) : undefined }}
+            />
+          </li>
+        ) : (
           <li key={o.id} className={`${o.done ? 'done' : ''} ${o.known ? '' : 'gm-only'}`}>
             <label className="row">
               <input
@@ -117,11 +210,13 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
             </label>
             {isGM && (
               <span className="row">
+                {!o.known && <GmMark />}
                 <KnownToggle known={o.known} onChange={async (v) => {
                     // A quest still GM only is reviewed whole when it is revealed (sureOnPage knows).
                     if (v && !(await sureOnPage(quest, o.text))) return
                     await change(o.id, (x) => void (x.known = v || undefined))
                   }} />
+                <EditWords what="step" onClick={() => setEditing(o.id)} />
                 <button className="ghost small" aria-label="Remove" title="Remove" onClick={() => removeOne(quest, 'objectives', o.id, `Objective “${o.text}” removed.`)}>
                   <Ico as={X} />
                 </button>
@@ -157,6 +252,7 @@ function Objectives({ quest, list, isGM }: { quest: Entity; list: QuestObjective
 function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list: QuestReward[]; isGM: boolean; entities: Entity[]; worldId: string }) {
   const [text, setText] = useState('')
   const [itemId, setItemId] = useState('')
+  const [editing, setEditing] = useState('')
   const change = (id: string, fn: (r: QuestReward) => void) =>
     changeQuest(quest.id, (q) => {
       const r = q.rewards?.find((x) => x.id === id)
@@ -226,8 +322,21 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
         <Ico as={Gift} /> Rewards <Help topic="rewards" />
       </h2>
       <ul className="objective-list">
-        {list.map((r) => {
+        {list.map((r, i) => {
           const item = r.itemId ? entities.find((e) => e.id === r.itemId) : undefined
+          if (isGM && editing === r.id)
+            return (
+              <li key={r.id} className={r.known ? '' : 'gm-only'}>
+                <Reword
+                  what="reward"
+                  text={r.text}
+                  empty={!!item}
+                  onClose={() => setEditing('')}
+                  onKeep={(words) => reword(quest, 'rewards', r.id, r.known, words)}
+                  onMove={{ up: i > 0 ? () => void moveOne(quest.id, 'rewards', r.id, -1) : undefined, down: i < list.length - 1 ? () => void moveOne(quest.id, 'rewards', r.id, 1) : undefined }}
+                />
+              </li>
+            )
           return (
             <li key={r.id} className={`${r.given ? 'done' : ''} ${r.known ? '' : 'gm-only'}`}>
               <span>
@@ -242,6 +351,7 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
               </span>
               {isGM && (
                 <span className="row">
+                  {!r.known && <GmMark />}
                   {!r.given && (
                     <button className="ghost small" title="Coins go into the party’s purse, the item into the party stash" onClick={() => give(r)}>
                       Give to the party
@@ -251,6 +361,7 @@ function Rewards({ quest, list, isGM, entities, worldId }: { quest: Entity; list
                       if (v && !(await sureOnPage(quest, r.text))) return
                       await change(r.id, (x) => void (x.known = v || undefined))
                     }} />
+                  {!r.given && <EditWords what="reward" onClick={() => setEditing(r.id)} />}
                   <button className="ghost small" aria-label="Remove" title="Remove" onClick={() => removeOne(quest, 'rewards', r.id, `Reward “${r.text || item?.name || 'reward'}” removed.`)}>
                     <Ico as={X} />
                   </button>

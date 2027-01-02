@@ -1,5 +1,5 @@
-import logo from './assets/logo.svg'
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useScreenOpen } from './screenSeen'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowsOutSimple, Check, CornersOut, Eye, EyeSlash, FloppyDisk, Monitor, X } from '@phosphor-icons/react'
 import { db, newId, type ScreenLayout, type ScreenPiece, type Spot, type TableScreen, type World } from './db'
@@ -17,11 +17,14 @@ import { SpeakerCard } from './speaking'
 import { partyOf } from './sessions'
 import { HP_KEY } from './players/sheetGlance'
 import { Help } from './help'
+import { forDevice } from './onPhone'
 import { useBuilding } from './building'
 import { Ico } from './icons'
+import { Logo } from './logo'
 import { toast } from './undo'
 import { worldPath } from './paths'
 import './tvScreen.css'
+import { firstName } from './firstName'
 
 /**
  * The table screen (the TV at the table, or a player's own laptop) and the GM's control of it.
@@ -152,6 +155,8 @@ export function LeaveTableScreen({ worldId }: { worldId: string }) {
 /** The table screen: a full window of only what players may see. `copy`: the GM's small live copy at the Lectern. */
 export function PlayersScreen({ world, copy }: { world: World; copy?: boolean }) {
   const info = useScreenInfo(world)
+  // (what the GM's app reads to know that somebody can see this: SESSION-28)
+  useScreenOpen(copy ? undefined : world.id)
   const showing = world.showing
   const entities = useVisibleEntities(world.id)
   const screen = world.screen
@@ -281,7 +286,7 @@ function TitleCard({ world, info, small, waiting }: { world: World; info: Screen
   const building = useBuilding(world)
   return (
     <div className={`players-screen-idle title-card ${small ? 'small' : ''}`} role="status">
-      {cover ? <img className="title-cover" src={cover} alt="" /> : <img src={logo} alt="" />}
+      {cover ? <img className="title-cover" src={cover} alt="" /> : <Logo />}
       <h1>{world.name}</h1>
       {info.campaign && <p className="title-campaign">{info.campaign}</p>}
       {info.session && <p className="title-session">{sessionLine(info.session)}</p>}
@@ -332,7 +337,7 @@ function ScreenParty({ world, info, hp }: { world: World; info: ScreenInfo; hp: 
         return (
           <li key={e.id}>
             <Face imageId={e.imageId} name={e.name} />
-            <span>{e.name.split(' ')[0]}</span>
+            <span>{firstName(e.name)}</span>
             {points && <span className="screen-party-hp">{points}</span>}
           </li>
         )
@@ -453,8 +458,8 @@ export function TvControls({ world, show }: { world: World; show?: ReactNode }) 
           </button>
         )}
         {!arranging && (
-          <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-            <Ico as={Monitor} /> {open ? 'Close the peek' : 'Peek at the table screen'}
+          <button type="button" className={open ? 'on' : ''} onClick={() => setOpen(!open)} aria-pressed={open} title={forDevice(open ? 'Click to put away the small copy of the table screen' : 'Click for a small copy of the table screen, as it looks right now')}>
+            <Ico as={Monitor} /> Peek
           </button>
         )}
         {arranging ? (

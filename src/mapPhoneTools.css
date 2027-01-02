@@ -1,11 +1,11 @@
 /*
- * The map's tools on a phone (src/mapPhoneTools.tsx): a bar of five along the foot of the map, All tools
+ * The map's tools on a phone (src/mapPhoneTools.tsx): a bar of five along the foot of the map, the GM's All tools
  * in a sheet of tiles, and the picked tool's options in one sheet over the foot of the map. A laptop
  * never draws any of these: its toolbar stays as it is.
  */
 @media (max-width: 800px), (max-height: 500px) and (max-width: 960px) and (pointer: coarse) {
-  /* The map's name bar keeps its name and its few switches; its tips live in the sheets. */
-  .map-page > .map-toolbar:first-child > .help { display: none; }
+  /* The map's name bar keeps its name and its few switches; its tips live in the sheets (a player has no All tools, so theirs stays by the name). */
+  .map-page:not(.few-tools) > .map-toolbar:first-child > .help { display: none; }
 
   /* ---------- The bar along the foot ---------- */
   .map-dock { flex: none; display: flex; gap: 2px; padding: 4px max(4px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left)); background: var(--panel); border-top: 1px solid var(--border); }
@@ -32,7 +32,7 @@
   .map-sheet-shade { position: absolute; inset: 0; z-index: 1150; background: color-mix(in srgb, var(--shade) 64%, transparent); }
   .map-all-tools {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 1200; max-height: 94%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
-    padding: 0 14px 14px; background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 40%, transparent);
+    padding: 0 14px 14px; background: var(--panel); border: var(--line-w) solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 40%, transparent);
   }
   .map-sheet-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .4em; min-height: 52px; padding-top: 10px; background: var(--panel); }
   .map-sheet-head::before { content: ''; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--border); }
@@ -42,7 +42,7 @@
   .map-tool-group h3 { margin: .7em 0 .4em; font: 600 .8rem/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .map-tool-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .map-tool-grid .map-tool,
-  .map-tool-grid .map-tool-cell.own > :is(button, .map-live-chip) { min-height: 64px; background: var(--panel-2); border-color: var(--border); }
+  .map-tool-grid .map-tool-cell.own > :is(button, .map-live-chip) { min-height: 64px; background: var(--panel-2); border-color: var(--control-line); }
   .map-tool-grid .map-tool .tool-word { white-space: normal; }
   .map-tool-grid .map-tool.on { background: var(--accent); border-color: var(--accent); }
   /* “Change the bar”: what is on the bar wears a gold ring and a tick */
@@ -55,7 +55,7 @@
   /* ---------- The picked tool's sheet ---------- */
   .map-tool-sheet {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 1100; display: flex; flex-direction: column; box-sizing: border-box;
-    background: var(--panel); border: 1px solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 35%, transparent);
+    background: var(--panel); border: var(--line-w) solid var(--border); border-bottom: none; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px color-mix(in srgb, var(--cast) 35%, transparent);
     transition: height .18s ease;
   }
   .map-tool-sheet.dragging { transition: none; }
@@ -65,7 +65,10 @@
   .map-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 10px; }
   .map-tool-sheet.folded .map-sheet-body { display: none; }
   .map-tool-sheet .map-sheet-body > .map-toolbar { flex-wrap: wrap; overflow: visible; mask-image: none; border: none; background: none; padding: .15em 14px .55em; gap: .4em .5em; }
-  .map-tool-sheet .map-sheet-body > .map-toolbar > strong:first-child { display: none; }
+  .map-tool-sheet .map-sheet-body > .map-toolbar > :is(strong:first-child, .bar-name), .map-sheet-body > .map-toolbar:has(> .bar-name:only-child) { display: none; }
+  /* (the tool's “?” stands beside its name in the sheet's head, not on a line of its own in the bar) */
+  .map-tool-sheet:has(.map-sheet-help) .map-sheet-grip { flex: 0 1 auto; }
+  .map-tool-sheet:has(.map-sheet-help) .map-sheet-body > .map-toolbar :is(.map-toolbar > .help, .map-toolbar > .small:first-child > .help) { display: none; }
   .map-tool-sheet .map-sheet-body > .map-toolbar + .map-toolbar { border-top: 1px solid var(--border); padding-top: .55em; }
   .map-tool-sheet aside.map-panel { position: static; width: auto; max-height: none; overflow: visible; border: none; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; padding: .4em 14px 0; z-index: auto; }
   .map-tool-sheet aside.map-panel::before { display: none; }

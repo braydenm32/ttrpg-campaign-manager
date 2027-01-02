@@ -33,7 +33,7 @@ test.describe('without a browser', () => {
   test.skip(({ device }) => device !== 'laptop', 'once is enough')
 
   test('the screen a fault was on never names a world, a page or a link', () => {
-    expect(screenOf('/')).toBe('the front page')
+    expect(screenOf('/')).toBe('Your worlds')
     expect(screenOf('/w/the-kings-murder/p/lord-varr-did-it')).toBe('/w/…/p/…')
     expect(screenOf('/w/the-kings-murder/settings', '?tab=players&at=secret-thing')).toBe('/w/…/settings?tab=players')
     expect(screenOf('/w/x', '?tab=Lord%20Varr')).toBe('/w/…')
@@ -490,7 +490,7 @@ test('the front page and the error screen both take a report, signed out as an e
   await form(page).getByLabel('What went wrong?').fill('The shelf is bare.')
   await form(page).getByRole('button', { name: 'Write it as an email…' }).click()
   await expect(byMail(page)).toContainText('You aren’t signed in')
-  expect(await mailBody(page)).toContain('Screen: the front page')
+  expect(await mailBody(page)).toContain('Screen: Your worlds')
 
   const now = Date.now()
   const broken = { id: 'report-test-broken', worldId: world.id, type: 'location', name: 'Report Test Broken', summary: '', body: '', gmNotes: 'PLANTED-SECRET', visibility: 'gm', tags: [], fields: 'not a list', createdAt: now, updatedAt: now }

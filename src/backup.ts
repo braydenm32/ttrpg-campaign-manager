@@ -1,4 +1,5 @@
 import { underlayOf } from './mapDrawing'
+import { picturesOver } from './pictureLayerList'
 import { strFromU8, strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import { BACKUP_ZIP, openZip, ZipError, type Zip as OpenZip } from './zipSafe'
 import { loadInBackground } from './worldLoading'
@@ -11,6 +12,7 @@ import { ownView, withoutOwn } from './mapSight'
 import { carriedTo } from './mapLight'
 import { warnUntilClosed } from './undo'
 import { errorText } from './errorWords'
+import { eachText, holdPictures } from './heldPictures'
 
 /**
  * The newest backup format this app knows. Raise it (and write it below) the day a backup changes in a
@@ -87,6 +89,12 @@ export const backupStore = {
   },
 }
 
+/** A session without sync's own mark on it, which a device on an older version of the app may have kept. */
+function withoutMark(s: Session): Session {
+  const { sends: _sends, ...rest } = s as Session & { sends?: unknown }
+  return rest
+}
+
 /**
  * Downloads a backup of a world. The zip is built a piece at a time, so a world with hours of
  * recordings doesn't have to fit in memory two or three times over (which could crash a phone or
@@ -99,7 +107,8 @@ export async function exportWorld(worldId: string, onProgress?: (done: number, t
   const campaigns = await db.campaigns.where({ worldId }).toArray()
   const maps = await db.maps.where({ worldId }).toArray()
   const { cloud: _cloud, shared: _shared, ...plainWorld } = world
-  const sessions = await db.sessions.where({ worldId }).toArray()
+  // (An older version of the app kept a session with a mark that belongs in the cloud alone: src/cloud/ownSends.ts.)
+  const sessions = (await db.sessions.where({ worldId }).toArray()).map(withoutMark)
   const recorded = await recordingAssetIds(worldId, sessions)
   const all = await db.assets.where({ worldId }).toArray()
   const left = recordings ? [] : all.filter((a) => recorded.has(a.id))
@@ -281,6 +290,8 @@ export async function importWorld(
   b.world = cleanWorld(b.world)
   b.maps = b.maps.map(cleanMap)
   b.entities = (Array.isArray(b.entities) ? b.entities : []).filter((e) => !!e && typeof e === 'object').map(cleanEntity)
+  // A world that was never on this device may be someone else's: its pictures from other websites wait as links (LEAKS-10).
+  if (opts.kit || !(typeof b.world.id === 'string' && (await db.worlds.get(b.world.id)))) b = eachText(b, holdPictures)
   // Files written into the backup itself (older backups) are ready now; files in the zip are
   // unpacked after the world opens (see below), as they're the slow part.
   const blobs = new Map<string, Blob>()
@@ -349,9 +360,13 @@ export async function importWorld(
         // Used lines are by table (a page), and notes imported from Obsidian by page.
         usedLines: b.world.gmScreen.usedLines && Object.fromEntries(Object.entries(b.world.gmScreen.usedLines).map(([k, lines]) => [id(k), lines])),
         fromNotes: b.world.gmScreen.fromNotes && Object.fromEntries(Object.entries(b.world.gmScreen.fromNotes).map(([k, n]) => [id(k), n])),
-        // Each map's layers and earlier pictures are kept by the map's id (and the pictures are files), a chapter's notes by the chapter's.
+        // Each map's layers and earlier pictures are kept by the map's id (and the pictures are files; one players have is also a pin with the same id, src/mapPictures.ts), a chapter's notes by the chapter's.
         mapLayers: b.world.gmScreen.mapLayers && Object.fromEntries(Object.entries(b.world.gmScreen.mapLayers).map(([k, list]) => [id(k), list])),
-        mapAges: b.world.gmScreen.mapAges && Object.fromEntries(Object.entries(b.world.gmScreen.mapAges).map(([k, list]) => [id(k), (list ?? []).map((a) => ({ ...a, imageId: id(a.imageId) }))])),
+        mapAges: b.world.gmScreen.mapAges && Object.fromEntries(Object.entries(b.world.gmScreen.mapAges).map(([k, list]) => [id(k), (list ?? []).map((a) => ({ ...a, id: id(a.id), imageId: id(a.imageId), ...(a.from ? { from: id(a.from) } : {}) }))])),
+        // The pictures laid over each map: by its map, and each is a file.
+        pictureLayers: b.world.gmScreen.pictureLayers && Object.fromEntries(Object.keys(b.world.gmScreen.pictureLayers).map((k) => [id(k), picturesOver(b.world, k).map((l) => ({ ...l, id: id(l.id), imageId: id(l.imageId) }))])),
+        // (how often who sees them changed is for this world's own devices: a restored one starts again)
+        pictureTurns: undefined,
         // Each hex map's hexcrawl: by its map, with its encounter table (the hexes are named by their numbers, which stay).
         hexcrawl: b.world.gmScreen.hexcrawl && Object.fromEntries(Object.entries(b.world.gmScreen.hexcrawl).map(([k, c]) => [id(k), { ...c, tableId: opt(c?.tableId) }])),
         storyNotes: b.world.gmScreen.storyNotes && Object.fromEntries(Object.entries(b.world.gmScreen.storyNotes).map(([k, n]) => [id(k), { ...n, session: opt(n?.session) }])),
@@ -431,7 +446,7 @@ export async function importWorld(
       b.pins.map(({ revealedTo: _r, secretForYou: _s, ...p }) => ({ ...p, id: id(p.id), worldId, mapId: id(p.mapId), entityId: opt(p.entityId), childMapId: opt(p.childMapId), note: pics(p.note) })),
     )
     await db.sessions.bulkAdd(
-      b.sessions.map((s) => ({
+      b.sessions.map(withoutMark).map((s) => ({
         ...s,
         id: id(s.id),
         worldId,

@@ -1,4 +1,5 @@
 import { underlayOf } from './mapDrawing'
+import { picturesOver } from './pictureLayerList'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect } from 'react'
 import type { Table } from 'dexie'
@@ -7,7 +8,7 @@ import { freshRows } from './keptFiles'
 import { sightWrite } from './partySight'
 import { changeBrought } from './sessions'
 import { dayIsBack, dayIsOver } from './playDate'
-import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type Pin, type Recording, type Session, type Sound, type WorldMap } from './db'
+import { BIN_KEEP_FOR, db, newId, type Asset, type BinItem, type Board, type Campaign, type GmScreen, type Pin, type Recording, type Session, type Sound, type WorldMap } from './db'
 
 /**
  * The recently deleted bin: sessions, campaigns, files, maps, map pins, boards and sounds deleted on this
@@ -120,7 +121,12 @@ export async function binMap(id: string) {
     (await db.maps.where({ worldId: m.worldId }).filter((x) => x.id !== id && (x.imageId === under || underlayOf(x) === under)).count()) +
       (await db.entities.where({ worldId: m.worldId }).filter((e) => e.imageId === under).count()) >
       0
-  const files = present(await db.assets.bulkGet([usedElsewhere ? undefined : m.imageId, m.fog?.imageId, m.playerImageId, underElsewhere ? undefined : under].filter((x): x is string => !!x)))
+  // so do the pictures the GM laid over it (the list of them stays in the GM's own things, for a restore)
+  const over = picturesOver(await db.worlds.get(m.worldId), id).map((l) => l.imageId)
+  // (asked for only here: src/assetUses.ts brings whole screens with it, and this file is in the first page's)
+  const uses = over.length ? await (await import('./assetUses')).assetUses(m.worldId) : undefined
+  const layers = over.filter((x) => (uses?.get(x)?.length ?? 0) < 2)
+  const files = present(await db.assets.bulkGet([usedElsewhere ? undefined : m.imageId, m.fog?.imageId, m.playerImageId, underElsewhere ? undefined : under, ...layers].filter((x): x is string => !!x)))
   // Pins on other maps that led into this one stop leading anywhere; restoring it puts them back.
   const ways = await db.pins.where({ worldId: m.worldId }).filter((p) => p.childMapId === id && p.mapId !== id).primaryKeys()
   return moveToBin(
@@ -157,7 +163,8 @@ export async function binPin(id: string) {
   // (MapLight.carried): brought back, it starts from nothing.
   const listed = p.visibility === 'gm' && !!map?.fog?.unseen?.includes(p.id)
   const sawOwn = !!map?.fog?.own?.eyes && Object.hasOwn(map.fog.own.eyes, p.id)
-  const carried = !!map?.fog?.light?.carried && typeof map.fog.light.carried === 'object' && Object.hasOwn(map.fog.light.carried, p.id)
+  const held = (x: unknown) => !!x && typeof x === 'object' && Object.hasOwn(x, p.id)
+  const carried = held(map?.fog?.light?.carried) || held(map?.fog?.light?.carriedLook)
   let bin = ''
   await db.transaction('rw', BIN_TABLES, async () => {
     bin = await moveToBin(p.worldId, 'pin', `“${name}” on the map “${map?.name ?? 'a map'}”`, [{ table: 'pins', rows: [listed ? { ...p, visibility: 'players' } : p] }])
@@ -181,6 +188,11 @@ export async function binPin(id: string) {
             const { [p.id]: _gone, ...left } = light.carried
             if (Object.keys(left).length) light.carried = left
             else delete light.carried
+          }
+          if (light?.carriedLook && held(light.carriedLook)) {
+            const { [p.id]: _gone, ...left } = light.carriedLook
+            if (Object.keys(left).length) light.carriedLook = left
+            else delete light.carriedLook
           }
         })
   })
@@ -254,6 +266,7 @@ async function putBack(item: BinItem) {
           const now = await table.get(row.id as string)
           if (!now) continue
           const back = Object.fromEntries(item.fields.map((k) => [k, row[k]]))
+          if (r.table === 'worlds' && back.gmScreen) back.gmScreen = layersNoWider(now.gmScreen as GmScreen | undefined, back.gmScreen as GmScreen)
           if (r.table === 'sessions' && Array.isArray(back.recordings)) back.recordings = recordingsBack(now.recordings as Recording[], back.recordings as Recording[], item.transcript)
           await table.put({ ...now, ...back, updatedAt: Date.now() })
         }
@@ -267,6 +280,18 @@ async function putBack(item: BinItem) {
         .modify({ [l.field]: l.value })
     await db.bin.delete(id)
   })
+}
+
+/** The GM's own things put back from another device's version: a picture over a map that is GM only now stays so (showing one goes through its review, src/pictureLayersPanel.tsx). */
+function layersNoWider(now: GmScreen | undefined, back: GmScreen): GmScreen {
+  if (!back.pictureLayers) return back
+  const pictureLayers = Object.fromEntries(
+    Object.entries(back.pictureLayers).map(([mapId, list]) => {
+      const shown = new Set((now?.pictureLayers?.[mapId] ?? []).flatMap((l) => (l.players ? [l.id] : [])))
+      return [mapId, Array.isArray(list) ? list.map((l) => (l?.players && !shown.has(l.id) ? { ...l, players: undefined } : l)) : list]
+    }),
+  )
+  return { ...back, pictureLayers, ...(now?.pictureTurns ? { pictureTurns: now.pictureTurns } : {}) }
 }
 
 /**

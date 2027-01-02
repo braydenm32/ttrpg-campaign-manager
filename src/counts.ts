@@ -61,10 +61,11 @@ export const quantityLabel = (item: Pick<Entity, 'quantity'>) => (item.quantity 
  * stash, and what each player character carries. Things carried by anyone else (an NPC, a shop, a
  * place) aren't the party's: the GM gets them in `elsewhere`, along with items nobody carries.
  */
-export function partyLoot(entities: Entity[], world: Pick<World, 'partyCoin'> | null | undefined) {
+export function partyLoot(entities: Entity[], world: Pick<World, 'partyCoin'> | null | undefined, players = false) {
   const coin = tidyPurse(world?.partyCoin)
   const byId = new Map(entities.map((e) => [e.id, e]))
-  const items = entities.filter((e) => e.type === 'item')
+  // The last one used up: the GM still has its line, players don't read “×0” (CAMPAIGN-19).
+  const items = entities.filter((e) => e.type === 'item' && !(players && e.quantity === 0))
   const carried = items.filter((e) => e.heldBy)
   // An item whose carrier is gone goes in the stash rather than vanishing.
   const stash = carried.filter((i) => i.heldBy === 'party' || !byId.has(i.heldBy!))

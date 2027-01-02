@@ -1,4 +1,5 @@
 import { underlayOf } from './mapDrawing'
+import { somebodySees, useSomebodySees, READY_TO_SHOW } from './screenSeen'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -6,6 +7,7 @@ import { Help } from './help'
 import { LecternPanel } from './lecternPanel'
 import { db, newId, saveEntity, type Asset, type Entity, type HeldShow, type ShowBoard, type Showing, type Spot, type Spread, type World, type WorldMap } from './db'
 import { dropRevealDays } from './revealDates'
+import { picturesOver } from './pictureLayerList'
 import { fogChangedHere, mapPictureIds, renderPlayerFog } from './fog'
 import { A_MAP, isLiveMap, LiveMap, SEE_THE_MAP, useShownMap } from './liveMap'
 import { saveFileAsAsset, useAssetUrl, useBlobUrl, useVisibleEntities } from './hooks'
@@ -279,13 +281,13 @@ export async function showPageNow(worldId: string, p: Entity, ask: Parameters<ty
   const now = (await db.entities.get(p.id)) ?? p
   const held = await curtainDown(worldId)
   const undo = await revealAndShow(worldId, now)
-  toast(revealShowNote(now.name, held), undo, 'Hide it again')
+  toast(revealShowNote(now.name, held, await somebodySees(await db.worlds.get(worldId))), undo, 'Hide it again')
   return true
 }
 
 /** The note after "Reveal and show". Behind the curtain both wait until it opens. */
-export const revealShowNote = (name: string, held: boolean) =>
-  held ? `“${name}” waits behind the curtain: it’s revealed and shown when the curtain opens.` : `“${name}” is revealed and on the players’ screens.`
+export const revealShowNote = (name: string, held: boolean, seen = true) =>
+  held ? `“${name}” waits behind the curtain: it’s revealed and shown when the curtain opens.` : `“${name}” is revealed and ${seen ? 'on the players’ screens.' : READY_TO_SHOW}`
 
 /**
  * Reveals a page to everyone and puts it on their screens, for an NPC who just walked in. Returns
@@ -508,7 +510,8 @@ export async function showWithUndo(worldId: string, what: Omit<Showing, 'id' | '
   }
   const shown = (await db.worlds.get(worldId))?.showing
   if (!shown) return false
-  toast(`“${shown.title.trim() || 'Untitled'}” is on the players’ screens.${isLiveMap(shown) ? ' It stays live: fog you clear or put back shows there at once.' : ''}`, async () => {
+  const seen = await somebodySees(before)
+  toast(`“${shown.title.trim() || 'Untitled'}” is ${seen ? 'on the players’ screens.' : READY_TO_SHOW}${isLiveMap(shown) ? ' It stays live: fog you clear or put back shows there at once.' : ''}`, async () => {
     await db.worlds
       .where('id')
       .equals(worldId)
@@ -734,6 +737,13 @@ export function SpreadView({ items, worldId, big, shared }: { items: SpreadItem[
   )
 }
 
+/** How large a shown text is written: a line or two for the whole table to read, a longer letter as before. */
+const letterSize = (text: string) => {
+  // (a line of its own takes the room of a good few letters)
+  const room = text.length + 40 * (text.match(/\n/g)?.length ?? 0)
+  return room <= 160 ? 'short' : room <= 600 ? 'middling' : 'long'
+}
+
 /** What's being shown, as players see it: never a secret passage or a page they can't see. */
 export function ShowingView({
   showing,
@@ -788,7 +798,10 @@ export function ShowingView({
         ))}
       {showing.kind === 'text' && showing.cards && <CardsView showing={showing} big={big} />}
       {showing.kind === 'text' && !showing.cards && (
-        <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} allHeadings stillLinks={big} />
+        // A letter or a note is on parchment, in letters as large as its length allows (MAPSPLAY-25).
+        <div className={`handout-paper shown-letter ${letterSize(strip(showing.text ?? ''))}`}>
+          <Markdown text={strip(showing.text ?? '')} entities={entities} worldId={worldId} showSecrets={false} allHeadings stillLinks={big} />
+        </div>
       )}
       {showing.kind === 'page' &&
         (page ? (
@@ -995,6 +1008,7 @@ export function ShowingBanner({ world }: { world: World }) {
   const curtain = !!world.screen?.curtain
   const phone = useNarrow()
   const { pathname } = useLocation()
+  const seen = useSomebodySees(world, !!what)
   if (!what && !curtain) return null
   // On a phone, on the very map that is live, the map needs the room: one slim line (6.3a). What it is and where else it shows is in Show players.
   if (phone && !curtain && !world.spread && isLiveMap(world.showing) && !!world.showing?.mapId && pathname.endsWith(`/maps/${world.showing.mapId}`))
@@ -1004,6 +1018,20 @@ export function ShowingBanner({ world }: { world: World }) {
         <strong>Live</strong>
         <button type="button" className="link" onClick={() => stopShowingAll(world.id, false)} aria-label="Stop showing" title="Take this map off players’ screens">
           Stop
+        </button>
+      </div>
+    )
+  // On a phone, one line (SESSION-24): what players see, and Stop. The table screen's own button is in Show players.
+  if (phone && !curtain)
+    return (
+      <div className="player-banner showing-banner one-line" role="group" aria-label="On players’ screens">
+        <Ico as={Television} />
+        <span title={what}>
+          <span className="sr-only">{seen ? 'Showing players: ' : 'Ready to show: '}</span>
+          <strong>{what}</strong>
+        </span>
+        <button className="primary" onClick={() => stopShowingAll(world.id, false)} title="Take it all off players’ screens">
+          Stop showing
         </button>
       </div>
     )
@@ -1023,7 +1051,8 @@ export function ShowingBanner({ world }: { world: World }) {
         </span>
       ) : (
         <span>
-          Showing players: <strong>{what}</strong>
+          {seen ? 'Showing players: ' : 'Ready to show: '}
+          <strong>{what}</strong>
         </span>
       )}
       {curtain && (
@@ -1125,7 +1154,7 @@ export async function putUpBoard(worldId: string, board: ShowBoard, entities: En
   if (!done) return undefined
   await saveShowBoard(worldId, { ...board, shown: done.id, changed: undefined })
   const waiting = await curtainDown(worldId)
-  toast(`${titlesInWords(items.map((i) => i.title))} ${items.length > 1 ? 'are' : 'is'} ${waiting ? 'ready behind the curtain' : 'on the players’ screens'}.`, done.undo, hidden.length && !waiting ? 'Undo (and hide again)' : undefined)
+  toast(`${titlesInWords(items.map((i) => i.title))} ${items.length > 1 ? 'are' : 'is'} ${waiting ? 'ready behind the curtain.' : (await somebodySees(await db.worlds.get(worldId))) ? 'on the players’ screens.' : READY_TO_SHOW}`, done.undo, hidden.length && !waiting ? 'Undo (and hide again)' : undefined)
   return done.id
 }
 
@@ -1543,6 +1572,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
   // A page players can't see yet gets the same review as on the page itself, then is revealed and shown (with Undo).
   const showPage = (p: Entity) => showPageNow(world.id, p, ask)
   const live = !!(world.showing || world.spread || world.gameTime)
+  const seen = useSomebodySees(world, live)
   // What to show and what is up now (beside the table screen's copy when `wide`, under its curtain otherwise).
   const show = (
     <>
@@ -1633,6 +1663,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
               entities={entities.filter((e) => !e.template)}
               suggested={sceneIds}
               recent
+              locks
               label="Find a page to show"
               make={false}
               placeholder="Find a page to show…"
@@ -1706,7 +1737,7 @@ export function ShowPanel({ world, sceneText, sceneIds = [], tv, faces, wide, se
         <>
           {/* Nothing up needs no words on screen (no Stop strip says it); a screen reader still hears it. */}
           <span className={live || world.screen?.curtain ? 'show-live on' : 'sr-only'} role="status">
-            {world.screen?.curtain ? 'Curtain down' : live ? 'On screen' : 'Nothing on screen'}
+            {world.screen?.curtain ? 'Curtain down' : !live ? 'Nothing on screen' : seen ? 'On screen' : 'Ready to show'}
           </span>
           <TableScreenButton world={world} icon />
         </>
@@ -1837,13 +1868,14 @@ function NowShowing({ world }: { world: World }) {
   // Only the in-game clock is up (from its own panel): it's what players see, so it's said here too.
   const clockOnly = !world.spread && !showing
   const what = onScreensNow(world)
+  const seen = useSomebodySees(world, true)
   return (
     <div className="now-showing" role="status">
       <span className="now-showing-pic" aria-hidden="true">
         {picture ? <img src={picture} alt="" /> : <Ico as={world.spread ? SquaresFour : isLiveMap(showing) ? MapTrifold : showing?.cards ? Cards : showing?.kind === 'text' ? Scroll : clockOnly ? Clock : Television} />}
       </span>
       <span className="now-showing-what">
-        <span className="muted small">{world.screen?.curtain ? 'On players’ phones (the curtain covers the table screen)' : 'On players’ screens'}</span>
+        <span className="muted small">{world.screen?.curtain ? 'On players’ phones (the curtain covers the table screen)' : seen ? 'On players’ screens' : 'Ready to show. Open the table screen to see it.'}</span>
         <strong>{clockOnly ? 'The time of day' : what}</strong>
         {liveMap && (
           <span className="small">
@@ -1870,10 +1902,13 @@ export function useShowablePictures(worldId: string, entities: Entity[], sceneId
   const found = useLiveQuery(async () => {
     const maps = await db.maps.where({ worldId }).toArray()
     const fogged = unshowableIn(maps)
+    // A picture the GM lays over a map and keeps GM only is never offered (by accident it would give the map's secrets away).
+    const world = await db.worlds.get(worldId)
+    const layers = new Set(Object.keys(world?.gmScreen?.pictureLayers ?? {}).flatMap((id) => picturesOver(world, id).flatMap((l) => (l.players ? [] : [l.imageId]))))
     const [images, pages] = await Promise.all([
       db.assets
         .where({ worldId })
-        .filter((a) => a.mime.startsWith('image/') && !a.tags.includes('fog') && !fogged.has(a.id))
+        .filter((a) => a.mime.startsWith('image/') && !a.tags.includes('fog') && !layers.has(a.id) && !fogged.has(a.id))
         .reverse()
         .sortBy('createdAt'),
       // Every page, hidden and template ones too, so none of their names slips out (by a picture, or a file named after one).

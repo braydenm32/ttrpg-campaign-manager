@@ -74,6 +74,12 @@ export function AboutSettings({ worldId }: { worldId: string }) {
           <span className="muted small">· common questions, and how to reach us</span>
         </li>
         <li>
+          <a href={`${base}accessibility.html`} target="_blank" rel="noreferrer">
+            Accessibility
+          </a>{' '}
+          <span className="muted small">· what works by keyboard, screen reader and bigger words, and what doesn’t yet</span>
+        </li>
+        <li>
           <a href={`${base}privacy.html`} target="_blank" rel="noreferrer">
             Privacy policy
           </a>

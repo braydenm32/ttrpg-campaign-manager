@@ -4,10 +4,11 @@
  * settings › Map pieces; then the maps are pointed at the newest rev and their pictures redrawn.
  */
 import { changeScreen } from '../changeScreen'
-import { db, newId, type PackPiece, type World, type WorldMap } from '../db'
+import { db, type PackPiece, type World, type WorldMap } from '../db'
 import { classicBlob, loadMapFonts, playersCopy, renderClassic } from '../mapArt/classic'
 import { hasSecrets, type Drawing } from '../mapDrawing'
 import { keepBeforeChange } from '../mapVersions'
+import { keepForPlayers, withShownPictures } from '../pictureLayers'
 import { underlayPicture } from '../mapArt/underlay'
 import { ensurePackArt, packAssetName, packPiecesIn, parsePackAsset } from './art'
 import { fetchPieceMeta } from './store'
@@ -83,33 +84,18 @@ async function redrawMap(map: WorldMap, d: Drawing) {
   const whole = () => !d.underlay || (d.underlay.imageId !== map.imageId && !!underlayPicture(d.underlay.imageId))
   if (!whole()) return false
   const blob = await classicBlob(renderClassic(d, W, H))
-  const forThem = hasSecrets(d) ? await classicBlob(renderClassic(playersCopy(d, W, H), W, H)) : undefined
+  const secretless = hasSecrets(d) ? await classicBlob(renderClassic(playersCopy(d, W, H), W, H)) : undefined
   if (!whole()) return false
-  const now = Date.now()
-  await db.transaction('rw', [db.maps, db.assets], async () => {
-    let playerImageId = (await db.maps.get(map.id))?.playerImageId
-    if (forThem && playerImageId && (await db.assets.get(playerImageId))) {
-      await db.assets.update(playerImageId, { blob: forThem, size: forThem.size, mime: forThem.type, updatedAt: now })
-    } else if (forThem) {
-      playerImageId = newId()
-      await db.assets.add({
-        id: playerImageId,
-        worldId: map.worldId,
-        name: `${map.name} (players’ copy).${forThem.type === 'image/webp' ? 'webp' : 'jpg'}`,
-        mime: forThem.type,
-        size: forThem.size,
-        blob: forThem,
-        tags: ['map', 'drawn', 'players'],
-        visibility: 'gm',
-        createdAt: now,
-        updatedAt: now,
-      })
-    } else if (playerImageId) {
-      await db.assets.delete(playerImageId)
-      playerImageId = undefined
-    }
-    await db.maps.update(map.id, { drawing: d, playerImageId })
+  // the pictures the GM lays over this map and shows are on the players' copy too
+  const over = await withShownPictures(map, blob, secretless)
+  const now = Math.max(Date.now(), ((await db.assets.get(map.imageId))?.updatedAt ?? 0) + 1)
+  await db.transaction('rw', [db.worlds, db.maps, db.assets], async () => {
+    // (a shown layer's picture isn't on this device: the copy players have stays, or a plain dark one takes its place: src/pictureLayers.ts)
+    const m = await db.maps.get(map.id)
+    if (!over.leave && m) await keepForPlayers(m, over.blob, over.mark(now, blob.size))
+    await db.maps.update(map.id, { drawing: d })
     await db.assets.update(map.imageId, { blob, size: blob.size, mime: blob.type, updatedAt: now })
   })
+  await over.after().catch(() => {})
   return true
 }

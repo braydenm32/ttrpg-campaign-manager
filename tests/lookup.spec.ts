@@ -597,6 +597,44 @@ test('the Pathfinder 2e and Starfinder 2e core rules come with the app, with the
   }
 })
 
+test('the Pathfinder 1e, Starfinder 1e and Blades in the Dark rules come with the app, each with its licence', async ({ page, world }) => {
+  const elsewhere: string[] = []
+  page.on('request', (r) => {
+    if (!r.url().startsWith('http://localhost')) elsewhere.push(r.url())
+  })
+  await open(page, `/w/${world.slug}/lookup`)
+  const before = await pagesNow(page)
+  const find = async (game: string, words: string, title: string) => {
+    await page.getByRole('combobox', { name: 'Game' }).selectOption(game)
+    await page.getByRole('searchbox', { name: 'Look up' }).fill(words)
+    await page.locator('.lookup-search').getByRole('button', { name: 'Search' }).click()
+    await page.getByRole('list', { name: 'Results' }).getByRole('button', { name: title, exact: true }).first().click()
+    return page.locator('.lookup-result')
+  }
+  try {
+    const cold = await find('Blades in the Dark', 'devil’s bargain', 'The Devil\'s Bargain')
+    await expect(cold).toContainText('bonus die if you accept')
+    await expect(cold).toContainText('John Harper')
+    const pistol = await find('Starfinder 1e', 'azimuth laser pistol', 'Laser pistol, azimuth')
+    await expect(pistol).toContainText('1d4 F')
+    await expect(pistol).toContainText('Core Rulebook')
+    await expect(pistol).toContainText('Open Game License 1.0a')
+    const shaken = await find('Pathfinder 1e', 'shaken', 'Shaken')
+    await expect(shaken).toContainText('–2 penalty on attack rolls')
+    const owlbear = await find('Pathfinder 1e', 'owlbear', 'Owlbear')
+    await expect(owlbear).toContainText('Open Game License 1.0a')
+    await expect(owlbear.getByRole('link', { name: /OGL\.txt/ })).toHaveAttribute('href', 'https://wardedatlas.com/rules/OGL.txt')
+    await page.getByRole('button', { name: 'Make the page' }).click()
+    await expect(page.getByRole('heading', { name: 'Owlbear', level: 1 })).toBeVisible()
+    const [bear] = await made(page, world.id, before, 'Owlbear')
+    expect(bear.type).toBe('npc')
+    expect(bear.fields).toEqual(expect.arrayContaining([{ key: 'CR', value: '4' }, { key: 'AC', value: '15' }, { key: 'Initiative', value: '+5' }]))
+    expect(elsewhere).toEqual([])
+  } finally {
+    await forget(page, world.id, before)
+  }
+})
+
 test.describe('players', () => {
   test.use({ view: 'player' })
   test('players can look up the rules, but nothing they find is kept', async ({ page, world }) => {

@@ -106,7 +106,7 @@ export const PANEL_NAMES: Record<string, string> = {
   show: 'Show players',
   loot: 'Party loot',
   dice: 'Dice',
-  sound: 'Soundboard',
+  sound: 'Music',
   commonroom: 'Players’ Common Room',
   recording: 'Recording',
   gmscreen: 'Bookmarks',

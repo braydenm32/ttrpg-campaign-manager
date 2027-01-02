@@ -27,13 +27,19 @@
 .print-choice { display: flex; flex-direction: column; gap: .6em; }
 .print-choice .button, .print-choice button { justify-content: flex-start; text-align: left; white-space: normal; min-height: 44px; }
 .print-choice small { display: block; font-weight: 400; }
+.print-choice hr { width: 100%; margin: .2em 0; border: 0; border-top: 1px solid var(--border); }
+.print-choice .map-out-head { padding: 0; }
 
 /* Turn order and timers on the players' screen (src/screenTable.tsx): beside what's shown, big enough to read across a room. */
-.screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: var(--glass); color: var(--glass-ink); font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; box-shadow: 0 6px 24px var(--glass-shadow); }
-.screen-table h2 { margin: 0; font-size: max(.8rem, .8em); letter-spacing: .08em; text-transform: uppercase; color: var(--glass-muted); display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
+.screen-table { --screen-table-w: clamp(15rem, 24cqw, 30rem); position: fixed; z-index: 15; top: 1rem; right: 1rem; width: var(--screen-table-w); max-height: calc(100cqh - 2rem); display: flex; flex-direction: column; gap: .6em; padding: .7em .8em; border-radius: var(--radius); background: var(--glass); color: var(--glass-ink); font-size: clamp(1.05rem, .7rem + 1.15cqw, 2.1rem); line-height: 1.25; border: var(--glass-edge); box-shadow: 0 6px 24px var(--glass-shadow); }
+/* The order, the timers and the dice stand on the look's own panel: on the glass laid over pictures they were a black box on a light screen (MAPSPLAY-26). */
+:is(.screen-table, .screen-box) { --glass: var(--panel); --glass-raised: var(--panel-2); --glass-ink: var(--text); --glass-muted: var(--muted); --glass-accent-ink: var(--panel); --glass-good: var(--good); --glass-bad: var(--danger); --on-picture: var(--text); border: 1px solid var(--border); }
+.screen-table h2 { margin: 0 0 .45em; font-size: max(.8rem, .8em); letter-spacing: .08em; text-transform: uppercase; color: var(--glass-muted); display: flex; justify-content: space-between; gap: .6em; align-items: baseline; }
 .screen-table h2 span { text-transform: none; letter-spacing: 0; }
 .screen-table .turn-order { min-height: 0; overflow: hidden auto; scrollbar-width: none; }
 .screen-table .turn-order > .muted { display: none; }
+/* (the colours of the sides, as they read on that panel) */
+:is(.screen-table, .screen-box) .turn-order { --good: var(--glass-good); --danger: var(--glass-bad); --ward: var(--party); }
 .screen-table .turn-order ol { margin: 0; gap: .25em; }
 .screen-table .turn-order li { background: var(--glass-raised); color: inherit; padding: .3em .6em; border-left-width: .3em; }
 .screen-table .turn-order li.active { background: var(--glass-ink); color: var(--glass-accent-ink); outline: none; font-weight: 700; }
@@ -62,8 +68,13 @@
 }
 
 /* Squares on an uploaded battle map (src/mapGrid.tsx): thin dark lines with a pale edge, the same at any zoom. */
+/* Every bit of a player's map is dark: a word in the middle of it (src/seenGround.ts), light on the cover in every look. */
+.map-all-dark { position: absolute; z-index: 450; top: 50%; left: 50%; translate: -50% -50%; box-sizing: border-box; width: max-content; max-width: min(26em, 86%); margin: 0; padding: .6em 1.1em; border-radius: var(--radius); text-align: center; text-wrap: balance; font-family: var(--font-book); font-size: 1.15rem; line-height: 1.45; color: var(--glass-ink); background: var(--glass); pointer-events: none; }
+.players-screen .map-all-dark { font-size: 1.9rem; }
 .grid-lines { pointer-events: none; }
 .grid-lines path { fill: none; stroke: rgba(20, 16, 10, .55); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+/* Only for the GM, while Map settings is open: to line them up with the picture's own (src/mapGrid.tsx). */
+.grid-lines.lining-up path { stroke: var(--pick); stroke-dasharray: 5 4; }
 .squares-setting .squares-nudge button { min-width: 2.2em; }
 .squares-setting .hp-input { width: 5.5em; flex: none; }
 /* On a phone, fingertip-sized: the nudge buttons and the two tick boxes. */
@@ -121,6 +132,8 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
   flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .4em .8em; padding: .55em .8em calc(.55em + env(safe-area-inset-bottom, 0px));
   background: var(--chrome); border-top: 1px solid var(--chrome-line); color: var(--chrome-ink);
 }
+/* (a filled button here is a page's button on a dark bar: without its own ink it took the bar's pale words, cream on cream in Parchment) */
+.live-map-play :is(.play-strip, .play-tool-row) button:not(.ghost, .link, .primary) { color: var(--text); }
 .play-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35em; flex: 1 1 12em; min-width: 0; }
 .play-strip li { display: flex; align-items: center; gap: .6em; min-width: 0; }
 .play-strip-who { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .5em; min-width: 0; }
@@ -188,15 +201,22 @@ body:has(.live-map-layer) .table-prompts > .your-turn:not(.roll-call-prompt) { d
 .play-tool-name { display: inline-flex; align-items: center; gap: .3em; }
 .play-tool-row button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; gap: .3em; padding: .2em .6em; }
 .play-tool-row .segmented { border-color: var(--chrome-line); }
-.play-tool-row .segmented button { color: var(--chrome-ink); }
-.play-tool-row .segmented button.on { background: var(--chrome-accent); color: var(--chrome-accent-ink); }
-.play-tool-row .segmented small { font-size: .8rem; opacity: .8; }
-.play-tool-row .token-switch { min-height: 44px; color: var(--chrome-ink); border-color: var(--chrome-line); }
+.live-map-play .play-tool-row .segmented button { color: var(--chrome-ink); }
+.live-map-play .play-tool-row .segmented button.on { background: var(--chrome-accent); color: var(--chrome-accent-ink); }
+.play-tool-row .segmented small { font-size: .8rem; opacity: max(.8, var(--least-seen)); }
+.play-tool-row .segmented button { white-space: nowrap; }
+/* On a phone the drawing tools take two rows, not three (MAPSPLAY-26): the pens' little notes go (they are still read out), and Undo and Wipe mine stand together. */
+@media (max-width: 480px) {
+  .play-tool-row.drawing { gap: .35em; padding-inline: .4em; }
+  .play-tool-row.drawing button { padding-inline: .45em; }
+  .play-tool-row.drawing .segmented small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.live-map-play .play-tool-row button.token-switch { min-height: 44px; color: var(--chrome-ink); border-color: var(--chrome-muted); }
 .play-tool-off { color: var(--chrome-warn); font-weight: 600; }
 .play-colour { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(0 0 0 / .4); }
 
 /* Doors (src/mapDoorsLayer.tsx): a round badge on each door, a solid door when shut and an empty frame with the door swung out when open. The GM clicks one to open or shut it; players' are only looked at. */
-.door-badge { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; border: 2px solid #2b2118; box-shadow: 0 1px 4px rgba(0, 0, 0, .55); --door-knob: #8a5a2b; }
+.door-badge { width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; border: 2px solid #2b2118; box-shadow: 0 1px 4px var(--pin-shadow); --door-knob: #8a5a2b; }
 .door-badge.shut { background: #e9d9b8; color: #6b3f1d; }
 .door-badge.open { background: #bfe3b4; color: #1f4a1a; }
 .door-badge.secret-door { border-style: dashed; }

@@ -33,6 +33,11 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
   if (!cloudId || !each) return null
   const most = Math.max(1, Math.min(20, item.quantity ?? 1))
   const n = Math.max(1, Math.min(most, Math.floor(count) || 1))
+  // What the purse on this screen can pay for, coin by coin as the server takes it: said before anything is bought (PLAYERS-15).
+  const purse = tidyPurse(world.partyCoin)
+  const has = (coin: string) => purse.find((c) => coinKey(c.name) === coinKey(coin))?.amount ?? 0
+  const affords = Math.min(...each.map((p) => Math.floor((Math.max(0, has(p.coin)) * 100 + 0.001) / (p.amount * 100))))
+  const short = n > affords
   const go = async () => {
     setState('buying')
     setError('')
@@ -84,7 +89,13 @@ export function BuyThis({ world, item }: { world: World; item: Entity }) {
               <input type="number" min={1} max={most} value={count} onChange={(e) => setCount(Number(e.target.value))} />
             </label>
           )}
-          <button className="small primary" onClick={() => void go()}>
+          {short && (
+            <span className="small buy-short" role="status">
+              The purse has {purseWords(purse)}
+              {affords > 0 ? `, enough for ${affords}.` : ': not enough for this.'}
+            </span>
+          )}
+          <button className="small primary" disabled={short} onClick={() => void go()}>
             {n > 1 ? `Buy ${n} for ${total}` : `Buy for ${total}`}
           </button>
           <button className="small" onClick={() => setState('')}>

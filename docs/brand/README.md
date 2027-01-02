@@ -6,6 +6,7 @@ The app logo is the **Warded Compass**: a gold compass star inside a thick ward 
 | --- | --- |
 | `warded-atlas-icon.svg` / `.png` | **Current logo**, on the rounded dark app-icon tile. Copied to `public/favicon.svg`, `public/icon-512.png`, `public/apple-touch-icon.png` and `src-tauri/icons/` |
 | `warded-atlas-mark.svg` / `.png` | **Current logo** on a transparent background. Copied to `src/assets/logo.svg` for the page headers |
+| `src/logo.tsx`, `public/tab-<look>.svg` | The same compass drawn in one or two flat inks, for every look but Candlelit (`docs/notes/looks.md`). Its lines are the mark's own; change the mark and change these too |
 | `codex-sigil-*` | Old logo from when the app was called Campaign Codex (red wax seal). Kept for reference |
 | `clasped-tome-*`, `open-codex-*` | Old unused options from the Campaign Codex days |
 

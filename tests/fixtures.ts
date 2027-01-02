@@ -115,6 +115,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         if (sessionStorage.getItem('test.mapSide')) return
         sessionStorage.setItem('test.mapSide', '1')
         for (const k of Object.keys(localStorage)) if (k.startsWith('atlas.mapSide.') || k.startsWith('previewAs.')) localStorage.removeItem(k)
+        // And in the usual look: a test that goes through the looks leaves the last one on, letters and all.
+        localStorage.removeItem('theme')
         // And signed out, with no invite waiting: a test before it may have left either, and then the front
         // page opens that invite instead of the worlds. (A test that signs in does so after this.)
         for (const k of Object.keys(localStorage)) if (k === 'codex.pendingInvite' || /^sb-.*-auth-token$/.test(k)) localStorage.removeItem(k)
@@ -171,7 +173,8 @@ export async function mapSide(page: Page, side: 'Build' | 'Play') {
 export async function mapTool(page: Page, name: string) {
   if (name !== 'Select' && name !== 'What players see') await mapSide(page, PLAY_TOOLS.includes(name) ? 'Play' : 'Build')
   else await page.locator('.map-tools').waitFor()
-  return page.locator('.map-tools').getByRole('button', { name, exact: true })
+  // (Map settings is in the row above, beside Names, Layers and Time)
+  return page.locator(name === 'Map settings' ? '.map-quick' : '.map-tools').getByRole('button', { name, exact: true })
 }
 
 /** Waits until the screen has finished loading: no "Loading…", the address settled. */

@@ -446,6 +446,20 @@ test('+ Relationship reads as a sentence, and a new name can be made a person wh
   }
 })
 
+test('+ Relationship stands at the top of the web’s side, and a family tree zooms and fits (HISTORY-31, PAGES-22)', async ({ page, world }) => {
+  await open(page, `/w/${world.slug}/web?focus=${world.page('Tibbet Marlowe').id}`)
+  await expect(page.getByRole('button', { name: '+ Relationship' })).toBeInViewport()
+  await open(page, `/w/${world.slug}/web?view=family`)
+  const tree = page.locator('.family-wrap .web-node').first()
+  await expect(tree).toBeVisible()
+  const wide = async () => (await tree.boundingBox())!.width
+  const first = await wide()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect.poll(wide).toBeGreaterThan(first * 1.1)
+  await page.getByRole('button', { name: 'Fit', exact: true }).click()
+  await expect.poll(async () => Math.abs((await wide()) - first)).toBeLessThan(2)
+})
+
 test('+ New clock is one row of boxes, not a tall square (CAMPAIGN-4)', async ({ page, world }) => {
   await open(page, `/w/${world.slug}/clocks`)
   await page.getByRole('button', { name: '+ New clock' }).click()

@@ -5,6 +5,8 @@ import { downloadFiles, storePlayerCopy, tellOtherPlayers, type MyChange, type S
 import { copyTail } from '../paths'
 import { readPrices, readsAsBefore } from '../purse'
 import { askRoomsAgain, leaveRooms, sendOnce } from './live'
+import { goneWords, noteGone } from './gone'
+import { askAfresh, oneAnswer } from './oneAnswer'
 import { refusedUpload } from './storageSpace'
 import { softFor } from '../softWords'
 
@@ -121,7 +123,7 @@ export function claimedCharacters(worldId: string): Set<string> {
 
 /** Who has joined, and who plays which character (for the GM). */
 export async function listPlayers(worldId: string): Promise<{ members: Member[]; claims: Claim[] }> {
-  const got = await fetchPlayers(worldId)
+  const got = await oneAnswer('players', worldId, () => fetchPlayers(worldId))
   try {
     localStorage.setItem(CLAIMED(worldId), JSON.stringify(got.claims.filter((c) => c.approved).map((c) => c.entityId)))
   } catch {
@@ -149,6 +151,7 @@ async function fetchPlayers(worldId: string): Promise<{ members: Member[]; claim
 export async function approveClaim(worldId: string, entityId: string) {
   const { error } = await supabase.from('character_claims').update({ approved: true }).eq('world_id', worldId).eq('entity_id', entityId)
   if (error) throw error
+  askAfresh(worldId)
   await tellPlayers(worldId)
 }
 
@@ -215,6 +218,7 @@ export async function renamePlayer(worldId: string, userId: string, name: string
   if (problem) throw new Error(problem)
   const { error } = await supabase.rpc('rename_member', { wid: worldId, uid: userId, name: name.trim().slice(0, 60) })
   if (error) throw error
+  askAfresh(worldId)
   await tellPlayers(worldId)
 }
 
@@ -231,6 +235,7 @@ export async function removePlayer(worldId: string, userId: string) {
  * server says it is no longer a player (loadMemberWorld). The rest of the table fetches the new list.
  */
 export function tellRemoved(worldId: string, userId: string) {
+  askAfresh(worldId)
   void sendOnce(`table:${worldId}`, 'left', { uid: userId }).then(() => tellPlayers(worldId))
 }
 
@@ -369,12 +374,13 @@ export async function loadMemberWorld(cloudId: string, mine?: MyChange): Promise
   const { data, error } = await supabase.rpc('member_world', { wid: cloudId })
   if (error) throw error
   if (!data) {
-    // Removed from the world by the GM (or left on another device): drop the stale copy.
+    // Removed from the world by the GM (or left on another device), or the world is gone from the cloud: drop the stale copy.
     leaveRooms(cloudId)
     const local = await db.worlds.get(memberWorldId(cloudId))
     if (local) await deleteLocalCopy(local.id)
-    throw new Error('You’re no longer a player in this world. Ask your GM for a new invite.')
+    throw new Error(goneWords(memberWorldId(cloudId)))
   }
+  noteGone(memberWorldId(cloudId))
   askRoomsAgain(cloudId)
   const { data: session } = await supabase.auth.getSession()
   const access = session.session?.access_token
@@ -405,6 +411,7 @@ export async function claimCharacter(cloudId: string, localEntityId: string) {
 export async function releaseCharacter(cloudId: string, entityId: string, refresh = true) {
   const { error } = await supabase.rpc('release_character', { wid: cloudId, eid: cloudEntityId(entityId) })
   if (error) throw error
+  askAfresh(cloudId)
   if (refresh) await loadMemberWorld(cloudId)
 }
 
@@ -718,7 +725,9 @@ export async function withdrawQuestion(cloudId: string, questionId: string) {
 }
 
 /** Every player's questions in a world (for the GM), newest first. entityId is the GM's own page id. */
-export async function listQuestions(worldId: string): Promise<PlayerQuestion[]> {
+export const listQuestions = (worldId: string) => oneAnswer('questions', worldId, () => fetchQuestions(worldId))
+
+async function fetchQuestions(worldId: string): Promise<PlayerQuestion[]> {
   const { data, error } = await supabase
     .from('player_questions')
     .select('id, entity_id, user_id, body, answer, answered_at, created_at')
@@ -737,12 +746,14 @@ export async function answerQuestion(worldId: string, questionId: string, answer
     .eq('world_id', worldId)
     .eq('id', questionId)
   if (error) throw error
+  askAfresh(worldId)
   await tellPlayers(worldId)
 }
 
 export async function deleteQuestion(worldId: string, questionId: string) {
   const { error } = await supabase.from('player_questions').delete().eq('world_id', worldId).eq('id', questionId)
   if (error) throw error
+  askAfresh(worldId)
   await tellPlayers(worldId)
 }
 
@@ -778,7 +789,7 @@ export async function removeJoinedCopies() {
   for (const w of await joinedHere()) await deleteLocalCopy(w.id)
 }
 
-async function deleteLocalCopy(worldId: string) {
+export async function deleteLocalCopy(worldId: string) {
   await db.transaction('rw', [db.worlds, db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.reputation], async () => {
     for (const t of [db.campaigns, db.entities, db.maps, db.pins, db.sessions, db.assets, db.reputation] as const) await t.where({ worldId }).delete()
     await db.worlds.delete(worldId)
@@ -959,6 +970,7 @@ export async function listCharacterRequests(worldId: string): Promise<CharacterR
 export async function answerCharacterRequest(worldId: string, id: string, approve: boolean, note: string, entityId = '') {
   const { error } = await supabase.rpc('answer_character_request', { rid: id, approve, note, eid: entityId })
   if (error) throw error
+  askAfresh(worldId)
   await tellPlayers(worldId)
 }
 

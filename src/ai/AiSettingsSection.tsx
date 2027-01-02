@@ -34,6 +34,8 @@ export function AiSettingsSection() {
           onChange={(v) => setAiSettings({ anthropicKey: v, anthropicBy: user?.id ?? '' })}
           stops="one-click recaps, the Archivist and the other Claude tools stop until you add it again"
           placeholder="sk-ant-…"
+          // (a slip in pasting is said at once, not by a recap that fails: FRAME-44)
+          odd={!s.anthropicKey.trim() || s.anthropicKey.trim().startsWith('sk-ant-') ? undefined : 'That doesn’t look like an Anthropic key. Theirs start with sk-ant-.'}
           help={
             <>
               Separate from a Claude subscription: create one at{' '}
@@ -132,6 +134,7 @@ function KeyField({
   onChange,
   stops,
   placeholder,
+  odd,
   help,
 }: {
   label: string
@@ -140,6 +143,8 @@ function KeyField({
   /** What stops working without it, for the note that offers Undo. */
   stops: string
   placeholder: string
+  /** What is wrong with the key as it stands, if it doesn't look like one. It is kept all the same. */
+  odd?: string
   help: React.ReactNode
 }) {
   const [show, setShow] = useState(false)
@@ -176,6 +181,11 @@ function KeyField({
           </button>
         )}
       </div>
+      {odd && (
+        <span className="error" role="alert">
+          {odd}
+        </span>
+      )}
       <span className="muted small" id={about}>{help}</span>
     </label>
   )
