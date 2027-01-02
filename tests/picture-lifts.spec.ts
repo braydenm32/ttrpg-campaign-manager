@@ -1,0 +1,500 @@
+import type { PictureLayer, Pin } from '../src/db'
+import { isLiftPicture, isLiftPin, liftFileId, liftPin, liftPinId, LIFTS, liftsOn, LIFT_TAGS } from '../src/liftPins'
+import { cleanPictures, liftSteps, MOST_LIFTS, pictureWords } from '../src/pictureLayerList'
+import { liftFits } from '../src/pictureFit'
+import { ownPictures, picturesOn } from '../src/mapPictures'
+import { expect, test, type Page } from './fixtures'
+import { getRecord, patchRecord, putBack, type Row } from './lib/records'
+import { colours, device, fileOn, forget, HOME, KEY, key, layerRow, listIn, MAP, MAP_URL, openLayers, OWN, paintedSince, playersGet, roof, ROOF, seed, sharedCloud, show, sync, twoDevices, UNDER, WORLD, type Device, type Layer, type Shared } from './lib/twoGms'
+
+/**
+ * “Players can lift this” (docs/notes/maps.md, “Layers players can lift”): a shown layer a player may take off
+ * their own map. Players get one more painted picture for each, carried by a pin (src/liftPins.ts), and no file,
+ * name or sign of any other layer.
+ *
+ * The same four plain colours as in tests/two-gm-pictures.spec.ts: the map is GREEN with a BLUE room, the roof over
+ * the room is RED, the GM's key is PINK. With the roof lifted players have the room; they never have the key.
+ */
+
+const S = 'SECRETMARK'
+const layer = (n: number, more: Partial<PictureLayer> = {}): PictureLayer => ({ id: `l${n}`, name: `Layer ${n}`, imageId: `file-${n}`, players: true, lift: true, ...more })
+const liftable = (l: Layer): Layer => ({ ...l, lift: true })
+
+test.describe('without a browser', () => {
+  test.skip(({ device }) => device !== 'laptop', 'reads the code only')
+
+  test('only a plain yes, only on a layer shown to players, and only three: the steps they make, top first, never lack a layer that isn’t liftable', () => {
+    const list = cleanPictures([layer(1), layer(2, { lift: 'yes' as never }), layer(3, { players: undefined }), layer(4), { ...layer(5), lift: undefined }, layer(6), layer(7)])
+    expect(list.map((l) => !!l.lift)).toEqual([true, false, false, true, false, true, false])
+    expect(MOST_LIFTS).toBe(3)
+    expect(liftSteps(list).map((s) => [s.n, s.name, s.on.map((l) => l.id)])).toEqual([
+      [1, 'Layer 1', ['l2', 'l4', 'l5', 'l6', 'l7']],
+      [2, 'Layer 4', ['l2', 'l5', 'l6', 'l7']],
+      [3, 'Layer 6', ['l2', 'l5', 'l7']],
+    ])
+    // A review says what they can lift; not under fog, where they can't.
+    expect(pictureWords({}, [layer(1), layer(2, { lift: undefined })], false, 'GM only')!.see).toContain('They can lift “Layer 1” off it')
+    expect(pictureWords({ fog: { on: true } } as never, [layer(1)], false, 'GM only')!.see).not.toContain('lift')
+  })
+
+  test('what a player can lift is read from the pins they have, and is nothing on a map with fog, from a pin that is GM only or odd; an earlier picture is never one, nor one an earlier picture', () => {
+    const map = { id: MAP, worldId: WORLD }
+    const pins = [liftPin(map, 2, 'Floor'), liftPin(map, 1, 'Roof')]
+    expect(liftsOn(pins, {}).map((l) => [l.n, l.name, l.imageId])).toEqual([1, 2].map((n) => [n, ['Roof', 'Floor'][n - 1], liftFileId(MAP, n)]))
+    expect(liftsOn(pins, { fog: { on: true, shapes: [] } })).toEqual([])
+    const odd = (p: Partial<Pin> | { lift: unknown }) => liftsOn([{ ...pins[1], ...p } as Pin], {})
+    expect([odd({ visibility: 'gm' }), odd({ lift: { n: 9, name: 'x' } }), odd({ lift: { n: 1, name: 7 } }), odd({ lift: { n: 1 } }), odd({ note: 'hello' }), odd({ picture: undefined }), odd({ lift: undefined })]).toEqual([[], [], [], [], [], [], []])
+    const age: Pin = { ...pins[1], id: 'age', lift: undefined, until: { y: 100, m: 1, d: 1 }, note: `![](asset:${OWN})` }
+    delete age.lift
+    expect(liftsOn([age], {})).toEqual([])
+    expect(picturesOn([...pins, { ...pins[0], until: age.until }])).toEqual([])
+    expect(ownPictures([], pins, undefined)).toEqual([])
+    expect([isLiftPin(pins[0]), isLiftPin(age), isLiftPicture({ tags: LIFT_TAGS }), isLiftPicture({ tags: ['map', 'drawn', 'players'] }), isLiftPicture({ tags: ['map', 'lift'] })]).toEqual([true, false, true, false, false])
+    // Ids: a file's shape (the server takes no other), the same every time, and no two alike.
+    const ids = [MAP, WORLD, 'm1', 'm2'].flatMap((m) => LIFTS.flatMap((n) => [liftPinId(m, n), liftFileId(m, n)]))
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(liftFileId(MAP, 1)).toBe(liftFileId(MAP, 1))
+  })
+
+  test('a lifted picture counts only when its mark says it is exactly the one the list asks for', () => {
+    const want = { own: { id: 'map', stamp: 'map@1:10' }, on: [layer(2, { opacity: 0.5 })], stampOf: (id: string) => `${id}@5:50`, drawn: '' }
+    const fits = (mark: string | undefined, more: Partial<typeof want> = {}, size = 99) => liftFits({ paintedFrom: mark, size }, { ...want, ...more })
+    const good = '99;map@1:10|file-2@5:50*0.5'
+    expect(fits(good)).toBe(true)
+    expect(liftFits(undefined, want)).toBe(false)
+    // no mark, another size, another layer on it, one missing, paler or more solid, an older map, an older file, the plain dark picture
+    for (const bad of [undefined, '', good.replace('file-2', 'file-9'), '99;map@1:10', `${good}|file-3@5:50*1`, good.replace('0.5', '0.4'), good.replace('*0.5', '*1'), good.replace('map@1:10', 'map@0:9'), good.replace('@5:50', '@4:40'), '99;cover']) expect(fits(bad), String(bad)).toBe(false)
+    expect(fits(good, {}, 98)).toBe(false)
+    // nothing left on it: still only with its mark
+    expect([fits('99;map@1:10', { on: [] }), fits(undefined, { on: [] })]).toEqual([true, false])
+    // something on the drawing is GM only now, or something else is
+    expect([fits(good, { drawn: 'ab12' }), fits(`${good}|#ab12`), fits(`${good}|#ab12`, { drawn: 'ab12' }), fits(`${good}|#ab12`, { drawn: 'cd34' })]).toEqual([false, false, true, false])
+  })
+})
+
+// ---------- in the app ----------
+
+const pinOn = async (page: Page, n = 1) => (await getRecord(page, 'pins', liftPinId(MAP, n))) as unknown as Pin | undefined
+const liftedOn = async (page: Page, n = 1) => colours(page, await fileOn(page, liftFileId(MAP, n)))
+const tick = (page: Page, name: string) => layerRow(page, name).getByRole('checkbox', { name: 'Players can lift this' })
+/** Lets players lift a layer, through its review. */
+async function letLift(d: Pick<Device, 'page'>, name: string) {
+  await openLayers(d.page)
+  await tick(d.page, name).click()
+  await d.page.getByRole('dialog').getByRole('button', { name: 'Let players lift it' }).click()
+  await expect(d.page.getByRole('dialog')).toHaveCount(0)
+  await expect(tick(d.page, name)).toBeChecked()
+}
+/** What a player could fetch from the cloud of the map with layers lifted off, as the server hands it out: by a pin players get, and never with fog on. */
+async function liftsInCloud(page: Page, shared: Shared) {
+  const map = shared.rows.get(`maps:${MAP}`)!.data as { fog?: { on?: boolean } }
+  if (map.fog?.on) return []
+  const out = []
+  for (const n of LIFTS) {
+    const pin = shared.rows.get(`pins:${liftPinId(MAP, n)}`)
+    if (pin && !pin.deleted && pin.data.visibility === 'players') out.push({ name: (pin.data.lift as { name: string }).name, ...(await colours(page, shared.files.get(liftFileId(MAP, n)))) })
+  }
+  return out
+}
+/** The map with the roof lifted: the room, no roof, and not a dot of the GM's key. */
+const ROOM = { room: expect.closeTo(4, 0), roof: 0, key: 0, dark: 0 }
+async function alone(browser: Parameters<typeof device>[0], layers: Layer[], extra: Parameters<typeof seed>[2] = {}) {
+  const shared = sharedCloud()
+  const d = await device(browser, shared)
+  await seed(d.page, layers, { synced: false, ...extra })
+  return { ...d, shared }
+}
+
+test.describe('on the GM’s devices', () => {
+  test.beforeEach(({ device }) => {
+    test.skip(device !== 'laptop', 'no screen of its own')
+    test.setTimeout(240_000)
+  })
+
+  test('the tick opens the review with the map without that layer in it, Cancel changes nothing; then a player has one more picture, and only that layer’s name with it', async ({ browser }) => {
+    const { page, context } = await alone(browser, [roof(), { ...key(false), name: `${S} key` }])
+    await openLayers(page)
+    // Nothing to tick on a layer that is GM only.
+    await expect(tick(page, 'Roof')).not.toBeChecked()
+    await expect(tick(page, `${S} key`)).toHaveCount(0)
+    await expect.poll(async () => ((await getRecord(page, 'maps', MAP)) as { playerImageId?: string }).playerImageId).toBeTruthy()
+    const before = (await getRecord(page, 'maps', MAP)) as { playerImageId: string }
+    const list = async () => JSON.stringify(((await getRecord(page, 'worlds', WORLD)) as { gmScreen?: unknown }).gmScreen)
+    const was = await list()
+    const theirs = await fileOn(page, before.playerImageId)
+
+    await tick(page, 'Roof').click()
+    const review = page.getByRole('dialog', { name: 'Let players lift “Roof”?' })
+    const looks = review.locator('.map-age-look img')
+    await expect(looks).toHaveCount(2)
+    const seen = (i: number) => looks.nth(i).evaluate(async (img: HTMLImageElement) => (await img.decode(), ((b) => new Promise<string>((ok) => ((r) => ((r.onload = () => ok(String(r.result).split(',')[1])), r.readAsDataURL(b)))(new FileReader())))(await (await fetch(img.src)).blob())))
+    const [whole, bare] = [await colours(page, { b64: await seen(0), type: '' }), await colours(page, { b64: await seen(1), type: '' })]
+    expect(whole).toMatchObject({ room: 0, key: 0 })
+    expect(whole!.roof).toBeGreaterThan(8)
+    expect(bare).toMatchObject(ROOM)
+    await expect(review).toContainText('The name “Roof”')
+    await expect(review).toContainText(`The layer “${S} key”`)
+    await review.getByRole('button', { name: 'Cancel' }).click()
+    await expect(review).toHaveCount(0)
+    expect(await list()).toBe(was)
+    expect([await pinOn(page), await fileOn(page, liftFileId(MAP, 1))]).toEqual([undefined, undefined])
+    await expect(tick(page, 'Roof')).not.toBeChecked()
+
+    await letLift({ page }, 'Roof')
+    expect(await liftedOn(page)).toMatchObject(ROOM)
+    const pin = (await pinOn(page))!
+    expect(pin).toEqual({ id: liftPinId(MAP, 1), worldId: WORLD, mapId: MAP, label: '', kind: 'point', color: '#000000', visibility: 'players', note: `![](asset:${liftFileId(MAP, 1)})`, picture: true, lift: { n: 1, name: 'Roof' } })
+    // The picture of the map itself is not touched, and nothing more is on the map's record.
+    expect(await getRecord(page, 'maps', MAP)).toEqual(before)
+    expect(await fileOn(page, before.playerImageId)).toEqual(theirs)
+    const file = (await getRecord(page, 'assets', liftFileId(MAP, 1)))!
+    expect(file.visibility).toBe('gm')
+    for (const no of [S, 'Roof', 'l-roof', 'l-key', KEY]) expect(JSON.stringify([pin.note, pin.label, file.name])).not.toContain(no)
+    await expect(page.locator('.picture-layers')).toContainText(/and the one with a layer lifted off \d/)
+
+    // Renamed: the new name goes with it. Unticked: GM only at once, without a question, and its file is gone; Undo brings it back.
+    const name = page.getByLabel('Name of the picture “Roof”')
+    await name.fill('Mill roof')
+    await name.blur()
+    await expect.poll(async () => (await pinOn(page))!.lift).toEqual({ n: 1, name: 'Mill roof' })
+    await tick(page, 'Mill roof').click()
+    await expect.poll(async () => (await pinOn(page))!.visibility).toBe('gm')
+    expect(await fileOn(page, liftFileId(MAP, 1))).toBeUndefined()
+    await page.locator('.undo-toast').last().getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await pinOn(page))!.visibility).toBe('players')
+    expect(await liftedOn(page)).toMatchObject(ROOM)
+    await context.close()
+  })
+
+  test('a layer whose name gives a GM only page away says so in the review', async ({ browser }) => {
+    const { page, context } = await alone(browser, [{ ...roof(), name: 'Lair of Vexa Thorn' }])
+    await putBack(page, 'entities', [['vexa', { id: 'vexa', worldId: WORLD, type: 'npc', name: 'Vexa Thorn', visibility: 'gm', tags: [], summary: '', body: '', gmNotes: '', createdAt: 1, updatedAt: 1 } as Row]])
+    await openLayers(page)
+    await tick(page, 'Lair of Vexa Thorn').click()
+    await expect(page.getByRole('dialog')).toContainText('it names “Vexa Thorn”, which players can’t see')
+    await context.close()
+  })
+
+  test('the roof made GM only, or deleted, takes the lifted picture from players; Undo gives back both', async ({ browser }) => {
+    const { page, context, ...d } = await alone(browser, [liftable(roof()), key(false)])
+    await openLayers(page)
+    await expect.poll(() => liftedOn(page)).toMatchObject(ROOM)
+    await show({ page, context, ...d }, 'Roof', false)
+    expect((await pinOn(page))!.visibility).toBe('gm')
+    expect(await fileOn(page, liftFileId(MAP, 1))).toBeUndefined()
+    await page.locator('.undo-toast').last().getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await pinOn(page))!.visibility).toBe('players')
+    await expect(tick(page, 'Roof')).toBeChecked()
+    await page.getByRole('button', { name: 'Delete the picture “Roof”' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete the layer' }).click()
+    await expect.poll(async () => (await pinOn(page))!.visibility).toBe('gm')
+    expect(await fileOn(page, liftFileId(MAP, 1))).toBeUndefined()
+    await context.close()
+  })
+
+  test('three at most: a fourth can’t be ticked, and says why', async ({ browser }) => {
+    const four = [1, 2, 3, 4].map((n): Layer => ({ id: `n${n}`, name: `Floor ${n}`, imageId: n % 2 ? ROOF : KEY, players: true }))
+    const { page, context } = await alone(browser, four.map((l, i) => (i < 2 ? liftable(l) : l)))
+    await openLayers(page)
+    await expect(tick(page, 'Floor 4')).toBeEnabled()
+    await letLift({ page }, 'Floor 3')
+    await expect(tick(page, 'Floor 4')).toBeDisabled()
+    await expect(layerRow(page, 'Floor 4')).toContainText('They can lift up to 3 layers of a map.')
+    for (const n of LIFTS) expect((await pinOn(page, n))!.lift).toEqual({ n, name: `Floor ${n}` })
+    // Each step has one layer fewer: the last one is the map with only what can't be lifted (the key, here).
+    expect((await liftedOn(page, 3))!.room).toBeGreaterThan(3)
+    expect((await liftedOn(page, 3))!.key).toBeGreaterThan(2)
+    await tick(page, 'Floor 1').click()
+    await expect(tick(page, 'Floor 4')).toBeEnabled()
+    await expect.poll(async () => (await pinOn(page, 3))!.visibility).toBe('gm')
+    expect([(await pinOn(page, 1))!.lift, (await pinOn(page, 2))!.lift]).toEqual([{ n: 1, name: 'Floor 2' }, { n: 2, name: 'Floor 3' }])
+    await context.close()
+  })
+
+  test('earlier pictures and lifted ones leave each other alone', async ({ browser }) => {
+    const until = { y: 100, m: 0, d: 1 }
+    const age = { id: '5f0e2f7a-cccc-4222-8333-000000000001', until, imageId: UNDER }
+    const { page, context } = await alone(browser, [roof()], {
+      world: { gmScreen: { pages: [], rolls: [], pictureLayers: { [MAP]: [roof()] }, mapAges: { [MAP]: [age] } }, calendar: { name: 'Plain', months: [{ name: 'One', days: 30 }], weekdays: ['Day'], now: { y: 200, m: 0, d: 1 } } },
+      pins: [{ id: age.id, worldId: WORLD, mapId: MAP, label: '', kind: 'point', color: '#000000', visibility: 'players', note: `![](asset:${UNDER})`, picture: true, since: { y: 100, m: 0, d: 2 }, until }],
+    })
+    const agePin = JSON.stringify(await getRecord(page, 'pins', age.id))
+    await letLift({ page }, 'Roof')
+    expect(JSON.stringify(await getRecord(page, 'pins', age.id))).toBe(agePin)
+    const pin = JSON.stringify(await pinOn(page))
+    // The GM hides the earlier picture, and changes the list of them: the lifted one stays as it is.
+    await page.locator('.map-side, .map-tools').getByRole('button', { name: /^(Map settings|Settings)/ }).first().click()
+    const ages = page.locator('.map-ages')
+    await ages.scrollIntoViewIfNeeded()
+    await ages.getByRole('button', { name: /Hide/ }).first().click()
+    await expect.poll(async () => (await getRecord(page, 'pins', age.id))!.visibility).toBe('gm')
+    await ages.getByRole('button', { name: /Remove|Delete|×/ }).last().click()
+    const sure = page.getByRole('dialog').getByRole('button', { name: /Remove|Delete/ })
+    if (await sure.count()) await sure.first().click()
+    await expect.poll(async () => ((await getRecord(page, 'worlds', WORLD)) as { gmScreen: { mapAges?: object } }).gmScreen.mapAges ?? {}).toEqual({})
+    expect(JSON.stringify(await pinOn(page))).toBe(pin)
+    expect(await liftedOn(page)).toMatchObject(ROOM)
+    await openLayers(page)
+    await tick(page, 'Roof').click()
+    await expect.poll(async () => (await pinOn(page))!.visibility).toBe('gm')
+    expect((await getRecord(page, 'pins', age.id))!.visibility).toBe('gm')
+    await context.close()
+  })
+
+  test('a piece of the drawing made GM only, where the map’s own picture wasn’t drawn again: the lifted picture with the piece on it is not the one players keep', async ({ browser }) => {
+    const shape = { id: 'sec', kind: 'asset', asset: 'bm-table', at: [300, 60], size: 90, seed: 3, variant: 0, turn: 0 }
+    const drawing = { background: 'stone', grid: 'none', gridSize: 50, shapes: [shape], style: 'classic', look: 'colour', biome: 'temperate', scene: 'battle', seed: 7, frame: false, underlay: { imageId: UNDER } }
+    const { page, context } = await alone(browser, [liftable(roof())], { map: { drawing } })
+    await page.goto(MAP_URL)
+    await expect.poll(() => fileOn(page, liftFileId(MAP, 1))).toBeTruthy()
+    const mark = async () => ((await getRecord(page, 'assets', liftFileId(MAP, 1))) as { paintedFrom?: string } | undefined)?.paintedFrom
+    const was = await mark()
+    await page.goto('/')
+    await patchRecord(page, 'maps', MAP, { drawing: { ...drawing, shapes: [{ ...shape, gm: true }] } })
+    await page.goto(HOME)
+    await expect.poll(mark).toMatch(/\|#[0-9a-f]{32}$/)
+    expect(was).not.toContain('#')
+    await context.close()
+  })
+})
+
+test.describe('on two GM devices', () => {
+  test.beforeEach(({ device }) => {
+    test.skip(device !== 'laptop', 'no screen of its own')
+    test.setTimeout(240_000)
+  })
+  /** No painted picture with the key on it was sent since, and it is settled: nothing more is sent or said. */
+  async function settled(shared: Shared, a: Device, b: Device, from: number, never: 'key' | 'room') {
+    for (const f of paintedSince(shared, from)) expect((await colours(a.page, f))![never], `a picture with the ${never} on it was sent`).toBe(0)
+    const calm = shared.sent.length
+    await sync([a, b], 2)
+    expect(shared.sent.length, 'nothing goes back and forth').toBe(calm)
+    expect([await a.page.locator('.save-warning').allInnerTexts(), (await b.page.locator('.save-warning').allInnerTexts()).filter((t) => !t.includes('was changed on two devices at the same time'))]).toEqual([[], []])
+  }
+
+  test('one lets players lift the roof while the other makes it GM only: it is GM only, and there is nothing to lift', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [roof(), key(false)])
+    b.line.up = false
+    await letLift(a, 'Roof')
+    await sync([a], 2)
+    expect(await liftsInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
+    expect((await playersGet(a.page, shared))!.room, 'the map itself keeps its roof').toBe(0)
+    await show(b, 'Roof', false)
+    await a.page.goto(HOME)
+    await b.page.goto(HOME)
+    const from = shared.sent.length
+    b.line.up = true
+    await sync([b, a], 2)
+    expect(listIn(shared)).toEqual(['Roof GM only', 'Key GM only'])
+    expect(await liftsInCloud(a.page, shared)).toEqual([])
+    for (const d of [a, b]) expect([(await pinOn(d.page))?.visibility ?? 'gm', await fileOn(d.page, liftFileId(MAP, 1))]).toEqual(['gm', undefined])
+    await settled(shared, a, b, from, 'key')
+    await a.context.close()
+    await b.context.close()
+  })
+
+  test('one lets players lift the roof while the other makes a layer below it GM only: the lifted picture is painted again without that one before anything is sent', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [roof(), key()])
+    b.line.up = false
+    await letLift(a, 'Roof')
+    await sync([a], 2)
+    expect((await liftsInCloud(a.page, shared))[0].key, 'the key is on it to begin with').toBeGreaterThan(2)
+    await show(b, 'Key', false)
+    await a.page.goto(HOME)
+    await b.page.goto(HOME)
+    const from = shared.sent.length
+    b.line.up = true
+    await sync([b, a], 2)
+    expect(listIn(shared)).toEqual(['Roof shown liftable', 'Key GM only'])
+    expect(await liftsInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
+    await settled(shared, a, b, from, 'key')
+    await a.context.close()
+    await b.context.close()
+  })
+
+  test('the other way round: the one that made the layer GM only was heard first, and the one that comes back has a lifted picture with it', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [roof(), key()])
+    b.line.up = false
+    await show(a, 'Key', false)
+    await sync([a], 2)
+    await letLift(b, 'Roof')
+    expect((await liftedOn(b.page))!.key).toBeGreaterThan(2)
+    await a.page.goto(HOME)
+    await b.page.goto(HOME)
+    const from = shared.sent.length
+    b.line.up = true
+    await sync([b, a], 2)
+    expect(listIn(shared)).toEqual(['Roof shown liftable', 'Key GM only'])
+    expect(await liftsInCloud(a.page, shared)).toMatchObject([{ name: 'Roof', ...ROOM }])
+    await settled(shared, a, b, from, 'key')
+    await a.context.close()
+    await b.context.close()
+  })
+
+  test('a device that has the list but not a layer’s file never vouches for a lifted picture it can’t paint: its pin is GM only until the device that has the file is back', async ({ browser }) => {
+    const shared = sharedCloud()
+    shared.refuse.add(KEY)
+    const a = await device(browser, shared)
+    const b = await device(browser, shared)
+    const layers = [liftable(roof()), { ...key(), opacity: undefined }, { ...roof(false), id: 'l-extra', name: 'Extra', players: true as const }]
+    await seed(a.page, layers)
+    await a.page.goto(MAP_URL)
+    await expect.poll(async () => (await pinOn(a.page))?.visibility).toBe('players')
+    await sync([a], 2)
+    await a.page.goto(HOME)
+    expect((await liftsInCloud(a.page, shared))[0].key).toBeGreaterThan(2)
+    await seed(b.page, layers, { map: { playerImageId: ((await getRecord(a.page, 'maps', MAP)) as { playerImageId?: string }).playerImageId } })
+    await forget(b.page, KEY)
+    await b.page.goto(HOME)
+    await sync([b], 2)
+    // Nothing was changed: what came from A stands, though B couldn't have painted it.
+    expect(await liftsInCloud(a.page, shared)).toHaveLength(1)
+    a.line.up = false
+    const from = shared.sent.length
+    await show(b, 'Extra', false)
+    await sync([b], 2)
+    expect(await liftsInCloud(b.page, shared), 'no lifted picture B can’t vouch for').toEqual([])
+    await openLayers(b.page)
+    await expect(layerRow(b.page, 'Roof')).toContainText('Not yet: a picture it needs isn’t on this device')
+    await b.page.goto(HOME)
+    a.line.up = true
+    await sync([a, b], 2)
+    const now = await liftsInCloud(a.page, shared)
+    expect(now).toMatchObject([{ name: 'Roof', roof: 0, room: expect.closeTo(4, 0) }])
+    expect(now[0].key).toBeGreaterThan(2)
+    expect(shared.sent.length).toBeGreaterThan(from)
+    const calm = shared.sent.length
+    await sync([a, b], 2)
+    expect(shared.sent.length).toBe(calm)
+    await a.context.close()
+    await b.context.close()
+  })
+
+  test('a lifted picture the cloud won’t take has no pin there; the one it had before is taken back when it can’t be replaced', async ({ browser }) => {
+    const { shared, a, b } = await twoDevices(browser, [roof(), key()])
+    await b.context.close()
+    shared.refuse.add(liftFileId(MAP, 1))
+    await letLift(a, 'Roof')
+    await sync([a], 2)
+    expect(await liftsInCloud(a.page, shared)).toEqual([])
+    shared.refuse.clear()
+    await a.page.goto(HOME)
+    await sync([a], 3)
+    await expect.poll(async () => (await liftsInCloud(a.page, shared)).length, { timeout: 30_000 }).toBe(1)
+    // Now the key is made GM only, and the cloud won't take the new lifted picture: the old one, with the key, is out of reach.
+    shared.refuse.add(liftFileId(MAP, 1))
+    await show(a, 'Key', false)
+    await sync([a], 3)
+    expect(await liftsInCloud(a.page, shared)).toEqual([])
+    await a.context.close()
+  })
+})
+
+/** “Lift a layer”, on the GM's view as a player. */
+test('a player lifts the roof on their own map, and puts it back: by hand and by keyboard, with the pins where they were; never on a map with fog', async ({ page, device: kind }) => {
+  test.setTimeout(180_000)
+  const phone = kind === 'phone'
+  await page.goto('/')
+  const second = { ...roof(), id: 'l-key', name: 'Key', imageId: KEY, lift: true as const }
+  const wren = { id: '5f0e2f7a-dddd-4222-8333-000000000001', worldId: WORLD, mapId: MAP, label: 'The door', kind: 'point', color: '#c9a34a', visibility: 'players', note: '', position: [400, 80] }
+  try {
+    await seed(page, [liftable(roof()), second, { id: 'l-gm', name: `${S} plans`, imageId: UNDER }], { synced: false, pins: [wren] })
+    await page.goto(MAP_URL)
+    await expect.poll(async () => (await pinOn(page, 2))?.visibility, { timeout: 15_000 }).toBe('players')
+    // The GM has the layers themselves, and no such button.
+    await expect(page.getByRole('button', { name: 'Lift a layer' })).toHaveCount(0)
+    await page.goto('/')
+    await page.evaluate((id) => localStorage.setItem(`viewMode.${id}`, 'player'), WORLD)
+    await page.goto(MAP_URL)
+    const shows = async () => {
+      const img = page.locator('.leaflet-map img.leaflet-image-layer')
+      await expect(img).toHaveCount(1)
+      const b64 = await img.evaluate(async (i: HTMLImageElement) => ((b) => new Promise<string>((ok) => ((r) => ((r.onload = () => ok(String(r.result).split(',')[1])), r.readAsDataURL(b)))(new FileReader())))(await (await fetch(i.src)).blob()))
+      const c = (await colours(page, { b64, type: '' }))!
+      return [c.room > 2, c.roof > 2, c.key > 2]
+    }
+    const lift = page.getByRole('button', { name: 'Lift a layer' })
+    await expect(lift).toBeVisible()
+    expect(await shows()).toEqual([false, true, true])
+    expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain(S)
+    await expect(lift).toHaveAttribute('aria-expanded', 'false')
+    if (phone) await lift.tap()
+    else {
+      await lift.focus()
+      await page.keyboard.press('Enter')
+    }
+    const group = page.getByRole('group', { name: 'Lift a layer' })
+    const choices = group.locator('button[aria-pressed]')
+    await expect(choices).toHaveText([/^Roof$/, /^Key\s*and “Roof”$/])
+    if (phone) for (const b of [lift, ...(await choices.all())]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // Pressing it is no press on the map, and the pins stay.
+    if (phone) await choices.first().tap()
+    else {
+      await choices.first().focus()
+      await page.keyboard.press('Space')
+    }
+    await expect(choices.first()).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(shows).toEqual([true, false, true])
+    await expect(page.locator('.lift-layer [role=status]')).toHaveText('The map without “Roof”')
+    await expect(page.locator('.leaflet-marker-icon')).not.toHaveCount(0)
+    await choices.nth(1).click()
+    await expect.poll(shows).toEqual([true, false, false])
+    await expect(choices.first()).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('.lift-layer')).toContainText('Without “Roof”, “Key”')
+    // Nothing about it is kept in the world.
+    expect(JSON.stringify([await getRecord(page, 'maps', MAP), await getRecord(page, 'pins', wren.id)])).not.toContain('lift')
+    const back = page.getByRole('button', { name: 'Put it back' })
+    if (phone) await back.tap()
+    else {
+      await back.focus()
+      await page.keyboard.press('Enter')
+    }
+    await expect.poll(shows).toEqual([false, true, true])
+    await expect(back).toHaveCount(0)
+    if (!phone) await expect(lift).toBeFocused()
+    // Lifted when the GM takes the layer back: the map is whole again, and the choice is forgotten.
+    await choices.first().click()
+    await expect.poll(shows).toEqual([true, false, true])
+    await page.evaluate(
+      (id) =>
+        new Promise<void>((ok) => {
+          const r = indexedDB.open('ttrpg-campaign-manager')
+          r.onsuccess = () => {
+            const t = r.result.transaction('pins', 'readwrite')
+            const s = t.objectStore('pins')
+            s.get(id).onsuccess = (e) => s.put({ ...(e.target as IDBRequest).result, visibility: 'gm' })
+            t.oncomplete = () => (r.result.close(), ok())
+          }
+        }),
+      liftPinId(MAP, 1),
+    )
+    // (written past the app, which hears of it when the map is opened again)
+    await page.goto('/')
+    await page.goto(MAP_URL)
+    await expect.poll(shows).toEqual([false, true, true])
+
+    // With fog on nothing is offered, though the pictures are still there.
+    await page.goto('/')
+    await patchRecord(page, 'pins', liftPinId(MAP, 1), { visibility: 'players' })
+    await patchRecord(page, 'maps', MAP, { fog: { on: true, shapes: [{ id: 'all', mode: 'reveal', points: [[0, 0], [0, 600], [450, 600], [450, 0]] }] } })
+    await page.evaluate((id) => localStorage.setItem(`viewMode.${id}`, 'gm'), WORLD)
+    await page.goto(MAP_URL)
+    await expect.poll(async () => ((await getRecord(page, 'maps', MAP)) as { fog: { imageId?: string } }).fog.imageId).toBeTruthy()
+    await page.goto('/')
+    await page.evaluate((id) => localStorage.setItem(`viewMode.${id}`, 'player'), WORLD)
+    await page.goto(MAP_URL)
+    await expect(page.locator('.leaflet-container')).toBeVisible()
+    await expect(page.locator('.leaflet-marker-icon')).not.toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Lift a layer' })).toHaveCount(0)
+  } finally {
+    await page.goto('/')
+    await page.evaluate((id) => localStorage.removeItem(`viewMode.${id}`), WORLD)
+    const gone = (await getRecord(page, 'maps', MAP).catch(() => undefined)) as { playerImageId?: string; fog?: { imageId?: string } } | undefined
+    await putBack(page, 'maps', [[MAP, null]])
+    await putBack(page, 'worlds', [[WORLD, null]])
+    await putBack(page, 'campaigns', [['two-c', null]])
+    await putBack(page, 'pins', [[wren.id, null], ...LIFTS.map((n): [string, null] => [liftPinId(MAP, n), null])])
+    await putBack(page, 'assets', [OWN, ROOF, KEY, UNDER, gone?.playerImageId, gone?.fog?.imageId, ...LIFTS.map((n) => liftFileId(MAP, n))].filter((x): x is string => !!x).map((id) => [id, null]))
+  }
+})

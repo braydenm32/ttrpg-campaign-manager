@@ -16,6 +16,7 @@ import { DeviceStorage } from '../deviceStorage'
 import { backupStore, recordingsSize } from '../backup'
 import { saveFailed, toast, warnUntilClosed } from '../undo'
 import { db, ENTITY_TYPES, kindLabel, lowerKind, newId, typeLabel, WORLD_COLORS, worldColor, type Asset, type CustomType, type World } from '../db'
+import { isLiftPicture } from '../liftPins'
 import { beastKind } from '../beasts'
 import { BeastKindButton } from '../beastKind'
 import { familyKind } from '../families'
@@ -760,7 +761,7 @@ function Templates({ world, building }: { world: World; building: boolean }) {
 /** The world's cover picture and colour, shown on Home and on its book on the shelf of worlds. */
 function WorldLook({ world, update }: { world: World; update: (patch: Partial<World>) => void }) {
   const building = useBuilding(world)
-  const pictures = useLiveQuery(() => db.assets.where({ worldId: world.id }).filter((a) => a.mime.startsWith('image/')).toArray(), [world.id]) ?? []
+  const pictures = useLiveQuery(() => db.assets.where({ worldId: world.id }).filter((a) => a.mime.startsWith('image/') && !isLiftPicture(a)).toArray(), [world.id]) ?? []
   // The cover is for everyone: players get the picture while it's the cover (the server adds it),
   // and stop getting it if you pick another, unless it's marked for players in Files.
   const choose = (id: string | undefined) => update({ coverId: id })

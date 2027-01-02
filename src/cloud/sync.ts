@@ -4,7 +4,7 @@ import { same, stableStringify, unpainted, whoSees } from './mergeParts'
 import { answered, charactersIn, letGo, markOf, meet, meetFight, noteSend, refused, stranger, takeMark, type Meeting, type Sends, type Settled } from './ownSends'
 import { loadInBackground } from '../worldLoading'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { db, keepVersion, newId, type Asset, type Entity, type Session, type SyncMeta, type Transcript, type World } from '../db'
+import { db, keepVersion, newId, type Asset, type Entity, type Pin, type Session, type SyncMeta, type Transcript, type World } from '../db'
 import { WORLD_GONE } from './gone'
 import { joinRoom, sendOnce } from './live'
 import { binRemovedElsewhere } from '../bin'
@@ -29,6 +29,8 @@ import {
   transcriptWorld,
   transcriptsIn,
 } from './transcriptRows'
+import { isLiftPicture, isLiftPin } from '../liftPins'
+import { liftPinMayGo, liftsNotSent } from '../pictureLifts'
 import { isPlayersPicture, mayGo, pictureTroubles, settleWorld, troubleWords, unsafeInCloud } from '../pictureSettle'
 import { cloudLimit, heldNotes, type Held } from './cloudLimits'
 import { fullWhy, isFull, refusedUpload, waitsForRoom, worldStorage, type Space } from './storageSpace'
@@ -567,7 +569,7 @@ async function pullWorld(worldId: string, later?: Pulled[]) {
       const key = metaKey(rec.table_name, rec.id)
       after = { at: rec.updated_at, table: rec.table_name, id: rec.id }
       if (rec.updated_at > newest) newest = rec.updated_at
-      if (rec.table_name === 'maps' || rec.table_name === 'assets') mapsCame.add(worldId)
+      if (rec.table_name === 'maps' || rec.table_name === 'assets' || rec.table_name === 'worlds') mapsCame.add(worldId)
       if (ofFight(rec)) lay(fights, key, rec)
       else if (!rec.deleted && rec.data && (rec.table_name === 'maps' || rec.table_name === 'worlds')) lay(mapsAndWorld, key, rec)
       else if (!rec.deleted && rec.data && rec.table_name === 'assets') lay(files, key, rec)
@@ -940,11 +942,12 @@ const isNews = (n: News, meta: SyncMeta | undefined) => !meta || meta.hash !== n
 const toCheck = new Map<string, Set<string>>()
 /** Pictures over a map that two devices changed at once, by world: the GM is told who sees each now. */
 const layersTold = new Map<string, Told['layers']>()
-/** Worlds this sync read a map or a file of: every map's picture for players is looked at then (src/pictureSettle.ts). */
+/** Worlds this sync read a map, a file or the list of layers of: every map's picture for players is looked at then (src/pictureSettle.ts). */
 const mapsCame = new Set<string>()
 
 /** The kinds of row that need nothing but to be merged and kept. */
 const PLAIN = new Set<string>(['campaigns', 'entities', 'pins', 'boards', 'sounds', 'reputation'])
+const isLiftRow = (n: News) => n.table === 'pins' && isLiftPin(n.data as unknown as Pin)
 /** Whether a row that came down waits for the end of the pull: a fight with characters in it, or a character's page. */
 const ofFight = (rec: Pulled) =>
   !rec.deleted && !!rec.data && ((rec.table_name === 'entities' && rec.data.type === 'pc') || (rec.table_name === 'sessions' && charactersIn(rec.data).length > 0))
@@ -996,7 +999,9 @@ async function keepNews(worldId: string, news: News[]) {
     const nothingToStartFrom = async (n: News, mine: Record<string, unknown>, first: boolean) => {
       if (first) return
       const parts = [...new Set([...Object.keys(mine), ...Object.keys(n.data)])].filter((k) => k !== 'updatedAt' && !(n.table === 'maps' && k === 'playerImageId') && !same(unpainted(k, mine[k]), unpainted(k, n.data[k])))
-      if (parts.length && n.table === 'entities') {
+      // (the pin of a picture with a layer lifted off is worked out on every device, and put right after this: src/pictureLifts.ts)
+      if (parts.length && isLiftRow(n)) void 0
+      else if (parts.length && n.table === 'entities') {
         await keepVersion({ ...(n.data as unknown as Entity) }, 'conflict')
         inHistory.push(`“${String(n.data.name ?? 'A page')}”`)
       } else if (parts.length) clashes.push(await keepTheirs(worldId, n.table, n.data, parts))
@@ -1081,7 +1086,7 @@ async function keepNews(worldId: string, news: News[]) {
         if (n && mine) await nothingToStartFrom(n, mine, false)
         continue
       }
-      if (n && got.clashed.length) {
+      if (n && got.clashed.length && !isLiftRow(n)) {
         // Where both changed the same part this device's edit wins; keep the other version to go back to
         // (a page's in its History, anything else in Recently deleted).
         if (table === 'entities') {
@@ -1455,7 +1460,7 @@ async function planPush(worldId: string, look?: Changes) {
         changes.again(r.table, r.id)
         continue
       }
-      files.push({ ...send, blob: r.blob, first: faces.has(r.id) })
+      files.push({ ...send, blob: r.blob, first: faces.has(r.id) || isLiftPicture(r.data) })
     } else records.push(send)
   }
   // Anything synced before but gone now was deleted on this device.
@@ -1893,11 +1898,17 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
     for (const [k, v] of await sendFiles(worldId, more)) failures.set(k, v)
     sent += more.length
   }
+  // A picture with a layer lifted off goes before the pin players get it by. One that couldn't go: its pin waits, or is made GM only.
+  await liftsNotSent(worldId, [...failures.keys()])
+  const waits = new Set<string>()
+  for (const { upsert: u } of plan.records) if (u.table_name === 'pins' && u.data && isLiftPin(u.data as Pin) && !(await liftPinMayGo(u.data as Pin))) waits.add(u.id)
+  for (const id of waits) changes.again('pins', id)
+  const records = plan.records.filter((r) => !(r.upsert.table_name === 'pins' && waits.has(r.upsert.id)))
   // Transcripts before sessions: a session goes up without its transcripts only once the cloud has
   // taken them. Transcripts deleted go last, after their session if it was deleted too, so another
   // device puts the session in its Recently deleted with its transcripts still on it.
   // (In the same request, so they share the cloud's time, and every device reads sessions first.)
-  const transcripts = plan.records.filter((r) => r.upsert.table_name === TRANSCRIPTS)
+  const transcripts = records.filter((r) => r.upsert.table_name === TRANSCRIPTS)
   // What was held back by a limit is found again by this read, or isn't there any more.
   if (!look) heldRows.delete(worldId)
   else for (const [table, ids] of look.rows) for (const id of ids) heldRows.get(worldId)?.delete(metaKey(table, id))
@@ -1910,13 +1921,13 @@ async function pushWorld(worldId: string, look?: Changes): Promise<{ sent: numbe
     throw e
   }
   await sendTranscripts(worldId, [
-    ...plan.records.filter((r) => !NEWER.has(r.upsert.table_name) && r.upsert.table_name !== TRANSCRIPTS),
+    ...records.filter((r) => !NEWER.has(r.upsert.table_name) && r.upsert.table_name !== TRANSCRIPTS),
     ...transcripts.filter((r) => r.upsert.deleted),
   ])
-  for (const kind of NEWER) await sendNewer(worldId, plan.records.filter((r) => r.upsert.table_name === kind))
+  for (const kind of NEWER) await sendNewer(worldId, records.filter((r) => r.upsert.table_name === kind))
   const later = plan.files.filter((f) => !f.first)
   for (const [k, v] of await sendFiles(worldId, later)) failures.set(k, v)
-  sent += plan.records.length + later.length
+  sent += records.length + later.length
   // Keep the name shown in "your cloud" lists up to date.
   const worldRow = plan.records.find((r) => r.upsert.table_name === 'worlds' && !r.upsert.deleted)
   if (worldRow) await supabase.from('cloud_worlds').update({ name: (worldRow.upsert.data as World).name }).eq('id', worldId)

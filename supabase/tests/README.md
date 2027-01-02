@@ -145,6 +145,10 @@ It ends with `passed | failed` and a list of anything that failed (nothing, when
   forged `:::foryou` reaches a player, and `:::for` passages reach only their own player. Add each new
   migration to the end of its list. GitHub runs all of this on every pull request that changes
   something under `supabase/` (`.github/workflows/server-tests.yml`).
+- `lift_pictures.sql` runs on the database `latest.sql` made. “Players can lift this” (a layer over a map) needs no
+  change on the server: its picture travels as a pin. It checks that the pin and its file go to players and to
+  the public link with a map without fog, that neither goes with fog on, with the pin GM only or with the map
+  GM only, and that no layer's file and no other layer's name ever goes.
 - `stubs.sql` stands in for the parts of Supabase the migrations use (roles, `auth`, `storage`, a file's `owner_id`
   included).
 - `shared-asset.test.mjs` runs `supabase/functions/shared-asset/handler.ts` against a pretend Supabase.

@@ -1,4 +1,5 @@
 import type { GmScreen } from '../db'
+import { liftTurn } from '../pictureLayerList'
 import type { Told } from './mergeLectern'
 
 /**
@@ -170,7 +171,8 @@ function mergePiece(base: unknown, mine: unknown, theirs: unknown): { value: unk
  * Who sees it is a part like the rest where only one side changed it (a layer shown on one device and
  * renamed on the other is shown); where nothing says which of the two came later (both added it, or one
  * deleted it while the other changed it) GM only wins: a secret is never brought back by a merge. `say` hears
- * of every layer both touched and one of them showed or hid (or deleted), with what it is now.
+ * of every layer both touched and one of them showed or hid (or deleted), with what it is now. Whether players can
+ * lift one (`lift`) goes the same way, and never stays on one that is GM only after the merge.
  */
 function mergePictures(mapId: string, base: unknown, mine: unknown, theirs: unknown, say?: Told): { value: unknown; clash: boolean } {
   if (!(base === undefined || idList(base)) || !(mine === undefined || idList(mine)) || !(theirs === undefined || idList(theirs))) return mergePiece(base, mine, theirs)
@@ -179,6 +181,7 @@ function mergePictures(mapId: string, base: unknown, mine: unknown, theirs: unkn
     if (!m || !t) {
       const left = { ...(m ?? t)! }
       delete left.players
+      delete left.lift
       tell(left)
       return { value: left, clash: false }
     }
@@ -187,10 +190,11 @@ function mergePictures(mapId: string, base: unknown, mine: unknown, theirs: unkn
     for (const k of new Set([...Object.keys(b ?? {}), ...Object.keys(m), ...Object.keys(t)])) {
       let v = same(m[k], b?.[k]) ? t[k] : m[k]
       if (!same(m[k], b?.[k]) && !same(t[k], b?.[k]) && !same(m[k], t[k])) clash = true
-      if (k === 'players' && !b) v = m.players === true && t.players === true ? true : undefined
+      if ((k === 'players' || k === 'lift') && !b) v = m[k] === true && t[k] === true ? true : undefined
       if (v === undefined) delete out[k]
       else out[k] = v
     }
+    if (out.players !== true) delete out.lift
     if (!same(m.players, t.players)) tell(out)
     return { value: out, clash }
   })
@@ -218,22 +222,32 @@ export function whoSees(mine: unknown, theirs: unknown, merged: unknown, say?: T
   const [m, t] = [turnsOf(mine.pictureTurns), turnsOf(plain(theirs) ? theirs.pictureTurns : undefined)]
   const turns = laterTurns(merged.pictureTurns, m)
   let changed = false
+  /** “Players can lift this” taken off here and back on by a device that hadn't seen that: off still. (One ticked here that is lost that way is ticked again by the GM: not liftable is the safe side.) */
+  const liftAgain = (l: Item): Item => {
+    const ours = m[liftTurn(l.id)]
+    if (l.lift !== true || !ours || ours.players || ours.n <= (t[liftTurn(l.id)]?.n ?? 0)) return l
+    changed = true
+    const { lift: _l, ...rest } = l
+    return rest
+  }
   const lists: Record<string, unknown> = {}
   for (const [mapId, list] of Object.entries(plain(merged.pictureLayers) ? merged.pictureLayers : {})) {
     lists[mapId] = !idList(list)
       ? list
       : list.map((l) => {
           const [ours, seen] = [m[l.id], t[l.id]?.n ?? 0]
-          if (!ours || ours.n <= seen || ours.players === (l.players === true)) return l
+          if (!ours || ours.n <= seen || ours.players === (l.players === true)) return liftAgain(l)
           // (shown here once and nothing done there since: shown. Any other: GM only wins.)
-          if (ours.players && ours.n !== seen + 1) return l
+          if (ours.players && ours.n !== seen + 1) return liftAgain(l)
           changed = true
-          const { players: _p, ...rest } = l
+          const { players: _p, lift: _l, ...rest } = l
           say?.layers.set(`${mapId}/${l.id}`, { mapId, name: String(l.name ?? ''), players: ours.players })
           return ours.players ? { ...rest, players: true } : rest
         })
     // The count says what the list says, or a device would go by what was decided against.
-    if (idList(lists[mapId])) for (const l of lists[mapId]) if (turns[l.id] && turns[l.id].players !== (l.players === true)) turns[l.id] = { n: turns[l.id].n + 1, players: l.players === true }
+    if (idList(lists[mapId]))
+      for (const l of lists[mapId])
+        for (const [key, now] of [[l.id, l.players === true], [liftTurn(l.id), l.lift === true]] as const) if (turns[key] && turns[key].players !== now) turns[key] = { n: turns[key].n + 1, players: now }
   }
   if (!changed && same(turns, turnsOf(merged.pictureTurns))) return merged
   return { ...merged, ...(changed ? { pictureLayers: lists } : {}), pictureTurns: turns }
