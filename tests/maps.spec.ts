@@ -302,8 +302,18 @@ test('leaving the builder ten times, the map fills the view as it did each time 
   const picture = page.locator('.leaflet-image-layer').first()
   const wide = async () => Math.round((await picture.boundingBox())?.width ?? 0)
   await expect(picture).toBeVisible()
-  await expect.poll(wide).toBeGreaterThan(600)
-  const first = await wide()
+  // Once it has come to rest: the map is fitted as its pins are read and again a moment later, when the tools' second
+  // row is in above it (a sixth of a second at 1009 px, then 849). Measured in that moment, “first” was the passing size,
+  // and every later look either caught the same moment or failed.
+  let first = -1
+  await expect
+    .poll(async () => {
+      const now = await wide()
+      const rests = now === first
+      first = now
+      return rests && now > 600
+    }, { intervals: [400] })
+    .toBe(true)
   for (let i = 0; i < 10; i++) {
     await page.getByRole('link', { name: 'Edit map' }).click()
     await expect(page.locator('svg.builder-canvas')).toBeVisible()
