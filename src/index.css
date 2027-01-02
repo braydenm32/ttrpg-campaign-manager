@@ -2963,7 +2963,8 @@ input[type='file'].sr-only { width: 1px; min-width: 0; min-height: 0 !important;
   .crumbs a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .crumbs { padding-bottom: 0; margin-bottom: .4em; }
   /* Links in a page's side box and its Relationships list: a whole fingertip tall (their rows grow a little, nothing else moves). */
-  .facts dd a { display: inline-flex; align-items: center; min-height: 44px; }
+  /* (as wide as a fingertip too: a short name such as “Orc” is 26 px of letters) */
+  .facts dd a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .relation-list li > a, .relations .section-header a { display: inline-flex; align-items: center; min-height: 44px; }
   .relation-words a { display: inline-block; padding: .75em 0; }
   .relations .section-header { flex-wrap: wrap; row-gap: 0; }
